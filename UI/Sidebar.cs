@@ -22,7 +22,7 @@ public partial class MainWindow
     void BuildCategories()
     {
         if(!Sections.Any(x=>x.Id==Pref.Category))Pref.Category="chats";
-        Pref.ChatGroups=new(Pref.ChatGroups,StringComparer.OrdinalIgnoreCase);
+        if(session.Main==this)Pref.ChatGroups=new(Pref.ChatGroups,StringComparer.OrdinalIgnoreCase);
         ChatAgent.ItemsSource=new string[]{"Все агенты","Codex","Claude","Kimi"};
         ChatAgent.SelectedIndex=0;
         foreach(var (id,title,geometry) in Sections)
@@ -70,7 +70,7 @@ public partial class MainWindow
         if(id=="git")OpenGraph();
         if(id=="search")Search.Focus();
     }
-    void HideToTray(object s,RoutedEventArgs e)=>TrayIcon?.Hide();
+    void HideToTray(object s,RoutedEventArgs e)=>session.Main.TrayIcon?.Hide();
     void ListTabs(object s,RoutedEventArgs e)
     {
         var menu=TabMenu();
@@ -221,14 +221,8 @@ public partial class MainWindow
         var subtitle=d.Subtitle;
         if(d.Kind==Kind.Chat&&Pref.Category=="search")
             subtitle=d.Agent+" · "+Path.GetFileName(d.Folder)+" · "+(d.Archived?"Архив":d.Updated.ToString("dd.MM.yy"));
-        var b=Row(d.Title,subtitle,icon,d==CurrentPage,()=>{
-            if(!FolderComparer.Equals(LocalHistory.Normalize(d.Folder),LocalHistory.Normalize(Pref.Folder)))
-            {
-                if(!Directory.Exists(d.Folder)){if(d.Imported)Open(d);Info("Папка недоступна: "+d.Folder);return;}
-                Switch(d.Folder);
-            }
-            Open(d);
-        },d.Title+"\n"+d.Folder,d.Waiting?"Warning":d.Busy?"Green":"Muted");
+        var b=Row(d.Title,subtitle,icon,d==CurrentPage,()=>Open(d),
+            d.Title+"\n"+d.Folder,d.Waiting?"Warning":d.Busy?"Green":"Muted");
         var menu=new ContextMenu();
         AddItem(d.Pinned?"Убрать из избранного":"В избранное",()=>d.Pinned=!d.Pinned);
         if(d.Kind!=Kind.Issue)AddItem("Переименовать",()=>Rename(d));

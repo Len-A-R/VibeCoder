@@ -19,7 +19,6 @@ public partial class MainWindow : Window
     readonly CancellationTokenSource lifetime=new();
     readonly Dictionary<string,LayoutDocument> open=[];
     internal Tray? TrayIcon;
-    readonly HashSet<PageState> dirty=[];
     readonly DispatcherTimer timer=new(){Interval=TimeSpan.FromMilliseconds(400)};
     readonly Dictionary<string,List<ModelInfo>> catalogs=[];
     readonly Dictionary<string,Task<List<ModelInfo>>> lookups=[];
@@ -30,26 +29,38 @@ public partial class MainWindow : Window
     internal PageState? CurrentPage=>(Dock.ActiveContent as FrameworkElement)?.DataContext as PageState;
     internal string LayoutPrefix=>"layout/"+Pref.Folder.ToUpperInvariant()+"/";
     IEnumerable<PageState> ProjectPages=>Pages.Where(d=>SameFolder(d.Folder,Pref.Folder));
-    public MainWindow(string? folder=null,bool testing=false)
+    public MainWindow(string? folder=null,bool testing=false):this(folder,testing,null){}
+    MainWindow(string? folder,bool testing,ProjectSession? shared)
     {
         this.testing=testing;
-        Db=new Store(App.DataDir);
-        Pref=JsonSerializer.Deserialize<Preferences>(Db.Get("settings")??"{}")!;
-        InitializeProjects(folder);
-        App.Theme(Pref.Dark,Pref.AccentColor);
+        session=shared??new ProjectSession();
+        Db=session.Db;
+        Pages=session.Pages;
+        if(shared==null)
+        {
+            Pref=JsonSerializer.Deserialize<Preferences>(Db.Get("settings")??"{}")!;
+            InitializeProjects(folder);
+            ownedProjects.UnionWith(Pref.OpenProjects);
+            App.Theme(Pref.Dark,Pref.AccentColor);
+        }
+        else
+        {
+            Pref=shared.Main.Pref.ForFolder(folder!);
+            Pref.Active="";Pref.Rail=264;Pref.RailHidden=false;Pref.Category="chats";Pref.Maximized=false;
+        }
         InitializeComponent();
-        Width=Pref.Width;
-        Height=Pref.Height;
-        Pages=Db.Load();
-        foreach(var page in Pages)Observe(page);
+        CreateDock();
+        EnableProjectDrop(WindowBar);
+        EnableProjectDrop(StartProjects);
+        Width=Pref.Width;Height=Pref.Height;
+        session.Windows.Add(this);
         timer.Tick+=(_,_)=>{timer.Stop();Flush();};
         Loaded+=(_,_)=>{
-            if(!testing)TrayIcon=new Tray(this);
-            TrayIcon?.RememberState();
+            InitializeTray();
             StateChanged+=(_,_)=>TrayIcon?.RememberState();
             Closed+=(_,_)=>TrayIcon?.Dispose();
             ApplyTheme();BuildCategories();LoadProject(true);
-            if(!testing&&Environment.GetCommandLineArgs().Contains("--import-history"))_=ImportLocalHistory();
+            if(shared==null&&!testing&&Environment.GetCommandLineArgs().Contains("--import-history"))_=ImportLocalHistory();
         };
     }
 
@@ -83,37 +94,10 @@ public partial class MainWindow : Window
         foreach(var (id,tab) in open)
             if(Lookup(id) is {} page)RefreshHeader(tab,page);
     }
-    void Observe(PageState page)
-    {
-        page.PropertyChanged+=(_,args)=>{
-            if(args.PropertyName is "Live" or "Activity" or "Subtitle" or "Caption" or "Busy" or "Waiting")return;
-            Changed(page);
-        };
-        page.History.CollectionChanged+=(_,_)=>{
-            if(page.Imported)page.Updated=DateTime.Now;
-            Changed(page);
-        };
-    }
     internal PageState Add(PageState page)
     {
         if(page.Folder=="")page.Folder=Pref.Folder;
         Observe(page);Pages.Add(page);Changed(page);return page;
-    }
-    internal void Changed(PageState page)
-    {
-        if(stopping)return;
-        if(!page.Imported)page.Updated=DateTime.Now;
-        page.Refresh();
-        if(open.TryGetValue(page.Id,out var doc))RefreshHeader(doc,page);
-        if(page.Kind is Kind.Chat or Kind.Note or Kind.Issue or Kind.Library or Kind.Result or Kind.ProjectFile)dirty.Add(page);
-        timer.Start();
-        QueueNav();
-    }
-    internal void Flush()
-    {
-        if(dirty.Count>0)Db.SaveBatch(dirty);
-        dirty.Clear();
-        Db.Set("settings",JsonSerializer.Serialize(Pref));
     }
     internal void Info(string text)
     {
@@ -162,6 +146,7 @@ public partial class MainWindow : Window
     {
         if(!Directory.Exists(path)){Info("Папка недоступна: "+path);return;}
         path=LocalHistory.Normalize(Path.GetFullPath(path));
+        if(session.OwnerOf(path) is {} owner&&owner!=this){owner.Switch(path);owner.ShowProjectWindow();return;}
         if(SameFolder(path,Pref.Folder))return;
         SaveProject();Flush();Pref.Folder=path;
         LoadProject();Flush();
@@ -230,7 +215,8 @@ public partial class MainWindow : Window
     void ClosingApp(object? s,CancelEventArgs e)
     {
         if(stopping)return;
-        if(Pages.Any(d=>d.Busy)&&MessageBox.Show(this,"Остановить работающих агентов и выйти?","VibeCoder",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)
+        bool last=session.Windows.Count==1;
+        if(last&&!exitConfirmed&&Pages.Any(d=>d.Busy)&&!ConfirmAgentShutdown())
         {e.Cancel=true;return;}
         try
         {
@@ -239,13 +225,14 @@ public partial class MainWindow : Window
             Pref.Width=RestoreBounds.Width;Pref.Height=RestoreBounds.Height;
             if(!double.IsFinite(Pref.Width)||Pref.Width<940)Pref.Width=1320;
             if(!double.IsFinite(Pref.Height)||Pref.Height<620)Pref.Height=840;
-            foreach(var d in Pages.Where(d=>d.Busy))
+            if(last)foreach(var d in Pages.Where(d=>d.Busy))
             {
                 d.Status="Прерван"; if(d.Live!="")d.Add(d.Agent,d.Live); d.Stop?.Cancel();
             }
             Flush();
         }
         catch(Exception ex){e.Cancel=true;MessageBox.Show(this,ex.Message,"Ошибка сохранения");return;}
-        stopping=true;timer.Stop();autoFetch.Stop();StopExplorer();lifetime.Cancel();Db.Dispose();
+        stopping=true;timer.Stop();autoFetch.Stop();StopExplorer();StopGitList();lifetime.Cancel();
+        FinishWindow(last);
     }
 }

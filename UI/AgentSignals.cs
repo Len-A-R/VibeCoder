@@ -25,14 +25,11 @@ public partial class MainWindow
                 var title=(page?.Agent??"VibeCoder")+" · "+(question?"Нужен ваш ответ":"Работа завершена");
                 // Do not display prompt text, command details or model responses on the lock screen.
                 var info=page==null?"Проверка уведомления":FolderLabel(page.Folder)+(page.Ticket==""?"":" · "+page.Ticket);
-                TrayIcon?.Notify(title,info,()=> {
+                session.Main.TrayIcon?.Notify(title,info,()=> {
                     if(page==null||stopping)return;
-                    if(!page.Folder.Equals(Pref.Folder,StringComparison.OrdinalIgnoreCase))
-                    {
-                        if(!Directory.Exists(page.Folder)){Info("Папка недоступна: "+page.Folder);return;}
-                        Switch(page.Folder);
-                    }
-                    Open(page);
+                    var window=session.For(page);
+                    window.ShowProjectWindow();
+                    window.Open(page);
                 });
             }
         }

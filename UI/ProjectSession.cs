@@ -1,0 +1,79 @@
+using System.Text.Json;
+
+namespace VibeCoder;
+
+public partial class MainWindow
+{
+    // One UI dispatcher, store, document model and set of running agents for the entire process.
+    sealed class ProjectSession
+    {
+        internal readonly Store Db=new(App.DataDir);
+        internal readonly List<PageState> Pages;
+        internal readonly List<MainWindow> Windows=[];
+        internal ProjectDrag? Drag;
+        internal readonly HashSet<PageState> Dirty=[];
+        internal readonly CancellationTokenSource AgentsLifetime=new();
+        internal MainWindow Main=>Windows[0];
+        internal MainWindow? OwnerOf(string folder)=>Windows.FirstOrDefault(w=>w.ownedProjects.Contains(LocalHistory.Normalize(folder)));
+        internal MainWindow For(PageState page)=>OwnerOf(page.Folder)??Main;
+
+        internal ProjectSession()
+        {
+            Pages=Db.Load();
+            foreach(var page in Pages)Observe(page);
+        }
+        internal void Observe(PageState page)
+        {
+            page.PropertyChanged+=(_,args)=>{
+                if(args.PropertyName is "Busy" or "Waiting")
+                {
+                    foreach(var window in Windows)window.QueueNav();
+                    return;
+                }
+                if(args.PropertyName is not ("Live" or "Activity" or "Subtitle" or "Caption"))Changed(page);
+            };
+            page.History.CollectionChanged+=(_,_)=>{
+                if(page.Imported)page.Updated=DateTime.Now;
+                Changed(page);
+            };
+        }
+
+        internal void Changed(PageState page)
+        {
+            if(Windows.Count==0)return;
+            if(!page.Imported)page.Updated=DateTime.Now;
+            page.Refresh();
+            if(page.Kind is Kind.Chat or Kind.Note or Kind.Issue or Kind.Library or Kind.Result or Kind.ProjectFile)
+                Dirty.Add(page);
+            foreach(var window in Windows)
+            {
+                if(window.open.TryGetValue(page.Id,out var doc))window.RefreshHeader(doc,page);
+                window.QueueNav();
+            }
+            Main.timer.Start();
+        }
+        internal void Flush()
+        {
+            if(Windows.Count==0)return;
+            if(Dirty.Count>0)Db.SaveBatch(Dirty);
+            Dirty.Clear();
+            Db.Set("settings",JsonSerializer.Serialize(Main.Pref));
+        }
+    }
+
+    readonly ProjectSession session;
+    readonly HashSet<string> ownedProjects=new(FolderComparer);
+    HashSet<PageState> dirty=>session.Dirty;
+    void Observe(PageState page)=>session.Observe(page);
+    internal void Changed(PageState page)=>session.Changed(page);
+    internal void Flush()=>session.Flush();
+
+    void InitializeTray()
+    {
+        if(!testing&&session.Main==this&&TrayIcon==null)
+        {
+            TrayIcon=new Tray(this);
+            TrayIcon.RememberState();
+        }
+    }
+}

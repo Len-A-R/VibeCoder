@@ -9,7 +9,7 @@ public partial class MainWindow
     readonly Dictionary<string,(Border Tab,TextBlock Status)> projectHeaders=new(FolderComparer);
     bool Pinned(string path)=>Pref.PinnedProjects.Contains(path,FolderComparer);
     bool HasProject=>Pref.Folder.Length!=0;
-    internal IEnumerable<string> WindowProjects=>Pref.OpenProjects;
+    internal IEnumerable<string> WindowProjects=>Pref.OpenProjects.Where(ownedProjects.Contains);
 
     void InitializeProjects(string? folder)
     {
@@ -26,6 +26,7 @@ public partial class MainWindow
 
     void RememberProject(string path)
     {
+        ownedProjects.Add(path);
         if(!Pref.OpenProjects.Contains(path,FolderComparer))Pref.OpenProjects.Add(path);
         Pref.Projects.RemoveAll(p=>SameFolder(p,path));
         Pref.Projects.Insert(0,path);
@@ -52,7 +53,8 @@ public partial class MainWindow
                 var name=FolderLabel(path);
                 if(labels.TryGetValue(path,out var parent))name+="   ·   "+parent;
                 var status=ProjectStatus(path);
-                var item=new MenuItem{Header=name+status.Suffix,HeaderTemplate=MenuLabel,ToolTip=path,Tag=path,
+                var location=session.OwnerOf(path) is {} owner&&owner!=this?"   ·   другое окно":"";
+                var item=new MenuItem{Header=name+status.Suffix+location,HeaderTemplate=MenuLabel,ToolTip=path,Tag=path,
                     IsChecked=SameFolder(Pref.Folder,path),Icon=ProjectSymbol(Pinned(path)?"\uE718":"\uE838")};
                 item.Click+=(_,_)=>Switch(path);
                 menu.Items.Add(item);
@@ -164,6 +166,11 @@ public partial class MainWindow
                 var item=new MenuItem{Header=label};item.Click+=(_,_)=>call();menu.Items.Add(item);
             }
             ActionItem(pinned?"Открепить":"Закрепить",()=>PinProject(path));
+            ActionItem("В отдельное окно",()=>DetachProject(path));
+            if(this!=session.Main)ActionItem("Вернуть в главное окно",()=>TransferProject(path,session.Main));
+            else if(session.Windows.Count>1)
+                foreach(var window in session.Windows.Skip(1).ToArray())
+                    ActionItem("Перенести в окно · "+FolderLabel(window.Pref.Folder),()=>TransferProject(path,window));
             ActionItem("Копировать путь",()=>Clipboard.SetText(path));
             ActionItem("Закрыть проект",()=>CloseProject(path));
             tab.ContextMenu=menu;
@@ -209,28 +216,20 @@ public partial class MainWindow
     internal void PinProject(string path)
     {
         var list=Pref.OpenProjects;
-        if(!list.Remove(path))return;
-        if(Pinned(path))Pref.PinnedProjects.RemoveAll(p=>SameFolder(p,path));
-        else Pref.PinnedProjects.Add(path);
-        list.Insert(Pref.PinnedProjects.Count-(Pinned(path)?1:0),path);
+        if(!ownedProjects.Contains(path)||!list.Remove(path))return;
+        var wasPinned=Pinned(path);
+        if(wasPinned)Pref.PinnedProjects.RemoveAll(p=>SameFolder(p,path));
+        list.Insert(Pref.PinnedProjects.Count,path);
+        if(!wasPinned)Pref.PinnedProjects.Add(path);
         RenderProjects();Flush();
     }
 
     internal void CloseProject(string path)
     {
-        var list=Pref.OpenProjects;
-        int index=list.FindIndex(p=>SameFolder(p,path));
-        if(index<0)return;
-        var current=SameFolder(Pref.Folder,path);
-        if(current)SaveProject();
-        list.RemoveAt(index);Pref.PinnedProjects.RemoveAll(p=>SameFolder(p,path));
-        if(current)
-        {
-            Pref.Folder=list.Count==0?"":list[Math.Min(index,list.Count-1)];
-            LoadProject();
-        }
-        else RenderProjects();
+        if(!ownedProjects.Contains(path))return;
+        ReleaseProject(path,true);
         Flush();
+        if(!HasProject&&this!=session.Main){Close();return;}
         if(Pages.Any(d=>d.Busy&&SameFolder(d.Folder,path)))Info("Агент продолжает работу. Открыть диспетчер · Ctrl+M");
     }
 
@@ -243,14 +242,13 @@ public partial class MainWindow
     internal void MoveProject(string path,string neighbor,bool after)
     {
         var list=Pref.OpenProjects;
-        if(path==neighbor||!list.Contains(neighbor)||!list.Remove(path))return;
+        if(path==neighbor||!ownedProjects.Contains(path)||!ownedProjects.Contains(neighbor)||!list.Remove(path))return;
         var split=list.Count(Pinned);
         var index=list.IndexOf(neighbor)+(after?1:0);
         list.Insert(Pinned(path)?Math.Min(index,split):Math.Max(index,split),path);
         RenderProjects();Flush();
     }
 
-    sealed record ProjectDrag(MainWindow Source,string Folder);
     void AttachProjectDrag(Border tab,Button button,string path)
     {
         Point? start=null;
@@ -262,19 +260,8 @@ public partial class MainWindow
             if(Math.Abs(delta.X)<SystemParameters.MinimumHorizontalDragDistance&&
                 Math.Abs(delta.Y)<SystemParameters.MinimumVerticalDragDistance)return;
             start=null;button.ReleaseMouseCapture();
-            DragDrop.DoDragDrop(tab,new DataObject(typeof(ProjectDrag),new ProjectDrag(this,path)),DragDropEffects.Move);
+            DragProject(tab,path);
         };
-        tab.AllowDrop=true;
-        tab.DragOver+=(_,e)=>{
-            if(e.Data.GetData(typeof(ProjectDrag)) is not ProjectDrag drag||drag.Source!=this)return;
-            e.Handled=true;e.Effects=DragDropEffects.Move;
-            tab.BorderBrush=Paint("Brand");
-        };
-        tab.DragLeave+=(_,_)=>tab.BorderBrush=SameFolder(Pref.Folder,path)?Paint("Brand"):Brushes.Transparent;
-        tab.Drop+=(_,e)=>{
-            if(e.Data.GetData(typeof(ProjectDrag)) is not ProjectDrag drag||drag.Source!=this)return;
-            e.Handled=true;e.Effects=DragDropEffects.Move;
-            MoveProject(drag.Folder,path,e.GetPosition(tab).X>tab.ActualWidth/2);
-        };
+        EnableProjectDrop(tab,path);
     }
 }

@@ -8,7 +8,7 @@ namespace VibeCoder;
 
 internal sealed class Tray : IDisposable
 {
-    readonly Window host;
+    readonly MainWindow host;
     readonly Drawing.Icon icon;
     readonly Forms.NotifyIcon notify;
     internal ContextMenu Menu {get;}=new(){Placement=PlacementMode.MousePoint};
@@ -18,7 +18,7 @@ internal sealed class Tray : IDisposable
     bool closed;
     Action? onNotice;
 
-    public Tray(Window host)
+    public Tray(MainWindow host)
     {
         this.host=host;
         icon=Drawing.Icon.ExtractIcon(Environment.ProcessPath!,0,smallIcon:true)??(Drawing.Icon)Drawing.SystemIcons.Application.Clone();
@@ -33,7 +33,7 @@ internal sealed class Tray : IDisposable
         Item("Открыть VibeCoder","\uE8A7",Show);
         Item("Скрыть в трей","\uE74B",Hide);
         Menu.Items.Add(new Separator());
-        Item("Выход","\uE8BB",()=>{Show();host.Close();});
+        Item("Выход","\uE8BB",()=>{Show();host.ExitSession();});
         Menu.Opened+=(_,_)=>{
             // The main window may be hidden. Give the popup focus for Escape and outside clicks.
             if(PresentationSource.FromVisual(Menu) is HwndSource source)SetForegroundWindow(source.Handle);
@@ -63,12 +63,12 @@ internal sealed class Tray : IDisposable
     {
         if(closed||!host.IsVisible||!host.IsEnabled)return;
         if(host.WindowState!=WindowState.Minimized)last=host.WindowState;
-        host.Hide();
+        foreach(var window in host.ProjectWindows.ToArray())window.Hide();
     }
     public void Show()
     {
         if(closed)return;
-        host.Show();
+        foreach(var window in host.ProjectWindows.ToArray())if(!window.IsVisible)window.Show();
         if(host.WindowState==WindowState.Minimized)host.WindowState=last;
         host.Activate();
         host.Focus();

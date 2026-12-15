@@ -7,8 +7,13 @@ public partial class MainWindow
     void ShowSettings(bool jira=false,string? apiAgent=null)
     {
         if(new SettingsWindow(this,jira,apiAgent).ShowDialog()!=true)return;
-        catalogs.Clear();lookups.Clear();
-        SaveProject();ApplyTheme();LoadProject();Info("Параметры сохранены");
+        foreach(var window in session.Windows.ToArray())
+        {
+            window.Pref.UseSettings(Pref);
+            window.catalogs.Clear();window.lookups.Clear();
+            window.SaveProject();window.ApplyTheme();window.LoadProject();
+        }
+        Flush();Info("Параметры сохранены");
     }
 
     async void SyncJira(object s,RoutedEventArgs e)

@@ -5,6 +5,16 @@ namespace VibeCoder;
 
 internal static partial class SelfTest
 {
+    sealed class ProjectAgent : IAgent
+    {
+        internal readonly TaskCompletionSource Release=new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public async Task Run(Turn turn)
+        {
+            await Release.Task.WaitAsync(turn.Cancel);
+            turn.Append("Готово в "+turn.Settings.Folder);
+        }
+    }
+
     static async Task ProjectChecks(MainWindow w,CancellationToken cancel)
     {
         async Task Layout()
@@ -41,7 +51,7 @@ internal static partial class SelfTest
         Check(w.Pref.Category=="chats"&&w.CurrentPage?.Kind==Kind.Guide,"previous Git view does not steal focus");
         w.Switch(a);await Layout();
         Check(w.CurrentPage==chat&&w.Pref.Category=="chats"&&w.Search.Text=="навигация"&&
-            Math.Abs(w.Sidebar.ActualWidth-308)<2,"active document, filter and sidebar size restored");
+            Math.Abs(w.Sidebar.ActualWidth-308)<2,$"active document, filter and sidebar size restored ({w.CurrentPage?.Title}, {w.Pref.Category}, {w.Search.Text}, {w.Sidebar.ActualWidth})");
         Check(w.Dock.Layout.Descendents().OfType<LayoutDocumentPane>().Count()==2&&chat.Draft=="Проверить вкладки проектов",
             "independent project split and draft");
         w.Switch(b);await Layout();
@@ -83,5 +93,78 @@ internal static partial class SelfTest
         Check(w.Pref.OpenProjects.Contains(a)&&w.Pref.PinnedProjects.Contains(a),"pin survives project switches");
         running.Busy=false;waiting.Status="Ответ готов";
         w.Switch(a);await Layout();
+        await ProjectWindowChecks(w,a,b,c,chat,note,issue,cancel);
+    }
+
+    static async Task ProjectWindowChecks(MainWindow w,string a,string b,string c,PageState chat,PageState note,PageState issue,CancellationToken cancel)
+    {
+        async Task Layout()
+        {
+            await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
+            w.UpdateLayout();
+            await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
+        }
+        static LayoutDocument Doc(MainWindow window,string id)=>window.Dock.Layout.Descendents().OfType<LayoutDocument>().Single(x=>x.ContentId==id);
+        static bool Accepts(MainWindow window,LayoutDocument doc)
+        {
+            var args=new AvalonDock.ContentDockingEventArgs(doc);
+            window.CheckDockOwner(window.Dock,args);
+            return !args.Cancel;
+        }
+        var agent=new ProjectAgent();
+        chat.Draft="Проверить вкладки проектов";
+        var task=w.Send(chat,agent);
+        var detached=w.DetachProject(a);await Layout();
+        Check(detached!=w&&detached.IsVisible&&detached.Pref.Folder==a&&w.Pref.Folder!=a&&
+            detached.WindowProjects.Single()==a&&!w.WindowProjects.Contains(a),"detached project gets an independent full window");
+        Check(detached.AgentTools.IsVisible&&detached.SidebarBody.IsVisible&&detached.Dock!=w.Dock&&
+            detached.Dock.Layout.Descendents().OfType<LayoutDocumentPane>().Count()==2,"detached window retains shell and split");
+        await Capture(detached,"project-detached");
+        Check(chat.Busy&&!task.IsCompleted&&detached.Pages==w.Pages,"detaching leaves agent active with shared state");
+        w.Switch(b);w.Open(issue);await Layout();
+        var moving=Doc(detached,note.Id);
+        var floating=detached.Dock.CreateFloatingWindow(moving,false);
+        floating.ShowActivated=false;floating.ShowInTaskbar=false;
+        floating.Left=-11000;floating.Top=-11000;floating.Show();await Layout();
+        Check(moving.IsFloating&&!Accepts(w,moving)&&Accepts(detached,moving),"floating document rejected by other project but accepted by owner");
+        moving.Dock();await Layout();
+        Check(!moving.IsFloating&&Doc(detached,note.Id)==moving&&w.Lookup(note.Id)==null,"native redock in original window only");
+        w.Open(chat);await Layout();
+        Check(w.Pref.Folder==b&&w.CurrentPage==issue&&detached.CurrentPage==chat,"cross-project navigation routes to the owner window");
+        detached.Open(detached.Lookup("git")!);w.Open(w.Lookup("git")!);await Layout();
+        Check(!Accepts(w,Doc(detached,"git"))&&!Accepts(detached,Doc(w,"git")),"same-ID repository tabs cannot cross projects");
+        detached.Open(note);await Layout();
+        var childAgent=new ProjectAgent();
+        var childChat=detached.Chat("Kimi","Второй агент","",true);
+        var childTask=detached.Send(childChat,childAgent);
+        detached.TransferProject(a,w);await Layout();
+        Check(!detached.IsVisible&&w.ProjectWindows.Count()==1&&w.Pref.Folder==a&&childChat.Busy,"project returns to main window without cancelling child agent");
+        w.Switch(b);await Layout();
+        agent.Release.SetResult();childAgent.Release.SetResult();
+        await Task.WhenAll(task,childTask).WaitAsync(cancel);
+        Check(chat.History.Last().Text=="Готово в "+a&&childChat.History.Last().Text=="Готово в "+a&&
+            !chat.Busy&&!childChat.Busy,"agents finish in their source project after window transfer");
+        w.Open(note);await Layout();
+        Check(w.Pref.Folder==a&&w.CurrentPage==note,"global navigation switches project before opening tab");
+        var oldManager=w.Dock;
+        var oldTab=Doc(w,note.Id);
+        var oldFloat=w.Dock.CreateFloatingWindow(oldTab,false);
+        oldFloat.ShowActivated=false;oldFloat.ShowInTaskbar=false;
+        oldFloat.Left=-11000;oldFloat.Top=-11000;oldFloat.Show();await Layout();
+        w.Switch(c);await Layout();
+        Check(oldManager!=w.Dock&&!Accepts(w,oldTab)&&!oldFloat.IsVisible,"switch retires old manager and its floating windows");
+        var second=w.DetachProject(a);await Layout();
+        Check(second.Pref.Folder==a&&w.Pref.Folder==c,"detach background project without changing focus");
+        var returned=Doc(second,note.Id);
+        Check(returned.IsFloating&&Accepts(second,returned)&&!Accepts(w,returned),"saved floating tab returns only with its original project");
+        returned.Dock();await Layout();
+        second.Open(note);await Layout();
+        second.Close();await Layout();
+        Check(w.WindowProjects.Contains(a)&&w.ProjectWindows.Count()==1,"closing project window returns tabs to main");
+        foreach(var path in w.WindowProjects.OrderBy(p=>p==w.Pref.Folder).ToArray())w.CloseProject(path);
+        await Layout();
+        Check(w.StartProjects.IsVisible&&!w.Workspace.IsVisible&&w.Pref.OpenProjects.Count==0,"closing final tab opens project chooser");
+        w.Switch(a);await Layout();
+        Check(w.Workspace.IsVisible&&w.CurrentPage==note&&w.Pref.OpenProjects.Count==1,"reopen last project restores saved layout");
     }
 }

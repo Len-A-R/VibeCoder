@@ -123,7 +123,7 @@ internal sealed class ChatPane : DockPanel
         Loaded+=OnLoaded;Unloaded+=OnUnloaded;
     }
     public void FocusInput()=>Dispatcher.InvokeAsync(()=>{
-        if(!browsing&&IsLoaded&&IsVisible&&Window.GetWindow(this) is {IsActive:true} owner&&owner==host)draft.Focus();
+        if(!browsing&&IsLoaded&&IsVisible&&host.CurrentPage==d&&Window.GetWindow(this) is {IsActive:true} owner&&owner==host)draft.Focus();
     },System.Windows.Threading.DispatcherPriority.ContextIdle);
     async void OnLoaded(object s,RoutedEventArgs e)
     {

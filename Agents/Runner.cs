@@ -40,13 +40,13 @@ public partial class MainWindow
         d.Draft="";d.Live="";d.Busy=true;d.Activity="Подключение…";d.Status="Работает";
         var image=d.Attachment;d.Attachment=null;
         d.History.Add(new Entry("Вы",prompt,DateTime.Now,File:image));d.Refresh();Flush();QueueNav();
-        using var cancel=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);d.Stop=cancel;
+        using var cancel=CancellationTokenSource.CreateLinkedTokenSource(session.AgentsLifetime.Token);d.Stop=cancel;
         try
         {
             var handler=testAgent??runners[d.Direct?"API":d.Agent];
-            var turn=new Turn(d,Pref,prompt,cancel.Token,question=>AwaitUser(d,()=>
+            var turn=new Turn(d,Pref.ForFolder(d.Folder),prompt,cancel.Token,question=>session.For(d).AwaitUser(d,()=>
                 {
-                    var w=PromptWindow(d,"Требуется подтверждение",475);
+                    var w=session.For(d).PromptWindow(d,"Требуется подтверждение",475);
                     var panel=new DockPanel{Margin=new Thickness(22)};
                     var actions=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,12,0,0)};
                     actions.Children.Add(Btn("Отклонить",w.Close,"Tile"));
@@ -56,9 +56,9 @@ public partial class MainWindow
                     var details=Box(question,true);details.IsReadOnly=true;details.Margin=new Thickness(0,14,0,0);
                     panel.Children.Add(details);w.Content=panel;
                     return w.ShowDialog()==true;
-                }),id=>{if(!stopping){d.Session=id;Flush();}})
+                }),id=>{if(!session.AgentsLifetime.IsCancellationRequested){d.Session=id;Flush();}})
             {
-                Image=image,Ask=questions=>AwaitUser(d,()=>AskQuestions(d,questions))
+                Image=image,Ask=questions=>session.For(d).AwaitUser(d,()=>session.For(d).AskQuestions(d,questions))
             };
             await handler.Run(turn);
             cancel.Token.ThrowIfCancellationRequested();
@@ -66,11 +66,11 @@ public partial class MainWindow
             if(d.Live.TrimEnd().EndsWith('?'))turn.PendingQuestion=true;
             d.Status=turn.PendingQuestion?"Нужен ответ":"Ответ готов";
             if(!turn.PendingQuestion&&d.Live==""&&d.History.LastOrDefault()?.File==null)d.Add("Система","Завершено без текстового ответа.");
-            Signal(turn.PendingQuestion?SignalEvent.Question:SignalEvent.Finished,d);
+            if(!session.AgentsLifetime.IsCancellationRequested)session.For(d).Signal(turn.PendingQuestion?SignalEvent.Question:SignalEvent.Finished,d);
         }
         catch(Exception ex)
         {
-            if(stopping)return;
+            if(session.AgentsLifetime.IsCancellationRequested)return;
             d.Status=cancel.IsCancellationRequested?"Остановлен":"Ошибка";
             if(d.Direct&&d.Live==""&&d.History.LastOrDefault() is {Role:"Вы"} failed)
                 d.History[^1]=failed with {ExcludeFromApi=true};
@@ -80,11 +80,11 @@ public partial class MainWindow
         }
         finally
         {
-            if(!stopping)
+            if(!session.AgentsLifetime.IsCancellationRequested)
             {
                 if(d.Live!="")d.Add(d.Agent,d.Live);
                 d.Live="";d.Busy=false;d.Activity="";d.Stop=null;Changed(d);Flush();QueueNav();
-                Info(d.Agent+"  ·  "+d.Status+"  ·  "+d.Title);
+                session.For(d).Info(d.Agent+"  ·  "+d.Status+"  ·  "+d.Title);
             }
         }
     }

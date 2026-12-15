@@ -83,9 +83,9 @@ internal static partial class SelfTest
         Check(Headers().Count==0&&Visible().Count==2,"current project dialogs only");
         w.ShowAllHistory();await Layout();
         Press(Group(root));await Layout();
-        Check(Visible().Count==0&&Headers().Count>=3,"project header collapses its dialogs");
+        Check(!Visible().Any(d=>MainWindow.SameFolder(d.Folder,root))&&Headers().Count>=3,"project header collapses its dialogs");
         Press(Group(root));await Layout();
-        Check(Visible().Count==2,"project header expands its dialogs");
+        Check(Visible().Count(d=>MainWindow.SameFolder(d.Folder,root))==2,"project header expands its dialogs");
         Check(Headers().Count>=3&&Visible().Contains(imported),"all projects grouped with current project first");
         Press(w.ChatGroupsButton);await Layout();
         Check(Visible().Count==w.Pages.Count(x=>x.Kind==Kind.Chat),"expand all visible projects");
@@ -124,8 +124,12 @@ internal static partial class SelfTest
         var earlier=Descendants<Button>(w).First(x=>x.IsVisible&&x.Content as string=="‹ Ранее");
         earlier.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Layout();
         Check(Descendants<TextBlock>(w).Any(x=>x.IsVisible&&x.Text=="4–43 из 83"),"long conversation paging");
-        w.Open(report.Chats.Single(x=>x.Archived));await Layout();
-        Check(!Descendants<Button>(w).Any(b=>b.IsVisible&&b.Content as string=="Продолжить"),"no resume for unavailable archive");
+        var archive=report.Chats.Single(x=>x.Archived);
+        w.Open(archive);await Layout();
+        var reader=w.OwnedWindows.Cast<Window>().Single(x=>x.Content is ChatPane pane&&pane.DataContext==archive);
+        Check(w.Pref.Folder==root&&w.Lookup(archive.Id)==null&&!Descendants<Button>(reader).Any(b=>b.IsVisible&&b.Content as string=="Продолжить"),
+            "unavailable archive opens read-only outside current project");
+        reader.Close();
 
         w.SelectCategory("files",false);await Layout();
         TreeViewItem Find(string path)=>w.ExplorerTree.Items.OfType<TreeViewItem>().First(x=>(string)x.Tag==path);

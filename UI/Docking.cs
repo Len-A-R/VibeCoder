@@ -6,9 +6,43 @@ namespace VibeCoder;
 
 public partial class MainWindow
 {
+    internal AvalonDock.DockingManager Dock {get;private set;}=null!;
+    string? dockFolder;
+    int openRequest;
+
+    void CreateDock()
+    {
+        if(dockFolder!=null&&SameFolder(dockFolder,Pref.Folder))return;
+        // Floating documents can only target the manager that created them.
+        // Never reuse a manager for a different project.
+        if(Dock!=null)
+        {
+            Dock.ActiveContentChanged-=ActiveChanged;
+            open.Clear();
+            Dock.Layout=new LayoutRoot();
+            DockHost.Child=null;
+        }
+        dockFolder=Pref.Folder;
+        Dock=(AvalonDock.DockingManager)((DataTemplate)FindResource("ProjectDock")).LoadContent();
+        Dock.Theme=Pref.Dark?new AvalonDock.Themes.Vs2013DarkTheme():new AvalonDock.Themes.Vs2013LightTheme();
+        Dock.ActiveContentChanged+=ActiveChanged;
+        Dock.ContentDocking+=CheckDockOwner;
+        DockHost.Child=Dock;
+    }
+
+    internal void CheckDockOwner(object? sender,AvalonDock.ContentDockingEventArgs e)
+    {
+        // Even special tabs such as "git" may exist in several windows. Match the
+        // document object, not just its ID, before AvalonDock mutates either pane.
+        if(sender!=Dock||e.Content is not LayoutDocument doc||doc.ContentId==null||
+            !open.TryGetValue(doc.ContentId,out var own)||!ReferenceEquals(own,doc)||
+            doc.Content is not FrameworkElement {DataContext:PageState page}||
+            page.Folder!=""&&!SameFolder(page.Folder,Pref.Folder))e.Cancel=true;
+    }
+
     internal PageState? Lookup(string id)=>id switch
     {
-        "home"=>guide,"monitor"=>monitor,"git"=>git,"git-graph"=>graphPage,_=>Pages.Find(x=>x.Id==id)
+        "home"=>guide,"monitor"=>monitor,"git"=>git,"git-graph"=>graphPage,_=>Pages.Find(x=>x.Id==id&&SameFolder(x.Folder,Pref.Folder))
     };
     FrameworkElement View(PageState page)
     {
@@ -54,6 +88,27 @@ public partial class MainWindow
     }
     internal void Open(PageState page)
     {
+        openRequest++;
+        if(page.Folder!=""&&!SameFolder(page.Folder,Pref.Folder))
+        {
+            if(!Directory.Exists(page.Folder))
+            {
+                if(page.ReadOnlyHistory)
+                {
+                    var archive=Dialog(this,page.Title,820,650);
+                    archive.Content=View(page);
+                    if(testing){archive.WindowStartupLocation=WindowStartupLocation.Manual;archive.Left=-12000;}
+                    archive.Show();
+                }
+                else Info("Папка недоступна: "+page.Folder);
+                return;
+            }
+            var owner=session.OwnerOf(page.Folder)??this;
+            owner.Switch(page.Folder);
+            if(owner!=this)owner.ShowProjectWindow();
+            owner.OpenRestored(page);
+            return;
+        }
         if(!open.TryGetValue(page.Id,out var tab))
         {
             var pane=Dock.Layout.Descendents().OfType<LayoutDocumentPane>()
@@ -105,6 +160,7 @@ public partial class MainWindow
             xml.LayoutSerializationCallback+=(_,e)=>{
                 var page=Lookup(e.Model.ContentId);
                 if(page!=null)e.Content=View(page);
+                else e.Cancel=true;
             };
             xml.Deserialize(buffer);
             foreach(var tab in Dock.Layout.Descendents().OfType<LayoutDocument>().ToList())

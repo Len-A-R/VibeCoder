@@ -145,7 +145,7 @@ public partial class MainWindow
         {
             var line=new DockPanel{Margin=new Thickness(0,14,0,0)};
             if(d.Busy)line.Place(Btn("Остановить",()=>d.Stop?.Cancel(),"Tile"),System.Windows.Controls.Dock.Right);
-            line.Place(Btn("Открыть",()=>{Switch(d.Folder);Open(d);},"Tile"),System.Windows.Controls.Dock.Right);
+            line.Place(Btn("Открыть",()=>Open(d),"Tile"),System.Windows.Controls.Dock.Right);
             var details=new StackPanel();
             details.Children.Add(Text(d.Title+"    ·    "+d.Subtitle,14,d.Busy?"Brand":"Ink",true));
             details.Children.Add(Text(d.Folder+"    "+d.Model,12,"Muted"));

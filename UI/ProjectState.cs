@@ -27,11 +27,12 @@ public partial class MainWindow
     void LoadProject(bool startup=false)
     {
         StopExplorer();StopGitList();
+        CreateDock();
         allHistory=false;
         SetProjectVisibility();
         if(!HasProject)
         {
-            autoFetch.Stop();open.Clear();Dock.Layout=new AvalonDock.Layout.LayoutRoot();
+            autoFetch.Stop();
             Pref.Active="";RenderProjects();UpdateNav();return;
         }
         var view=Db.Get(ProjectViewKey) is {} json?JsonSerializer.Deserialize<ProjectView>(json):null;
@@ -54,9 +55,19 @@ public partial class MainWindow
         if(open.ContainsKey(active)&&Lookup(active) is {} page)
         {
             Dock.UpdateLayout();
-            Open(page);
+            OpenRestored(page);
         }
         Pref.Active=CurrentPage?.Id??"";
         UpdateNav();
+    }
+
+    void OpenRestored(PageState page)
+    {
+        Open(page);
+        int request=openRequest;
+        var manager=Dock;
+        Dispatcher.InvokeAsync(()=>{
+            if(!stopping&&manager==Dock&&request==openRequest&&CurrentPage!=page&&open.ContainsKey(page.Id))Open(page);
+        },System.Windows.Threading.DispatcherPriority.ContextIdle);
     }
 }

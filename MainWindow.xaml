@@ -149,6 +149,10 @@
     </ControlTemplate.Triggers>
    </ControlTemplate></Setter.Value></Setter>
   </Style>
+  <DataTemplate x:Key="ProjectDock">
+   <ad:DockingManager Background="{DynamicResource Rail}" DocumentPaneControlStyle="{StaticResource Pane}"
+                      DocumentTitleTemplate="{StaticResource TabLabel}" AllowMixedOrientation="True"/>
+  </DataTemplate>
  </Window.Resources>
  <Grid Background="{DynamicResource Rail}">
   <Grid.RowDefinitions><RowDefinition Height="62"/><RowDefinition/><RowDefinition Height="28"/></Grid.RowDefinitions>
@@ -262,8 +266,7 @@
     </DockPanel>
    </Border>
    <GridSplitter x:Name="Divider" Grid.Column="2" Background="Transparent" HorizontalAlignment="Stretch" ResizeBehavior="PreviousAndNext"/>
-   <ad:DockingManager Grid.Column="3" x:Name="Dock" Background="{DynamicResource Rail}" DocumentPaneControlStyle="{StaticResource Pane}"
-                      DocumentTitleTemplate="{StaticResource TabLabel}" AllowMixedOrientation="True" ActiveContentChanged="ActiveChanged"/>
+   <Border Grid.Column="3" x:Name="DockHost"/>
   </Grid>
   <Grid Grid.Row="1" x:Name="StartProjects" Visibility="Collapsed">
    <StackPanel MaxWidth="530" VerticalAlignment="Center" Margin="20">

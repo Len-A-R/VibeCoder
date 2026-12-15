@@ -73,6 +73,21 @@ public sealed partial class PageState : ObservableObject
 
 public sealed class Preferences
 {
+    // Windows share the project lists, CLI paths and history groups, but navigate independently.
+    internal Preferences ForFolder(string folder)
+    {
+        var copy=(Preferences)MemberwiseClone();
+        copy.Folder=folder;
+        return copy;
+    }
+
+    internal void UseSettings(Preferences source)
+    {
+        Jira=source.Jira;JiraAuth=source.JiraAuth;User=source.User;Jql=source.Jql;
+        Dark=source.Dark;AccentColor=source.AccentColor;
+        OnQuestion=source.OnQuestion;OnFinished=source.OnFinished;
+    }
+
     public string Folder { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     public List<string> Projects { get; set; } = [];
     public List<string> OpenProjects { get; set; } = [];
