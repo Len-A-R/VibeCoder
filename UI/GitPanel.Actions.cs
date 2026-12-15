@@ -15,7 +15,7 @@ internal partial class GitPanel
     void UpdateButtons()
     {
         if(!IsInitialized)return;
-        bool ready=status!=null&&!busy&&loading==null;
+        bool ready=status!=null&&!busy&&loading==null&&!host.GitRunning;
         bool full=ready&&status!.Truncated==false;
         RefreshButton.IsEnabled=!busy;
         Stage.IsEnabled=ready&&Working.SelectedItem!=null;
@@ -51,7 +51,7 @@ internal partial class GitPanel
 
     async void ChangeIndex(List<GitChange> files,bool undo)
     {
-        if(busy||loading!=null||files.Count==0)return;
+        if(busy||host.GitRunning||loading!=null||files.Count==0)return;
         if(files.Any(f=>f.Group==GitGroup.Conflict)&&MessageBox.Show(host,
             "В списке есть конфликты. Отметить их решёнными и добавить файлы в индекс?",
             "Конфликты Git",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;

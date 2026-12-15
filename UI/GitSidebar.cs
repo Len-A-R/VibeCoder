@@ -79,6 +79,7 @@ public partial class MainWindow
     void ShowGitList(string term)
     {
         if(gitFolder!=Pref.Folder)_=LoadGitList(Pref.Folder);
+        GitToolbar.IsEnabled=gitStatus!=null&&!GitRunning;
         var state=(gitStatus,gitRefs,term,Pref.Dark,gitMessage);
         if(gitRendered!=state)
         {
@@ -240,7 +241,13 @@ public partial class MainWindow
         {
             var section=GitNode(roots,"Отложенные","stash","stash",count:stash.Count,tip:"Отложенные изменения · git stash");
             if(stash.Count>0)GitChildren(section,"stash",false,filter,nodes=>{
-                foreach(var item in stash)GitNode(nodes,item.Name,"stash",item,()=>OpenGraph(item));
+                foreach(var item in stash)
+                {
+                    var node=GitNode(nodes,item.Name,"stash",item,()=>OpenGraph(item));
+                    var apply=new MenuItem{Header="Применить и оставить в списке"};
+                    apply.Click+=(_,_)=>RunGitAction("Apply",item);
+                    node.ContextMenu=new ContextMenu{Items={apply}};
+                }
             });
         }
         var modules=refs.Modules.Where(m=>Match(Path.GetFileName(m))).ToList();

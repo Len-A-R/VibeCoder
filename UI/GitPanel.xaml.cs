@@ -18,6 +18,8 @@ internal partial class GitPanel : UserControl
     readonly HashSet<string> folded=[];
     CancellationTokenSource? loading,preview;
     bool building,busy,whole;
+    internal bool IsBusy=>busy;
+    internal void UpdateAvailability()=>UpdateButtons();
     internal GitPanel(MainWindow owner,string folder,CancellationToken cancel)
     {
         host=owner;this.folder=folder;lifetime=cancel;

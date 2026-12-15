@@ -1,0 +1,67 @@
+using System.Text.RegularExpressions;
+using static VibeCoder.MainWindow;
+
+namespace VibeCoder;
+
+internal static class GitOperations
+{
+    internal record Branch(string Local,string Head,string Remote,string Upstream,string PushRemote,string[] Servers);
+
+    internal static async Task<Branch> Current(string folder,CancellationToken cancel)
+    {
+        var servers=(await GitRead(folder,cancel,"remote")).Split(['\r','\n'],StringSplitOptions.RemoveEmptyEntries);
+        if(servers.Length==0)throw new IOException("В репозитории нет удалённых серверов.");
+        var refs=await GitRead(folder,cancel,"for-each-ref",
+            "--format=%(HEAD)%00%(refname:strip=2)%00%(objectname)%00%(upstream:remotename)%00%(upstream:remoteref)%00%(push:remotename)","refs/heads");
+        var current=refs.Split('\n').FirstOrDefault(s=>s.StartsWith("*\0"))?.TrimEnd('\r').Split('\0');
+        if(current is not {Length:6})throw new IOException("Выберите локальную ветку с коммитами.");
+        string upstream=current[4].StartsWith("refs/heads/")?current[4][11..]:current[1];
+        return new(current[1],current[2],current[3],upstream,current[5],servers);
+    }
+
+    internal static async Task Transfer(string folder,Branch branch,bool push,string server,string target,bool track,CancellationToken cancel)
+    {
+        var now=await Current(folder,cancel);
+        if(now.Local!=branch.Local||now.Head!=branch.Head)
+            throw new IOException("Текущая ветка или её последний коммит изменились. Проверьте ветку и повторите операцию.");
+        if(!now.Servers.Contains(server))throw new IOException("Удалённый сервер больше не настроен.");
+        var destination="refs/heads/"+target;
+        if(target.Length==0||target.StartsWith('-'))throw new IOException("Укажите имя удалённой ветки.");
+        try{await GitRead(folder,cancel,"check-ref-format",destination);}
+        catch(IOException){throw new IOException("Недопустимое имя удалённой ветки.");}
+        if(push)
+        {
+            var args=new List<string>{"push","--porcelain","--no-force","--no-follow-tags"};
+            if(track)args.Add("--set-upstream");
+            args.AddRange(["--",server,"refs/heads/"+branch.Local+":"+destination]);
+            await GitRead(folder,cancel,args.ToArray());
+        }
+        else await GitRead(folder,cancel,"pull","--ff-only","--no-rebase","--no-autostash","--",server,destination);
+    }
+
+    internal static async Task Fetch(string folder,CancellationToken cancel)
+    {
+        if(string.IsNullOrWhiteSpace(await GitRead(folder,cancel,"remote")))
+            throw new IOException("В репозитории нет удалённых серверов.");
+        await GitRead(folder,cancel,"fetch","--all");
+    }
+
+    internal static async Task<bool> Stash(string folder,string message,bool untracked,CancellationToken cancel)
+    {
+        var args=new List<string>{"stash","push"};
+        if(untracked)args.Add("--include-untracked");
+        if(!string.IsNullOrWhiteSpace(message))args.AddRange(["--message",message.Trim()]);
+        var before=await GitRead(folder,cancel,"stash","list","-1","--format=%H");
+        await GitRead(folder,cancel,args.ToArray());
+        return before!=await GitRead(folder,cancel,"stash","list","-1","--format=%H");
+    }
+
+    internal static Task Apply(string folder,GitTarget stash,CancellationToken cancel)=>
+        GitRead(folder,cancel,"stash","apply",stash.Revision);
+
+    internal static string Error(Exception ex)
+    {
+        var message=Regex.Replace(ex.Message.Trim(),@"(?i)(https?|ssh|git)://[^\s'""<>]+","[сервер]");
+        return message.Length==0?"Git не завершил операцию. Проверьте состояние репозитория.":message;
+    }
+}

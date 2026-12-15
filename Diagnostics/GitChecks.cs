@@ -149,6 +149,7 @@ internal static partial class SelfTest
         w.Sidebar.Width=new GridLength(w.Sidebar.MinWidth);
         await Expect(()=>graph.Commits.Items.Count==GitHistory.Batch,"graph refresh after changing theme");
         await Capture(w,"git-graph-dark");
+        await GitOperationsChecks(w,cancel);
         await LocalChangesChecks(w,cancel);
         Press(w.CategoryAction);
         w.Switch(App.DataDir);

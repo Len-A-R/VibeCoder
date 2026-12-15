@@ -109,7 +109,7 @@ internal static partial class SelfTest
     public static async Task Check(MainWindow w)
     {
         File.WriteAllText(Path.Combine(Out,"test-output.txt"),"");
-        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(100));
         var cancel=timeout.Token;
         await Capture(w,"start");
         Check(w.Dock.Layout!=null,"WPF startup");
@@ -118,6 +118,7 @@ internal static partial class SelfTest
         if(Environment.GetCommandLineArgs().Contains("--signals-only")){await SignalChecks(w);return;}
         if(Environment.GetCommandLineArgs().Contains("--access-only")){await AccessChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--git-only")){await GitChecks(w,cancel);return;}
+        if(Environment.GetCommandLineArgs().Contains("--git-actions-only")){await GitOperationsChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--models-only")){await ModelChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--history-only")){await HistoryChecks(w);return;}
         if(Environment.GetCommandLineArgs().Contains("--notes-only")){await NoteImageChecks(w);return;}

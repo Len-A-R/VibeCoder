@@ -136,6 +136,7 @@ public partial class MainWindow
         ExplorerTree.Visibility=cat=="files"?Visibility.Visible:Visibility.Collapsed;
         CollapseFiles.Visibility=cat=="files"?Visibility.Visible:Visibility.Collapsed;
         GitTree.Visibility=cat=="git"?Visibility.Visible:Visibility.Collapsed;
+        GitToolbar.Visibility=GitTree.Visibility;
         ListScroll.Visibility=cat is "files" or "git"?Visibility.Collapsed:Visibility.Visible;
         if(cat=="files")Placeholder.Text="Найти файл или папку";
         if(cat=="git")Placeholder.Text="Ветки, теги и файлы";
