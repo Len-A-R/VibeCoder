@@ -155,7 +155,7 @@ internal partial class GitGraph : UserControl
             var result=await GitHistory.Details(folder,commit.Hash,token);
             if(token.IsCancellationRequested)return;
             FilesLabel.Text="Файлы  ·  "+result.Files.Count;
-            description=result.Message+"\n\n"+commit.Hash;
+            description=result.Message+"\n\n"+(commit.Labels.Details==""?"":commit.Labels.Details+"\n")+commit.Hash;
             if(commit.Parents.Length>0)description+="\nРодители   "+string.Join("   ",commit.Parents.Select(p=>p[..8]));
             ShowBody(description,false);
             Files.ItemsSource=result.Files;

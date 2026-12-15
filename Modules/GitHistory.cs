@@ -2,12 +2,35 @@ namespace VibeCoder;
 
 internal record GitTarget(string Name,string Revision);
 internal record GitLine(int From,int To,int Color,bool FromCommit);
-internal record GitCommit(string Hash,string[] Parents,DateTime Time,string Author,string Refs,string Subject)
+internal record GitLabels(string Local,string Remote,string Details,bool IsHead,bool Compact)
+{
+    public static GitLabels Parse(string decorations)
+    {
+        List<string> local=[],remote=[],other=[];
+        bool head=false;
+        // Full ref names distinguish a local branch named origin/x from a remote-tracking ref.
+        foreach(var name in decorations.Split(", ",StringSplitOptions.RemoveEmptyEntries))
+        {
+            if(name.StartsWith("HEAD -> refs/heads/")){head=true;local.Insert(0,name[19..]);}
+            else if(name=="HEAD"){head=true;local.Insert(0,name);}
+            else if(name.StartsWith("refs/heads/"))local.Add(name[11..]);
+            else if(name.StartsWith("refs/remotes/"))remote.Add(name[13..]);
+            else if(name.StartsWith("tag: refs/tags/"))other.Add("◆ "+name[15..]);
+            else other.Add(name=="refs/stash"?"stash":name);
+        }
+        if(remote.Count>1)remote.RemoveAll(n=>n.EndsWith("/HEAD",StringComparison.Ordinal));
+        var details=string.Join(", ",local.Concat(remote).Concat(other));
+        bool compact=remote.Count==1&&local.Contains(remote[0][(remote[0].IndexOf('/')+1)..]);
+        return new(string.Join(", ",local.Concat(other)),string.Join(", ",remote),details,head,compact);
+    }
+}
+
+internal record GitCommit(string Hash,string[] Parents,DateTime Time,string Author,GitLabels Labels,string Subject)
 {
     public string ShortHash=>Hash[..8];
     public string Date=>Time.ToString("dd.MM.yy  HH:mm");
-    public string Description=>$"{Subject}\n{Author}  ·  {Time:g}\n{Hash}"+(Refs==""?"":"\n"+Refs);
-    public bool IsHead=>Refs=="HEAD"||Refs.StartsWith("HEAD → ")||Refs.StartsWith("HEAD, ");
+    public string Description=>$"{Subject}\n{Author}  ·  {Time:g}\n{Hash}"+(Labels.Details==""?"":"\n"+Labels.Details);
+    public bool IsHead=>Labels.IsHead;
     public bool IsMerge=>Parents.Length>1;
     public int Lane {get;set;}
     public int Color {get;set;}
@@ -61,10 +84,8 @@ internal static class GitHistory
         var result=new List<GitCommit>();
         for(int i=0;i+6<fields.Length;i+=6)
         {
-            var refs=fields[i+4].Replace("refs/heads/","").Replace("refs/remotes/","")
-                .Replace("tag: refs/tags/","◆ ").Replace("HEAD -> ","HEAD → ").Replace("refs/stash","stash");
             result.Add(new(fields[i],fields[i+1].Split(' ',StringSplitOptions.RemoveEmptyEntries),
-                DateTimeOffset.FromUnixTimeSeconds(long.Parse(fields[i+2])).LocalDateTime,fields[i+3],refs,fields[i+5]));
+                DateTimeOffset.FromUnixTimeSeconds(long.Parse(fields[i+2])).LocalDateTime,fields[i+3],GitLabels.Parse(fields[i+4]),fields[i+5]));
         }
         if(fields[^1]!="")throw new IOException("Слишком большой объём данных в истории Git.");
         return result;

@@ -43,6 +43,17 @@ internal static partial class SelfTest
         w.Switch(repo);
         w.SelectCategory("git",false);
         await Wait(()=>w.GitToolbar.IsVisible&&w.GitToolbar.IsEnabled&&w.GitTree.Items.OfType<TreeViewItem>().Any(n=>n.Tag as string=="remote"),"Git toolbar on repository");
+        var graph=(GitGraph)w.Dock.ActiveContent;
+        await Wait(()=>graph.Commits.SelectedItem is GitCommit {IsHead:true,Labels:{Remote:"origin/main",Compact:true}},
+            "shared local and remote tip retains both markers");
+        await Capture(w,"git-same-tip");
+        bool Marker(string name,GitCommit row)=>Descendants<FrameworkElement>(graph.Commits)
+            .Any(e=>e.Name==name&&ReferenceEquals(e.DataContext,row)&&e.IsVisible&&e.ActualWidth>0);
+        var shared=(GitCommit)graph.Commits.SelectedItem;
+        Check(Marker("RemoteBadge",shared)&&Marker("CurrentBranch",shared)&&!Marker("RemoteName",shared)&&
+            shared.Labels.Local.Contains("◆ v1"),"cloud and check mark on same row keep tags");
+        var localOnly=GitLabels.Parse("refs/heads/origin/topic, tag: refs/tags/origin/test");
+        Check(localOnly.Remote==""&&localOnly.Local.Contains("origin/topic"),"local names resembling remotes have no cloud");
         var server=GitItem(w.GitTree,"remote/origin");
         var menu=TreeCommands(server);
         CaptureTreeMenu(server,"remote");
@@ -55,6 +66,12 @@ internal static partial class SelfTest
         w.GitFetch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(w.GitRunning&&!w.GitToolbar.IsEnabled,"one Git action at a time");
         await Wait(()=>!w.GitRunning&&w.GitToolbar.IsEnabled,"Fetch refreshes sidebar");
+        await Wait(()=>graph.Commits.Items.Count==2&&graph.Commits.SelectedItem is GitCommit {IsHead:true},"graph refreshed after Fetch");
+        await Capture(w,"git-behind");
+        var remoteTip=graph.Commits.Items.Cast<GitCommit>().Single(c=>c.Labels.Remote=="origin/main");
+        var localTip=graph.Commits.Items.Cast<GitCommit>().Single(c=>c.IsHead);
+        Check(Marker("RemoteBadge",remoteTip)&&Marker("RemoteName",remoteTip)&&!Marker("RemoteBadge",localTip)&&
+            Marker("CurrentBranch",localTip),"Fetch separates remote and local markers");
         Check(await Git(repo,"rev-parse","origin/main")==await Git(peer,"rev-parse","HEAD")&&
             File.ReadAllText(Path.Combine(repo,"file.txt"))=="initial","Fetch updates refs without changing working files");
         await GitOperations.Transfer(repo,branch,false,"origin","main",false,cancel);
