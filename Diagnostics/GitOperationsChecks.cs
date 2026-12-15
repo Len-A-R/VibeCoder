@@ -112,9 +112,12 @@ internal static partial class SelfTest
         }
         Check(!GitOperations.Error(new IOException("https://test:dummy@example.test/path")).Contains("dummy"),"Git errors omit credentials");
         w.CategoryAction.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        await Wait(()=>w.GitToolbar.IsEnabled,"Git toolbar refresh completed");
+        await Wait(()=>w.GitToolbar.IsEnabled&&w.GitTree.Items.OfType<TreeViewItem>().Any(n=>n.Tag as string=="tags"),"Git toolbar refresh completed");
         await Capture(w,"git-toolbar");
         await CheckTagMenu(w,Wait);
+        await RebaseChecks(w,repo,cancel);
+        w.CategoryAction.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Wait(()=>w.GitTree.Items.OfType<TreeViewItem>().Any(n=>n.Tag as string=="modules"),"tree refresh after rebase");
         Check(!TreeCommands(GitItem(w.GitTree,"modules"))[1].IsEnabled,"empty module group disables update");
         var sub=Path.Combine(repo,"Module A");
         await Git(repo,"clone","-q",remote,sub);

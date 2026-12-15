@@ -33,6 +33,8 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if(e.Args.Length==2&&e.Args[0] is "--git-sequence-editor" or "--git-message-editor")
+        {GitRebaseEditor.Start(this,e.Args);return;}
         bool testing=e.Args.Contains("--self-test");
         if(testing)DataDir=Path.Combine(Path.GetTempPath(),"VibeCoder-test-"+Guid.NewGuid().ToString("N"));
         if(!testing)

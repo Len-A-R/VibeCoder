@@ -4,7 +4,7 @@ public partial class MainWindow
 {
     sealed record GitRefs(List<GitTarget> Branches,List<GitTarget> Remotes,List<GitTarget> Tags,
         List<GitTarget> Stashes,string[] Servers,List<string> Modules,bool Truncated,
-        Dictionary<string,string> Upstreams);
+        Dictionary<string,string> Upstreams,bool Rebasing,bool Merging);
 
     static async Task<GitRefs> ReadGitRefs(string folder,CancellationToken cancel)
     {
@@ -48,6 +48,9 @@ public partial class MainWindow
                     modules.Add(full);
             }
         }
-        return new(branches,remotes,tags,stashes,servers,modules,raw.Length>=1_000_000||stash.Length>=1_000_000,upstreams);
+        var gitPath=(await GitRead(root,cancel,"rev-parse","--absolute-git-dir")).TrimEnd('\r','\n');
+        return new(branches,remotes,tags,stashes,servers,modules,raw.Length>=1_000_000||stash.Length>=1_000_000,upstreams,
+            Directory.Exists(Path.Combine(gitPath,"rebase-merge"))||Directory.Exists(Path.Combine(gitPath,"rebase-apply")),
+            File.Exists(Path.Combine(gitPath,"MERGE_HEAD")));
     }
 }

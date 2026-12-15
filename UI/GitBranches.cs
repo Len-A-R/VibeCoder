@@ -22,6 +22,7 @@ public partial class MainWindow
 
     void BranchGroupMenu(TreeMenu menu)
     {
+        ProgressMenu(menu);
         NewBranchCommand(menu,null);
         TagCommand(menu,null);
     }
@@ -83,7 +84,8 @@ public partial class MainWindow
             await GitOperations.RequireHead(root,status.Branch,status.Head,cancel);
             await GitRead(root,cancel,"merge","--no-edit","--",target.Revision);
             return true;
-        },attached&&!current);
+        },attached&&!current&&!refs.Rebasing&&!refs.Merging);
+        RebaseMenu(menu,target,status,current,attached&&!refs.Rebasing&&!refs.Merging);
         menu.Line();
         NewBranchCommand(menu,target);
         TagCommand(menu,target);
