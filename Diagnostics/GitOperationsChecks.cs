@@ -47,6 +47,8 @@ internal static partial class SelfTest
         await Wait(()=>graph.Commits.SelectedItem is GitCommit {IsHead:true,Labels:{Remote:"origin/main",Compact:true}},
             "shared local and remote tip retains both markers");
         await Capture(w,"git-same-tip");
+        Check(graph.SyncBadge.IsVisible&&graph.SyncBadge.DataContext is GitTracking {Local:"main",Remote:"origin/main",Ahead:0,Behind:0}
+              &&graph.Ahead.Text=="↑ 0"&&graph.Behind.Text=="↓ 0","graph shows zero counts when tips match");
         bool Marker(string name,GitCommit row)=>Descendants<FrameworkElement>(graph.Commits)
             .Any(e=>e.Name==name&&ReferenceEquals(e.DataContext,row)&&e.IsVisible&&e.ActualWidth>0);
         var shared=(GitCommit)graph.Commits.SelectedItem;
@@ -68,6 +70,8 @@ internal static partial class SelfTest
         await Wait(()=>!w.GitRunning&&w.GitToolbar.IsEnabled,"Fetch refreshes sidebar");
         await Wait(()=>graph.Commits.Items.Count==2&&graph.Commits.SelectedItem is GitCommit {IsHead:true},"graph refreshed after Fetch");
         await Capture(w,"git-behind");
+        await Wait(()=>graph.Behind.Text=="↓ 1"&&graph.Ahead.Text=="↑ 0"&&
+              Descendants<TextBlock>(w.GitTree).Any(t=>t.Text=="↓1  ✓"),"behind count updates after Fetch in graph and tree");
         var remoteTip=graph.Commits.Items.Cast<GitCommit>().Single(c=>c.Labels.Remote=="origin/main");
         var localTip=graph.Commits.Items.Cast<GitCommit>().Single(c=>c.IsHead);
         Check(Marker("RemoteBadge",remoteTip)&&Marker("RemoteName",remoteTip)&&!Marker("RemoteBadge",localTip)&&
@@ -99,6 +103,8 @@ internal static partial class SelfTest
         await GitOperations.Track(repo,"feature/view",null,cancel);
         feature=await GitOperations.Current(repo,cancel,"feature/view");
         Check(feature.Remote=="","remove upstream");
+        Check(await GitTracking.ForGraph(repo,new GitTarget("feature/view","refs/heads/feature/view"),cancel)==null&&
+            GitTracking.Parse("test","refs/remotes/origin/test","gone")==null,"no false zeroes without a live upstream");
         await GitOperations.Transfer(repo,feature,true,"origin","published",false,cancel);
         Check(await Git(remote,"rev-parse","published")==await Git(repo,"rev-parse","feature/view"),"push selected inactive branch");
         await GitOperations.CreateBranch(repo,"tracking","refs/remotes/origin/published",true,true,cancel);
@@ -120,6 +126,8 @@ internal static partial class SelfTest
         Check(await GitOperations.Stash(repo,"все файлы",true,cancel)&&!File.Exists(untracked)&&
             !await GitOperations.Stash(repo,"empty",false,cancel),"Stash can include new files and handles a clean worktree");
         await Commit(repo,"local");
+        Check(await GitTracking.ForGraph(repo,new GitTarget("main","refs/heads/main"),cancel) is {Ahead:1,Behind:0},
+            "local branch ahead of origin");
         await Commit(peer,"diverged");
         await Git(peer,"push","-q","origin","main");
         branch=await GitOperations.Current(repo,cancel);
@@ -136,6 +144,11 @@ internal static partial class SelfTest
         w.CategoryAction.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await Wait(()=>w.GitToolbar.IsEnabled&&w.GitTree.Items.OfType<TreeViewItem>().Any(n=>n.Tag as string=="tags"),"Git toolbar refresh completed");
         await Capture(w,"git-toolbar");
+        Check(graph.SyncBadge.DataContext is GitTracking {Ahead:1,Behind:1}&&
+              Descendants<TextBlock>(w.GitTree).Any(t=>t.Text=="↑1  ↓1  ✓"),"diverged history shows both counts");
+        Check(await GitTracking.ForGraph(repo,new GitTarget("origin/main","refs/remotes/origin/main"),cancel) is {Ahead:1,Behind:1},
+            "remote branch scope compares its tracked local branch");
+        Check(await GitTracking.ForGraph(repo,new GitTarget("v1","refs/tags/v1"),cancel)==null,"no branch counts for tags");
         await CheckTagMenu(w,Wait);
         await RebaseChecks(w,repo,cancel);
         w.CategoryAction.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

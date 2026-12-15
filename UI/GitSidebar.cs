@@ -114,7 +114,9 @@ public partial class MainWindow
         if(icon!="")row.Place(new Image{Source=TabIcon(icon),Width=15,Height=15,Margin=new Thickness(0,0,7,0)},System.Windows.Controls.Dock.Left);
         if(count!=null||mark!=null||current)
         {
-            var badge=Text(current?"✓":mark??count.ToString()!,12,current?"Brand":color,true);
+            var caption=mark??count?.ToString()??"";
+            if(current)caption=caption==""?"✓":caption+"  ✓";
+            var badge=Text(caption,12,current?"Brand":color,true);
             badge.Margin=new Thickness(6,0,7,0);
             row.Place(badge,System.Windows.Controls.Dock.Right);
         }
@@ -215,11 +217,13 @@ public partial class MainWindow
                     {
                         bool local=target.Revision.StartsWith("refs/heads/");
                         bool tag=target.Revision.StartsWith("refs/tags/");
+                        var tracking=local?refs?.Tracking.GetValueOrDefault(target.Name):null;
                         var node=GitNode(items,group.Key,tag?"tag":"branch",target,()=>{
                             if(tag)UseTag(target.Name);
                             OpenGraph(target);
                         },
-                            tip:target.Name,current:local&&target.Name==status.Branch);
+                            tip:tracking?.Hint??target.Name,current:local&&target.Name==status.Branch,
+                            mark:tracking?.Badge,color:"Brand");
                         if(tag)GitMenu(node,m=>TagMenu(m,target));
                         else if(refs!=null)GitMenu(node,m=>BranchMenu(m,target,refs,status));
                     }

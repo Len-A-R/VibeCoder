@@ -68,6 +68,8 @@ internal partial class GitGraph : UserControl
             DateColumn.Visibility=ActualWidth>=520?Visibility.Visible:Visibility.Collapsed;
             AuthorColumn.Visibility=ActualWidth>=680?Visibility.Visible:Visibility.Collapsed;
             HashColumn.Visibility=ActualWidth>=410?Visibility.Visible:Visibility.Collapsed;
+            Pair.Visibility=ActualWidth>=550?Visibility.Visible:Visibility.Collapsed;
+            Pair.MaxWidth=Math.Clamp(ActualWidth-515,110,310);
         };
         Loaded+=(_,_)=>Reload();
         Unloaded+=(_,_)=>{Stop(ref loading);Stop(ref details);Stop(ref patch);};
@@ -105,6 +107,8 @@ internal partial class GitGraph : UserControl
         All.Visibility=Target==null?Visibility.Collapsed:Visibility.Visible;
         if(!more)
         {
+            SyncBadge.Visibility=Visibility.Collapsed;
+            SyncBadge.DataContext=null;
             Commits.SelectedIndex=-1;
             rows.Clear();lanes=new();
             Details.Visibility=Visibility.Hidden;
@@ -112,7 +116,9 @@ internal partial class GitGraph : UserControl
         Notice.Text=more?"":"Чтение истории…";More.IsEnabled=false;
         try
         {
-            var page=await GitHistory.Read(folder,Target,rows.Count,token);
+            var history=GitHistory.Read(folder,Target,rows.Count,token);
+            if(!more)await Task.WhenAll(history,LoadTracking(token));
+            var page=await history;
             if(token.IsCancellationRequested)return;
             // Repeat one commit across pages to detect refs that moved while browsing.
             if(more)
@@ -138,6 +144,20 @@ internal partial class GitGraph : UserControl
         }
         finally{if(!token.IsCancellationRequested){More.IsEnabled=true;Stop(ref loading);}}
     }
+    async Task LoadTracking(CancellationToken token)
+    {
+        try
+        {
+            var tracking=await GitTracking.ForGraph(folder,Target,token);
+            if(token.IsCancellationRequested||tracking==null)return;
+            SyncBadge.DataContext=tracking;
+            SyncBadge.Visibility=Visibility.Visible;
+            Ahead.Foreground=Paint(tracking.Ahead==0?"Muted":"Green");
+            Behind.Foreground=Paint(tracking.Behind==0?"Muted":"Warning");
+        }
+        catch(IOException){/* A missing upstream must not hide the commit history. */}
+    }
+
     async void CommitSelected(object sender,SelectionChangedEventArgs e)
     {
         Stop(ref details);Stop(ref patch);
