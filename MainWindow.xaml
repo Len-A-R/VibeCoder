@@ -142,7 +142,7 @@
     <ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
    </Grid.ColumnDefinitions>
    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="17,0,0,0">
-    <Image Source="Assets/vibe.png" Width="28" Height="28"/>
+    <Image Source="Assets/vibe.png" Width="28" Height="28" SnapsToDevicePixels="True" RenderOptions.BitmapScalingMode="HighQuality"/>
     <TextBlock Text="VibeCoder" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" FontSize="17" Margin="10,0,19,0"/>
     <Border BorderBrush="{DynamicResource Edge}" BorderThickness="1,0,0,0" Margin="1,8,12,8"/>
     <StackPanel x:Name="AgentTools" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
@@ -228,7 +228,7 @@
                       DocumentTitleTemplate="{StaticResource TabLabel}" AllowMixedOrientation="True" ActiveContentChanged="ActiveChanged"/>
   </Grid>
   <DockPanel Grid.Row="2" Margin="18,0,16,0">
-    <TextBlock x:Name="VersionText" DockPanel.Dock="Right" Text="VibeCoder   0.5.4" Foreground="{DynamicResource Muted}" FontSize="11.5" Margin="10,0,0,0"/>
+    <TextBlock x:Name="VersionText" DockPanel.Dock="Right" Text="VibeCoder   0.5.5" Foreground="{DynamicResource Muted}" FontSize="11.5" Margin="10,0,0,0"/>
     <TextBlock x:Name="FolderText" Foreground="{DynamicResource Muted}" FontSize="11.5" MaxWidth="380" TextTrimming="CharacterEllipsis" Margin="0,0,18,0"/>
     <TextBlock x:Name="Notice" FontSize="12" Foreground="{DynamicResource Brand}" TextTrimming="CharacterEllipsis"/>
   </DockPanel>

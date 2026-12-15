@@ -17,7 +17,7 @@ internal sealed class Tray : IDisposable
     public Tray(Window host)
     {
         this.host=host;
-        icon=Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!)??(Drawing.Icon)Drawing.SystemIcons.Application.Clone();
+        icon=Drawing.Icon.ExtractIcon(Environment.ProcessPath!,0,smallIcon:true)??(Drawing.Icon)Drawing.SystemIcons.Application.Clone();
         popup.Items.Add("Открыть VibeCoder",null,(_,_)=>Show());
         popup.Items.Add("Скрыть в трей",null,(_,_)=>Hide());
         popup.Items.Add(new Forms.ToolStripSeparator());

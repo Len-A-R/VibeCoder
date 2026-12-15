@@ -1,4 +1,4 @@
-# VibeCoder 0.5.4
+# VibeCoder 0.5.5
 
 Нативное приложение для Windows x64 на C# и WPF. Для запуска нужны Windows 10 версии 2004 или новее, .NET Desktop Runtime 10 x64 и Microsoft Edge WebView2 Runtime. Решение для разработки — VibeCoder.slnx.
 

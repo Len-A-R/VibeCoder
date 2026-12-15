@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1024" height="1024" viewBox="0 0 256 256">
+  <title>VibeCoder</title>
+  <defs>
+    <linearGradient id="surface" gradientUnits="userSpaceOnUse" x1="80" y1="3" x2="179" y2="248">
+      <stop offset="0%" stop-color="#1B2A46"/>
+      <stop offset="45%" stop-color="#101932"/>
+      <stop offset="100%" stop-color="#080F24"/>
+    </linearGradient>
+    <radialGradient id="flare" gradientUnits="userSpaceOnUse" cx="201" cy="1" r="199">
+      <stop offset="0%" stop-color="#0D8EA4" stop-opacity="0.41"/>
+      <stop offset="100%" stop-color="#115D85" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="pool" gradientUnits="userSpaceOnUse" cx="10" cy="149" r="164">
+      <stop offset="0%" stop-color="#543FC3" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#4A48BF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="70" y1="2" x2="155" y2="250">
+      <stop offset="0%" stop-color="#CDEBFF" stop-opacity="0.4"/>
+      <stop offset="30%" stop-color="#A9C6FF" stop-opacity="0.15"/>
+      <stop offset="56%" stop-color="#6DAEE0" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#7088E7" stop-opacity="0.23"/>
+    </linearGradient>
+    <linearGradient id="violet" gradientUnits="userSpaceOnUse" x1="44" y1="49" x2="135" y2="182">
+      <stop offset="0%" stop-color="#F1D4FF"/>
+      <stop offset="27%" stop-color="#BA93FF"/>
+      <stop offset="55%" stop-color="#8471FF"/>
+      <stop offset="81%" stop-color="#4845DE"/>
+      <stop offset="100%" stop-color="#282B91"/>
+    </linearGradient>
+    <linearGradient id="aqua" gradientUnits="userSpaceOnUse" x1="98" y1="213" x2="207" y2="40">
+      <stop offset="0%" stop-color="#466DFF"/>
+      <stop offset="26%" stop-color="#1FA8FE"/>
+      <stop offset="52%" stop-color="#13D6D8"/>
+      <stop offset="83%" stop-color="#63FECB"/>
+      <stop offset="100%" stop-color="#D6FFEB"/>
+    </linearGradient>
+    <linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="70" y1="51" x2="100" y2="170">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.8"/>
+      <stop offset="33%" stop-color="#E7F5FF" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#BDCBFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="silk" gradientUnits="userSpaceOnUse" x1="140" y1="106" x2="197" y2="135">
+      <stop offset="0%" stop-color="#DBFFFC" stop-opacity="0"/>
+      <stop offset="38%" stop-color="#DAFCFF" stop-opacity="0.24"/>
+      <stop offset="85%" stop-color="#C6FFFF" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="crease" gradientUnits="userSpaceOnUse" cx="130" cy="157" r="63">
+      <stop offset="0%" stop-color="#13095B" stop-opacity="0.76"/>
+      <stop offset="100%" stop-color="#171452" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="fold" gradientUnits="userSpaceOnUse" x1="108" y1="191" x2="136" y2="208">
+      <stop offset="0%" stop-color="#AEDCFF" stop-opacity="0.2"/>
+      <stop offset="100%" stop-color="#86F2FF" stop-opacity="0"/>
+    </linearGradient>
+    <path id="tile" d="M128 4 C181 4 207 4 228 24
+             C251 45.9 252 70 252 128 C252 186 251 210.1 228 232
+             C207 252 181 252 128 252 C75 252 49 252 28 232
+             C5 210.1 4 186 4 128 C4 70 5 45.9 28 24 C49 4 75 4 128 4Z"/>
+    <path id="letter" d="M93 184 L67 129 C57 108 48 93 37 77 C28 64 34 53 47 53 H54
+             C78 53 93 63 104 90 L125 141 Q128 148.29 131 141.22 L145 108
+             C158 77.15 175 51 214 48 C224 47.23 228 53 222 62 C193 105.5 176 156.5 163 184
+             C155 201 145 208 128 208 C111 208 101 201 93 184Z"/>
+    <path id="front" d="M93 184 C101 200.92 112.6 184.9 122 162.6 L177.2 32 H242 V224 H76 L93 184Z"/>
+    <clipPath id="outline">
+      <use xlink:href="#letter"/>
+    </clipPath>
+    <filter id="shadow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+  </defs>
+  <use xlink:href="#tile" fill="url(#surface)"/>
+  <use xlink:href="#tile" fill="url(#flare)"/>
+  <use xlink:href="#tile" fill="url(#pool)"/>
+  <use xlink:href="#tile" fill="none" stroke="url(#rim)" stroke-width="1.8"/>
+  <use xlink:href="#letter" fill="#000416" opacity="0.43" transform="translate(0 11)" filter="url(#shadow)"/>
+  <g clip-path="url(#outline)">
+    <rect width="256" height="256" fill="url(#violet)"/>
+    <rect width="256" height="256" fill="url(#crease)"/>
+    <use xlink:href="#front" fill="url(#aqua)"/>
+    <use xlink:href="#front" fill="url(#silk)"/>
+    <use xlink:href="#front" fill="url(#fold)"/>
+    <use xlink:href="#letter" fill="none" stroke="url(#edge)" stroke-width="3"/>
+  </g>
+</svg>
