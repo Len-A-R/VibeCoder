@@ -176,7 +176,7 @@ public partial class MainWindow : Window
     void Hotkey(object s,KeyEventArgs e)
     {
         if(Keyboard.Modifiers!=ModifierKeys.Control)return;
-        if(e.OriginalSource is TextBox {Tag:MarkdownEditor}&&e.Key==Key.B)return;
+        if(e.OriginalSource is TextBox {Tag:MarkdownEditor} or MarkdownView {IsReadOnly:false}&&e.Key==Key.B)return;
         switch(e.Key)
         {
             case Key.D1:Chat("Codex");break;

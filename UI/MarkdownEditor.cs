@@ -3,18 +3,23 @@ using System.Windows.Threading;
 
 namespace VibeCoder;
 
-internal sealed class MarkdownEditor : DockPanel
+internal sealed partial class MarkdownEditor : DockPanel
 {
     internal TextBox Source {get;}
     internal MarkdownView Preview {get;}=new();
+    internal MarkdownView? Visual {get;}
+    bool syncing;
+    string? rendered;
     public string Mode {get;private set;}="edit";
     readonly Grid panes=new();
     readonly Dictionary<string,Button> modes=[];
+    readonly Dictionary<string,Button> tools=[];
     readonly WrapPanel formatting=new();
     readonly DispatcherTimer debounce=new(){Interval=TimeSpan.FromMilliseconds(170)};
     readonly bool compact;
     readonly Action<string>? remember;
     readonly Button? expand;
+    bool stacked;
     readonly GridSplitter splitter=new(){Width=5,HorizontalAlignment=HorizontalAlignment.Stretch,Background=Paint("Quiet")};
     readonly Border toolbar;
     readonly TextBlock placeholder;
@@ -35,9 +40,9 @@ internal sealed class MarkdownEditor : DockPanel
         };
         var bar=new DockPanel{LastChildFill=true};
         var picker=new StackPanel{Orientation=Orientation.Horizontal};
-        foreach(var (id,name) in new[]{("edit","Текст"),("split","Рядом"),("preview","Просмотр")})
+        foreach(var (id,name) in new[]{("visual","Редактор"),("edit",compact?"Текст":"Markdown"),("split","Рядом"),("preview","Просмотр")})
         {
-            if(compact&&id=="split")continue;
+            if(compact&&id is "split" or "visual")continue;
             var b=Btn(name,()=>SetMode(id));b.FontSize=12;b.Padding=new Thickness(9,5,9,5);b.Margin=new Thickness(1);
             picker.Children.Add(b);modes.Add(id,b);
         }
@@ -46,6 +51,8 @@ internal sealed class MarkdownEditor : DockPanel
         void Add(string glyph,string id,string tip)
         {
             var b=Btn(glyph,()=>Format(id),"",tip);b.FontSize=14;b.Foreground=Paint("Muted");
+            b.Focusable=false;
+            tools[id]=b;
             b.FontFamily=new FontFamily("Segoe UI");b.Padding=new Thickness(6,4,6,4);b.MinWidth=30;
             if(id=="bold")b.FontWeight=FontWeights.Bold;
             if(id=="italic")b.FontStyle=FontStyles.Italic;
@@ -75,8 +82,29 @@ internal sealed class MarkdownEditor : DockPanel
         panes.ColumnDefinitions.Add(new ColumnDefinition());
         panes.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(5)});
         panes.ColumnDefinitions.Add(new ColumnDefinition());
+        if(!compact)
+        {
+            for(int i=0;i<3;i++)panes.RowDefinitions.Add(new RowDefinition());
+            SizeChanged+=(_,e)=>{
+                var vertical=e.NewSize.Width<520;
+                if(vertical==stacked)return;
+                stacked=vertical;
+                DockPanel.SetDock(pickerBox,stacked?System.Windows.Controls.Dock.Top:System.Windows.Controls.Dock.Right);
+                pickerBox.HorizontalAlignment=stacked?HorizontalAlignment.Left:HorizontalAlignment.Stretch;
+                pickerBox.Margin=stacked?new Thickness(0,0,0,6):new Thickness(0);
+                LayoutPanes();
+            };
+        }
         var input=new Grid();
         input.Children.Add(Source);
+        if(!compact)
+        {
+            Visual=new MarkdownView{Padding=new Thickness(4,12,8,16)};
+            Visual.EnableEditing();
+            Visual.TextChanged+=(_,_)=>SaveVisual();
+            Visual.SelectionChanged+=(_,_)=>UpdateFormatting();
+            input.Children.Add(Visual);
+        }
         placeholder=Text(compact?"Сообщение…":"Начните писать в Markdown…",14,"Muted");
         placeholder.Margin=compact?new Thickness(6,8,0,0):new Thickness(3,12,0,0);
         placeholder.IsHitTestVisible=false;placeholder.VerticalAlignment=VerticalAlignment.Top;
@@ -101,7 +129,8 @@ internal sealed class MarkdownEditor : DockPanel
         debounce.Tick+=(_,_)=>Refresh();
         Source.TextChanged+=(_,_)=>{
             placeholder.Visibility=Source.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
-            if(Mode=="edit")return;
+            if(Mode=="edit"||syncing)return;
+            if(Mode=="visual"){Refresh();return;}
             debounce.Stop();debounce.Start();
         };
         Source.IsVisibleChanged+=(_,_)=>placeholder.Visibility=Source.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
@@ -110,21 +139,87 @@ internal sealed class MarkdownEditor : DockPanel
         SetMode(modes.ContainsKey(mode)?mode:"edit",false);
     }
     public Button FormatButton=>expand!;
+    void UpdateFormatting()
+    {
+        if(Visual==null||syncing)return;
+        var selection=Visual.Selection;
+        var paragraph=Visual.CaretPosition.Paragraph;
+        foreach(var (id,button) in tools)
+        {
+            bool selected=Mode=="visual"&&(id switch
+            {
+                "bold"=>selection.GetPropertyValue(System.Windows.Documents.TextElement.FontWeightProperty) is FontWeight fw&&fw.ToOpenTypeWeight()>=700,
+                "italic"=>selection.GetPropertyValue(System.Windows.Documents.TextElement.FontStyleProperty).Equals(FontStyles.Italic),
+                "strike"=>selection.GetPropertyValue(System.Windows.Documents.Inline.TextDecorationsProperty) is TextDecorationCollection {Count:>0},
+                "heading"=>paragraph?.Tag is int,
+                "quote"=>paragraph?.Tag is "quote"||paragraph?.Parent is System.Windows.Documents.Section,
+                "code"=>paragraph?.Tag is MarkdownView.CodeStyle,
+                "ordered"=>paragraph?.Parent is System.Windows.Documents.ListItem {Parent:System.Windows.Documents.List {MarkerStyle:TextMarkerStyle.Decimal}},
+                "list"=>paragraph?.Parent is System.Windows.Documents.ListItem {Parent:System.Windows.Documents.List {MarkerStyle:TextMarkerStyle.Disc}},
+                _=>false
+            });
+            button.Background=selected?Paint("Tint"):Brushes.Transparent;
+            button.Foreground=Paint(selected?"Brand":"Muted");
+        }
+    }
+
+    void SaveVisual()
+    {
+        if(syncing||Mode!="visual"||Visual==null||!Visual.VisualEditing)return;
+        syncing=true;
+        try
+        {
+            var value=Visual.ToMarkdown();
+            if(Source.Text!=value)Source.Text=value;
+            rendered=Source.Text;
+        }
+        finally{syncing=false;}
+    }
+
     void Refresh()
     {
         debounce.Stop();
-        if(Mode!="edit")Preview.ShowMarkdown(Source.Text);
+        if(Mode=="visual"&&Visual!=null)
+        {
+            if(rendered==Source.Text)return;
+            syncing=true;
+            try{Visual.LoadEditable(Source.Text);rendered=Source.Text;}
+            finally{syncing=false;}
+        }
+        else if(Mode!="edit")Preview.ShowMarkdown(Source.Text);
     }
+    void LayoutPanes()
+    {
+        var fill=new GridLength(1,GridUnitType.Star);
+        var none=new GridLength(0);
+        var text=Mode=="preview"?none:fill;
+        var gap=Mode=="split"?new GridLength(5):none;
+        var result=Mode is "edit" or "visual"?none:fill;
+        panes.ColumnDefinitions[0].Width=stacked?fill:text;
+        panes.ColumnDefinitions[1].Width=stacked?none:gap;
+        panes.ColumnDefinitions[2].Width=stacked?none:result;
+        if(compact)return;
+        panes.RowDefinitions[0].Height=stacked?text:fill;
+        panes.RowDefinitions[1].Height=stacked?gap:none;
+        panes.RowDefinitions[2].Height=stacked?result:none;
+        Grid.SetRow(splitter,stacked?1:0);Grid.SetColumn(splitter,stacked?0:1);
+        Grid.SetRow(Preview,stacked?2:0);Grid.SetColumn(Preview,stacked?0:2);
+        splitter.Width=stacked?double.NaN:5;splitter.Height=stacked?5:double.NaN;
+        splitter.ResizeDirection=stacked?GridResizeDirection.Rows:GridResizeDirection.Columns;
+    }
+
     internal void SetMode(string mode,bool focus=true)
     {
+        if(!modes.ContainsKey(mode))return;
         Mode=mode;
-        panes.ColumnDefinitions[0].Width=mode=="preview"?new GridLength(0):new GridLength(1,GridUnitType.Star);
-        panes.ColumnDefinitions[1].Width=new GridLength(mode=="split"?5:0);
-        panes.ColumnDefinitions[2].Width=mode=="edit"?new GridLength(0):new GridLength(1,GridUnitType.Star);
+        LayoutPanes();
         panes.Children[0].Visibility=mode=="preview"?Visibility.Collapsed:Visibility.Visible;
-        Preview.Visibility=mode=="edit"?Visibility.Collapsed:Visibility.Visible;
+        Source.Visibility=mode=="visual"?Visibility.Collapsed:Visibility.Visible;
+        if(Visual!=null)Visual.Visibility=mode=="visual"?Visibility.Visible:Visibility.Collapsed;
+        Preview.Visibility=mode is "edit" or "visual"?Visibility.Collapsed:Visibility.Visible;
+        placeholder.Text=mode=="visual"?"Начните писать…":compact?"Сообщение…":"Начните писать в Markdown…";
         splitter.Visibility=mode=="split"?Visibility.Visible:Visibility.Collapsed;
-        formatting.Visibility=mode=="preview"?Visibility.Hidden:Visibility.Visible;
+        UpdateTools();
         foreach(var (id,b) in modes)
         {
             b.Background=id==mode?Paint("Paper"):Brushes.Transparent;
@@ -132,7 +227,8 @@ internal sealed class MarkdownEditor : DockPanel
             b.FontWeight=id==mode?FontWeights.SemiBold:FontWeights.Normal;
         }
         Refresh();
-        if(focus){remember?.Invoke(mode);if(mode!="preview")Source.Focus();}
+        UpdateFormatting();
+        if(focus){remember?.Invoke(mode);if(mode=="visual")Visual?.Focus();else if(mode!="preview")Source.Focus();}
     }
 
     IEnumerable<(string,Action)> CodeMenu()
@@ -147,6 +243,7 @@ internal sealed class MarkdownEditor : DockPanel
 
     internal void InsertCode(string tag)
     {
+        if(Mode=="visual"){Visual!.Apply("code",tag);SaveVisual();return;}
         int offset=Source.SelectionStart;
         var body=Source.SelectedText;
         var end=offset+body.Length;
@@ -161,6 +258,7 @@ internal sealed class MarkdownEditor : DockPanel
 
     internal void Format(string op)
     {
+        if(Mode=="visual"){Visual!.Apply(op);SaveVisual();UpdateFormatting();return;}
         var selected=Source.SelectedText;
         if(op=="code"&&selected.Contains('\n')){InsertCode("");return;}
         int offset=Source.SelectionStart;

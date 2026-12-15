@@ -97,16 +97,31 @@ public partial class MainWindow
         actions.Children.Add(Btn("Экспорт…",()=>{
             var file=new Microsoft.Win32.SaveFileDialog{Filter="Markdown|*.md|Текст|*.txt",FileName=string.Concat(page.Title.Split(Path.GetInvalidFileNameChars()))};
             if(file.ShowDialog(this)!=true)return;
-            try{File.WriteAllText(file.FileName,page.Body);Info("Сохранено в "+file.FileName);}
+            try{NoteImages.Export(file.FileName,page.Body);Info("Сохранено в "+file.FileName);}
             catch(Exception ex){Info(ex.Message);}
         }));
         root.Place(actions,System.Windows.Controls.Dock.Bottom);
 
         var body=Box(page.Body,true);body.FontSize=16;body.Margin=new Thickness(20,0,20,10);body.AcceptsTab=true;
         body.BorderThickness=new Thickness(0);body.SpellCheck.IsEnabled=false;
-        Bind(body,TextBox.TextProperty,page,"Body",true);
+        body.TextChanged+=(_,_)=>{if(body.Text!=page.Body)page.Body=body.Text;};
+        void SyncBody(object? sender,System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if(args.PropertyName==nameof(PageState.Body)&&page.Body!=body.Text)body.Text=page.Body;
+        }
+        root.Loaded+=(_,_)=>{page.PropertyChanged-=SyncBody;page.PropertyChanged+=SyncBody;
+            if(body.Text!=page.Body)body.Text=page.Body;};
+        root.Unloaded+=(_,_)=>page.PropertyChanged-=SyncBody;
         body.Margin=new Thickness(0);
-        var editor=new MarkdownEditor(body,false,page.Body==""?"edit":Pref.MarkdownMode,mode=>{Pref.MarkdownMode=mode;timer.Start();});
+        var editor=new MarkdownEditor(body,false,"visual");
+        editor.EnableImages(root,file=>ResultTab(file,page),Info);
+        title.PreviewKeyDown+=(_,e)=>{
+            if(e.Key!=Key.Enter)return;
+            e.Handled=true;
+            if(editor.Mode=="visual")editor.Visual!.Focus();
+            else if(editor.Mode=="preview")editor.SetMode("visual");
+            else editor.Source.Focus();
+        };
         editor.Margin=new Thickness(26,3,25,0);
         root.Children.Add(editor);
         // Loaded also fires when a floating window is being torn down. Never request focus there.

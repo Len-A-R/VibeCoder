@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Media.Imaging;
 using Markdig;
 using Markdig.Extensions.TaskLists;
 using Markdig.Syntax;
@@ -14,14 +15,17 @@ using Block=System.Windows.Documents.Block;
 namespace VibeCoder;
 
 // Render the syntax tree directly to WPF. Markdown is always stored as the original source.
-internal sealed class MarkdownView : RichTextBox
+internal sealed partial class MarkdownView : RichTextBox
 {
     static readonly MarkdownPipeline Pipeline=new MarkdownPipelineBuilder().UsePipeTables().UseTaskLists()
-        .UseEmphasisExtras().UseAutoLinks().DisableHtml().Build();
+        .UseEmphasisExtras().UseAutoLinks().UsePreciseSourceLocation().DisableHtml().Build();
     static readonly FontFamily Mono=new("Cascadia Mono, Consolas");
     CancellationTokenSource? colorWork;
     readonly List<Task> pending=[];
     internal Task Highlighted {get;private set;}=Task.CompletedTask;
+    internal Action<ResultFile>? OpenNoteImage {get;set;}
+    readonly Dictionary<string,BitmapSource> noteImages=[];
+    readonly List<Image> visibleImages=[];
 
     internal MarkdownView(string text="",bool embedded=false)
     {
@@ -30,6 +34,9 @@ internal sealed class MarkdownView : RichTextBox
         Background=Brushes.Transparent;Foreground=Paint("Ink");
         SelectionBrush=Paint("Brand");SelectionOpacity=.23;
         HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled;
+        SizeChanged+=(_,e)=>{
+            if(e.WidthChanged)foreach(var image in visibleImages)image.MaxWidth=ImageWidth;
+        };
         VerticalScrollBarVisibility=embedded?ScrollBarVisibility.Disabled:ScrollBarVisibility.Auto;
         IsReadOnlyCaretVisible=false;
         if(embedded)
@@ -50,6 +57,7 @@ internal sealed class MarkdownView : RichTextBox
         colorWork?.Cancel();
         colorWork?.Dispose();
         colorWork=null;
+        visibleImages.Clear();
         pending.Clear();
         var offset=VerticalOffset;
         var document=new FlowDocument {FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI"),
@@ -57,14 +65,20 @@ internal sealed class MarkdownView : RichTextBox
             Foreground=Paint("Ink"),Background=Brushes.Transparent};
         try
         {
-            if(text.Length>350000)document.Blocks.Add(new Paragraph(new Run(text)));
+            if(text.Length>350000&&!VisualEditing)document.Blocks.Add(new Paragraph(new Run(text)));
             else AddBlocks(document.Blocks,Markdown.Parse(text,Pipeline));
         }
         catch(Exception ex) when(ex is ArgumentException or InvalidOperationException or FormatException or IndexOutOfRangeException)
         {
             document.Blocks.Clear();document.Blocks.Add(new Paragraph(new Run(text)));
         }
+        if(VisualEditing&&document.Blocks.Count==0)document.Blocks.Add(new Paragraph());
         Document=document;
+        if(noteImages.Count>0)
+        {
+            var used=visibleImages.Select(image=>image.Source).ToHashSet();
+            foreach(var key in noteImages.Keys.Where(key=>!used.Contains(noteImages[key])).ToList())noteImages.Remove(key);
+        }
         Highlighted=Task.WhenAll(pending);
         if(offset>0)ScrollToVerticalOffset(offset);
     }
@@ -78,7 +92,7 @@ internal sealed class MarkdownView : RichTextBox
                 case HeadingBlock h:
                     double size=h.Level switch {1=>26,2=>21,3=>18,_=>16};
                     var heading=new Paragraph{FontSize=size,LineHeight=size*1.35,FontWeight=FontWeights.SemiBold,
-                        Margin=new Thickness(0,output.Count==0?0:12,0,9)};
+                        Margin=new Thickness(0,output.Count==0?0:12,0,9),Tag=h.Level};
                     Inlines(heading.Inlines,h.Inline);output.Add(heading);continue;
                 case CodeBlock code:
                     var source=code.Lines.ToString().TrimEnd('\r','\n');
@@ -87,8 +101,13 @@ internal sealed class MarkdownView : RichTextBox
                         FontFamily=Mono,FontSize=13.5,LineHeight=20,Padding=new Thickness(13,10,13,10),
                         Background=Paint("Code"),BorderThickness=new Thickness(2,0,0,0),BorderBrush=Paint("Edge")
                     };
-                    colorWork??=new CancellationTokenSource();
-                    pending.Add(CodeHighlight.Apply(para,source,(code as FencedCodeBlock)?.Info,colorWork.Token));
+                    var language=(code as FencedCodeBlock)?.Info??"";
+                    para.Tag=new CodeStyle(language);
+                    if(!VisualEditing)
+                    {
+                        colorWork??=new CancellationTokenSource();
+                        pending.Add(CodeHighlight.Apply(para,source,language,colorWork.Token));
+                    }
                     target=para;break;
                 case QuoteBlock quote:
                     var section=new Section {BorderBrush=Paint("Brand"),BorderThickness=new Thickness(3,0,0,0),
@@ -109,7 +128,7 @@ internal sealed class MarkdownView : RichTextBox
                     if(tasks){items.MarkerStyle=TextMarkerStyle.None;items.Padding=new Thickness(0);}
                     target=items;break;
                 case ThematicBreakBlock:
-                    target=new Paragraph{BorderBrush=Paint("Edge"),BorderThickness=new Thickness(0,1,0,0),LineHeight=2};break;
+                    target=new Paragraph{Tag="rule",BorderBrush=Paint("Edge"),BorderThickness=new Thickness(0,1,0,0),LineHeight=2};break;
                 case Tables.Table table:
                     var grid=new W.Table {CellSpacing=0,FontSize=14};
                     var rows=new TableRowGroup();grid.RowGroups.Add(rows);
@@ -138,7 +157,46 @@ internal sealed class MarkdownView : RichTextBox
         }
     }
 
-    static void Inlines(InlineCollection result,ContainerInline? source)
+    double ImageWidth=>Math.Max(32,ActualWidth-Padding.Left-Padding.Right-25);
+    internal void RevealImage(int offset)
+    {
+        if(IsVisible)visibleImages.FirstOrDefault(image=>System.Windows.Automation.AutomationProperties.GetAutomationId(image)=="note-image-"+offset)?.BringIntoView();
+    }
+    Image Picture(string title,string url,int offset,string path)
+    {
+            if(!noteImages.TryGetValue(path,out var source))noteImages[path]=source=NoteImages.Read(path);
+            var picture=new Image{Source=source,Tag=url,MaxHeight=460,MaxWidth=ImageWidth,Stretch=Stretch.Uniform,
+                StretchDirection=StretchDirection.DownOnly,Cursor=Cursors.Hand,ToolTip=title+"  ·  Открыть во вкладке"};
+            RenderOptions.SetBitmapScalingMode(picture,BitmapScalingMode.HighQuality);
+            System.Windows.Automation.AutomationProperties.SetName(picture,title);
+            System.Windows.Automation.AutomationProperties.SetAutomationId(picture,"note-image-"+offset);
+            picture.MouseLeftButtonUp+=(_,e)=>{
+                e.Handled=true;
+                var name=string.Concat(title.Split(Path.GetInvalidFileNameChars()));
+                OpenNoteImage?.Invoke(new ResultFile(name+Path.GetExtension(path),Results.Format(path)!,path));
+            };
+            visibleImages.Add(picture);
+            return picture;
+    }
+
+    Inline NotePicture(LinkInline link,string path)
+    {
+        var title=link.FirstChild is LiteralInline label?label.Content.ToString():"Изображение";
+        try
+        {
+            var picture=Picture(title,link.Url!,link.Span.Start,path);
+            var container=new InlineUIContainer(picture);
+            container.Tag=new ImageReference(title,link.Url!,link.Span.Start);
+            container.BaselineAlignment=BaselineAlignment.Center;return container;
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or NotSupportedException or
+            FormatException or ArgumentException or System.Runtime.InteropServices.COMException)
+        {
+            return new Run("Изображение недоступно · "+title){Foreground=Paint("Warning"),ToolTip=ex.Message,Tag=new ImageReference(title,link.Url!)};
+        }
+    }
+
+    void Inlines(InlineCollection result,ContainerInline? source)
     {
         for(var part=source?.FirstChild;part!=null;part=part.NextSibling)
         {
@@ -161,9 +219,13 @@ internal sealed class MarkdownView : RichTextBox
                         if(em.DelimiterCount%2==1)span.FontStyle=FontStyles.Italic;
                     }
                     Inlines(span.Inlines,em);inline=span;break;
+                case LinkInline {IsImage:true} picture when OpenNoteImage!=null&&NoteImages.Resolve(picture.Url) is {} path:
+                    inline=NotePicture(picture,path);break;
                 case LinkInline link:
                     var name=new Span();Inlines(name.Inlines,link);
-                    inline=Link(name,link.Url);break;
+                    inline=Link(name,link.Url);
+                    if(VisualEditing&&link.Url!=null)inline.Tag=new LinkReference(link.Url,link.IsImage);
+                    break;
                 case AutolinkInline auto:inline=Link(new Run(auto.Url),auto.Url);break;
                 case ContainerInline nested:Inlines(result,nested);break;
                 default:inline=new Run(part.ToString());break;

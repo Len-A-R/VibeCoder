@@ -113,6 +113,7 @@ internal static partial class SelfTest
         var cancel=timeout.Token;
         await Capture(w,"start");
         Check(w.Dock.Layout!=null,"WPF startup");
+        if(Environment.GetCommandLineArgs().Contains("--notes-only")){await NoteImageChecks(w);return;}
         if(Environment.GetCommandLineArgs().Contains("--jira-only")){await JiraChecks(w);return;}
         await DockChecks(w);
         if(Environment.GetCommandLineArgs().Contains("--dock-only"))return;
@@ -149,6 +150,8 @@ internal static partial class SelfTest
         await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
         w.UpdateLayout();
         var editor=Descendants<MarkdownEditor>(w).First(x=>x.IsVisible);
+        editor.SetMode("edit");
+        await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
         editor.Source.Select(0,9);editor.Format("bold");
         Check(doc.Body.StartsWith("**Проверить**"),"Markdown source editing");
         editor.Source.Clear();
@@ -305,6 +308,7 @@ internal static partial class SelfTest
         Check(w.Dock.Layout.Descendents().OfType<LayoutDocument>().Any(x=>x.ContentId==chat.Id),"per-project restore");
         await ResultChecks(w);
         await JiraChecks(w);
+        await NoteImageChecks(w);
         File.AppendAllText(Path.Combine(Out,"test-output.txt"),"Test data: "+App.DataDir+"\n");
     }
 
