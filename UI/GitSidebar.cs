@@ -262,11 +262,13 @@ public partial class MainWindow
         if(!filter||modules.Count>0)
         {
             var section=GitNode(roots,"Подмодули","directory","modules",count:modules.Count);
+            GitMenu(section,m=>ModuleMenu(m,null,modules.Count>0));
             if(modules.Count>0)GitChildren(section,"modules",false,filter,nodes=>{
-                foreach(var module in modules)GitNode(nodes,Path.GetFileName(module),"folder",module,()=>{
-                    if(Path.Exists(Path.Combine(module,".git")))Switch(module);
-                    else Info("Подмодуль не инициализирован.");
-                },tip:module);
+                foreach(var module in modules)
+                {
+                    var node=GitNode(nodes,Path.GetFileName(module),"folder",module,()=>OpenModule(module),tip:module);
+                    GitMenu(node,m=>ModuleMenu(m,module,true));
+                }
             });
         }
         if(roots.Count==0)GitHint("Совпадений нет.");

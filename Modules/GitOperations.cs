@@ -76,6 +76,28 @@ internal static class GitOperations
         await GitRead(root,cancel,args.ToArray());
     }
 
+    static string ModulePath(string root,string path)
+    {
+        var relative=Path.GetRelativePath(root,Path.GetFullPath(path,root)).Replace('\\','/');
+        if(Path.IsPathRooted(relative)||relative is "." or ".."||relative.StartsWith("../")||
+            relative.Split('/').Contains(".git",StringComparer.OrdinalIgnoreCase))
+            throw new IOException("Выберите отдельную папку внутри рабочего дерева.");
+        return relative;
+    }
+
+    internal static async Task AddModule(string root,string address,string path,CancellationToken cancel)
+    {
+        if(address.Length==0||address.StartsWith('-')||path.Length==0)throw new IOException("Укажите адрес и папку подмодуля.");
+        await GitRead(root,cancel,"submodule","add","--",address,ModulePath(root,path));
+    }
+
+    internal static async Task UpdateModules(string root,string? module,CancellationToken cancel)
+    {
+        List<string> args=["--literal-pathspecs","submodule","update","--init","--recursive","--checkout","--"];
+        if(module!=null)args.Add(ModulePath(root,module));
+        await GitRead(root,cancel,args.ToArray());
+    }
+
     internal static async Task<bool> Stash(string folder,string message,bool untracked,CancellationToken cancel)
     {
         var args=new List<string>{"stash","push"};

@@ -87,6 +87,21 @@ internal static partial class SelfTest
         await Wait(()=>w.GitToolbar.IsEnabled,"Git toolbar refresh completed");
         await Capture(w,"git-toolbar");
         await CheckTagMenu(w,Wait);
+        Check(!TreeCommands(GitItem(w.GitTree,"modules"))[1].IsEnabled,"empty module group disables update");
+        var sub=Path.Combine(repo,"Module A");
+        await Git(repo,"clone","-q",remote,sub);
+        await GitOperations.AddModule(repo,remote,"Module A",cancel);
+        var revision=await Git(sub,"rev-parse","HEAD");
+        await Git(sub,"checkout","-q","--detach","HEAD~1");
+        await GitOperations.UpdateModules(repo,sub,cancel);
+        Check(await Git(sub,"rev-parse","HEAD")==revision,"update one submodule to recorded revision");
+        await Git(sub,"checkout","-q","--detach","HEAD~1");
+        await GitOperations.UpdateModules(repo,null,cancel);
+        Check(await Git(sub,"rev-parse","HEAD")==revision,"update all submodules");
+        w.CategoryAction.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Wait(()=>w.GitTree.Items.OfType<TreeViewItem>().Any(n=>n.Tag as string=="modules"&&n.HasItems),"module group populated");
+        GitItem(w.GitTree,"modules").IsExpanded=true;
+        Check(TreeCommands(GitItem(w.GitTree,sub)).Length==3,"submodule menu includes open, update and copy");
         await Git(repo,"remote","remove","--","origin");
         Check(string.IsNullOrWhiteSpace(await Git(repo,"remote")),"remove remote locally");
     }
