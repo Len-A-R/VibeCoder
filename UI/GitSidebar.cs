@@ -219,12 +219,14 @@ public partial class MainWindow
         if(!filter||servers.Count>0)
         {
             var section=GitNode(roots,"Удалённые","remote","remote",count:servers.Count);
+            GitMenu(section,menu=>RemoteMenu(menu,null));
             if(servers.Count>0)GitChildren(section,"remote",true,filter,items=>{
                 foreach(var server in servers)
                 {
                     var group=remote.Where(r=>r.Name.StartsWith(server+"/",StringComparison.Ordinal)).ToList();
                     var key="remote/"+server;
                     var node=GitNode(items,server,"remote",key,count:group.Count);
+                    GitMenu(node,menu=>RemoteMenu(menu,server));
                     if(group.Count>0)GitChildren(node,key,false,filter,nodes=>Paths(nodes,key,
                         group.Select(r=>(r.Name[(server.Length+1)..],(object)r)),false));
                 }

@@ -23,7 +23,10 @@ internal static partial class SelfTest
         }
         await Git(repo,"init","-q","-b","main");
         await Git(repo,"init","--bare","-q","-b","main",remote);
-        await Git(repo,"remote","add","origin",remote);
+        await GitOperations.SetRemote(repo,null,"test",remote, "",cancel);
+        var oldUrl=await GitOperations.RemoteAddress(repo,"test",cancel);
+        await GitOperations.SetRemote(repo,"test","origin",remote.Replace('\\','/'),oldUrl,cancel);
+        Check((await GitOperations.RemoteAddress(repo,"origin",cancel)).Replace('\\','/')==remote.Replace('\\','/'),"remote add, rename and edit");
         await Commit(repo,"initial");
         var branch=await GitOperations.Current(repo,cancel);
         await GitOperations.Transfer(repo,branch,true,"origin","main",true,cancel);
@@ -35,7 +38,14 @@ internal static partial class SelfTest
         await Git(peer,"push","-q","origin","main");
         w.Switch(repo);
         w.SelectCategory("git",false);
-        await Wait(()=>w.GitToolbar.IsVisible&&w.GitToolbar.IsEnabled,"Git toolbar on repository");
+        await Wait(()=>w.GitToolbar.IsVisible&&w.GitToolbar.IsEnabled&&w.GitTree.Items.OfType<TreeViewItem>().Any(n=>n.Tag as string=="remote"),"Git toolbar on repository");
+        var server=GitItem(w.GitTree,"remote/origin");
+        var menu=TreeCommands(server);
+        Check(menu.Length==6&&menu[0].Header.ToString()!.Contains("origin"),"origin-specific menu");
+        menu[3].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Check(TreeCommands(server)[3].IsChecked,"opt-in auto-fetch setting");
+        menu[3].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        await GitOperations.FetchOne(repo,"origin",cancel,true);
         Check(new[]{w.GitFetch,w.GitPull,w.GitPush,w.GitStash}.All(b=>b.IsVisible&&b.ActualWidth>36),"four visible Git commands");
         w.GitFetch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(w.GitRunning&&!w.GitToolbar.IsEnabled,"one Git action at a time");
@@ -72,5 +82,28 @@ internal static partial class SelfTest
         w.CategoryAction.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await Wait(()=>w.GitToolbar.IsEnabled,"Git toolbar refresh completed");
         await Capture(w,"git-toolbar");
+        await Git(repo,"remote","remove","--","origin");
+        Check(string.IsNullOrWhiteSpace(await Git(repo,"remote")),"remove remote locally");
+    }
+
+    static TreeViewItem GitItem(ItemsControl parent,object tag)
+    {
+        TreeViewItem? Find(ItemsControl container)
+        {
+            foreach(var node in container.Items.OfType<TreeViewItem>())
+            {
+                if(Equals(node.Tag,tag))return node;
+                if(node.IsExpanded&&Find(node) is {} match)return match;
+            }
+            return null;
+        }
+        return Find(parent)??throw new InvalidOperationException("Git tree item missing "+tag);
+    }
+
+    static MenuItem[] TreeCommands(TreeViewItem node)
+    {
+        var menu=(MainWindow.TreeMenu)node.ContextMenu;
+        menu.Populate();
+        return menu.Items.OfType<MenuItem>().ToArray();
     }
 }

@@ -7,9 +7,12 @@ public partial class MainWindow
 
     void GitActionClick(object sender,RoutedEventArgs e)=>RunGitAction((string)((Button)sender).Content);
 
-    async void RunGitAction(string action,GitTarget? stash=null)
+    void RunGitAction(string action,GitTarget? stash=null)=>RunRepository(action,null,stash);
+
+    async void RunRepository(string action,Func<string,CancellationToken,Task<bool>>? operation,
+        GitTarget? stash=null,bool background=false,bool changes=true)
     {
-        if(GitRunning||gitStatus==null||stopping)return;
+        if(GitRunning||(!background&&gitStatus==null)||stopping)return;
         if(LocalChanges?.IsBusy==true){Info("Дождитесь завершения операции с индексом.");return;}
         string folder=Pref.Folder;
         bool refresh=false;
@@ -23,7 +26,13 @@ public partial class MainWindow
             var root=(await GitRead(folder,token,"rev-parse","--show-toplevel")).TrimEnd('\r','\n');
             if(folder!=Pref.Folder||stopping)return;
             var result=action+" выполнен";
-            switch(action)
+            if(operation!=null)
+            {
+                refresh=changes;
+                if(!await operation(root,token)){refresh=false;Info(action+" отменено");return;}
+                result=action+" · готово";
+            }
+            else switch(action)
             {
                 case "Fetch":
                     refresh=true;
@@ -65,7 +74,7 @@ public partial class MainWindow
             if(stopping)return;
             var error=GitOperations.Error(ex);
             Info(action+" · "+error.Short());
-            MessageBox.Show(this,error,action+" · "+new DirectoryInfo(folder).Name,MessageBoxButton.OK,MessageBoxImage.Warning);
+            if(!background)MessageBox.Show(this,error,action+" · "+new DirectoryInfo(folder).Name,MessageBoxButton.OK,MessageBoxImage.Warning);
         }
         finally
         {
@@ -78,7 +87,7 @@ public partial class MainWindow
                 {
                     if(Pref.Category=="git"&&!Pref.RailHidden)RefreshGitList();
                     else Graph?.Reload();
-                    LocalChanges?.Reload();
+                    if(!background)LocalChanges?.Reload();
                 }
             }
         }

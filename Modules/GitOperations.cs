@@ -39,6 +39,27 @@ internal static class GitOperations
         else await GitRead(folder,cancel,"pull","--ff-only","--no-rebase","--no-autostash","--",server,destination);
     }
 
+    internal static async Task<string> RemoteAddress(string root,string server,CancellationToken cancel)=>
+        (await GitRead(root,cancel,"remote","get-url","--",server)).TrimEnd('\r','\n');
+
+    internal static async Task FetchOne(string root,string server,CancellationToken cancel,bool background=false)
+    {
+        await RemoteAddress(root,server,cancel);
+        if(background)await GitRead(root,cancel,"-c","credential.interactive=false","fetch","--",server);
+        else await GitRead(root,cancel,"fetch","--",server);
+    }
+
+    internal static async Task SetRemote(string root,string? previous,string name,string address,string oldAddress,CancellationToken cancel)
+    {
+        if(string.IsNullOrWhiteSpace(name)||name.StartsWith('-')||name.Contains('/')||string.IsNullOrWhiteSpace(address)||
+            address.StartsWith('-')||address.Contains('\n')||address.Contains('\r'))
+            throw new IOException("Проверьте имя и адрес сервера.");
+        if(previous==null){await GitRead(root,cancel,"remote","add","--",name,address);return;}
+        if(await RemoteAddress(root,previous,cancel)!=oldAddress)throw new IOException("Адрес сервера изменился. Обновите дерево.");
+        if(name!=previous)await GitRead(root,cancel,"remote","rename","--",previous,name);
+        if(address!=oldAddress)await GitRead(root,cancel,"remote","set-url","--",name,address);
+    }
+
     internal static async Task Fetch(string folder,CancellationToken cancel)
     {
         if(string.IsNullOrWhiteSpace(await GitRead(folder,cancel,"remote")))

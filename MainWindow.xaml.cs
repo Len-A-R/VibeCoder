@@ -130,6 +130,7 @@ public partial class MainWindow : Window
     }
     void UpdateProject()
     {
+        ConfigureAutoFetch();
         Pref.Projects.RemoveAll(x=>x.Equals(Pref.Folder,StringComparison.OrdinalIgnoreCase));
         Pref.Projects.Insert(0,Pref.Folder);
         var dir=new DirectoryInfo(Pref.Folder);
@@ -241,6 +242,6 @@ public partial class MainWindow : Window
             Flush();
         }
         catch(Exception ex){e.Cancel=true;MessageBox.Show(this,ex.Message,"Ошибка сохранения");return;}
-        stopping=true;timer.Stop();StopExplorer();lifetime.Cancel();Db.Dispose();
+        stopping=true;timer.Stop();autoFetch.Stop();StopExplorer();lifetime.Cancel();Db.Dispose();
     }
 }

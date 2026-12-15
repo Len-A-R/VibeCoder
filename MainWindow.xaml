@@ -12,6 +12,26 @@
   <WindowChrome CaptionHeight="56" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
  </WindowChrome.WindowChrome>
  <Window.Resources>
+  <Style TargetType="MenuItem" x:Key="GitMenuItem">
+   <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+   <Setter Property="FontSize" Value="13"/>
+   <Setter Property="Template">
+    <Setter.Value><ControlTemplate TargetType="MenuItem">
+     <Border x:Name="Row" Background="Transparent" Margin="3,0" Padding="6,5,12,5" CornerRadius="5">
+      <DockPanel>
+       <TextBlock DockPanel.Dock="Right" Text="{TemplateBinding InputGestureText}" Foreground="{DynamicResource Muted}" FontSize="11" Margin="18,0,0,0"/>
+       <TextBlock DockPanel.Dock="Left" x:Name="Mark" Width="20" FontFamily="Segoe Fluent Icons" Foreground="{DynamicResource Brand}"/>
+       <TextBlock Text="{TemplateBinding Header}" TextTrimming="CharacterEllipsis" MaxWidth="495"/>
+      </DockPanel>
+     </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Tint}"/></Trigger>
+      <Trigger Property="IsChecked" Value="True"><Setter TargetName="Mark" Property="Text" Value="&#xE73E;"/></Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Row" Property="Opacity" Value=".45"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value>
+   </Setter>
+  </Style>
   <Style TargetType="Button" x:Key="GitTool" BasedOn="{StaticResource {x:Type Button}}">
    <Setter Property="HorizontalContentAlignment" Value="Center"/>
    <Setter Property="Padding" Value="0,6"/>
