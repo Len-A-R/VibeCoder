@@ -1,0 +1,71 @@
+using System.Text.Json.Nodes;
+
+namespace VibeCoder;
+
+public sealed class Kimi : IAgent
+{
+    static JsonNode? Option(JsonNode options,string id)=>options.Items("configOptions").FirstOrDefault(x=>x.Str("id")==id);
+    static async Task Init(AgentProcess rpc)
+    {
+        await rpc.Call("initialize",new {protocolVersion=1,clientCapabilities=new {},clientInfo=new {name="VibeCoder",version="0.1.0"}});
+    }
+    // A session opened for model discovery belongs to the new tab and is reused for its first prompt.
+    public static async Task<List<ModelInfo>> Models(PageState d,Preferences p,CancellationToken cancel,Action<string> save)
+    {
+        using var rpc=new AgentProcess("Kimi",p,d.Folder,cancel,"acp");
+        await Init(rpc);
+        var info=d.Session==""?await rpc.Call("session/new",new {cwd=d.Folder,mcpServers=Array.Empty<object>()}):
+            await rpc.Call("session/resume",new {sessionId=d.Session,cwd=d.Folder,mcpServers=Array.Empty<object>()});
+        if(d.Session=="")save(info.Str("sessionId"));
+        var model=Option(info,"model");
+        var thinking=Option(info,"thinking");
+        var efforts=thinking.Items("options").Select(x=>x.Str("value")).ToArray();
+        return model.Items("options").OrderByDescending(x=>x.Str("value")==model.Str("currentValue"))
+            .Select(x=>new ModelInfo(x.Str("value"),x.Str("name"),efforts,thinking.Str("currentValue"))).ToList();
+    }
+    public async Task Run(Turn t)
+    {
+        var d=t.Doc;
+        using var rpc=new AgentProcess("Kimi",t.Settings,d.Folder,t.Cancel,"acp");
+        await Init(rpc);
+        rpc.Request=(method,p)=>{
+            if(method!="session/request_permission")return null;
+            var allow=t.Approve(p?["toolCall"].Str("title")+"\n"+p?["toolCall"].Str("rawInput"));
+            var opt=p.Items("options").FirstOrDefault(x=>x.Str("kind")== (allow?"allow_once":"reject_once"));
+            if(opt==null)return new {outcome=new {outcome="cancelled"}};
+            return new {outcome=new {outcome="selected",optionId=opt.Str("optionId")}};
+        };
+        bool ready=false;
+        var files=new Dictionary<string,string[]>();
+        rpc.Event=(method,p)=>{
+            var u=p?["update"];
+            if(!ready||method!="session/update")return;
+            switch(u.Str("sessionUpdate"))
+            {
+                case "agent_message_chunk":
+                    Results.Block(d,u?["content"]);t.Append(u?["content"].Str("text")??"");break;
+                case "tool_call_update":
+                    foreach(var part in u.Items("content").OfType<JsonObject>())Results.Block(d,part["content"]);
+                    if(u.Str("status")=="completed"&&files.Remove(u.Str("toolCallId"),out var paths))
+                        foreach(var path in paths)Results.Record(d,Results.Local(path,d.Folder));
+                    break;
+                case "tool_call":
+                    t.Tool(u.Str("title"));
+                    if(u.Str("kind")=="edit")files[u.Str("toolCallId")]=u.Items("locations").Select(x=>x.Str("path")).ToArray();
+                    break;
+                case "usage_update":d.Usage=u.Str("used")+" / "+u.Str("size")+" токенов";break;
+            }
+        };
+        var info=d.Session==""?await rpc.Call("session/new",new {cwd=d.Folder,mcpServers=Array.Empty<object>()}):
+            await rpc.Call("session/load",new {sessionId=d.Session,cwd=d.Folder,mcpServers=Array.Empty<object>()});
+        if(d.Session=="")t.SaveSession(info.Str("sessionId"));
+        foreach(var (key,value) in new[]{("mode",d.Edit?"default":"plan"),("model",d.Model),("thinking",d.Effort)})
+        {
+            if(value.Length==0||Option(info,key).Str("currentValue")==value)continue;
+            info=await rpc.Call("session/set_config_option",new {sessionId=d.Session,configId=key,value});
+        }
+        ready=true;
+        var result=await rpc.Call("session/prompt",new {sessionId=d.Session,prompt=t.Content()});
+        if(result.Str("stopReason") is "cancelled" or "refusal")throw new InvalidOperationException(result.Str("stopReason"));
+    }
+}

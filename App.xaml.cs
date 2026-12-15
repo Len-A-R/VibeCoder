@@ -1,0 +1,68 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace VibeCoder;
+
+public partial class App : Application
+{
+    static Mutex? gate;
+    public static string DataDir {get;private set;}=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VibeCoder");
+    public static void Theme(bool dark)
+    {
+        foreach(var (key,light,night) in new (string,string,string)[]
+        {
+            ("Ink","#272C31","#E0E4E6"),("Muted","#666F79","#A4AFB5"),("Edge","#E4E7E9","#353B40"),
+            ("Paper","#FFFFFF","#212529"),("Rail","#F8F9FA","#1C2023"),("Top","#F0F2F4","#181C1F"),
+            ("Brand","#196D65","#8BD0C3"),("Tint","#E3F1EE","#263F3C"),("Green","#277562","#8BD0C3"),
+            ("Warning","#94612C","#E0B687"),("Error","#AB4240","#F0968E"),("Hover","#ECEFF1","#31383D"),
+            ("Code","#F3F5F6","#191D20"),("Accent","#226F66","#286F66"),("Quiet","#F3F5F6","#272D32"),
+            ("SyntaxKeyword","#7540A7","#CEABF6"),("SyntaxType","#09685D","#77D6C0"),
+            ("SyntaxFunction","#225BA3","#89BFFF"),("SyntaxString","#276A39","#91D79A"),
+            ("SyntaxNumber","#A34A14","#F4B581"),("SyntaxConstant","#A23662","#F7A1C1"),
+            ("SyntaxProperty","#115F77","#85CBDC"),("SyntaxComment","#5B6972","#9AAAB5")
+        })
+        {
+            var brush=new SolidColorBrush((Color)ColorConverter.ConvertFromString(dark?night:light));
+            brush.Freeze();
+            Current.Resources[key]=brush;
+        }
+    }
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        bool testing=e.Args.Contains("--self-test");
+        if(testing)DataDir=Path.Combine(Path.GetTempPath(),"VibeCoder-test-"+Guid.NewGuid().ToString("N"));
+        if(!testing)
+        {
+            gate=new Mutex(true,@"Local\VibeCoder-"+Environment.UserName,out bool first);
+            if(!first){ MessageBox.Show("VibeCoder уже открыт.","VibeCoder"); Shutdown();return; }
+        }
+        try
+        {
+            Directory.CreateDirectory(DataDir);
+            Theme(false);
+            var window=new MainWindow(e.Args.FirstOrDefault(Directory.Exists),testing);
+            MainWindow=window;
+            if(testing)
+            {
+                window.ShowInTaskbar=false;
+                window.Left=-12000;window.Top=-12000;
+                window.WindowStartupLocation=WindowStartupLocation.Manual;
+                window.Loaded+=async (_,_)=>{
+                    try { await SelfTest.Check(window);window.Close();Shutdown(0); }
+                    catch(Exception ex){ConsoleTest(ex);Shutdown(1);}
+                };
+            }
+            window.Show();
+        }
+        catch(Exception ex)
+        {
+            if(testing)ConsoleTest(ex);
+            else MessageBox.Show(ex.ToString(),"VibeCoder — ошибка запуска");
+            Shutdown(1);
+        }
+    }
+    static void ConsoleTest(Exception e)=>File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"test-error.txt"),e.ToString());
+}

@@ -1,0 +1,95 @@
+using System.Text.Json.Nodes;
+
+namespace VibeCoder;
+
+public sealed class Claude : IAgent
+{
+    static AgentProcess Client(Preferences p,string folder,CancellationToken cancel,PageState? d=null)
+    {
+        var args=new List<string>{"-p","--verbose","--input-format","stream-json","--output-format","stream-json",
+            "--include-partial-messages","--permission-prompts","host","--permission-mode",d?.Edit==true?"manual":"plan"};
+        if(d?.Session.Length>0)args.AddRange(["--resume",d.Session]);
+        if(d?.Model.Length>0 && d.Model!="default")args.AddRange(["--model",d.Model]);
+        if(d?.Effort.Length>0)args.AddRange(["--effort",d.Effort]);
+        return new AgentProcess("Claude",p,folder,cancel,args.ToArray());
+    }
+
+    static async Task<JsonNode> Start(AgentProcess client)
+    {
+        await client.Send(new {type="control_request",request_id="init",request=new {subtype="initialize"}});
+        while(true)
+        {
+            var m=await client.Read();
+            if(m.Str("type")=="result")throw new InvalidOperationException(m.Str("result"));
+            if(m.Str("type")!="control_response")continue;
+            var response=m["response"]!;
+            if(response.Str("subtype")=="error")throw new InvalidOperationException(response.Str("error"));
+            return response["response"]!;
+        }
+    }
+    public static async Task<List<ModelInfo>> Models(Preferences p,CancellationToken cancel)
+    {
+        using var client=Client(p,p.Folder,cancel);
+        var r=await Start(client);
+        return r.Items("models").Select(m=>new ModelInfo(m.Str("value"),m.Str("displayName"),
+            m.Items("supportedEffortLevels").Select(x=>x!.ToString()).ToArray(),"")).ToList();
+    }
+
+    public async Task Run(Turn t)
+    {
+        var d=t.Doc;
+        using var client=Client(t.Settings,d.Folder,t.Cancel,d);
+        await Start(client);
+        await client.Send(new {type="user",message=new {role="user",content=t.Image==null?(object)t.Prompt:t.Content()},parent_tool_use_id=(string?)null,session_id=d.Session});
+        bool streamed=false;
+        var files=new Dictionary<string,string>();
+        while(true)
+        {
+            var m=await client.Read();
+            if(m.Str("session_id") is {Length:>0} session && d.Session=="")t.SaveSession(session);
+            switch(m.Str("type"))
+            {
+                case "control_request":
+                    var req=m["request"];
+                    var approve=req.Str("subtype")=="can_use_tool"&&t.Approve(req.Str("tool_name")+"\n"+req.Str("input"));
+                    object answer=approve?new {behavior="allow",updatedInput=req?["input"]}:new {behavior="deny",message="Действие отклонено"};
+                    await client.Send(new {type="control_response",response=new {subtype="success",request_id=m.Str("request_id"),response=answer}});
+                    break;
+                case "stream_event":
+                    var ev=m["event"];
+                    if(ev.Str("type")=="message_start")streamed=false;
+                    var text=ev?["delta"].Str("text");
+                    if(!string.IsNullOrEmpty(text)){streamed=true;t.Append(text);}
+                    break;
+                case "assistant":
+                    foreach(var block in m["message"].Items("content"))
+                    {
+                        Results.Block(d,block);
+                        if(block.Str("type")=="text"&&!streamed)t.Append(block.Str("text"));
+                        if(block.Str("type")=="tool_use")
+                        {
+                            t.Tool(block.Str("name")+" "+block.Str("input"));
+                            if(block.Str("name") is "Write" or "Edit"&&block?["input"] is JsonObject input)
+                                files[block.Str("id")]=input.Str("file_path");
+                        }
+                    }
+                    break;
+                case "user":
+                    if(m["message"]?["content"] is JsonArray returned)
+                        foreach(var item in returned.OfType<JsonObject>())
+                        {
+                            if(item.Str("type")!="tool_result")continue;
+                            if(item["content"] is JsonArray parts)foreach(var part in parts)Results.Block(d,part);
+                            if(item.Str("is_error")!="true"&&files.Remove(item.Str("tool_use_id"),out var path))
+                                Results.Record(d,Results.Local(path,d.Folder));
+                        }
+                    break;
+                case "result":
+                    if(m.Str("is_error")=="true"||m.Str("subtype")!="success")throw new InvalidOperationException(m.Str("result")+" "+m.Str("errors"));
+                    if(d.Live=="")t.Append(m.Str("result"));
+                    if(m["usage"] is {} usage)d.Usage=$"Вход {usage.Str("input_tokens")}  ·  Выход {usage.Str("output_tokens")} ток.";
+                    return;
+            }
+        }
+    }
+}

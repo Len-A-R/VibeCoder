@@ -1,0 +1,89 @@
+using Microsoft.Data.Sqlite;
+using System.Text.Json;
+using System.IO;
+
+namespace VibeCoder;
+
+public sealed class Store : IDisposable
+{
+    readonly SqliteConnection db;
+    public Store(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        db = new(new SqliteConnectionStringBuilder { DataSource = Path.Combine(folder,"workspace.db"), Pooling = false }.ToString());
+        db.Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+            PRAGMA journal_mode=WAL;
+            PRAGMA busy_timeout=5000;
+            CREATE TABLE IF NOT EXISTS docs(id TEXT PRIMARY KEY, data TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS prefs(id TEXT PRIMARY KEY, data TEXT NOT NULL);
+            CREATE VIRTUAL TABLE IF NOT EXISTS idx USING fts5(id UNINDEXED, text, tokenize='unicode61');
+            """;
+        cmd.ExecuteNonQuery();
+    }
+
+    SqliteCommand Command(string sql, string key = "", string data = "")
+    {
+        var cmd = db.CreateCommand();
+        cmd.CommandText = sql;
+        cmd.Parameters.AddWithValue("$k", key);
+        cmd.Parameters.AddWithValue("$v", data);
+        return cmd;
+    }
+    public List<PageState> Load()
+    {
+        using var cmd = Command("SELECT data FROM docs");
+        using var reader = cmd.ExecuteReader();
+        var rows = new List<PageState>();
+        while (reader.Read())
+        {
+            var d = JsonSerializer.Deserialize<PageState>(reader.GetString(0))!;
+            if (d.Kind == Kind.Chat && d.Status == "Работает") d.Status = "Прерван";
+            rows.Add(d);
+        }
+        return rows;
+    }
+    public void Save(PageState d)
+    {
+        using var tx = db.BeginTransaction();
+        using var doc = Command("INSERT OR REPLACE INTO docs VALUES($k,$v)", d.Id, JsonSerializer.Serialize(d));
+        doc.Transaction = tx;
+        doc.ExecuteNonQuery();
+        var terms = string.Join('\n',new[]{d.Title,d.Ticket,d.Agent,d.Body,d.Folder}.Concat(d.History.Select(x=>x.Text)));
+        using var idx = Command("DELETE FROM idx WHERE id=$k; INSERT INTO idx VALUES ($k,$v)",d.Id,terms);
+        idx.Transaction = tx;
+        idx.ExecuteNonQuery();
+        tx.Commit();
+    }
+    public HashSet<string> Search(string term)
+    {
+        var result = new HashSet<string>();
+        var expression = string.Join(" AND ",term.Split(' ',StringSplitOptions.RemoveEmptyEntries)
+            .Select(t => "\""+t.Replace("\"","\"\"")+"\"*"));
+        if (expression.Length==0) return result;
+        using var cmd = Command("SELECT id FROM idx WHERE idx MATCH $k",expression);
+        using var r=cmd.ExecuteReader();
+        while (r.Read()) result.Add(r.GetString(0));
+        return result;
+    }
+    public string? Get(string key)
+    {
+        using var cmd = Command("SELECT data FROM prefs WHERE id=$k",key);
+        return cmd.ExecuteScalar() as string;
+    }
+    public void Set(string key, string value)
+    {
+        using var cmd = Command("INSERT OR REPLACE INTO prefs VALUES ($k,$v)",key,value);
+        cmd.ExecuteNonQuery();
+    }
+    public List<string> Layouts(string prefix)
+    {
+        using var cmd=Command("SELECT id FROM prefs WHERE instr(id,$k)=1 ORDER BY id",prefix);
+        using var reader=cmd.ExecuteReader();
+        List<string> names=[];
+        while(reader.Read())names.Add(reader.GetString(0)[prefix.Length..]);
+        return names;
+    }
+    public void Dispose()=>db.Dispose();
+}

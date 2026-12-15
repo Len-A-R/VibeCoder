@@ -1,0 +1,307 @@
+using System.Collections.Specialized;
+using System.ComponentModel;
+using System.Windows.Input;
+using Microsoft.Win32;
+
+namespace VibeCoder;
+
+internal sealed class ChatPane : DockPanel
+{
+    readonly MainWindow host;
+    readonly PageState d;
+    readonly ComboBox model=new(){Width=139,ToolTip="Модель"};
+    readonly ComboBox effort=new(){Width=88,ToolTip="Уровень рассуждения"};
+    readonly ComboBox profile=new(){MinWidth=155,ToolTip="Профиль подключения"};
+    readonly CheckBox write=new(){Content="Правки",Margin=new Thickness(9,0,9,0),VerticalAlignment=VerticalAlignment.Center};
+    readonly StackPanel thread=new();
+    readonly ScrollViewer scroll=new(){VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+    readonly TextBox draft=Box("",true);
+    readonly TextBlock status=Text("",12,"Muted");
+    readonly Button send;
+    readonly Button attached=new(){HorizontalAlignment=HorizontalAlignment.Left,Foreground=Paint("Brand"),ToolTip="Убрать изображение из черновика"};
+    readonly MarkdownView stream=new("",true);
+    readonly System.Windows.Threading.DispatcherTimer renderTimer=new(){Interval=TimeSpan.FromMilliseconds(150)};
+    readonly MarkdownEditor editor;
+    bool loading,started,setting;
+    List<ModelInfo> catalog=[];
+
+    public ChatPane(MainWindow window,PageState page)
+    {
+        host=window;d=page;Background=Paint("Paper");
+        var top=new WrapPanel{Margin=new Thickness(14,11,14,10)};
+        var logo=Logo(d.Agent,24);logo.Margin=new Thickness(3,0,8,0);top.Children.Add(logo);
+        var name=Text(d.Agent,16,"Ink",true);name.Margin=new Thickness(0,0,14,0);top.Children.Add(name);
+        profile.ItemsSource=new[]{"Локальный агент",(d.Agent=="Codex"?"OpenAI":d.Agent=="Claude"?"Anthropic":"Moonshot")+" API · по ключу"};
+        profile.SelectedIndex=d.Direct?1:0;profile.SelectionChanged+=ProfileChanged;top.Children.Add(profile);
+        write.ToolTip="Для Codex — запись в рабочей папке. Для Claude и Kimi — выход из режима планирования. Подтверждения определяются клиентом.";
+        Bind(write,System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,d,"Edit",true);
+        top.Children.Add(write);top.Children.Add(host.TicketPicker(d));
+
+        this.Place(top);
+        this.Place(new Border{Height=1,Background=Paint("Edge")});
+
+        var bottom=new StackPanel{Margin=new Thickness(17,5,17,14)};
+        status.Margin=new Thickness(4,4,0,7);bottom.Children.Add(status);
+        var composer=new StackPanel();
+        attached.Click+=(_,_)=>d.Attachment=null;
+        composer.Children.Add(attached);
+        draft.Padding=new Thickness(5,5,5,8);draft.MinHeight=72;draft.MaxHeight=205;draft.BorderThickness=new Thickness(0);
+        draft.FontSize=15;draft.ToolTip="Enter — отправить, Shift+Enter — новая строка";
+        Bind(draft,TextBox.TextProperty,d,"Draft",true);
+        draft.PreviewKeyDown+=async (_,e)=>{
+            if(e.Key==Key.Enter&&Keyboard.Modifiers==ModifierKeys.None){e.Handled=true;if(!d.Busy)await Submit();}
+        };
+        editor=new MarkdownEditor(draft,true);
+        composer.Children.Add(editor);
+        var controls=new WrapPanel();
+        controls.Children.Add(editor.FormatButton);
+        var insert=MenuButton("＋",InsertMenu);insert.ToolTip="Вставить файл, заметку, задачу или инструкции";
+        insert.Padding=new Thickness(5,5,5,5);controls.Children.Add(insert);
+        model.Margin=effort.Margin=new Thickness(3,2,4,2);
+        model.SelectionChanged+=(_,_)=>{
+            if(setting)return;
+            if(model.SelectedItem is ModelInfo info){d.Model=info.Id;FillEfforts(info);}
+            if(model.SelectedItem is string id)d.Model=id;
+        };
+        model.LostKeyboardFocus+=(_,_)=>{if(model.IsEditable)d.Model=model.Text.Trim();};
+        effort.SelectionChanged+=(_,_)=>{if(!setting&&effort.SelectedItem is string level)d.Effort=level=="Авто"?"":level;};
+        controls.Children.Add(model);controls.Children.Add(effort);
+        send=Btn("↑",async ()=>{if(d.Busy)d.Stop?.Cancel();else await Submit();},"Solid");
+        send.ToolTip="Отправить · Enter";send.Width=36;send.Height=34;send.FontSize=17;send.Padding=new Thickness(0);send.Margin=new Thickness(4,0,0,0);send.VerticalAlignment=VerticalAlignment.Bottom;
+        var commands=new DockPanel();
+        commands.Place(send,System.Windows.Controls.Dock.Right);
+        commands.Children.Add(controls);composer.Children.Add(commands);
+        bottom.Children.Add(PanelBox(composer,"Paper",10));
+        this.Place(bottom,System.Windows.Controls.Dock.Bottom);
+        scroll.Content=thread;thread.Margin=new Thickness(22,14,22,10);Children.Add(scroll);
+        renderTimer.Tick+=(_,_)=>{
+            renderTimer.Stop();
+            if(!d.Busy||!IsLoaded)return;
+            var nearEnd=scroll.VerticalOffset>=scroll.ScrollableHeight-70;
+            stream.ShowMarkdown(d.Live);
+            if(nearEnd)scroll.ScrollToEnd();
+        };
+        Loaded+=OnLoaded;Unloaded+=OnUnloaded;
+    }
+    public void FocusInput()=>Dispatcher.InvokeAsync(()=>{
+        if(IsLoaded&&IsVisible&&Window.GetWindow(this) is {IsActive:true} owner&&owner==host)draft.Focus();
+    },System.Windows.Threading.DispatcherPriority.ContextIdle);
+    async void OnLoaded(object s,RoutedEventArgs e)
+    {
+        d.PropertyChanged-=Changed;d.PropertyChanged+=Changed;
+        d.History.CollectionChanged-=Append;d.History.CollectionChanged+=Append;
+        Render();State();
+        if(!started){started=true;await Populate();}
+    }
+    void OnUnloaded(object s,RoutedEventArgs e)
+    {
+        renderTimer.Stop();
+        d.PropertyChanged-=Changed;d.History.CollectionChanged-=Append;
+    }
+    void Append(object? s,NotifyCollectionChangedEventArgs args)=>Render();
+    void Changed(object? s,PropertyChangedEventArgs e)
+    {
+        if(e.PropertyName is "Busy" or "Activity" or "Usage" or "Status" or "Waiting" or "Attachment")State();
+        if(e.PropertyName is "Busy")Render();
+        if(e.PropertyName is "Live"&&d.Busy&&!renderTimer.IsEnabled)renderTimer.Start();
+    }
+    void Render()
+    {
+        thread.Children.Clear();
+        if(d.History.Count==0)
+        {
+            var empty=new StackPanel{Margin=new Thickness(8,38,8,24),MaxWidth=550};
+            empty.Children.Add(Logo(d.Agent,44));
+            var h=Text(d.Direct?"Новый диалог через API":"Новый диалог с "+d.Agent,22,"Ink",true);
+            h.TextAlignment=TextAlignment.Center;h.Margin=new Thickness(0,16,0,8);empty.Children.Add(h);
+            var p=Text(d.Direct?"Отдельная оплата по ключу. Отправляется история этой вкладки. Доступа к файлам и командам нет.":d.Folder,14,"Muted");
+            p.TextAlignment=TextAlignment.Center;empty.Children.Add(p);
+            var hints=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,23,0,0)};
+            hints.Children.Add(Btn("Вставить заметку",()=>ChooseNote(),"Tile"));
+            hints.Children.Add(Btn("Добавить файл",Attach,"Tile"));
+            empty.Children.Add(hints);thread.Children.Add(empty);
+        }
+        var displayed=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach(var entry in d.History)
+        {
+            if(entry.Role=="Вы")displayed.Clear();
+            if(entry.Role=="Результат"&&entry.File is {} result)
+            {
+                if(result.Location==""||displayed.Add(result.Location))AddResult(thread,result);
+                continue;
+            }
+            bool me=entry.Role=="Вы";
+            var group=new StackPanel{Margin=new Thickness(me?30:0,5,me?0:14,13)};
+            var line=new DockPanel();
+            var caption=Text(entry.Role+"    ·    "+entry.At.ToString("HH:mm"),12,entry.Role=="Система"?"Error":"Muted",true);
+            if(!me&&entry.Role==d.Agent)
+            {
+                var icon=Logo(d.Agent,18);icon.Margin=new Thickness(0,0,7,0);line.Place(icon,System.Windows.Controls.Dock.Left);
+            }
+            line.Children.Add(caption);group.Children.Add(line);
+            var block=Box(entry.Text,true);block.IsReadOnly=true;block.BorderThickness=new Thickness(0);
+            block.Padding=new Thickness(0,7,0,6);block.FontSize=14;block.Background=Brushes.Transparent;
+            block.VerticalScrollBarVisibility=ScrollBarVisibility.Disabled;
+            var display=entry.Text;
+            List<ResultFile> files=[];
+            if(entry.Role==d.Agent)(display,files)=Results.Extract(entry.Text,d.Folder);
+            if(me&&entry.File is {} attachment)files.Add(attachment);
+            var markdown=entry.Role==d.Agent||me?new MarkdownView(display,true){Margin=new Thickness(0,7,0,0)}:null;
+            var content=new Grid();
+            content.Children.Add(block);
+            if(markdown!=null)
+            {
+                block.Visibility=Visibility.Collapsed;
+                content.Children.Add(markdown);
+            }
+            if(entry.Role is "Команда" or "Файлы")
+            {
+                block.FontFamily=new FontFamily("Consolas");block.FontSize=13;
+                group.Children.Add(new Expander{Header=entry.Text.Split('\n')[0].Short(78),IsExpanded=false,Content=content});
+            }
+            else group.Children.Add(content);
+            var outputs=new StackPanel();
+            foreach(var file in files)if(file.Location==""||displayed.Add(file.Location))AddResult(outputs,file);
+            if(files.Count!=0)group.Children.Add(outputs);
+            string Selection()=>markdown?.IsVisible==true
+                ?markdown.Selection.IsEmpty?entry.Text:markdown.Selection.Text
+                :block.SelectionLength>0?block.SelectedText:entry.Text;
+            var actions=new WrapPanel();
+            actions.Children.Add(Btn("Копировать",()=>Clipboard.SetText(Selection())));
+            actions.Children.Add(MenuButton("В заметку ⌄",()=>{
+                var options=new List<(string,Action)>{("Создать заметку",()=>host.Note(Selection(),d.Ticket,d.Title.Short(48)))};
+                foreach(var note in host.Pages.Where(x=>x.Kind==Kind.Note&&x.Folder==d.Folder).OrderByDescending(x=>x.Updated))
+                    options.Add((note.Title.Short(55),()=>{note.Body+="\n\n"+d.Agent+"  ·  "+d.Title+"\n"+Selection();host.Open(note);}));
+                return options;
+            }));
+            actions.Children.Add(MenuButton("Передать ⌄",()=>MainWindow.Agents.Select(a=>(a,(Action)(()=>host.Chat(a,Selection(),d.Ticket))))));
+            if(markdown!=null)
+            {
+                var raw=new Button{Content="Исходник"};
+                raw.Click+=(_,_)=>{
+                    bool show=block.Visibility==Visibility.Collapsed;
+                    block.Visibility=show?Visibility.Visible:Visibility.Collapsed;
+                    markdown.Visibility=show?Visibility.Collapsed:Visibility.Visible;
+                    outputs.Visibility=show?Visibility.Collapsed:Visibility.Visible;
+                    raw.Content=show?"Просмотр":"Исходник";
+                };
+                actions.Children.Add(raw);
+            }
+            foreach(Button b in actions.Children){b.Foreground=Paint("Muted");b.FontSize=12;b.Padding=new Thickness(5,3,5,3);}
+            group.Children.Add(actions);
+            if(me)
+            {
+                var box=PanelBox(group,"Tint",12);box.Margin=new Thickness(26,5,0,16);
+                group.Margin=new Thickness(0);thread.Children.Add(box);
+            }
+            else thread.Children.Add(group);
+        }
+        if(d.Busy){stream.ShowMarkdown(d.Live);thread.Children.Add(stream);}
+        scroll.ScrollToEnd();
+    }
+
+    void AddResult(Panel parent,ResultFile file)
+    {
+        var card=PanelBox(new ResultPane(host,d,file,true),"Paper",6);
+        card.Margin=new Thickness(0,6,0,10);
+        parent.Children.Add(card);
+    }
+
+    void State()
+    {
+        attached.Visibility=d.Attachment==null?Visibility.Collapsed:Visibility.Visible;
+        attached.Content=d.Attachment?.Name.Short(45)+"   ×";
+        model.IsEnabled=effort.IsEnabled=profile.IsEnabled=write.IsEnabled=!loading&&!d.Busy;
+        write.Visibility=d.Direct?Visibility.Collapsed:Visibility.Visible;
+        send.IsEnabled=!loading||d.Busy;
+        send.Content=d.Busy?"■":"↑";send.ToolTip=d.Busy?"Остановить":"Отправить · Enter";
+        status.Text=loading?"Получение моделей…":d.Busy?(d.Waiting?"Требуется подтверждение":d.Activity):
+            (d.Direct?"API  ·  отдельная оплата":d.Status)+(d.Usage!=""?"   ·   "+d.Usage:"");
+    }
+    async void ProfileChanged(object sender,SelectionChangedEventArgs e)
+    {
+        if(setting)return;
+        var direct=profile.SelectedIndex==1;
+        if(d.History.Count>0||d.Session!=""&&d.Agent!="Kimi")
+        {
+            setting=true;profile.SelectedIndex=d.Direct?1:0;setting=false;
+            host.Chat(d.Agent,d.Draft,d.Ticket,direct).Attachment=d.Attachment;
+            host.Info("Другой профиль открыт в новой вкладке. История не передана.");return;
+        }
+        d.Direct=direct;d.Model=d.Effort="";Render();await Populate();
+    }
+    async Task Populate()
+    {
+        loading=true;setting=true;State();
+        model.ItemsSource=null;model.IsEditable=false;
+        try
+        {
+            if(d.Direct)
+            {
+                model.IsEditable=true;
+                var list=Api.Suggestions(d.Agent);model.ItemsSource=list;
+                if(d.Model=="")d.Model=list[0];model.Text=d.Model;
+                FillEfforts(new(d.Model,d.Model,["low","medium","high"],""));
+            }
+            else
+            {
+                catalog=await host.Models(d);
+                if(catalog.Count==0)throw new InvalidOperationException("Список моделей пуст.");
+                var selected=catalog.FirstOrDefault(x=>x.Id==d.Model)??catalog[0];
+                model.ItemsSource=catalog;model.SelectedItem=selected;d.Model=selected.Id;FillEfforts(selected);
+            }
+        }
+        catch(Exception ex)
+        {
+            model.IsEditable=true;model.Text=d.Model;effort.ItemsSource=new[]{"Авто"};effort.SelectedIndex=0;
+            host.Info(d.Agent+" · "+ex.Message);
+        }
+        finally{loading=false;setting=false;State();}
+    }
+    void FillEfforts(ModelInfo info)
+    {
+        var old=setting;setting=true;
+        var list=new[]{"Авто"}.Concat(info.Efforts).ToArray();
+        if(!info.Efforts.Contains(d.Effort))d.Effort=info.Default;
+        effort.ItemsSource=list;effort.SelectedItem=d.Effort==""?"Авто":d.Effort;
+        setting=old;
+    }
+    async Task Submit()
+    {
+        if(loading||d.Busy||d.Draft.Trim()=="")return;
+        if(model.IsEditable)d.Model=model.Text.Trim();
+        editor.SetMode("edit");await host.Send(d);FocusInput();
+    }
+    void Insert(string value){d.Draft+=(d.Draft==""?"":"\n\n")+value;draft.CaretIndex=d.Draft.Length;draft.Focus();}
+    IEnumerable<(string,Action)> InsertMenu()
+    {
+        foreach(var x in host.Pages.Where(x=>x.Folder==d.Folder&&x.Kind is Kind.Note or Kind.Library or Kind.Issue))
+        {
+            yield return ((x.Kind==Kind.Issue?x.Ticket+"   ":"")+x.Title.Short(64),()=>Insert(x.Ticket+" "+x.Title+"\n"+x.Body));
+        }
+        yield return ("Прикрепить изображение…",()=>{
+            var picker=new OpenFileDialog{Title="Изображение",InitialDirectory=d.Folder,Filter="Изображения|*.png;*.jpg;*.jpeg;*.gif;*.webp"};
+            if(picker.ShowDialog()==true)d.Attachment=Results.Local(picker.FileName,d.Folder,true);
+        });
+        yield return ("Вставить текстовый файл…",Attach);
+    }
+    void ChooseNote()
+    {
+        var notes=host.Pages.Where(x=>x.Kind==Kind.Note&&x.Folder==d.Folder).ToList();
+        if(notes.Count==0){host.Info("В этом проекте пока нет заметок.");return;}
+        Popup(send,notes.Select(x=>(x.Title,(Action)(()=>Insert(x.Body)))));
+    }
+    void Attach()
+    {
+        var file=new OpenFileDialog{Title="Вставить текстовый файл",InitialDirectory=d.Folder};
+        if(file.ShowDialog()!=true)return;
+        try
+        {
+            if(new FileInfo(file.FileName).Length>1024*1024)throw new IOException("Для вставки выберите текстовый файл до 1 МБ.");
+            var text=File.ReadAllText(file.FileName);
+            if(text.Contains('\0'))throw new IOException("Выбран двоичный файл.");
+            Insert(Path.GetFileName(file.FileName)+"\n"+text);
+        }
+        catch(Exception ex){host.Info(ex.Message);}
+    }
+}

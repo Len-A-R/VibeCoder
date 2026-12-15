@@ -1,0 +1,149 @@
+using AvalonDock.Layout;
+using AvalonDock.Serializer.Xml;
+using System.Text;
+using System.Windows.Media.Imaging;
+
+namespace VibeCoder;
+
+public partial class MainWindow
+{
+    internal PageState? Lookup(string id)=>id switch
+    {
+        "home"=>guide,"monitor"=>monitor,"git"=>git,_=>Pages.Find(x=>x.Id==id)
+    };
+    FrameworkElement View(PageState page)
+    {
+        FrameworkElement view=page.Kind switch
+        {
+            Kind.Chat=>new ChatPane(this,page),
+            Kind.Note or Kind.Library=>Editor(page),
+            Kind.Issue=>Issue(page),
+            Kind.Monitor=>MonitorView(),
+            Kind.Git=>GitView(),
+            Kind.Result when page.Result!=null=>new ResultPane(this,page,page.Result,false),
+            _=>Welcome()
+        };
+        view.DataContext=page;
+        view.SetResourceReference(TextBlock.ForegroundProperty,"Ink");
+        return view;
+    }
+    void Register(LayoutDocument tab,PageState page)
+    {
+        tab.Title=page.Caption;tab.ContentId=page.Id;tab.ToolTip=page.Title;
+        if(page.Kind==Kind.Chat)tab.IconSource=Logo(page.Agent).Source;
+        tab.Closed+=(_,_)=>{
+            if(open.GetValueOrDefault(page.Id)==tab)open.Remove(page.Id);
+            if(page.Busy)Info(page.Agent+" продолжает работать. Диалог доступен слева.");
+        };
+        open[page.Id]=tab;
+    }
+    LayoutDocument Tab(PageState page)
+    {
+        var tab=new LayoutDocument{Content=View(page)};
+        Register(tab,page);return tab;
+    }
+    internal void Open(PageState page)
+    {
+        if(!open.TryGetValue(page.Id,out var tab))
+        {
+            var pane=Dock.Layout.Descendents().OfType<LayoutDocumentPane>()
+                .FirstOrDefault(x=>x.SelectedContent?.IsActive==true)??
+                Dock.Layout.Descendents().OfType<LayoutDocumentPane>().FirstOrDefault();
+            if(pane==null){Arrange([page],false);return;}
+            tab=Tab(page);
+            pane.Children.Add(tab);
+        }
+        tab.IsSelected=true;tab.IsActive=true;Dock.ActiveContent=tab.Content;
+        if(tab.Content is ChatPane chat)chat.FocusInput();
+        QueueNav();
+    }
+    internal void Arrange(List<PageState> docs,bool split,bool vertical=false,int count=2)
+    {
+        resetting=true;
+        try
+        {
+            if(docs.Count==0)docs.Add(guide);
+            open.Clear();
+            var group=new LayoutDocumentPaneGroup {Orientation=vertical?Orientation.Vertical:Orientation.Horizontal};
+            var total=split?Math.Clamp(count,1,docs.Count):1;
+            var panes=Enumerable.Range(0,total).Select(_=>new LayoutDocumentPane()).ToArray();
+            foreach(var pane in panes)group.Children.Add(pane);
+            for(int i=0;i<docs.Count;i++)panes[i<total?i:0].Children.Add(Tab(docs[i]));
+            Dock.Layout=new LayoutRoot{RootPanel=new LayoutPanel(group)};
+            foreach(var pane in panes)pane.SelectedContentIndex=0;
+            Open(docs[0]);
+        }
+        finally {resetting=false;}
+    }
+    internal void SaveLayout(string name)
+    {
+        using var buffer=new MemoryStream();
+        new XmlLayoutSerializer(Dock).Serialize(buffer);
+        Db.Set(LayoutPrefix+name,Convert.ToBase64String(buffer.ToArray()));
+        Db.Set("side/"+LayoutPrefix+name,(Pref.RailHidden?"0":Sidebar.ActualWidth.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+    }
+    internal bool Restore(string name)
+    {
+        var data=Db.Get(LayoutPrefix+name);
+        if(data==null)return false;
+        resetting=true;
+        try
+        {
+            var xml=new XmlLayoutSerializer(Dock);
+            using var buffer=new MemoryStream(Convert.FromBase64String(data));
+            open.Clear();
+            xml.LayoutSerializationCallback+=(_,e)=>{
+                var page=Lookup(e.Model.ContentId);
+                if(page!=null)e.Content=View(page);
+            };
+            xml.Deserialize(buffer);
+            foreach(var tab in Dock.Layout.Descendents().OfType<LayoutDocument>().ToList())
+            {
+                var page=Lookup(tab.ContentId);
+                if(page==null)continue;
+                if(tab.Content is not FrameworkElement el || el.DataContext!=page)tab.Content=View(page);
+                Register(tab,page);
+            }
+            if(double.TryParse(Db.Get("side/"+LayoutPrefix+name),System.Globalization.CultureInfo.InvariantCulture,out var rail))
+            {
+                Pref.RailHidden=rail<10;
+                if(rail>=190)Pref.Rail=rail;
+                SetSidebar();
+            }
+            if(open.Count==0)Open(guide);
+            QueueNav();return true;
+        }
+        catch(Exception ex){Info("Не удалось восстановить раскладку. "+ex.Message);return false;}
+        finally {resetting=false;}
+    }
+    void Layouts(object sender,RoutedEventArgs e)
+    {
+        var items=new List<(string,Action)>();
+        void Split(bool dual,bool vertical=false,int count=2)
+        {
+            var docs=open.Values.Select(x=>Lookup(x.ContentId)!).Where(x=>x!=null)
+                .OrderByDescending(x=>x==CurrentPage).ToList();
+            if(dual&&docs.Count<count){Info($"Для этой раскладки откройте хотя бы {count} вкладки.");return;}
+            Arrange(docs,dual,vertical,count);
+        }
+        items.Add(("Все вкладки в одной группе",()=>Split(false)));
+        items.Add(("Две колонки",()=>Split(true)));
+        items.Add(("Две строки",()=>Split(true,true)));
+        items.Add(("Три колонки",()=>Split(true,false,3)));
+        items.Add(("Три строки",()=>Split(true,true,3)));
+        if(CurrentPage is {} active && open.TryGetValue(active.Id,out var tab))
+        {
+            items.Add(("В отдельное окно",()=>tab.Float()));
+            if(active.Kind is Kind.Note or Kind.Chat)items.Add(("Переименовать вкладку",()=>Rename(active)));
+        }
+        items.Add(("-",()=>{}));
+        items.Add(("Сохранить раскладку…",()=>{
+            if(Ask(this,"Имя раскладки") is not {Length:>0} name||name=="~")return;
+            if(Db.Get(LayoutPrefix+name)!=null&&MessageBox.Show(this,"Заменить раскладку «"+name+"»?","VibeCoder",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+            Flush();SaveLayout(name);Info("Раскладка сохранена");
+        }));
+        foreach(var name in Db.Layouts(LayoutPrefix).Where(x=>x!="~"))
+            items.Add(("Открыть  ·  "+name,()=>{if(!Restore(name))Arrange([guide],false);}));
+        Popup((Button)sender,items);
+    }
+}

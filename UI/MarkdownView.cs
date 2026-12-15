@@ -1,0 +1,185 @@
+using System.Diagnostics;
+using System.Windows.Documents;
+using System.Windows.Input;
+using Markdig;
+using Markdig.Extensions.TaskLists;
+using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
+using Md=Markdig.Syntax;
+using Tables=Markdig.Extensions.Tables;
+using W=System.Windows.Documents;
+using Inline=System.Windows.Documents.Inline;
+using Block=System.Windows.Documents.Block;
+
+namespace VibeCoder;
+
+// Render the syntax tree directly to WPF. Markdown is always stored as the original source.
+internal sealed class MarkdownView : RichTextBox
+{
+    static readonly MarkdownPipeline Pipeline=new MarkdownPipelineBuilder().UsePipeTables().UseTaskLists()
+        .UseEmphasisExtras().UseAutoLinks().DisableHtml().Build();
+    static readonly FontFamily Mono=new("Cascadia Mono, Consolas");
+    CancellationTokenSource? colorWork;
+    readonly List<Task> pending=[];
+    internal Task Highlighted {get;private set;}=Task.CompletedTask;
+
+    internal MarkdownView(string text="",bool embedded=false)
+    {
+        IsReadOnly=true;IsDocumentEnabled=true;IsUndoEnabled=false;
+        BorderThickness=new Thickness(0);Padding=new Thickness(0);
+        Background=Brushes.Transparent;Foreground=Paint("Ink");
+        SelectionBrush=Paint("Brand");SelectionOpacity=.23;
+        HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled;
+        VerticalScrollBarVisibility=embedded?ScrollBarVisibility.Disabled:ScrollBarVisibility.Auto;
+        IsReadOnlyCaretVisible=false;
+        if(embedded)
+        {
+            PreviewMouseWheel+=(_,e)=>{
+                if(Parent is UIElement parent)
+                {
+                    e.Handled=true;
+                    parent.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice,e.Timestamp,e.Delta)
+                        {RoutedEvent=MouseWheelEvent,Source=parent});
+                }
+            };
+        }
+        ShowMarkdown(text);
+    }
+    internal void ShowMarkdown(string text)
+    {
+        colorWork?.Cancel();
+        colorWork?.Dispose();
+        colorWork=null;
+        pending.Clear();
+        var offset=VerticalOffset;
+        var document=new FlowDocument {FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI"),
+            FontSize=15.5,PagePadding=new Thickness(0),LineHeight=23,TextAlignment=TextAlignment.Left,
+            Foreground=Paint("Ink"),Background=Brushes.Transparent};
+        try
+        {
+            if(text.Length>350000)document.Blocks.Add(new Paragraph(new Run(text)));
+            else AddBlocks(document.Blocks,Markdown.Parse(text,Pipeline));
+        }
+        catch(Exception ex) when(ex is ArgumentException or InvalidOperationException or FormatException or IndexOutOfRangeException)
+        {
+            document.Blocks.Clear();document.Blocks.Add(new Paragraph(new Run(text)));
+        }
+        Document=document;
+        Highlighted=Task.WhenAll(pending);
+        if(offset>0)ScrollToVerticalOffset(offset);
+    }
+    void AddBlocks(BlockCollection output,ContainerBlock blocks,bool tight=false)
+    {
+        foreach(var b in blocks)
+        {
+            Block target;
+            switch(b)
+            {
+                case HeadingBlock h:
+                    double size=h.Level switch {1=>26,2=>21,3=>18,_=>16};
+                    var heading=new Paragraph{FontSize=size,LineHeight=size*1.35,FontWeight=FontWeights.SemiBold,
+                        Margin=new Thickness(0,output.Count==0?0:12,0,9)};
+                    Inlines(heading.Inlines,h.Inline);output.Add(heading);continue;
+                case CodeBlock code:
+                    var source=code.Lines.ToString().TrimEnd('\r','\n');
+                    var para=new Paragraph(new Run(source))
+                    {
+                        FontFamily=Mono,FontSize=13.5,LineHeight=20,Padding=new Thickness(13,10,13,10),
+                        Background=Paint("Code"),BorderThickness=new Thickness(2,0,0,0),BorderBrush=Paint("Edge")
+                    };
+                    colorWork??=new CancellationTokenSource();
+                    pending.Add(CodeHighlight.Apply(para,source,(code as FencedCodeBlock)?.Info,colorWork.Token));
+                    target=para;break;
+                case QuoteBlock quote:
+                    var section=new Section {BorderBrush=Paint("Brand"),BorderThickness=new Thickness(3,0,0,0),
+                        Padding=new Thickness(13,7,10,4),Background=Paint("Quiet")};
+                    AddBlocks(section.Blocks,quote,true);target=section;break;
+                case ListBlock list:
+                    var items=new W.List {MarkerStyle=list.IsOrdered?TextMarkerStyle.Decimal:TextMarkerStyle.Disc,
+                        Padding=new Thickness(23,0,0,0),MarkerOffset=6};
+                    if(list.IsOrdered&&int.TryParse(list.OrderedStart,out var start)&&start>0)items.StartIndex=start;
+                    bool tasks=false;
+                    foreach(var child in list.OfType<ListItemBlock>())
+                    {
+                        var item=new ListItem{Margin=new Thickness(0,0,0,2)};
+                        if(child.FirstOrDefault() is ParagraphBlock line&&line.Inline?.FirstChild is TaskList)tasks=true;
+                        AddBlocks(item.Blocks,child,true);
+                        items.ListItems.Add(item);
+                    }
+                    if(tasks){items.MarkerStyle=TextMarkerStyle.None;items.Padding=new Thickness(0);}
+                    target=items;break;
+                case ThematicBreakBlock:
+                    target=new Paragraph{BorderBrush=Paint("Edge"),BorderThickness=new Thickness(0,1,0,0),LineHeight=2};break;
+                case Tables.Table table:
+                    var grid=new W.Table {CellSpacing=0,FontSize=14};
+                    var rows=new TableRowGroup();grid.RowGroups.Add(rows);
+                    foreach(var tr in table.OfType<Tables.TableRow>())
+                    {
+                        var row=new W.TableRow{Background=tr.IsHeader?Paint("Quiet"):Brushes.Transparent,
+                            FontWeight=tr.IsHeader?FontWeights.SemiBold:FontWeights.Normal};
+                        foreach(var tc in tr.OfType<Tables.TableCell>())
+                        {
+                            var cell=new W.TableCell {Padding=new Thickness(9,6,9,5),BorderBrush=Paint("Edge"),
+                                BorderThickness=new Thickness(0,0,0,1),ColumnSpan=Math.Max(1,tc.ColumnSpan)};
+                            AddBlocks(cell.Blocks,tc,true);row.Cells.Add(cell);
+                        }
+                        rows.Rows.Add(row);
+                    }
+                    target=grid;break;
+                case LeafBlock leaf:
+                    var p=new Paragraph();
+                    if(leaf.Inline!=null)Inlines(p.Inlines,leaf.Inline);else p.Inlines.Add(leaf.Lines.ToString());
+                    target=p;break;
+                case ContainerBlock children:AddBlocks(output,children,tight);continue;
+                default:continue;
+            }
+            target.Margin=new Thickness(0,0,0,tight?2:10);
+            output.Add(target);
+        }
+    }
+
+    static void Inlines(InlineCollection result,ContainerInline? source)
+    {
+        for(var part=source?.FirstChild;part!=null;part=part.NextSibling)
+        {
+            Inline? inline=null;
+            switch(part)
+            {
+                case LiteralInline literal:inline=new Run(literal.Content.ToString());break;
+                case LineBreakInline:inline=new LineBreak();break;
+                case HtmlEntityInline entity:inline=new Run(entity.Transcoded.ToString());break;
+                case TaskList task:inline=new Run(task.Checked?"☑ ":"☐ "){Foreground=Paint("Brand"),FontFamily=new FontFamily("Segoe UI Symbol")};break;
+                case CodeInline code:
+                    inline=new Run(code.Content){FontFamily=Mono,FontSize=14,Foreground=Paint("Brand"),Background=Paint("Code")};break;
+                case EmphasisInline em:
+                    var span=new Span();
+                    if(em.DelimiterChar=='~')span.TextDecorations=TextDecorations.Strikethrough;
+                    else if(em.DelimiterChar=='=')span.Background=Paint("Tint");
+                    else
+                    {
+                        if(em.DelimiterCount>=2)span.FontWeight=FontWeights.Bold;
+                        if(em.DelimiterCount%2==1)span.FontStyle=FontStyles.Italic;
+                    }
+                    Inlines(span.Inlines,em);inline=span;break;
+                case LinkInline link:
+                    var name=new Span();Inlines(name.Inlines,link);
+                    inline=Link(name,link.Url);break;
+                case AutolinkInline auto:inline=Link(new Run(auto.Url),auto.Url);break;
+                case ContainerInline nested:Inlines(result,nested);break;
+                default:inline=new Run(part.ToString());break;
+            }
+            if(inline!=null)result.Add(inline);
+        }
+    }
+    static Inline Link(Inline label,string? url)
+    {
+        if(!Uri.TryCreate(url,UriKind.Absolute,out var uri)||uri.Scheme is not ("http" or "https"))return label;
+        var link=new Hyperlink(label){NavigateUri=uri,ToolTip=uri.AbsoluteUri,Foreground=Paint("Brand")};
+        link.RequestNavigate+=(_,e)=>{
+            e.Handled=true;
+            try{Process.Start(new ProcessStartInfo(uri.AbsoluteUri){UseShellExecute=true});}
+            catch(System.ComponentModel.Win32Exception ex){MessageBox.Show(ex.Message,"Ссылка");}
+        };
+        return link;
+    }
+}
