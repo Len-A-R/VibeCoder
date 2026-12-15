@@ -3,19 +3,25 @@ namespace VibeCoder;
 public partial class MainWindow
 {
     sealed record GitRefs(List<GitTarget> Branches,List<GitTarget> Remotes,List<GitTarget> Tags,
-        List<GitTarget> Stashes,string[] Servers,List<string> Modules,bool Truncated);
+        List<GitTarget> Stashes,string[] Servers,List<string> Modules,bool Truncated,
+        Dictionary<string,string> Upstreams);
 
     static async Task<GitRefs> ReadGitRefs(string folder,CancellationToken cancel)
     {
-        var raw=await GitRead(folder,cancel,"for-each-ref","--sort=-creatordate","--format=%(refname)%00%(symref)%00",
+        var upstreams=new Dictionary<string,string>();
+        var raw=await GitRead(folder,cancel,"for-each-ref","--sort=-creatordate","--format=%(refname)%00%(symref)%00%(upstream)",
             "refs/heads","refs/remotes","refs/tags");
         List<GitTarget> branches=[],remotes=[],tags=[],stashes=[];
         foreach(var line in raw.Split('\n',StringSplitOptions.RemoveEmptyEntries))
         {
-            var fields=line.Split('\0');
+            var fields=line.TrimEnd('\r').Split('\0');
             if(fields.Length!=3||fields[1]!="")continue;
             var name=fields[0];
-            if(name.StartsWith("refs/heads/"))branches.Add(new(name[11..],name));
+            if(name.StartsWith("refs/heads/"))
+            {
+                branches.Add(new(name[11..],name));
+                if(fields[2]!="")upstreams[name[11..]]=fields[2];
+            }
             if(name.StartsWith("refs/remotes/"))remotes.Add(new(name[13..],name));
             if(name.StartsWith("refs/tags/"))tags.Add(new(name[10..],name));
         }
@@ -42,6 +48,6 @@ public partial class MainWindow
                     modules.Add(full);
             }
         }
-        return new(branches,remotes,tags,stashes,servers,modules,raw.Length>=1_000_000||stash.Length>=1_000_000);
+        return new(branches,remotes,tags,stashes,servers,modules,raw.Length>=1_000_000||stash.Length>=1_000_000,upstreams);
     }
 }

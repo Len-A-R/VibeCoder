@@ -58,6 +58,34 @@ internal static partial class SelfTest
             File.ReadAllText(Path.Combine(repo,"file.txt"))=="initial","Fetch updates refs without changing working files");
         await GitOperations.Transfer(repo,branch,false,"origin","main",false,cancel);
         Check(File.ReadAllText(Path.Combine(repo,"file.txt"))=="upstream","Pull fast forwards");
+        var localMenu=TreeCommands(GitItem(w.GitTree,new GitTarget("main","refs/heads/main")));
+        Check(localMenu.Any(i=>i.Header.ToString()!.Contains("origin/main"))&&
+            !localMenu.Single(i=>i.InputGestureText=="Delete").IsEnabled&&localMenu.Any(i=>i.InputGestureText=="F2"),
+            "current branch menu shows tracking and disables deletion");
+        var origin=GitItem(w.GitTree,"remote/origin");
+        origin.IsExpanded=true;
+        var remoteMenu=TreeCommands(GitItem(w.GitTree,new GitTarget("origin/main","refs/remotes/origin/main")));
+        Check(remoteMenu.Any(i=>i.Header.ToString()!.Contains("Pull в"))&&remoteMenu.All(i=>i.InputGestureText!="F2"),
+            "remote branch menu targets current branch");
+        await GitOperations.CreateBranch(repo,"tmp","HEAD~1",false,false,cancel);
+        await GitOperations.RenameBranch(repo,"tmp","feature/view",cancel);
+        await GitOperations.Track(repo,"feature/view","refs/remotes/origin/main",cancel);
+        var feature=await GitOperations.Current(repo,cancel,"feature/view");
+        Check(feature.Upstream=="main"&&!feature.CheckedOut,"rename and track inactive branch");
+        await GitOperations.FastForward(repo,"feature/view","refs/remotes/origin/main",false,cancel);
+        Check(await Git(repo,"rev-parse","feature/view")==await Git(repo,"rev-parse","HEAD"),"fast forward without switching");
+        await GitOperations.Track(repo,"feature/view",null,cancel);
+        feature=await GitOperations.Current(repo,cancel,"feature/view");
+        Check(feature.Remote=="","remove upstream");
+        await GitOperations.Transfer(repo,feature,true,"origin","published",false,cancel);
+        Check(await Git(remote,"rev-parse","published")==await Git(repo,"rev-parse","feature/view"),"push selected inactive branch");
+        await GitOperations.CreateBranch(repo,"tracking","refs/remotes/origin/published",true,true,cancel);
+        Check((await GitOperations.Current(repo,cancel)).Upstream=="published","create tracking branch and check out");
+        await GitOperations.Checkout(repo,"main",cancel);
+        await GitOperations.DeleteBranch(repo,"tracking",null,cancel);
+        await GitOperations.DeleteBranch(repo,"feature/view",null,cancel);
+        await GitOperations.DeleteBranch(repo,"published","origin",cancel);
+        Check((await Git(remote,"branch","--list","published")).Trim()==""&&(await Git(repo,"branch","--list","feature/view")).Trim()=="","delete only selected branch");
         File.WriteAllText(Path.Combine(repo,"file.txt"),"tracked change");
         var untracked=Path.Combine(repo,"новый.txt");
         File.WriteAllText(untracked,"new");

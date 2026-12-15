@@ -3,26 +3,27 @@ using static VibeCoder.MainWindow;
 
 namespace VibeCoder;
 
-internal static class GitOperations
+internal static partial class GitOperations
 {
-    internal record Branch(string Local,string Head,string Remote,string Upstream,string PushRemote,string[] Servers);
+    internal record Branch(string Local,string Head,string Remote,string Upstream,string PushRemote,string[] Servers,bool CheckedOut);
 
-    internal static async Task<Branch> Current(string folder,CancellationToken cancel)
+    internal static async Task<Branch> Current(string folder,CancellationToken cancel,string? local=null)
     {
         var servers=(await GitRead(folder,cancel,"remote")).Split(['\r','\n'],StringSplitOptions.RemoveEmptyEntries);
         if(servers.Length==0)throw new IOException("В репозитории нет удалённых серверов.");
         var refs=await GitRead(folder,cancel,"for-each-ref",
             "--format=%(HEAD)%00%(refname:strip=2)%00%(objectname)%00%(upstream:remotename)%00%(upstream:remoteref)%00%(push:remotename)","refs/heads");
-        var current=refs.Split('\n').FirstOrDefault(s=>s.StartsWith("*\0"))?.TrimEnd('\r').Split('\0');
+        var current=refs.Split('\n').Select(s=>s.TrimEnd('\r').Split('\0'))
+            .FirstOrDefault(f=>f.Length==6&&(local==null?f[0]=="*":f[1]==local));
         if(current is not {Length:6})throw new IOException("Выберите локальную ветку с коммитами.");
         string upstream=current[4].StartsWith("refs/heads/")?current[4][11..]:current[1];
-        return new(current[1],current[2],current[3],upstream,current[5],servers);
+        return new(current[1],current[2],current[3],upstream,current[5],servers,current[0]=="*");
     }
 
     internal static async Task Transfer(string folder,Branch branch,bool push,string server,string target,bool track,CancellationToken cancel)
     {
-        var now=await Current(folder,cancel);
-        if(now.Local!=branch.Local||now.Head!=branch.Head)
+        var now=await Current(folder,cancel,branch.Local);
+        if(now.CheckedOut!=branch.CheckedOut||now.Head!=branch.Head)
             throw new IOException("Текущая ветка или её последний коммит изменились. Проверьте ветку и повторите операцию.");
         if(!now.Servers.Contains(server))throw new IOException("Удалённый сервер больше не настроен.");
         var destination="refs/heads/"+target;
@@ -36,7 +37,8 @@ internal static class GitOperations
             args.AddRange(["--",server,"refs/heads/"+branch.Local+":"+destination]);
             await GitRead(folder,cancel,args.ToArray());
         }
-        else await GitRead(folder,cancel,"pull","--ff-only","--no-rebase","--no-autostash","--",server,destination);
+        else if(branch.CheckedOut)await GitRead(folder,cancel,"pull","--ff-only","--no-rebase","--no-autostash","--",server,destination);
+        else await GitRead(folder,cancel,"fetch","--no-tags","--",server,destination+":refs/heads/"+branch.Local);
     }
 
     internal static async Task<string> RemoteAddress(string root,string server,CancellationToken cancel)=>

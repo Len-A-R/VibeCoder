@@ -59,6 +59,9 @@ public partial class MainWindow
             var refs=await Task.Run(()=>ReadGitRefs(folder,token),token);
             if(token.IsCancellationRequested)return;
             gitRefs=refs;gitMessage="";
+            if(!refs.Truncated&&Graph?.Target is {} target&&
+                !refs.Branches.Concat(refs.Remotes).Concat(refs.Tags).Concat(refs.Stashes).Any(t=>t.Revision==target.Revision))
+                Graph.ShowHistory(null);
         }
         catch(OperationCanceledException){return;}
         catch(Exception ex)
@@ -202,6 +205,7 @@ public partial class MainWindow
                         },
                             tip:target.Name,current:local&&target.Name==status.Branch);
                         if(tag)GitMenu(node,m=>TagMenu(m,target));
+                        else if(refs!=null)GitMenu(node,m=>BranchMenu(m,target,refs,status));
                     }
                 }
             }
@@ -212,6 +216,7 @@ public partial class MainWindow
         if(!filter||locals.Count>0||unborn)
         {
             var section=GitNode(roots,"Ветки","branch","heads",count:locals.Count+(unborn?1:0));
+            GitMenu(section,BranchGroupMenu);
             GitChildren(section,"heads",true,filter,items=>{
                 if(unborn)GitNode(items,status.Branch,"branch","head",()=>OpenGraph(),current:true);
                 Paths(items,"heads",locals.Select(t=>(t.Name,(object)t)),false);

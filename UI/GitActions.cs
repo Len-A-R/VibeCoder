@@ -120,7 +120,7 @@ public partial class MainWindow
         var link=new CheckBox{Content="Настроить отслеживание этой ветки",Margin=new Thickness(0,12,0,0),
             IsChecked=branch.Remote==""};
         if(push)body.Children.Add(link);
-        var hint=Text(push?"Будут отправлены коммиты только текущей ветки, без принудительной перезаписи.":
+        var hint=Text(push?"Будут отправлены коммиты только выбранной ветки, без принудительной перезаписи.":
             "Только fast-forward. Если история разошлась, Git остановится без слияния и перебазирования.",13,"Muted");
         hint.Margin=new Thickness(0,12,0,0);body.Children.Add(hint);
         return dialog.ShowDialog()==true?((string)server.SelectedItem,target.Text.Trim(),push&&link.IsChecked==true):null;
