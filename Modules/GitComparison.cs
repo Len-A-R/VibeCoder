@@ -1,0 +1,114 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using static VibeCoder.MainWindow;
+
+namespace VibeCoder;
+
+internal sealed record DiffLine(int? Number,string Text,string Kind)
+{
+    internal List<CodeHighlight.Token>? Tokens;
+}
+
+internal sealed class GitComparison
+{
+    internal readonly List<DiffLine> Left=[],Right=[];
+    internal readonly List<int> Blocks=[];
+    internal string Patch {get;private init;}="";
+    internal string Notice {get;private set;}="";
+    internal int Added,Deleted;
+
+    internal static async Task<GitComparison> Read(string root,GitChange file,bool whole,CancellationToken cancel)
+    {
+        bool untracked=file.Group==GitGroup.Untracked;
+        List<string> args=["diff","--no-ext-diff","--no-textconv","--no-color","--no-relative",
+            "--output-indicator-old=-","--output-indicator-new=+","--output-indicator-context= ",whole?"-U1000000":"-U12"];
+        if(untracked)args.AddRange(["--no-index","--","/dev/null",file.Path]);
+        else
+        {
+            if(file.Group==GitGroup.Staged)args.Add("--cached");
+            if(file.Group==GitGroup.Conflict)args.Add("--ours");
+            args.Add("--");
+            if(file.From!=null)args.Add(":(top,literal)"+file.From);
+            args.Add(":(top,literal)"+file.Path);
+        }
+        var patch=await GitRun(root,cancel,null,untracked,args.ToArray());
+        var diff=Parse(patch);
+        var language=Syntax(file.Path);
+        if(language!="")
+            await Task.WhenAll(Colorize(diff.Left,language,cancel),Colorize(diff.Right,language,cancel));
+        return diff;
+    }
+
+    static async Task Colorize(List<DiffLine> lines,string language,CancellationToken cancel)
+    {
+        var source=new StringBuilder();
+        foreach(var line in lines)
+        {
+            if(line.Number!=null)source.Append(line.Text).Append('\n');
+            if(source.Length>100_000)return;
+        }
+        var tokens=await CodeHighlight.Tokens(source.ToString(),language,cancel);
+        int start=0,i=0;
+        foreach(var line in lines)
+        {
+            if(line.Number==null)continue;
+            int end=start+line.Text.Length;
+            while(i<tokens.Count&&tokens[i].Start<end)
+            {
+                var t=tokens[i++];
+                (line.Tokens??=[]).Add(new(t.Start-start,t.End-start,t.Style));
+            }
+            start=end+1;
+        }
+    }
+
+    internal static GitComparison Parse(string patch)
+    {
+        var result=new GitComparison{Patch=patch};
+        var removed=new List<DiffLine>();var added=new List<DiffLine>();
+        var gap=new DiffLine(null,"","gap");
+        int oldNo=0,newNo=0;
+        bool inside=false;
+        void Flush()
+        {
+            if(removed.Count+added.Count==0)return;
+            result.Blocks.Add(result.Left.Count);
+            result.Deleted+=removed.Count;result.Added+=added.Count;
+            for(int i=0;i<Math.Max(removed.Count,added.Count);i++)
+            {
+                result.Left.Add(i<removed.Count?removed[i]:gap);
+                result.Right.Add(i<added.Count?added[i]:gap);
+            }
+            removed.Clear();added.Clear();
+        }
+        foreach(var raw in patch.Split('\n'))
+        {
+            var line=raw.TrimEnd('\r');
+            if(line.StartsWith("@@ "))
+            {
+                Flush();
+                var m=Regex.Match(line,@"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@");
+                if(!m.Success)continue;
+                oldNo=int.Parse(m.Groups[1].Value);newNo=int.Parse(m.Groups[2].Value);inside=true;
+                var hunk=new DiffLine(null,line,"hunk");
+                result.Left.Add(hunk);result.Right.Add(hunk);
+                continue;
+            }
+            if(line.StartsWith("diff --git ")){Flush();inside=false;}
+            if(!inside||line.Length==0)continue;
+            switch(line[0])
+            {
+                case '-':removed.Add(new(oldNo++,line[1..],"old"));break;
+                case '+':added.Add(new(newNo++,line[1..],"new"));break;
+                case ' ':
+                    Flush();result.Left.Add(new(oldNo++,line[1..],"context"));
+                    result.Right.Add(new(newNo++,line[1..],"context"));break;
+            }
+        }
+        Flush();
+        if(result.Left.Count==0)
+            result.Notice=patch.Contains("Binary files ")?"Двоичный файл. Построчное сравнение недоступно.":
+                patch==""?"Нет текстовых изменений.":patch.Trim();
+        return result;
+    }
+}

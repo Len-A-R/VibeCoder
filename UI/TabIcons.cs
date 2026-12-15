@@ -15,7 +15,7 @@ public partial class MainWindow
         Kind.Issue=>("ticket","Задача Jira"),
         Kind.Guide=>("home","Начальная страница"),
         Kind.Library=>("library","Инструкции и шаблоны"),
-        Kind.Git=>("branch","Изменения Git"),
+        Kind.Git=>("branch","Локальные изменения"),
         Kind.GitGraph=>("branch","Граф коммитов"),
         Kind.ProjectFile=>("code","Файл проекта"),
         Kind.Monitor=>("monitor","Диспетчер агентов"),
@@ -36,7 +36,7 @@ public partial class MainWindow
         _=>("file","Документ")
     };
 
-    ImageSource TabIcon(string symbol)
+    internal ImageSource TabIcon(string symbol)
     {
         if(tabIcons.TryGetValue(symbol,out var cached))return cached;
         var drawing=new DrawingGroup();

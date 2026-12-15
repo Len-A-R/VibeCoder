@@ -31,7 +31,7 @@ internal static partial class SelfTest
             node.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(w),0,Key.Enter){RoutedEvent=Keyboard.KeyDownEvent});
         }
         bool Label(string value)=>Descendants<TextBlock>(w.GitTree).Any(t=>t.Text==value);
-        string Diff()=>Descendants<TextBox>(w.Dock).FirstOrDefault(t=>t.IsVisible&&t.IsReadOnly&&t.DataContext==w.Lookup("git"))?.Text??"";
+        string Diff()=>(w.Dock.ActiveContent as GitPanel)?.Comparison?.Patch??"";
         async Task Expect(Func<bool> ready,string description)
         {
             for(int i=0;i<240&&!ready();i++)await Task.Delay(25,cancel);
@@ -69,7 +69,21 @@ internal static partial class SelfTest
         Activate(Rows("новый файл.txt").Single());
         await Expect(()=>w.CurrentPage?.FilePath==other,"Git untracked file opens from repository subfolder");
         Press(w.GitButton);
-        await Expect(()=>Diff().Contains("+staged")&&Diff().Contains("+working"),"Git full overview");
+        await Expect(()=>w.Dock.ActiveContent is GitPanel p&&p.Staged.HasItems&&p.Working.HasItems&&p.Comparison!=null,"Git full overview");
+        var changes=(GitPanel)w.Dock.ActiveContent;
+        await Expect(()=>changes.Stage.IsEnabled||changes.Unstage.IsEnabled,"local changes actions ready");
+        if(changes.Selection?.Group==MainWindow.GitGroup.Staged)
+            Activate(Rows("тест [1].txt").Last());
+        changes.Filter.Text="тест [1]";
+        await Expect(()=>changes.Stage.IsEnabled&&Diff().Contains("+working"),"path filter keeps separate working selection");
+        Press(changes.Stage);
+        await Expect(()=>!changes.Working.HasItems&&changes.Unstage.IsEnabled&&Diff().Contains("+working")&&Diff().Contains("+staged"),
+            "stage literal path refreshes both sides");
+        Check(!(await Git("diff","--cached","--name-only")).Contains("outside.txt"),"stage does not include unrelated paths");
+        Press(changes.Unstage);
+        await Expect(()=>!changes.Staged.HasItems&&changes.Stage.IsEnabled&&Diff().Contains("+working"),"unstage before the first commit preserves the file");
+        changes.Filter.Clear();
+        await Expect(()=>changes.Working.HasItems,"restore untracked files");
         Press(git);
         Check(w.Pref.RailHidden,"Git sidebar collapses");
 
@@ -135,6 +149,7 @@ internal static partial class SelfTest
         w.Sidebar.Width=new GridLength(w.Sidebar.MinWidth);
         await Expect(()=>graph.Commits.Items.Count==GitHistory.Batch,"graph refresh after changing theme");
         await Capture(w,"git-graph-dark");
+        await LocalChangesChecks(w,cancel);
         Press(w.CategoryAction);
         w.Switch(App.DataDir);
         await Expect(()=>Node("changes")==null&&Label("В выбранной папке нет репозитория Git."),

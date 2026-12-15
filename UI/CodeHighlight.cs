@@ -12,7 +12,7 @@ internal static class CodeHighlight
     static readonly Lazy<RegistryOptions> Options=new(()=>new RegistryOptions(ThemeName.LightPlus));
     static readonly Lazy<Registry> Grammars=new(()=>new Registry(Options.Value));
 
-    readonly record struct Token(int Start,int End,string Style);
+    internal readonly record struct Token(int Start,int End,string Style);
 
     internal static string Language(string? hint,string source)
     {
@@ -134,23 +134,27 @@ internal static class CodeHighlight
         return result;
     }
 
-    public static async Task Apply(Paragraph paragraph,string text,string? hint,CancellationToken cancel)
+    internal static async Task<List<Token>> Tokens(string text,string? hint,CancellationToken cancel)
     {
-        if(text.Length==0||text.Length>100_000)return;
+        if(text.Length==0||text.Length>100_000)return [];
         var language=Language(hint,text);
-        if(language.Length==0)return;
-        List<Token> tokens;
+        if(language.Length==0)return [];
         try
         {
-            tokens=await Task.Factory.StartNew(()=>Parse(language,text,cancel),CancellationToken.None,
+            return await Task.Factory.StartNew(()=>Parse(language,text,cancel),CancellationToken.None,
                 TaskCreationOptions.DenyChildAttach,Worker);
         }
         catch(Exception ex) when(ex is not OutOfMemoryException)
         {
             // A grammar failure must never blank the rest of the response.
             Debug.WriteLine($"Highlighting {language}: {ex.Message}");
-            return;
+            return [];
         }
+    }
+
+    public static async Task Apply(Paragraph paragraph,string text,string? hint,CancellationToken cancel)
+    {
+        var tokens=await Tokens(text,hint,cancel);
         if(tokens.Count==0||cancel.IsCancellationRequested)return;
         var runs=new List<Run>();
         int cursor=0;

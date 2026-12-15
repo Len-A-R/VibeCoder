@@ -214,7 +214,7 @@
       <Button x:Name="JiraButton" Content="Обновить задачи Jira" Click="SyncJira" Foreground="{DynamicResource Brand}"/>
       <Button x:Name="ImportButton" Content="История агентов  ⌄" Click="HistoryMenu" Foreground="{DynamicResource Muted}"/>
       <Button x:Name="LibraryButton" Content="Инструкции и шаблоны" Click="Library" Foreground="{DynamicResource Muted}"/>
-      <Button x:Name="GitButton" Content="Изменения Git" Click="ShowGit" Foreground="{DynamicResource Muted}"/>
+      <Button x:Name="GitButton" Content="Локальные изменения" Click="ShowGit" Foreground="{DynamicResource Muted}"/>
      </StackPanel>
      <Grid>
       <ScrollViewer x:Name="ListScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="Navigation"/></ScrollViewer>
@@ -230,7 +230,7 @@
                       DocumentTitleTemplate="{StaticResource TabLabel}" AllowMixedOrientation="True" ActiveContentChanged="ActiveChanged"/>
   </Grid>
   <DockPanel Grid.Row="2" Margin="18,0,16,0">
-    <TextBlock x:Name="VersionText" DockPanel.Dock="Right" Text="VibeCoder   0.5.7" Foreground="{DynamicResource Muted}" FontSize="11.5" Margin="10,0,0,0"/>
+    <TextBlock x:Name="VersionText" DockPanel.Dock="Right" Text="VibeCoder   0.5.8" Foreground="{DynamicResource Muted}" FontSize="11.5" Margin="10,0,0,0"/>
     <TextBlock x:Name="FolderText" Foreground="{DynamicResource Muted}" FontSize="11.5" MaxWidth="380" TextTrimming="CharacterEllipsis" Margin="0,0,18,0"/>
     <TextBlock x:Name="Notice" FontSize="12" Foreground="{DynamicResource Brand}" TextTrimming="CharacterEllipsis"/>
   </DockPanel>

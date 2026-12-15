@@ -1,0 +1,174 @@
+<UserControl x:Class="VibeCoder.GitPanel" x:ClassModifier="internal" xmlns:local="clr-namespace:VibeCoder"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Background="{DynamicResource Paper}" Foreground="{DynamicResource Ink}" UseLayoutRounding="True">
+ <UserControl.Resources>
+  <Style x:Key="ToolButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+   <Setter Property="FontSize" Value="13"/><Setter Property="Padding" Value="6,5"/>
+   <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+  </Style>
+  <Style x:Key="StageButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="Padding" Value="7,4"/><Setter Property="FontSize" Value="12"/>
+   <Setter Property="Foreground" Value="{DynamicResource Brand}"/>
+   <Setter Property="Background" Value="{DynamicResource Paper}"/>
+   <Setter Property="BorderBrush" Value="{DynamicResource Edge}"/>
+  </Style>
+  <Style TargetType="TreeView">
+   <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+   <Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="0,3"/>
+   <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+   <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
+  </Style>
+  <Style x:Key="Section" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+   <Setter Property="FontSize" Value="12.5"/><Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+  </Style>
+  <Style x:Key="EmptyHint" TargetType="TextBlock">
+   <Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+   <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="12,14"/>
+   <Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="IsHitTestVisible" Value="False"/>
+  </Style>
+  <DrawingBrush x:Key="Gap" TileMode="Tile" Viewport="0,0,7,7" ViewportUnits="Absolute" Opacity=".17">
+   <DrawingBrush.Drawing>
+    <GeometryDrawing Geometry="M0,7 L7,0">
+     <GeometryDrawing.Pen><Pen Brush="{DynamicResource Muted}" Thickness=".65"/></GeometryDrawing.Pen>
+    </GeometryDrawing>
+   </DrawingBrush.Drawing>
+  </DrawingBrush>
+  <Style x:Key="CodeList" TargetType="ListBox">
+   <Setter Property="FontFamily" Value="Cascadia Mono, Consolas"/><Setter Property="FontSize" Value="12.5"/>
+   <Setter Property="Background" Value="{DynamicResource Paper}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+   <Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="0"/>
+   <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="SelectionMode" Value="Extended"/>
+   <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+   <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel"/>
+   <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Visible"/>
+   <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Visible"/>
+   <Setter Property="ItemContainerStyle">
+    <Setter.Value><Style TargetType="ListBoxItem">
+     <Setter Property="Template">
+      <Setter.Value><ControlTemplate TargetType="ListBoxItem">
+       <Grid Height="19" Background="Transparent">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="45"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <Border Background="{DynamicResource Rail}" BorderBrush="{DynamicResource Edge}" BorderThickness="0,0,1,0">
+         <TextBlock Text="{Binding Number}" FontSize="11" Foreground="{DynamicResource Muted}" HorizontalAlignment="Right" Margin="0,0,6,0"/>
+        </Border>
+        <Border Grid.Column="1" x:Name="Fill"/>
+        <local:DiffCode Grid.Column="1" x:Name="Code" Margin="5,0,8,0" VerticalAlignment="Center" TextWrapping="NoWrap" Foreground="{DynamicResource Ink}"/>
+        <Border Grid.ColumnSpan="2" x:Name="Selection" IsHitTestVisible="False"/>
+       </Grid>
+       <ControlTemplate.Triggers>
+        <DataTrigger Binding="{Binding Kind}" Value="old"><Setter TargetName="Fill" Property="Background" Value="#27F35462"/></DataTrigger>
+        <DataTrigger Binding="{Binding Kind}" Value="new"><Setter TargetName="Fill" Property="Background" Value="#292ACA6F"/></DataTrigger>
+        <DataTrigger Binding="{Binding Kind}" Value="gap"><Setter TargetName="Fill" Property="Background" Value="{StaticResource Gap}"/></DataTrigger>
+        <DataTrigger Binding="{Binding Kind}" Value="hunk">
+         <Setter TargetName="Fill" Property="Background" Value="{DynamicResource Rail}"/>
+         <Setter TargetName="Code" Property="Foreground" Value="{DynamicResource Muted}"/>
+        </DataTrigger>
+        <Trigger Property="IsSelected" Value="True">
+         <Setter TargetName="Selection" Property="Background" Value="{DynamicResource Brand}"/>
+         <Setter TargetName="Selection" Property="Opacity" Value=".17"/>
+        </Trigger>
+       </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value>
+     </Setter>
+    </Style></Setter.Value>
+   </Setter>
+  </Style>
+ </UserControl.Resources>
+ <Grid Margin="6,3,6,6">
+  <Grid.ColumnDefinitions>
+   <ColumnDefinition Width="26*" MinWidth="205"/><ColumnDefinition Width="5"/><ColumnDefinition Width="74*" MinWidth="210"/>
+  </Grid.ColumnDefinitions>
+  <Grid Margin="0,0,4,0">
+   <Grid.RowDefinitions>
+    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="42"/>
+    <RowDefinition Height="5"/><RowDefinition Height="*" MinHeight="76"/>
+   </Grid.RowDefinitions>
+   <DockPanel Margin="1,2,0,6">
+    <Button x:Name="RefreshButton" DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Content="&#xE72C;" Click="RefreshClick" ToolTip="Обновить изменения"/>
+    <Button DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Content="&#xE70D;" Click="FoldClick" ToolTip="Свернуть или развернуть папки"/>
+    <Grid>
+     <TextBox x:Name="Filter" FontSize="12.5" TextChanged="FilterChanged" AutomationProperties.Name="Фильтр файлов"/>
+     <TextBlock x:Name="FilterHint" Text="Поиск по файлам" FontSize="12" Margin="9,0" IsHitTestVisible="False" Foreground="{DynamicResource Muted}"/>
+    </Grid>
+   </DockPanel>
+   <Border Grid.Row="1" Background="{DynamicResource Rail}" CornerRadius="5" Padding="8,4,3,4">
+    <DockPanel>
+     <Button x:Name="StageAll" DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Content="&#xE74B;" Click="StageClick" ToolTip="Добавить в индекс все файлы из списка"/>
+     <Button x:Name="Stage" DockPanel.Dock="Right" Style="{StaticResource StageButton}" Content="В индекс" Click="StageClick" ToolTip="Добавить выбранный файл или папку в индекс"/>
+     <TextBlock x:Name="WorkingCount" Style="{StaticResource Section}"/>
+    </DockPanel>
+   </Border>
+   <Grid Grid.Row="2">
+    <TreeView x:Name="Working" AutomationProperties.Name="Вне индекса" SelectedItemChanged="TreeSelected"/>
+    <TextBlock x:Name="NoWorking" Style="{StaticResource EmptyHint}" Text="Нет изменений"/>
+   </Grid>
+   <GridSplitter Grid.Row="3" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="{DynamicResource Edge}" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"/>
+   <DockPanel Grid.Row="4">
+   <Border DockPanel.Dock="Top" Background="{DynamicResource Rail}" CornerRadius="5" Padding="8,4,3,4">
+    <DockPanel>
+     <Button x:Name="UnstageAll" DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Content="&#xE74A;" Click="StageClick" ToolTip="Убрать из индекса все файлы из списка"/>
+     <Button x:Name="Unstage" DockPanel.Dock="Right" Style="{StaticResource StageButton}" Content="Убрать" Click="StageClick" ToolTip="Убрать из индекса выбранный файл или папку"/>
+     <TextBlock x:Name="StagedCount" Style="{StaticResource Section}"/>
+    </DockPanel>
+   </Border>
+   <Grid>
+    <TreeView x:Name="Staged" AutomationProperties.Name="В индексе" SelectedItemChanged="TreeSelected"/>
+    <TextBlock x:Name="NoStaged" Style="{StaticResource EmptyHint}" Text="Индекс пуст"/>
+   </Grid>
+   </DockPanel>
+  </Grid>
+  <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="{DynamicResource Edge}" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"/>
+  <Grid Grid.Column="2" Margin="4,0,0,0">
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <DockPanel Margin="1,1,0,4">
+    <Button x:Name="Agent" DockPanel.Dock="Right" Content="В чат  ⌄" Padding="7,5" ToolTip="Передать изменения в новый диалог" Click="SendClick"/>
+    <Button x:Name="Context" DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Content="&#xE8A5;" Click="ContextClick" ToolTip="Показать весь файл"/>
+    <Button x:Name="Previous" DockPanel.Dock="Left" Style="{StaticResource ToolButton}" Content="&#xE70E;" Click="Jump" ToolTip="Предыдущее изменение"/>
+    <Button x:Name="Next" DockPanel.Dock="Left" Style="{StaticResource ToolButton}" Content="&#xE70D;" Click="Jump" ToolTip="Следующее изменение"/>
+    <TextBlock x:Name="FileTitle" Margin="5,0" Style="{StaticResource Section}" HorizontalAlignment="Center"/>
+   </DockPanel>
+   <Grid Grid.Row="1">
+    <Grid x:Name="Compare">
+     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="1"/><ColumnDefinition/></Grid.ColumnDefinitions>
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+     <Border Grid.ColumnSpan="3" Background="{DynamicResource Rail}"/>
+     <DockPanel Margin="10,4">
+      <TextBlock DockPanel.Dock="Right" x:Name="Minus" FontSize="12" Foreground="{DynamicResource Error}"/>
+      <TextBlock x:Name="Before" Style="{StaticResource Section}" Foreground="{DynamicResource Muted}"/>
+     </DockPanel>
+     <DockPanel Grid.Column="2" Margin="10,4">
+      <TextBlock DockPanel.Dock="Right" x:Name="Plus" FontSize="12" Foreground="{DynamicResource Green}"/>
+      <TextBlock x:Name="After" Style="{StaticResource Section}" Foreground="{DynamicResource Muted}"/>
+     </DockPanel>
+     <Border Grid.Column="1" Grid.RowSpan="2" Background="{DynamicResource Edge}"/>
+     <ListBox x:Name="OldLines" Grid.Row="1" Style="{StaticResource CodeList}" ScrollViewer.VerticalScrollBarVisibility="Hidden" ScrollViewer.ScrollChanged="SyncScroll" PreviewKeyDown="CopyCode" AutomationProperties.Name="До изменения"/>
+     <ListBox x:Name="NewLines" Grid.Row="1" Grid.Column="2" Style="{StaticResource CodeList}" ScrollViewer.ScrollChanged="SyncScroll" PreviewKeyDown="CopyCode" AutomationProperties.Name="После изменения"/>
+    </Grid>
+    <StackPanel x:Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="16">
+     <TextBlock x:Name="EmptyIcon" FontFamily="Segoe Fluent Icons" FontSize="30" HorizontalAlignment="Center" Foreground="{DynamicResource Brand}"/>
+     <TextBlock x:Name="Hint" TextWrapping="Wrap" TextAlignment="Center" Margin="0,12" Foreground="{DynamicResource Muted}" FontSize="13"/>
+    </StackPanel>
+   </Grid>
+   <Border Grid.Row="2" Padding="8,9,5,0" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Edge}">
+    <StackPanel>
+     <Grid>
+      <TextBox x:Name="Subject" TextChanged="SubjectChanged" AutomationProperties.Name="Заголовок коммита" FontSize="13"/>
+      <TextBlock x:Name="SubjectHint" Text="Заголовок коммита" Margin="10,0" FontSize="13" Foreground="{DynamicResource Muted}" IsHitTestVisible="False"/>
+     </Grid>
+     <Grid Margin="0,4,0,4">
+      <TextBox x:Name="Description" Height="51" VerticalContentAlignment="Top" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" TextChanged="SubjectChanged" AutomationProperties.Name="Описание коммита" FontSize="13"/>
+      <TextBlock x:Name="DescriptionHint" Text="Описание" Margin="10,6" VerticalAlignment="Top" FontSize="13" Foreground="{DynamicResource Muted}" IsHitTestVisible="False"/>
+     </Grid>
+     <TextBlock x:Name="Alert" TextWrapping="Wrap" MaxHeight="56" Foreground="{DynamicResource Warning}" FontSize="12" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Visibility="Collapsed"/>
+     <DockPanel Margin="0,4,0,0">
+      <Button x:Name="Commit" DockPanel.Dock="Right" Style="{StaticResource Solid}" Content="Коммит" Click="CommitClick"/>
+      <CheckBox x:Name="Amend" DockPanel.Dock="Left" Content="Amend" FontSize="13" ToolTip="Изменить последний коммит" Click="AmendClick" VerticalAlignment="Center" Margin="0,0,14,0"/>
+      <TextBlock x:Name="Branch" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Muted}" FontSize="12"/>
+     </DockPanel>
+    </StackPanel>
+   </Border>
+  </Grid>
+ </Grid>
+</UserControl>

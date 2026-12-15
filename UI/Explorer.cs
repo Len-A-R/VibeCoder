@@ -204,7 +204,7 @@ public partial class MainWindow
         Open(doc);
     }
 
-    static string Syntax(string path)=>Path.GetExtension(path).ToLowerInvariant() switch
+    internal static string Syntax(string path)=>Path.GetExtension(path).ToLowerInvariant() switch
     {
         ".cs"=>"csharp",".pas" or ".dpr" or ".dpk" or ".inc"=>"pascal",".sql"=>"sql",".json"=>"json",
         ".xml" or ".csproj" or ".xaml" or ".dproj" or ".slnx" or ".svg"=>"xml",".js" or ".mjs"=>"javascript",

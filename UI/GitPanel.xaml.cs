@@ -1,0 +1,197 @@
+using System.Windows.Automation;
+using System.Windows.Input;
+using static VibeCoder.MainWindow;
+
+namespace VibeCoder;
+
+internal partial class GitPanel : UserControl
+{
+    readonly MainWindow host;
+    readonly string folder;
+    readonly CancellationToken lifetime;
+    string root="";
+    GitStatus? status;
+    GitChange? requested;
+    internal GitChange? Selection {get;private set;}
+    internal event Action? SelectionChanged,Changed;
+    readonly Dictionary<GitChange,TreeViewItem> nodes=[];
+    readonly HashSet<string> folded=[];
+    CancellationTokenSource? loading,preview;
+    bool building,busy,whole;
+    internal GitPanel(MainWindow owner,string folder,CancellationToken cancel)
+    {
+        host=owner;this.folder=folder;lifetime=cancel;
+        InitializeComponent();
+        Loaded+=(_,_)=>Reload();
+        Unloaded+=(_,_)=>{Stop(ref loading);Stop(ref preview);};
+        Message("Чтение изменений…");
+        UpdateButtons();
+    }
+    static void Stop(ref CancellationTokenSource? work)
+    {
+        work?.Cancel();work?.Dispose();work=null;
+    }
+    CancellationToken Begin(ref CancellationTokenSource? work)
+    {
+        Stop(ref work);
+        work=CancellationTokenSource.CreateLinkedTokenSource(lifetime);
+        return work.Token;
+    }
+    internal void Select(GitChange? change)
+    {
+        requested=change;
+        if(!IsLoaded)return;
+        if(Filter.Text!="")Filter.Clear();
+        if(change!=null&&nodes.TryGetValue(change,out var node))Choose(node);
+        else Reload();
+    }
+    void RefreshClick(object sender,RoutedEventArgs e)
+    {
+        Reload();Changed?.Invoke();
+    }
+    internal async void Reload()
+    {
+        if(busy||!IsLoaded)return;
+        var token=Begin(ref loading);
+        Stop(ref preview);
+        UpdateButtons();
+        try
+        {
+            var top=(await GitRead(folder,token,"rev-parse","--show-toplevel")).TrimEnd('\r','\n');
+            var snapshot=await Task.Run(()=>ReadGitStatus(top,token),token);
+            if(token.IsCancellationRequested)return;
+            root=top;
+            status=snapshot;
+            Branch.Text=status.Branch+(status.Tracking==""?"":"   ·   "+status.Tracking);
+            Branch.ToolTip=root+"\n"+Branch.Text;
+            if(Amend.IsChecked==true&&amendHead!=status.Head)RestoreDraft();
+            Warn(snapshot.Truncated?"Список файлов неполный. Операции со всем индексом отключены.":"");
+            BuildTrees(requested??Selection);
+            requested=null;
+        }
+        catch(Exception ex)
+        {
+            if(token.IsCancellationRequested)return;
+            status=null;Branch.Text="";
+            BuildTrees(null);Message(ex.Message.Trim());
+        }
+        finally{if(!token.IsCancellationRequested){Stop(ref loading);UpdateButtons();}}
+    }
+
+    void FilterChanged(object sender,TextChangedEventArgs e)
+    {
+        if(!IsInitialized)return;
+        FilterHint.Visibility=Filter.Text==""?Visibility.Visible:Visibility.Collapsed;
+        BuildTrees(Selection);
+    }
+    void BuildTrees(GitChange? desired)
+    {
+        building=true;
+        try
+        {
+            nodes.Clear();Working.Items.Clear();Staged.Items.Clear();
+            var term=Filter.Text.Trim();
+            var files=status?.Changes.Where(f=>f.Path.Contains(term,StringComparison.OrdinalIgnoreCase)||
+                f.From?.Contains(term,StringComparison.OrdinalIgnoreCase)==true).ToArray()??[];
+            var working=files.Where(f=>f.Group!=GitGroup.Staged).ToList();
+            var staged=files.Where(f=>f.Group==GitGroup.Staged).ToList();
+            WorkingCount.Text="Вне индекса · "+working.Count;
+            var total=status?.Changes.Count(f=>f.Group==GitGroup.Staged)??0;
+            StagedCount.Text="В индексе · "+staged.Count+(total!=staged.Count?"/"+total:"");
+            Commit.ToolTip=$"В коммит войдут все файлы в индексе ({total}), включая скрытые фильтром.";
+            NoWorking.Text=term==""?"Нет изменений":"Нет совпадений";
+            NoStaged.Text=term==""?"Индекс пуст":"Нет совпадений";
+            NoWorking.Visibility=working.Count==0?Visibility.Visible:Visibility.Collapsed;
+            NoStaged.Visibility=staged.Count==0?Visibility.Visible:Visibility.Collapsed;
+            Fill(Working.Items,working,0,"working/");
+            Fill(Staged.Items,staged,0,"staged/");
+        }
+        finally{building=false;}
+        TreeViewItem? next=desired==null?null:nodes.GetValueOrDefault(desired);
+        next??=nodes.FirstOrDefault(x=>x.Key.Path==desired?.Path).Value??nodes.Values.FirstOrDefault();
+        if(next!=null)Choose(next);
+        else
+        {
+            Selection=null;SelectionChanged?.Invoke();
+            Message(status?.Changes.Count>0?"Нет совпадений":"Рабочая папка чиста",status!=null&&status.Changes.Count==0);
+        }
+        UpdateButtons();
+    }
+    void Fill(ItemCollection items,List<GitChange> files,int offset,string prefix)
+    {
+        var groups=files.GroupBy(f=>f.Path[offset..].Split('/',2)[0],StringComparer.Ordinal)
+            .OrderByDescending(g=>g.First().Path.Length>offset+g.Key.Length).ThenBy(g=>g.Key,StringComparer.OrdinalIgnoreCase);
+        foreach(var group in groups)
+        {
+            var file=group.First();
+            bool dir=file.Path.Length>offset+group.Key.Length;
+            var key=prefix+group.Key;
+            var node=new TreeViewItem{Style=(Style)host.FindResource("FileNode"),ToolTip=dir?file.Path[..(offset+group.Key.Length)]:file.From==null?file.Path:file.From+" → "+file.Path};
+            var row=new DockPanel{Background=Brushes.Transparent,Cursor=Cursors.Hand};
+            if(dir)
+            {
+                var children=group.ToList();
+                node.Tag=children;
+                node.Expanded+=(_,e)=>{if(e.OriginalSource==node)folded.Remove(key);};
+                node.Collapsed+=(_,e)=>{if(e.OriginalSource==node)folded.Add(key);};
+                Fill(node.Items,children,offset+group.Key.Length+1,key+"/");
+                node.IsExpanded=Filter.Text!=""||!folded.Contains(key);
+                row.MouseLeftButtonDown+=(_,e)=>{
+                    e.Handled=true;node.IsSelected=true;node.Focus();
+                    if(e.ClickCount==1)node.IsExpanded=!node.IsExpanded;
+                };
+            }
+            else
+            {
+                node.Tag=file;nodes[file]=node;
+                var (code,color)=file.Code switch
+                {
+                    '?' or 'A'=>("+","Green"),'D'=>("−","Error"),'U'=>("!","Error"),
+                    'M'=>("M","Warning"),_=>(file.Code.ToString(),"Brand")
+                };
+                var badge=Text(code,11,"Paper",true);badge.TextAlignment=TextAlignment.Center;
+                row.Place(new Border{Child=badge,Background=Paint(color),Width=15,Height=15,CornerRadius=new CornerRadius(3),Margin=new Thickness(0,0,4,0)},Dock.Left);
+                node.MouseDoubleClick+=(_,e)=>{
+                    if(e.ChangedButton!=MouseButton.Left)return;
+                    e.Handled=true;ChangeIndex([file],file.Group==GitGroup.Staged);
+                };
+            }
+            row.Place(new Image{Source=host.TabIcon(dir?"folder":Syntax(file.Path)!=""?"code":"document"),Width=14,Height=14,Margin=new Thickness(0,0,5,0)},Dock.Left);
+            var label=Text(group.Key,12.5);label.TextWrapping=TextWrapping.NoWrap;label.TextTrimming=TextTrimming.CharacterEllipsis;
+            row.Children.Add(label);node.Header=row;
+            AutomationProperties.SetName(node,group.Key);
+            items.Add(node);
+        }
+    }
+
+    void FoldClick(object sender,RoutedEventArgs e)
+    {
+        var folders=Working.Items.Cast<TreeViewItem>().Concat(Staged.Items.Cast<TreeViewItem>()).Where(i=>i.HasItems).ToArray();
+        bool expand=!folders.Any(n=>n.IsExpanded);
+        foreach(var node in folders)node.IsExpanded=expand;
+    }
+
+    void Choose(TreeViewItem node)
+    {
+        for(var parent=ItemsControl.ItemsControlFromItemContainer(node);parent is TreeViewItem dir;parent=ItemsControl.ItemsControlFromItemContainer(parent))
+            dir.IsExpanded=true;
+        if(node.IsSelected)Display((GitChange)node.Tag);
+        else node.IsSelected=true;
+        node.BringIntoView();
+    }
+
+    void TreeSelected(object sender,RoutedPropertyChangedEventArgs<object> e)
+    {
+        if(building||e.NewValue is not TreeViewItem item)return;
+        var other=sender==Working?Staged:Working;
+        if(other.SelectedItem is TreeViewItem previous)previous.IsSelected=false;
+        if(item.Tag is GitChange file)Display(file);
+        else
+        {
+            Selection=null;
+            Message("Выберите файл для сравнения");
+            SelectionChanged?.Invoke();
+        }
+        UpdateButtons();
+    }
+}

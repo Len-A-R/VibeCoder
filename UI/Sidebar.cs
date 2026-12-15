@@ -103,7 +103,10 @@ public partial class MainWindow
             case "busy":Monitor(sender,e);break;
             case "folders":PickProject();break;
             case "files":RefreshExplorer();break;
-            case "git":RefreshGitList();break;
+            case "git":
+                RefreshGitList();
+                if(open.GetValueOrDefault("git")?.Content is GitPanel panel)panel.Reload();
+                break;
             case "search":Search.Focus();break;
         }
     }
@@ -141,7 +144,7 @@ public partial class MainWindow
         ImportButton.Visibility=cat=="chats"?Visibility.Visible:Visibility.Collapsed;
         LibraryButton.Visibility=cat=="notes"?Visibility.Visible:Visibility.Collapsed;
         GitButton.Visibility=cat is "folders" or "git"?Visibility.Visible:Visibility.Collapsed;
-        GitButton.Content=cat=="git"?"Все изменения Git":"Изменения Git";
+        GitButton.Content="Локальные изменения";
         GitButton.ToolTip="Показать изменения во всём репозитории";
         CategoryAction.Visibility=cat is "star" or "search"?Visibility.Collapsed:Visibility.Visible;
         (CategoryAction.Content,CategoryAction.ToolTip)=cat switch
