@@ -54,6 +54,7 @@ public partial class MainWindow
     {
         if(!Pref.RailHidden&&Sidebar.ActualWidth>=205)Pref.Rail=Sidebar.ActualWidth;
         Pref.RailHidden=!Pref.RailHidden;SetSidebar();timer.Start();
+        if(!Pref.RailHidden&&Pref.Category=="git")OpenGraph();
     }
     void RevealList(string category)
     {
@@ -63,10 +64,11 @@ public partial class MainWindow
     {
         if(!categories.ContainsKey(id))return;
         if(toggle&&Pref.Category==id&&!Pref.RailHidden){ToggleSidebar(this,new());return;}
-        if(Pref.RailHidden)ToggleSidebar(this,new());
         Pref.Category=id;
+        if(Pref.RailHidden){Pref.RailHidden=false;SetSidebar();}
         Search.Clear();ListScroll.ScrollToHome();
         UpdateNav();timer.Start();
+        if(id=="git")OpenGraph();
         if(id=="search")Search.Focus();
     }
     void HideToTray(object s,RoutedEventArgs e)=>TrayIcon?.Hide();
@@ -130,9 +132,10 @@ public partial class MainWindow
         ChatGroupsButton.Visibility=HistoryBar.Visibility;
         ExplorerTree.Visibility=cat=="files"?Visibility.Visible:Visibility.Collapsed;
         CollapseFiles.Visibility=cat=="files"?Visibility.Visible:Visibility.Collapsed;
-        ListScroll.Visibility=cat=="files"?Visibility.Collapsed:Visibility.Visible;
+        GitTree.Visibility=cat=="git"?Visibility.Visible:Visibility.Collapsed;
+        ListScroll.Visibility=cat is "files" or "git"?Visibility.Collapsed:Visibility.Visible;
         if(cat=="files")Placeholder.Text="Найти файл или папку";
-        if(cat=="git")Placeholder.Text="Фильтр по пути";
+        if(cat=="git")Placeholder.Text="Ветки, теги и файлы";
         ClearFilter.Visibility=Search.Text.Length>0?Visibility.Visible:Visibility.Collapsed;
         JiraButton.Visibility=cat=="jira"?Visibility.Visible:Visibility.Collapsed;
         ImportButton.Visibility=cat=="chats"?Visibility.Visible:Visibility.Collapsed;
@@ -144,7 +147,7 @@ public partial class MainWindow
         (CategoryAction.Content,CategoryAction.ToolTip)=cat switch
         {
             "chats"=>("\uE710","Новый диалог"),"notes"=>("\uE710","Новая заметка"),"jira"=>("\uE72C","Обновить Jira"),
-            "files"=>("\uE72C","Обновить дерево"),"git"=>("\uE72C","Обновить изменения Git"),
+            "files"=>("\uE72C","Обновить дерево"),"git"=>("\uE72C","Обновить дерево и граф Git"),
             "results"=>("\uE8B7","Открыть результат · Ctrl+O"),"folders"=>("\uE8B7","Открыть папку"),_=>("\uE8A7","Диспетчер агентов")
         };
         Navigation.Children.Clear();

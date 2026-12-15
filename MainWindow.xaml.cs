@@ -52,6 +52,7 @@ public partial class MainWindow : Window
             ApplyTheme();BuildCategories();SetSidebar();UpdateProject();
             if(!Restore("~"))Open(guide);
             if(open.TryGetValue(Pref.Active,out var doc))doc.IsActive=true;
+            if(Pref.Category=="git"&&!Pref.RailHidden&&!open.ContainsKey(graphPage.Id))OpenGraph();
             UpdateNav();
             if(!testing&&Environment.GetCommandLineArgs().Contains("--import-history"))_=ImportLocalHistory();
         };
@@ -167,6 +168,7 @@ public partial class MainWindow : Window
         SaveLayout("~");Flush();Pref.Folder=path;
         Search.Clear();UpdateProject();
         if(!Restore("~"))Arrange([guide],false);
+        if(Pref.Category=="git"&&!Pref.RailHidden)OpenGraph();
         UpdateNav();Flush();
     }
     void Home(object s,RoutedEventArgs e)=>Open(guide);

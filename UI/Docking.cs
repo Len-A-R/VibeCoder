@@ -8,7 +8,7 @@ public partial class MainWindow
 {
     internal PageState? Lookup(string id)=>id switch
     {
-        "home"=>guide,"monitor"=>monitor,"git"=>git,_=>Pages.Find(x=>x.Id==id)
+        "home"=>guide,"monitor"=>monitor,"git"=>git,"git-graph"=>graphPage,_=>Pages.Find(x=>x.Id==id)
     };
     FrameworkElement View(PageState page)
     {
@@ -19,6 +19,7 @@ public partial class MainWindow
             Kind.Issue=>Issue(page),
             Kind.Monitor=>MonitorView(),
             Kind.Git=>GitView(),
+            Kind.GitGraph=>GraphView(),
             Kind.ProjectFile=>ProjectFileView(page),
             Kind.Result when page.Result!=null=>new ResultPane(this,page,page.Result,false),
             _=>Welcome()

@@ -16,6 +16,7 @@ public partial class MainWindow
         Kind.Guide=>("home","Начальная страница"),
         Kind.Library=>("library","Инструкции и шаблоны"),
         Kind.Git=>("branch","Изменения Git"),
+        Kind.GitGraph=>("branch","Граф коммитов"),
         Kind.ProjectFile=>("code","Файл проекта"),
         Kind.Monitor=>("monitor","Диспетчер агентов"),
         Kind.Result=>page.Result?.Format switch
@@ -62,6 +63,9 @@ public partial class MainWindow
                     "library"=>("SyntaxKeyword","M3,4 Q8,3 12,6 Q16,3 21,4 V20 Q16,19 12,21 Q8,19 3,20 Z M12,6 V21"),
                     "monitor"=>("SyntaxKeyword","M2,12 H6 L10,3 L14,21 L18,12 H22"),
                     "branch"=>("SyntaxNumber",BranchIcon),
+                    "tag"=>("SyntaxProperty","M3,4 H13 L22,13 L13,22 L3,12 Z M7,8 A1,1 0 1 1 9,8 A1,1 0 1 1 7,8 Z"),
+                    "remote"=>("SyntaxFunction","M6,18 A4,4 0 0 1 6,10 A6,6 0 0 1 18,9 A4.5,4.5 0 0 1 18,18 Z"),
+                    "stash"=>("Warning","M3,4 H21 V9 H3 Z M5,9 V20 H19 V9 M9,13 H15"),
                     "image"=>("Green","M4,3.5 H20 Q22,3.5 22,6 V18 Q22,20.5 20,20.5 H4 Q2,20.5 2,18 V6 Q2,3.5 4,3.5 Z M3,17 L9,10 L14,16 L17,13 L21,17 M15,8 H16"),
                     "chart"=>("SyntaxFunction","M3,3 V21 H22 M8,16 V11 M13,16 V5 M18,16 V8"),
                     "diagram"=>("SyntaxKeyword","M8,2 H16 V8 H8 Z M12,8 V12 M5,15 V12 H19 V15 M2,15 H8 V21 H2 Z M16,15 H22 V21 H16 Z"),

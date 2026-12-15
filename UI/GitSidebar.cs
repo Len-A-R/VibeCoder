@@ -1,23 +1,46 @@
 using System.Windows.Automation;
+using System.Windows.Input;
 
 namespace VibeCoder;
 
 public partial class MainWindow
 {
+    readonly PageState graphPage=new(){Id="git-graph",Title="Граф коммитов",Kind=Kind.GitGraph};
     string? gitFolder;
     CancellationTokenSource? gitLoad;
     GitStatus? gitStatus;
+    GitRefs? gitRefs;
     string gitMessage="";
+    readonly Dictionary<(string Folder,string Key),bool> gitExpanded=[];
+    readonly Dictionary<object,TreeViewItem> gitNodes=[];
+    (GitStatus? Status,GitRefs? Refs,string Search,bool Dark,string Message)? gitRendered;
+
+    GitGraph? Graph=>open.GetValueOrDefault(graphPage.Id)?.Content as GitGraph;
+    GitGraph GraphView()
+    {
+        var view=new GitGraph(Pref.Folder,lifetime.Token);
+        view.RefreshTree+=()=>{if(Pref.Category=="git"&&!Pref.RailHidden)RefreshGitList(false);};
+        view.TargetChanged+=QueueNav;
+        return view;
+    }
+    void OpenGraph(GitTarget? target=null)
+    {
+        Open(graphPage);
+        Graph?.ShowHistory(target);
+    }
 
     void StopGitList()
     {
+        if(gitFolder==null)return;
         gitLoad?.Cancel();gitLoad?.Dispose();gitLoad=null;
-        gitFolder=null;gitStatus=null;
+        gitFolder=null;gitStatus=null;gitRefs=null;
+        gitRendered=null;gitNodes.Clear();GitTree.Items.Clear();
     }
 
-    void RefreshGitList()
+    void RefreshGitList(bool graph=true)
     {
         StopGitList();
+        if(graph)Graph?.Reload();
         UpdateNav();
     }
 
@@ -25,13 +48,17 @@ public partial class MainWindow
     {
         StopGitList();
         gitFolder=folder;
-        gitMessage="Чтение изменений…";
+        gitMessage="Чтение репозитория…";
         gitLoad=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         var token=gitLoad.Token;
         try
         {
             var status=await Task.Run(()=>ReadGitStatus(folder,token),token);
-            if(!token.IsCancellationRequested)gitStatus=status;
+            if(token.IsCancellationRequested)return;
+            gitStatus=status;
+            var refs=await Task.Run(()=>ReadGitRefs(folder,token),token);
+            if(token.IsCancellationRequested)return;
+            gitRefs=refs;gitMessage="";
         }
         catch(OperationCanceledException){return;}
         catch(Exception ex)
@@ -52,54 +79,191 @@ public partial class MainWindow
     void ShowGitList(string term)
     {
         if(gitFolder!=Pref.Folder)_=LoadGitList(Pref.Folder);
-        void Hint(string text)
+        var state=(gitStatus,gitRefs,term,Pref.Dark,gitMessage);
+        if(gitRendered!=state)
         {
-            var hint=Text(text,13,"Muted");hint.Margin=new Thickness(9,8,7,8);
-            Navigation.Children.Add(hint);
+            gitRendered=state;
+            gitNodes.Clear();GitTree.Items.Clear();
+            if(gitStatus!=null)BuildGitTree(gitStatus,gitRefs,term);
+            if(gitMessage!="")GitHint(gitMessage);
         }
-        if(gitStatus==null){Hint(gitMessage);return;}
-
-        var branch=new DockPanel{Margin=new Thickness(8,3,7,6),ToolTip=gitStatus.Branch};
-        branch.Place(new Image{Source=TabIcon("branch"),Width=16,Height=16,Margin=new Thickness(0,0,8,0)},System.Windows.Controls.Dock.Left);
-        var name=Text(gitStatus.Branch,13.5,"Brand",true);
-        name.TextWrapping=TextWrapping.NoWrap;name.TextTrimming=TextTrimming.CharacterEllipsis;
-        branch.Children.Add(name);Navigation.Children.Add(branch);
-        if(gitStatus.Truncated)Hint("Список изменений показан не полностью.");
-        var matches=gitStatus.Changes.Where(f=>f.Path.Contains(term,StringComparison.OrdinalIgnoreCase)||
-            f.From?.Contains(term,StringComparison.OrdinalIgnoreCase)==true).GroupBy(f=>f.Group).OrderBy(g=>g.Key).ToList();
-        if(matches.Count==0)Hint(term==""?"Нет изменений.":"Совпадений нет.");
-        foreach(var group in matches)
+        object? selected=Dock.ActiveContent switch
         {
-            var title=Text(GitGroupTitle(group.Key)+"  ·  "+group.Count(),12,"Muted",true);
-            title.Margin=new Thickness(8,10,5,4);
-            Navigation.Children.Add(title);
-            foreach(var file in group.Take(200))Navigation.Children.Add(GitRow(file));
-            if(group.Count()>200)Hint("Показаны первые 200 файлов. Уточните фильтр.");
-        }
+            GitGraph g=>(object?)g.Target??"history",
+            GitPanel p=>(object?)p.Selection??"changes",_=>null
+        };
+        if(selected!=null&&gitNodes.TryGetValue(selected,out var item))item.IsSelected=true;
+        else if(GitTree.SelectedItem is TreeViewItem old)old.IsSelected=false;
     }
 
-    Button GitRow(GitChange file)
+    void GitHint(string text)
     {
-        var (status,color)=file.Code switch
+        var hint=Text(text,13,"Muted");hint.Margin=new Thickness(9,8,7,8);
+        GitTree.Items.Add(hint);
+    }
+
+    TreeViewItem GitNode(ItemCollection items,string name,string icon,object key,Action? action=null,
+        int? count=null,string? tip=null,bool current=false,string? mark=null,string color="Muted")
+    {
+        var node=new TreeViewItem{Style=(Style)FindResource("FileNode"),Tag=key,ToolTip=tip??name};
+        var row=new DockPanel{Background=Brushes.Transparent,MinHeight=22,Cursor=Cursors.Hand};
+        if(icon!="")row.Place(new Image{Source=TabIcon(icon),Width=15,Height=15,Margin=new Thickness(0,0,7,0)},System.Windows.Controls.Dock.Left);
+        if(count!=null||mark!=null||current)
         {
-            'A'=>("Добавлен","Green"),'D'=>("Удалён","Error"),'R'=>("Переименован","Brand"),
-            'C'=>("Скопирован","Brand"),'U'=>("Конфликт","Error"),'?'=>("Не отслеживается","Green"),
-            'T'=>("Изменён тип","Warning"),_=>("Изменён","Warning")
+            var badge=Text(current?"✓":mark??count.ToString()!,12,current?"Brand":color,true);
+            badge.Margin=new Thickness(6,0,7,0);
+            row.Place(badge,System.Windows.Controls.Dock.Right);
+        }
+        var label=Text(name,13,current?"Brand":"Ink",current||count!=null||key is "history");
+        label.TextWrapping=TextWrapping.NoWrap;label.TextTrimming=TextTrimming.CharacterEllipsis;
+        row.Children.Add(label);node.Header=row;
+        AutomationProperties.SetName(node,name);
+        void Activate()
+        {
+            if(action!=null)action();
+            else node.IsExpanded=!node.IsExpanded;
+        }
+        row.MouseLeftButtonDown+=(_,e)=>{
+            e.Handled=true;node.Focus();node.IsSelected=true;
+            if(e.ClickCount==1)Activate();
         };
+        node.KeyDown+=(_,e)=>{if(e.Key==Key.Enter&&node.IsSelected){e.Handled=true;Activate();}};
+        if(action!=null)gitNodes[key]=node;
+        items.Add(node);
+        return node;
+    }
+
+    // Large repositories can have thousands of refs. Materialize a folder only when it opens.
+    void GitChildren(TreeViewItem node,string key,bool expanded,bool filtering,Action<ItemCollection> fill)
+    {
+        var id=(Pref.Folder,key);
+        node.Items.Add("…");
+        bool loaded=false;
+        node.Expanded+=(_,e)=>{
+            if(e.OriginalSource!=node)return;
+            if(!filtering)gitExpanded[id]=true;
+            if(loaded)return;
+            loaded=true;node.Items.Clear();fill(node.Items);
+        };
+        node.Collapsed+=(_,e)=>{if(e.OriginalSource==node&&!filtering)gitExpanded[id]=false;};
+        if(filtering||gitExpanded.GetValueOrDefault(id,expanded))node.IsExpanded=true;
+    }
+
+    void BuildGitTree(GitStatus status,GitRefs? refs,string term)
+    {
+        bool filter=term!="";
+        bool Match(string? text)=>text?.Contains(term,StringComparison.OrdinalIgnoreCase)==true;
+        var roots=GitTree.Items;
+        var changes=status.Changes.Where(f=>Match(f.Path)||Match(f.From)).ToList();
+        if(!filter||changes.Count>0)
+        {
+            var change=GitNode(roots,"Изменения","document","changes",()=>OpenGit(null),changes.Count,
+                changes.Count==0?"Нет изменений.":"Все изменения Git");
+            if(changes.Count>0)GitChildren(change,"changes",false,filter,children=>{
+                foreach(var group in changes.GroupBy(f=>f.Group).OrderBy(g=>g.Key))
+                {
+                    var prefix="changes/"+group.Key;
+                    var section=GitNode(children,GitGroupTitle(group.Key),"",prefix,count:group.Count());
+                    GitChildren(section,prefix,true,filter,files=>Paths(files,prefix,group.Select(f=>(f.Path,(object)f)),true));
+                }
+            });
+        }
+        if(!filter)GitNode(roots,"Все коммиты","branch","history",()=>OpenGraph());
+        if(status.Truncated||refs?.Truncated==true)GitHint("Git вернул неполный список.");
+        if(refs==null)return;
+
+        void Paths(ItemCollection items,string key,IEnumerable<(string Path,object Item)> entries,bool expand)
+        {
+            var groups=entries.GroupBy(x=>x.Path.Split('/',2)[0],StringComparer.Ordinal)
+                .OrderByDescending(g=>g.Any(v=>v.Path.Contains('/'))).ThenBy(g=>g.Key,StringComparer.OrdinalIgnoreCase);
+            foreach(var group in groups)
+            {
+                var nested=group.Where(v=>v.Path.Contains('/')).ToList();
+                if(nested.Count>0)
+                {
+                    var prefix=key+"/"+group.Key;
+                    var folder=GitNode(items,group.Key,"folder",prefix);
+                    var active=nested.Any(v=>v.Item is GitTarget t&&t.Revision=="refs/heads/"+status.Branch);
+                    GitChildren(folder,prefix,expand||active,filter,child=>Paths(child,prefix,
+                        nested.Select(v=>(v.Path[(group.Key.Length+1)..],v.Item)),expand));
+                }
+                foreach(var (_,value) in group.Where(v=>!v.Path.Contains('/')))
+                {
+                    if(value is GitChange file)GitFileNode(items,group.Key,file);
+                    if(value is GitTarget target)
+                    {
+                        bool local=target.Revision.StartsWith("refs/heads/");
+                        bool tag=target.Revision.StartsWith("refs/tags/");
+                        GitNode(items,group.Key,tag?"tag":"branch",target,()=>OpenGraph(target),
+                            tip:target.Name,current:local&&target.Name==status.Branch);
+                    }
+                }
+            }
+        }
+
+        var locals=refs.Branches.Where(b=>Match(b.Name)).ToList();
+        bool unborn=!refs.Branches.Any(b=>b.Name==status.Branch)&&Match(status.Branch);
+        if(!filter||locals.Count>0||unborn)
+        {
+            var section=GitNode(roots,"Ветки","branch","heads",count:locals.Count+(unborn?1:0));
+            GitChildren(section,"heads",true,filter,items=>{
+                if(unborn)GitNode(items,status.Branch,"branch","head",()=>OpenGraph(),current:true);
+                Paths(items,"heads",locals.Select(t=>(t.Name,(object)t)),false);
+            });
+        }
+
+        var remote=refs.Remotes.Where(r=>Match(r.Name)).ToList();
+        var servers=refs.Servers.Concat(remote.Select(r=>r.Name.Split('/')[0])).Distinct()
+            .Where(s=>Match(s)||remote.Any(r=>r.Name.StartsWith(s+"/",StringComparison.Ordinal))).ToList();
+        if(!filter||servers.Count>0)
+        {
+            var section=GitNode(roots,"Удалённые","remote","remote",count:servers.Count);
+            if(servers.Count>0)GitChildren(section,"remote",true,filter,items=>{
+                foreach(var server in servers)
+                {
+                    var group=remote.Where(r=>r.Name.StartsWith(server+"/",StringComparison.Ordinal)).ToList();
+                    var key="remote/"+server;
+                    var node=GitNode(items,server,"remote",key,count:group.Count);
+                    if(group.Count>0)GitChildren(node,key,false,filter,nodes=>Paths(nodes,key,
+                        group.Select(r=>(r.Name[(server.Length+1)..],(object)r)),false));
+                }
+            });
+        }
+        var tags=refs.Tags.Where(t=>Match(t.Name)).ToList();
+        if(!filter||tags.Count>0)
+        {
+            var section=GitNode(roots,"Теги","tag","tags",count:tags.Count);
+            if(tags.Count>0)GitChildren(section,"tags",false,filter,nodes=>Paths(nodes,"tags",tags.Select(t=>(t.Name,(object)t)),false));
+        }
+        var stash=refs.Stashes.Where(s=>Match(s.Name)).ToList();
+        if(!filter||stash.Count>0)
+        {
+            var section=GitNode(roots,"Отложенные","stash","stash",count:stash.Count,tip:"Отложенные изменения · git stash");
+            if(stash.Count>0)GitChildren(section,"stash",false,filter,nodes=>{
+                foreach(var item in stash)GitNode(nodes,item.Name,"stash",item,()=>OpenGraph(item));
+            });
+        }
+        var modules=refs.Modules.Where(m=>Match(Path.GetFileName(m))).ToList();
+        if(!filter||modules.Count>0)
+        {
+            var section=GitNode(roots,"Подмодули","directory","modules",count:modules.Count);
+            if(modules.Count>0)GitChildren(section,"modules",false,filter,nodes=>{
+                foreach(var module in modules)GitNode(nodes,Path.GetFileName(module),"folder",module,()=>{
+                    if(Path.Exists(Path.Combine(module,".git")))Switch(module);
+                    else Info("Подмодуль не инициализирован.");
+                },tip:module);
+            });
+        }
+        if(roots.Count==0)GitHint("Совпадений нет.");
+    }
+
+    void GitFileNode(ItemCollection items,string name,GitChange file)
+    {
         var path=file.From==null?file.Path:file.From+" → "+file.Path;
-        var tip=status+" · "+path;
-        var mark=Text(file.Code.ToString(),13,color,true);
-        mark.TextAlignment=TextAlignment.Center;
-        var icon=new Border{Child=mark,CornerRadius=new CornerRadius(4),Background=Paint("Paper"),Height=21};
-        var dir=Path.GetDirectoryName(file.Path);
-        var caption=file.From!=null?"← "+file.From:string.IsNullOrEmpty(dir)?status:dir;
-        var selected=Dock.ActiveContent is GitPanel panel&&panel.Selection==file;
-        var row=Row(Path.GetFileName(file.Path),caption,icon,selected,()=>{
+        string color=file.Code switch{'A' or '?'=>"Green",'D' or 'U'=>"Error",'R' or 'C'=>"Brand",_=>"Warning"};
+        GitNode(items,name,"document",file,()=>{
             if(file.Group==GitGroup.Untracked)OpenUntracked(file.Path);
             else OpenGit(file);
-        },tip);
-        row.Padding=new Thickness(7,4,6,4);
-        AutomationProperties.SetName(row,tip);
-        return row;
+        },tip:GitGroupTitle(file.Group)+" · "+path,mark:file.Code.ToString(),color:color);
     }
 }
