@@ -64,6 +64,7 @@ internal static partial class SelfTest
         await Expect(()=>Rows("тест [1].txt")[1].IsSelected&&!Rows("тест [1].txt")[0].IsSelected,
             "Git selection distinguishes the same path in two groups");
         await Capture(w,"git-sidebar");
+        Check(Nodes(w.GitTree).All(node=>TreeCommands(node).Length>0),"context actions for files, folders and unborn branch");
         w.Search.Text="НОВЫЙ";
         await Expect(()=>Rows("тест [1].txt").Length==0&&Rows("новый файл.txt").Length==1,"Git path filter");
         Activate(Rows("новый файл.txt").Single());

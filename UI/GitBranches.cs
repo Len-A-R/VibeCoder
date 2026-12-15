@@ -4,16 +4,16 @@ namespace VibeCoder;
 
 public partial class MainWindow
 {
-    void NewBranchCommand(TreeMenu menu,GitTarget? source)
+    void NewBranchCommand(TreeMenu menu,GitTarget? source,string prefix="")
     {
         menu.Command("Новая ветка…",async (root,cancel)=>{
             var dialog=GitDialog("Создать ветку",263,out var body);
             body.Children.Add(Text("Источник  ·  "+(source?.Name??"HEAD"),14,"Ink",true));
-            var name=Box();
+            var name=Box(prefix);
             Field(body,"Имя новой ветки",name);
             var checkout=new CheckBox{Content="Переключиться на новую ветку",IsChecked=true,Margin=new Thickness(0,12,0,0)};
             body.Children.Add(checkout);
-            dialog.Loaded+=(_,_)=>name.Focus();
+            dialog.Loaded+=(_,_)=>{name.Focus();name.CaretIndex=name.Text.Length;};
             if(dialog.ShowDialog()!=true)return false;
             await GitOperations.CreateBranch(root,name.Text.Trim(),source?.Revision??"HEAD",checkout.IsChecked==true,false,cancel);
             return true;

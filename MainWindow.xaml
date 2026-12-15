@@ -12,6 +12,14 @@
   <WindowChrome CaptionHeight="56" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
  </WindowChrome.WindowChrome>
  <Window.Resources>
+  <ControlTemplate x:Key="GitMenuSurface" TargetType="ContextMenu">
+   <Border Background="{DynamicResource Paper}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" CornerRadius="7"
+           Padding="1,4" SnapsToDevicePixels="True">
+    <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+    </ScrollViewer>
+   </Border>
+  </ControlTemplate>
   <Style TargetType="MenuItem" x:Key="GitMenuItem">
    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
    <Setter Property="FontSize" Value="13"/>
@@ -277,7 +285,7 @@
                       DocumentTitleTemplate="{StaticResource TabLabel}" AllowMixedOrientation="True" ActiveContentChanged="ActiveChanged"/>
   </Grid>
   <DockPanel Grid.Row="2" Margin="18,0,16,0">
-    <TextBlock x:Name="VersionText" DockPanel.Dock="Right" Text="VibeCoder   0.5.9" Foreground="{DynamicResource Muted}" FontSize="11.5" Margin="10,0,0,0"/>
+    <TextBlock x:Name="VersionText" DockPanel.Dock="Right" Text="VibeCoder   0.5.10" Foreground="{DynamicResource Muted}" FontSize="11.5" Margin="10,0,0,0"/>
     <TextBlock x:Name="FolderText" Foreground="{DynamicResource Muted}" FontSize="11.5" MaxWidth="380" TextTrimming="CharacterEllipsis" Margin="0,0,18,0"/>
     <TextBlock x:Name="Notice" FontSize="12" Foreground="{DynamicResource Brand}" TextTrimming="CharacterEllipsis"/>
   </DockPanel>

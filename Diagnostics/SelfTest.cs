@@ -109,7 +109,7 @@ internal static partial class SelfTest
     public static async Task Check(MainWindow w)
     {
         File.WriteAllText(Path.Combine(Out,"test-output.txt"),"");
-        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(100));
+        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(135));
         var cancel=timeout.Token;
         await Capture(w,"start");
         Check(w.Dock.Layout!=null,"WPF startup");

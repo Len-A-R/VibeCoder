@@ -45,6 +45,7 @@ internal static partial class SelfTest
         await Wait(()=>w.GitToolbar.IsVisible&&w.GitToolbar.IsEnabled&&w.GitTree.Items.OfType<TreeViewItem>().Any(n=>n.Tag as string=="remote"),"Git toolbar on repository");
         var server=GitItem(w.GitTree,"remote/origin");
         var menu=TreeCommands(server);
+        CaptureTreeMenu(server,"remote");
         Check(menu.Length==6&&menu[0].Header.ToString()!.Contains("origin"),"origin-specific menu");
         menu[3].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         Check(TreeCommands(server)[3].IsChecked,"opt-in auto-fetch setting");
@@ -58,13 +59,17 @@ internal static partial class SelfTest
             File.ReadAllText(Path.Combine(repo,"file.txt"))=="initial","Fetch updates refs without changing working files");
         await GitOperations.Transfer(repo,branch,false,"origin","main",false,cancel);
         Check(File.ReadAllText(Path.Combine(repo,"file.txt"))=="upstream","Pull fast forwards");
-        var localMenu=TreeCommands(GitItem(w.GitTree,new GitTarget("main","refs/heads/main")));
+        var local=GitItem(w.GitTree,new GitTarget("main","refs/heads/main"));
+        var localMenu=TreeCommands(local);
+        CaptureTreeMenu(local,"local-branch");
         Check(localMenu.Any(i=>i.Header.ToString()!.Contains("origin/main"))&&
             !localMenu.Single(i=>i.InputGestureText=="Delete").IsEnabled&&localMenu.Any(i=>i.InputGestureText=="F2"),
             "current branch menu shows tracking and disables deletion");
         var origin=GitItem(w.GitTree,"remote/origin");
         origin.IsExpanded=true;
-        var remoteMenu=TreeCommands(GitItem(w.GitTree,new GitTarget("origin/main","refs/remotes/origin/main")));
+        var tracking=GitItem(w.GitTree,new GitTarget("origin/main","refs/remotes/origin/main"));
+        var remoteMenu=TreeCommands(tracking);
+        CaptureTreeMenu(tracking,"remote-branch");
         Check(remoteMenu.Any(i=>i.Header.ToString()!.Contains("Pull в"))&&remoteMenu.All(i=>i.InputGestureText!="F2"),
             "remote branch menu targets current branch");
         await GitOperations.CreateBranch(repo,"tmp","HEAD~1",false,false,cancel);
@@ -118,6 +123,7 @@ internal static partial class SelfTest
         await RebaseChecks(w,repo,cancel);
         w.CategoryAction.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await Wait(()=>w.GitTree.Items.OfType<TreeViewItem>().Any(n=>n.Tag as string=="modules"),"tree refresh after rebase");
+        Check(w.GitTree.Items.OfType<TreeViewItem>().All(n=>TreeCommands(n).Length>0),"all Git tree sections have commands");
         Check(!TreeCommands(GitItem(w.GitTree,"modules"))[1].IsEnabled,"empty module group disables update");
         var sub=Path.Combine(repo,"Module A");
         await Git(repo,"clone","-q",remote,sub);
@@ -133,6 +139,7 @@ internal static partial class SelfTest
         await Wait(()=>w.GitTree.Items.OfType<TreeViewItem>().Any(n=>n.Tag as string=="modules"&&n.HasItems),"module group populated");
         GitItem(w.GitTree,"modules").IsExpanded=true;
         Check(TreeCommands(GitItem(w.GitTree,sub)).Length==3,"submodule menu includes open, update and copy");
+        CaptureTreeMenu(GitItem(w.GitTree,"modules"),"modules");
         await Git(repo,"remote","remove","--","origin");
         Check(string.IsNullOrWhiteSpace(await Git(repo,"remote")),"remove remote locally");
     }
@@ -152,6 +159,18 @@ internal static partial class SelfTest
             0,System.Windows.Input.Key.Enter){RoutedEvent=System.Windows.Input.Keyboard.KeyDownEvent});
         Sort(3);
         await wait(()=>First()=="v1"&&TreeCommands(Tags())[3].IsChecked,"recently opened tag first");
+        CaptureTreeMenu(Tags(),"tags");
+    }
+
+    static void CaptureTreeMenu(TreeViewItem node,string name)
+    {
+        var menu=(MainWindow.TreeMenu)node.ContextMenu;
+        menu.Populate();
+        menu.Measure(new Size(900,900));
+        menu.Arrange(new Rect(menu.DesiredSize));
+        menu.UpdateLayout();
+        Check(menu.ActualWidth>120&&menu.ActualHeight>30,"rendered context menu "+name);
+        CaptureElement(menu,"menu-"+name);
     }
 
     static TreeViewItem GitItem(ItemsControl parent,object tag)

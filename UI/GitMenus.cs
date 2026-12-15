@@ -13,7 +13,8 @@ public partial class MainWindow
         internal TreeMenu(MainWindow host,Action<TreeMenu> fill)
         {
             this.host=host;this.fill=fill;folder=host.Pref.Folder;
-            Background=Paint("Paper");BorderBrush=Paint("Edge");Padding=new Thickness(0,4,0,4);
+            Template=(ControlTemplate)host.FindResource("GitMenuSurface");
+            MaxHeight=SystemParameters.WorkArea.Height*.94;
         }
         internal void Populate()
         {
@@ -56,6 +57,16 @@ public partial class MainWindow
         node.ContextMenu=menu;
         node.ContextMenuOpening+=(_,_)=>menu.Populate();
         node.KeyDown+=(_,e)=>{if(node.IsKeyboardFocused)menu.Shortcut(e);};
+    }
+    void FolderMenu(TreeMenu menu,TreeViewItem node,string key)
+    {
+        menu.Entry(node.IsExpanded?"Свернуть":"Развернуть",()=>node.IsExpanded=!node.IsExpanded);
+        if(key.StartsWith("heads/"))NewBranchCommand(menu,null,key["heads/".Length..]+"/");
+        if(key.StartsWith("tags/"))TagCommand(menu,null,key["tags/".Length..]+"/");
+        var offset=key.StartsWith("heads/")||key.StartsWith("tags/")?1:2;
+        var path=string.Join('/',key.Split('/').Skip(offset));
+        if(path!="")menu.Entry("Копировать путь",()=>Clipboard.SetText(path),shortcut:"Ctrl+C");
+        if(key.StartsWith("changes/"))menu.Entry("Локальные изменения",()=>OpenGit(null));
     }
     bool GitConfirm(string title,string question)=>MessageBox.Show(this,question,title,
         MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;

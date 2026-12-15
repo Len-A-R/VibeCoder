@@ -29,16 +29,16 @@ public partial class MainWindow
         if(TagOrder=="recent"){gitRendered=null;QueueNav();}
     }
 
-    void TagCommand(TreeMenu menu,GitTarget? source)
+    void TagCommand(TreeMenu menu,GitTarget? source,string prefix="")
     {
         menu.Command("Новый тег…",async (root,cancel)=>{
             var folder=Pref.Folder;
             var dialog=GitDialog("Создать тег",325,out var body);
             body.Children.Add(Text("Источник  ·  "+(source?.Name??"HEAD"),14,"Ink",true));
-            var name=Box();var message=Box();
+            var name=Box(prefix);var message=Box();
             Field(body,"Имя тега",name);
             Field(body,"Сообщение для аннотированного тега (необязательно)",message);
-            dialog.Loaded+=(_,_)=>name.Focus();
+            dialog.Loaded+=(_,_)=>{name.Focus();name.CaretIndex=name.Text.Length;};
             if(dialog.ShowDialog()!=true)return false;
             var tag=name.Text.Trim();
             await GitOperations.CreateTag(root,tag,message.Text.Trim(),source?.Revision??"HEAD",cancel);

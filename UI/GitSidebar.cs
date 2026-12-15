@@ -163,16 +163,31 @@ public partial class MainWindow
         {
             var change=GitNode(roots,"Изменения","document","changes",()=>OpenGit(null),changes.Count,
                 changes.Count==0?"Нет изменений.":"Все изменения Git");
+            GitMenu(change,m=>{
+                ProgressMenu(m);
+                m.Entry("Локальные изменения",()=>OpenGit(null));
+                m.Entry("Отложить изменения…",()=>RunGitAction("Stash"),status.Head!="");
+                m.Entry("Обновить",()=>CategoryCommand(CategoryAction,new()));
+            });
             if(changes.Count>0)GitChildren(change,"changes",false,filter,children=>{
                 foreach(var group in changes.GroupBy(f=>f.Group).OrderBy(g=>g.Key))
                 {
                     var prefix="changes/"+group.Key;
                     var section=GitNode(children,GitGroupTitle(group.Key),"",prefix,count:group.Count());
+                    GitMenu(section,m=>FolderMenu(m,section,prefix));
                     GitChildren(section,prefix,true,filter,files=>Paths(files,prefix,group.Select(f=>(f.Path,(object)f)),true));
                 }
             });
         }
-        if(!filter)GitNode(roots,"Все коммиты","branch","history",()=>OpenGraph());
+        if(!filter)
+        {
+            var history=GitNode(roots,"Все коммиты","branch","history",()=>OpenGraph());
+            GitMenu(history,m=>{
+                m.Entry("Открыть граф коммитов",()=>OpenGraph());
+                m.Entry("Обновить",()=>RefreshGitList());
+                m.Line();BranchGroupMenu(m);
+            });
+        }
         if(status.Truncated||refs?.Truncated==true)GitHint("Git вернул неполный список.");
         if(refs==null)return;
 
@@ -188,6 +203,7 @@ public partial class MainWindow
                 {
                     var prefix=key+"/"+group.Key;
                     var folder=GitNode(items,group.Key,"folder",prefix);
+                    GitMenu(folder,m=>FolderMenu(m,folder,prefix));
                     var active=nested.Any(v=>v.Item is GitTarget t&&t.Revision=="refs/heads/"+status.Branch);
                     GitChildren(folder,prefix,expand||active,filter,child=>Paths(child,prefix,
                         nested.Select(v=>(v.Path[(group.Key.Length+1)..],v.Item)),expand));
@@ -218,7 +234,15 @@ public partial class MainWindow
             var section=GitNode(roots,"Ветки","branch","heads",count:locals.Count+(unborn?1:0));
             GitMenu(section,BranchGroupMenu);
             GitChildren(section,"heads",true,filter,items=>{
-                if(unborn)GitNode(items,status.Branch,"branch","head",()=>OpenGraph(),current:true);
+                if(unborn)
+                {
+                    var head=GitNode(items,status.Branch,"branch","head",()=>OpenGraph(),current:true);
+                    GitMenu(head,m=>{
+                        ProgressMenu(m);
+                        m.Entry("Локальные изменения",()=>OpenGit(null));
+                        m.Entry("Копировать имя",()=>Clipboard.SetText(status.Branch),shortcut:"Ctrl+C");
+                    });
+                }
                 Paths(items,"heads",locals.Select(t=>(t.Name,(object)t)),false);
             });
         }
@@ -253,13 +277,19 @@ public partial class MainWindow
         if(!filter||stash.Count>0)
         {
             var section=GitNode(roots,"Отложенные","stash","stash",count:stash.Count,tip:"Отложенные изменения · git stash");
+            GitMenu(section,m=>{
+                m.Entry("Отложить изменения…",()=>RunGitAction("Stash"),status.Head!="");
+                m.Entry("Обновить",()=>RefreshGitList());
+            });
             if(stash.Count>0)GitChildren(section,"stash",false,filter,nodes=>{
                 foreach(var item in stash)
                 {
                     var node=GitNode(nodes,item.Name,"stash",item,()=>OpenGraph(item));
-                    var apply=new MenuItem{Header="Применить и оставить в списке"};
-                    apply.Click+=(_,_)=>RunGitAction("Apply",item);
-                    node.ContextMenu=new ContextMenu{Items={apply}};
+                    GitMenu(node,m=>{
+                        m.Entry("Показать в графе",()=>OpenGraph(item));
+                        m.Entry("Применить и оставить в списке",()=>RunGitAction("Apply",item));
+                        m.Entry("Копировать хеш",()=>Clipboard.SetText(item.Revision),shortcut:"Ctrl+C");
+                    });
                 }
             });
         }
@@ -283,9 +313,14 @@ public partial class MainWindow
     {
         var path=file.From==null?file.Path:file.From+" → "+file.Path;
         string color=file.Code switch{'A' or '?'=>"Green",'D' or 'U'=>"Error",'R' or 'C'=>"Brand",_=>"Warning"};
-        GitNode(items,name,"document",file,()=>{
+        var node=GitNode(items,name,"document",file,()=>{
             if(file.Group==GitGroup.Untracked)OpenUntracked(file.Path);
             else OpenGit(file);
         },tip:GitGroupTitle(file.Group)+" · "+path,mark:file.Code.ToString(),color:color);
+        GitMenu(node,m=>{
+            m.Entry("Сравнить изменения",()=>OpenGit(file));
+            m.Entry("Открыть файл",()=>OpenUntracked(file.Path),file.Code!='D');
+            m.Entry("Копировать путь",()=>Clipboard.SetText(file.Path),shortcut:"Ctrl+C");
+        });
     }
 }
