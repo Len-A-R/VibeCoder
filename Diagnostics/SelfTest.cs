@@ -122,6 +122,8 @@ internal static partial class SelfTest
         if(Environment.GetCommandLineArgs().Contains("--history-only")){await HistoryChecks(w);return;}
         if(Environment.GetCommandLineArgs().Contains("--notes-only")){await NoteImageChecks(w);return;}
         if(Environment.GetCommandLineArgs().Contains("--jira-only")){await JiraChecks(w);return;}
+        await SettingsChecks(w);
+        if(Environment.GetCommandLineArgs().Contains("--settings-only"))return;
         await DockChecks(w);
         if(Environment.GetCommandLineArgs().Contains("--tabs-only")){await TabIconChecks(w);return;}
         if(Environment.GetCommandLineArgs().Contains("--dock-only"))return;

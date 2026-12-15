@@ -33,7 +33,7 @@ public partial class MainWindow
         if(d.ReadOnlyHistory){Info("История открыта только для чтения.");return;}
         if(d.Direct&&testAgent==null&&Credentials.Read(Api.Key(d.Agent))=="")
         {
-            Info("Для прямого API требуется ключ. Откройте настройки.");Configure(this,new());return;
+            Info("Для прямого API требуется ключ.");ShowSettings(apiAgent:d.Agent);return;
         }
         var prompt=d.Draft.Trim();
         if(d.Title=="Новый диалог")d.Title=prompt.ReplaceLineEndings(" ").Short(64);
