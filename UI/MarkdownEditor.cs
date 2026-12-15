@@ -106,6 +106,7 @@ internal sealed partial class MarkdownEditor : DockPanel
             input.Children.Add(Visual);
         }
         placeholder=Text(compact?"Сообщение…":"Начните писать в Markdown…",14,"Muted");
+        placeholder.Visibility=Source.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
         placeholder.Margin=compact?new Thickness(6,8,0,0):new Thickness(3,12,0,0);
         placeholder.IsHitTestVisible=false;placeholder.VerticalAlignment=VerticalAlignment.Top;
         input.Children.Add(placeholder);

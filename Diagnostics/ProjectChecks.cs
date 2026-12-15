@@ -120,6 +120,8 @@ internal static partial class SelfTest
         Check(detached.AgentTools.IsVisible&&detached.SidebarBody.IsVisible&&detached.Dock!=w.Dock&&
             detached.Dock.Layout.Descendents().OfType<LayoutDocumentPane>().Count()==2,"detached window retains shell and split");
         await Capture(detached,"project-detached");
+        Check(!Descendants<TextBlock>(detached.Dock).Any(t=>t.Text=="Начните писать…"&&t.IsVisible),
+            "restored visual note hides empty placeholder");
         Check(chat.Busy&&!task.IsCompleted&&detached.Pages==w.Pages,"detaching leaves agent active with shared state");
         w.Switch(b);w.Open(issue);await Layout();
         var moving=Doc(detached,note.Id);
