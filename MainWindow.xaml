@@ -257,7 +257,14 @@
                       DocumentTitleTemplate="{StaticResource TabLabel}" AllowMixedOrientation="True" ActiveContentChanged="ActiveChanged"/>
   </Grid>
   <DockPanel Grid.Row="2" Margin="18,0,16,0">
-    <TextBlock x:Name="VersionText" DockPanel.Dock="Right" Text="VibeCoder   0.5.12" Foreground="{DynamicResource Muted}" FontSize="11.5" Margin="10,0,0,0"/>
+    <Button x:Name="AboutButton" DockPanel.Dock="Right" Click="ShowAbout" ToolTip="О программе VibeCoder"
+            AutomationProperties.Name="О программе VibeCoder" Padding="7,0" Margin="3,0,-7,0">
+     <StackPanel Orientation="Horizontal">
+      <Path Data="M7 1 A6 6 0 1 1 7 13 A6 6 0 1 1 7 1 M7 6.3 V10 M7 4 V4.2" Stroke="{DynamicResource Muted}"
+            StrokeThickness="1.15" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="0,0,5,0"/>
+      <TextBlock x:Name="VersionText" Text="VibeCoder   0.5.12" Foreground="{DynamicResource Muted}" FontSize="11.5"/>
+     </StackPanel>
+    </Button>
     <TextBlock x:Name="FolderText" Foreground="{DynamicResource Muted}" FontSize="11.5" MaxWidth="380" TextTrimming="CharacterEllipsis" Margin="0,0,18,0"/>
     <TextBlock x:Name="Notice" FontSize="12" Foreground="{DynamicResource Brand}" TextTrimming="CharacterEllipsis"/>
   </DockPanel>
