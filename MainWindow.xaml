@@ -215,6 +215,16 @@
               Click="ToggleChatGroups" Visibility="Collapsed" Foreground="{DynamicResource Muted}"/>
       <TextBlock x:Name="ListTitle" FontWeight="SemiBold" FontSize="18" Foreground="{DynamicResource Ink}" TextTrimming="CharacterEllipsis"/>
      </DockPanel>
+     <Button x:Name="RepositoryButton" DockPanel.Dock="Top" Visibility="Collapsed" Margin="2,0,2,7" Padding="10,8"
+             Background="{DynamicResource Paper}" BorderBrush="{DynamicResource Edge}" Click="OpenRepositoryPicker" HorizontalContentAlignment="Stretch">
+      <DockPanel>
+       <Path DockPanel.Dock="Left" Data="M2,7 Q2,5 4,5 H9 L11,7 H20 Q22,7 22,9 V18 Q22,20 20,20 H4 Q2,20 2,18 Z M2,10 H22"
+             Stroke="{DynamicResource Brand}" Width="16" Height="15" Stretch="Uniform" StrokeThickness="1.5" StrokeLineJoin="Round" Margin="0,0,8,0"/>
+       <TextBlock DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" Text="&#xE70D;" FontSize="11" Foreground="{DynamicResource Muted}"/>
+       <TextBlock x:Name="RepositoryNumber" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" FontSize="12" Margin="6,0,8,0"/>
+       <TextBlock x:Name="RepositoryName" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"/>
+      </DockPanel>
+     </Button>
      <Border x:Name="GitToolbar" DockPanel.Dock="Top" Visibility="Collapsed" CornerRadius="9" Background="{DynamicResource Paper}" Margin="2,0,2,8">
       <UniformGrid Rows="1">
        <Button x:Name="GitFetch" Style="{StaticResource GitTool}" Content="Fetch" Click="GitActionClick" ToolTip="Получить обновления со всех серверов"

@@ -119,7 +119,7 @@ internal partial class GitPanel
     void SetStatus(GitStatus next)
     {
         status=next;
-        Branch.Text=status.Branch+(status.Tracking==""?"":"   ·   "+status.Tracking);
+        Branch.Text=(host.RepositoryLabel==""?"":host.RepositoryLabel+"   /   ")+status.Branch+(status.Tracking==""?"":"   ·   "+status.Tracking);
         Branch.ToolTip=root+"\n"+Branch.Text;
         if(Amend.IsChecked==true&&amendHead!=status.Head)RestoreDraft();
         if(next.Truncated)Warn("Список файлов неполный. Операции со всем индексом отключены.");

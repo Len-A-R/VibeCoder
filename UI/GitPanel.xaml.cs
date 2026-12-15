@@ -7,7 +7,6 @@ namespace VibeCoder;
 internal partial class GitPanel : UserControl
 {
     readonly MainWindow host;
-    readonly string folder;
     readonly CancellationToken lifetime;
     string root="";
     internal string Repository=>root;
@@ -21,9 +20,9 @@ internal partial class GitPanel : UserControl
     bool building,busy,whole,retaining;
     internal bool IsBusy=>busy;
     internal void UpdateAvailability()=>UpdateButtons();
-    internal GitPanel(MainWindow owner,string folder,CancellationToken cancel)
+    internal GitPanel(MainWindow owner,CancellationToken cancel)
     {
-        host=owner;this.folder=folder;lifetime=cancel;
+        host=owner;lifetime=cancel;
         InitializeComponent();
         pulse.Tick+=AutoCheck;
         Loaded+=(_,_)=>{if(loading==null)Reload();};
@@ -57,6 +56,16 @@ internal partial class GitPanel : UserControl
     {
         Reload();Changed?.Invoke();
     }
+    internal void ChangeRepository(DraftState? saved)
+    {
+        StopWatching();Stop(ref loading);Stop(ref preview);
+        root="";status=null;Selection=null;requested=null;
+        folded.Clear();
+        if(Amend.IsChecked==true)RestoreDraft();
+        Branch.Text="";Warn("");BuildTrees(null);
+        Message("Чтение изменений…");
+        RestoreDraftState(saved??new("","","",null,false));
+    }
     internal async void Reload()
     {
         if(busy||!IsLoaded)return;
@@ -66,10 +75,14 @@ internal partial class GitPanel : UserControl
         UpdateButtons();
         try
         {
+            var folder=await host.ResolveGitFolder(token);
+            if(token.IsCancellationRequested)return;
             var directories=(await GitRead(folder,token,"rev-parse","--path-format=absolute","--show-toplevel",
                 "--absolute-git-dir","--git-common-dir")).Split(['\r','\n'],StringSplitOptions.RemoveEmptyEntries);
             if(token.IsCancellationRequested)return;
             root=Path.GetFullPath(directories[0]);
+            if(host.CurrentRepository==null||!SameFolder(root,host.CurrentRepository.Root))
+                throw new IOException("Репозиторий изменился. Обновите список в панели «Контроль версий».");
             Watch(directories);
             var snapshot=await Task.Run(()=>ReadGitStatus(root,token),token);
             if(token.IsCancellationRequested)return;

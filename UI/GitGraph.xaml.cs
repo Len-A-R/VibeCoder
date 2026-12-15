@@ -46,7 +46,8 @@ internal sealed class CommitLines : FrameworkElement
 
 internal partial class GitGraph : UserControl
 {
-    readonly string folder;
+    readonly MainWindow host;
+    string folder="";
     readonly CancellationToken lifetime;
     readonly ObservableCollection<GitCommit> rows=[];
     GitLanes lanes=new();
@@ -59,9 +60,9 @@ internal partial class GitGraph : UserControl
     public TextBlock HashHeader=>HashColumn;
     public TextBlock AuthorHeader=>AuthorColumn;
 
-    internal GitGraph(string folder,CancellationToken lifetime)
+    internal GitGraph(MainWindow host,CancellationToken lifetime)
     {
-        this.folder=folder;this.lifetime=lifetime;
+        this.host=host;this.lifetime=lifetime;
         InitializeComponent();
         Commits.ItemsSource=rows;
         SizeChanged+=(_,_)=>{
@@ -95,6 +96,13 @@ internal partial class GitGraph : UserControl
     {
         if(IsLoaded)_=LoadHistory(false);
     }
+    internal void ChangeRepository(GitTarget? target)
+    {
+        Stop(ref loading);Stop(ref details);Stop(ref patch);
+        Target=target;
+        Commits.SelectedIndex=-1;rows.Clear();
+        Reload();
+    }
     void AllClick(object sender,RoutedEventArgs e)=>ShowHistory(null);
     void MoreClick(object sender,RoutedEventArgs e)=>_=LoadHistory(true);
     void RefreshClick(object sender,RoutedEventArgs e){Reload();RefreshTree?.Invoke();}
@@ -116,6 +124,14 @@ internal partial class GitGraph : UserControl
         Notice.Text=more?"":"Чтение истории…";More.IsEnabled=false;
         try
         {
+            var scope=await host.ResolveGitFolder(token);
+            if(token.IsCancellationRequested)return;
+            folder=scope;
+            if(host.RepositoryLabel!="")
+            {
+                Scope.Text=host.RepositoryLabel+"   /   "+(Target?.Name??"Все коммиты");
+                Scope.ToolTip=folder;
+            }
             var history=GitHistory.Read(folder,Target,rows.Count,token);
             if(!more)await Task.WhenAll(history,LoadTracking(token));
             var page=await history;

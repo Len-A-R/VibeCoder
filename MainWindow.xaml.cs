@@ -232,7 +232,7 @@ public partial class MainWindow : Window
             Flush();
         }
         catch(Exception ex){e.Cancel=true;MessageBox.Show(this,ex.Message,"Ошибка сохранения");return;}
-        stopping=true;timer.Stop();autoFetch.Stop();StopExplorer();StopGitList();lifetime.Cancel();
+        stopping=true;timer.Stop();autoFetch.Stop();StopExplorer();StopGitList();CancelDiscovery();lifetime.Cancel();
         FinishWindow(last);
     }
 }

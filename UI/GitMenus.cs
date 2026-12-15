@@ -12,21 +12,21 @@ public partial class MainWindow
         readonly Action<TreeMenu> fill;
         internal TreeMenu(MainWindow host,Action<TreeMenu> fill)
         {
-            this.host=host;this.fill=fill;folder=host.Pref.Folder;
+            this.host=host;this.fill=fill;folder=host.GitScope;
             SetResourceReference(StyleProperty,typeof(ContextMenu));
             MaxHeight=SystemParameters.WorkArea.Height*.94;
         }
         internal void Populate()
         {
             Items.Clear();
-            if(folder==host.Pref.Folder&&!host.stopping)fill(this);
+            if(folder==host.GitScope&&!host.stopping)fill(this);
         }
         internal void Entry(string label,Action click,bool enabled=true,string shortcut="",bool check=false)
         {
             var item=new MenuItem{Header=label,HeaderTemplate=MenuLabel,InputGestureText=shortcut,
                 IsChecked=check,IsEnabled=enabled&&!host.GitRunning};
             item.Click+=(_,_)=>{
-                if(folder!=host.Pref.Folder||host.stopping||host.GitRunning)return;
+                if(folder!=host.GitScope||host.stopping||host.GitRunning)return;
                 try{click();}
                 catch(Exception ex){host.Info(GitOperations.Error(ex));}
             };

@@ -18,7 +18,7 @@ public partial class MainWindow
     GitGraph? Graph=>open.GetValueOrDefault(graphPage.Id)?.Content as GitGraph;
     GitGraph GraphView()
     {
-        var view=new GitGraph(Pref.Folder,lifetime.Token);
+        var view=new GitGraph(this,lifetime.Token);
         view.RefreshTree+=()=>{if(Pref.Category=="git"&&!Pref.RailHidden)RefreshGitList(false);};
         view.TargetChanged+=QueueNav;
         return view;
@@ -48,15 +48,17 @@ public partial class MainWindow
     {
         StopGitList();
         gitFolder=folder;
-        gitMessage="Чтение репозитория…";
+        gitMessage="Поиск репозиториев…";
         gitLoad=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         var token=gitLoad.Token;
         try
         {
-            var status=await Task.Run(()=>ReadGitStatus(folder,token),token);
+            var scope=await ResolveGitFolder(token);
+            if(token.IsCancellationRequested||folder!=Pref.Folder)return;
+            var status=await Task.Run(()=>ReadGitStatus(scope,token),token);
             if(token.IsCancellationRequested)return;
             gitStatus=status;
-            var refs=await Task.Run(()=>ReadGitRefs(folder,token),token);
+            var refs=await Task.Run(()=>ReadGitRefs(scope,token),token);
             if(token.IsCancellationRequested)return;
             gitRefs=refs;gitMessage="";
             if(!refs.Truncated&&Graph?.Target is {} target&&
@@ -142,7 +144,7 @@ public partial class MainWindow
     // Large repositories can have thousands of refs. Materialize a folder only when it opens.
     void GitChildren(TreeViewItem node,string key,bool expanded,bool filtering,Action<ItemCollection> fill)
     {
-        var id=(Pref.Folder,key);
+        var id=(GitScope,key);
         node.Items.Add("…");
         bool loaded=false;
         node.Expanded+=(_,e)=>{
@@ -186,6 +188,7 @@ public partial class MainWindow
             var history=GitNode(roots,"Все коммиты","branch","history",()=>OpenGraph());
             GitMenu(history,m=>{
                 m.Entry("Открыть граф коммитов",()=>OpenGraph());
+                if(CurrentRepository is {} repo&&RepositoryLabel!="")m.Entry("Открыть как отдельный проект",()=>Switch(repo.Root));
                 m.Entry("Обновить",()=>RefreshGitList());
                 m.Line();BranchGroupMenu(m);
             });

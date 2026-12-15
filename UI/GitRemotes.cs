@@ -7,7 +7,7 @@ public partial class MainWindow
 {
     readonly DispatcherTimer autoFetch=new(){Interval=TimeSpan.FromMinutes(10)};
     HashSet<string> fetchServers=[];
-    string AutoFetchKey=>"git-auto-fetch/"+Pref.Folder.ToUpperInvariant();
+    string AutoFetchKey=>"git-auto-fetch/"+GitScopeKey;
 
     void ConfigureAutoFetch()
     {
@@ -43,9 +43,9 @@ public partial class MainWindow
             menu.Command($"Изменить «{server}»…",(root,cancel)=>EditRemote(root,server,cancel));
             menu.Command($"Удалить «{server}»…",async (root,cancel)=>{
                 if(!GitConfirm("Удаление сервера",$"Удалить «{server}» из настроек репозитория и убрать его ветки отслеживания? Ветки на сервере сохранятся."))return false;
-                var folder=Pref.Folder;
+                var folder=GitScope;
                 await GitRead(root,cancel,"remote","remove","--",server);
-                if(!stopping&&folder==Pref.Folder)SetAutoFetch(server,false);
+                if(!stopping&&folder==GitScope)SetAutoFetch(server,false);
                 return true;
             });
             menu.Line();
@@ -62,9 +62,9 @@ public partial class MainWindow
 
     async Task<bool> EditRemote(string root,string? server,CancellationToken cancel)
     {
-        var folder=Pref.Folder;
+        var folder=GitScope;
         var address=server==null?"":await GitOperations.RemoteAddress(root,server,cancel);
-        if(stopping||folder!=Pref.Folder)return false;
+        if(stopping||folder!=GitScope)return false;
         var dialog=GitDialog(server==null?"Добавить":"Сохранить",318,out var body);
         var name=Box(server??"origin");
         var url=Box(address);
@@ -73,7 +73,7 @@ public partial class MainWindow
         if(dialog.ShowDialog()!=true)return false;
         var next=name.Text.Trim();
         await GitOperations.SetRemote(root,server,next,url.Text.Trim(),address,cancel);
-        if(folder==Pref.Folder&&!stopping&&server!=null&&next!=server&&fetchServers.Contains(server))
+        if(folder==GitScope&&!stopping&&server!=null&&next!=server&&fetchServers.Contains(server))
         {
             SetAutoFetch(server,false);
             SetAutoFetch(next,true);

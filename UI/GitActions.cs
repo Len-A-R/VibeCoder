@@ -14,17 +14,20 @@ public partial class MainWindow
     {
         if(GitRunning||(!background&&gitStatus==null)||stopping)return;
         if(LocalChanges?.IsBusy==true){Info("Дождитесь завершения операции с индексом.");return;}
-        string folder=Pref.Folder;
+        string folder=GitScope;
         bool refresh=false;
         GitRunning=true;
         GitToolbar.IsEnabled=false;
+        RepositoryButton.IsEnabled=false;
         LocalChanges?.UpdateAvailability();
         var token=lifetime.Token;
         try
         {
             Info(action+"…");
+            if(await ResolveGitFolder(token)!=folder||CurrentRepository==null)return;
             var root=(await GitRead(folder,token,"rev-parse","--show-toplevel")).TrimEnd('\r','\n');
-            if(folder!=Pref.Folder||stopping)return;
+            if(folder!=GitScope||stopping)return;
+            if(!SameFolder(root,CurrentRepository.Root))throw new IOException("Репозиторий изменился. Обновите список.");
             var result=action+" выполнен";
             if(operation!=null)
             {
@@ -42,7 +45,7 @@ public partial class MainWindow
                 case "Push":
                 case "Pull":
                     var branch=await GitOperations.Current(root,token);
-                    if(folder!=Pref.Folder||stopping)return;
+                    if(folder!=GitScope||stopping)return;
                     bool push=action=="Push";
                     var options=TransferDialog(branch,push);
                     if(options==null){Info(action+" отменён");return;}
@@ -83,7 +86,8 @@ public partial class MainWindow
             {
                 LocalChanges?.UpdateAvailability();
                 GitToolbar.IsEnabled=gitStatus!=null;
-                if(refresh&&folder==Pref.Folder)
+                RepositoryButton.IsEnabled=true;
+                if(refresh&&folder==GitScope)
                 {
                     if(Pref.Category=="git"&&!Pref.RailHidden)RefreshGitList();
                     else Graph?.Reload();
@@ -95,7 +99,7 @@ public partial class MainWindow
 
     Window GitDialog(string action,int height,out StackPanel body)
     {
-        var dialog=Dialog(this,action+" · "+FolderLabel(Pref.Folder),480,height);
+        var dialog=Dialog(this,action+" · "+(RepositoryLabel==""?FolderLabel(GitScope):RepositoryLabel),480,height);
         var root=new DockPanel{Margin=new Thickness(22,16,22,18)};
         var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,12,0,0)};
         buttons.Children.Add(new Button{Content="Отмена",IsCancel=true,Margin=new Thickness(0,0,8,0)});

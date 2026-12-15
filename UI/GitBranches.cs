@@ -125,9 +125,9 @@ public partial class MainWindow
 
     async Task<bool> BranchTransfer(string root,string local,bool push,CancellationToken cancel)
     {
-        var folder=Pref.Folder;
+        var folder=GitScope;
         var branch=await GitOperations.Current(root,cancel,local);
-        if(stopping||folder!=Pref.Folder)return false;
+        if(stopping||folder!=GitScope)return false;
         var options=TransferDialog(branch,push);
         if(options==null)return false;
         var (server,target,track)=options.Value;

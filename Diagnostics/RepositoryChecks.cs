@@ -27,5 +27,98 @@ internal static partial class SelfTest
         await Git(a,"add","Order.txt");
         File.AppendAllText(Path.Combine(a,"Order.txt")," and working");
         Check(GitRepository.ChangedFiles(await MainWindow.ReadGitStatus(a,cancel))==1,"one file counted once across index and working directory");
+
+        await Git(a,"commit","-qm","Добавить заказ");
+        File.WriteAllText(Path.Combine(b,"Order.txt"),"second");
+        await Git(b,"add","Order.txt");
+        await Git(b,"commit","-qm","Обновить клиент");
+        File.WriteAllText(Path.Combine(b,"новый.cs"),"class Client {}");
+        w.Switch(parent);
+        var note=w.Note("Обе папки остаются в одном проекте","","Общий план");
+        w.SelectCategory("git",false);
+        var graph=(GitGraph)w.Dock.ActiveContent;
+        bool TreeLabel(string s)=>Descendants<TextBlock>(w.GitTree).Any(t=>t.Text==s);
+        await WaitForRepo(()=>w.RepositoryButton.IsVisible&&w.GitToolbar.IsEnabled&&TreeLabel("9.2.0")&&
+            graph.Commits.SelectedItem is GitCommit {Subject:"Добавить заказ"},"first repository loaded in tree and graph",cancel);
+        var picker=w.CreateRepositoryList();
+        await WaitForRepo(()=>picker.Children.OfType<Button>().All(row=>row.ToolTip.ToString()!.Contains("Изменённых файлов: 1")),
+            "repository list displays unique change counts",cancel);
+        picker.Measure(new Size(355,700));picker.Arrange(new Rect(picker.DesiredSize));picker.UpdateLayout();
+        Check(Descendants<TextBlock>(picker).Any(t=>t.Text=="csharp")&&Descendants<TextBlock>(picker).Any(t=>t.Text=="feature/9.2.0"),
+            "picker branch names");
+        static void Press(Button b)=>b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Button Option(string path)=>picker.Children.OfType<Button>().Single(row=>row.Tag is GitRepository r&&r.Folder==path);
+        Press(w.GitButton);
+        var panel=(GitPanel)w.Dock.ActiveContent;
+        await WaitForRepo(()=>panel.Repository==a&&panel.Comparison?.Patch.Contains("working")==true,"first repository shows working diff",cancel);
+        panel.Subject.Text="Черновик A";
+        panel.Filter.Text="Order";
+        w.Search.Text="заказы";
+        Press(Option(b));
+        await WaitForRepo(()=>panel.Repository==b&&panel.Selection?.Path=="новый.cs"&&panel.Stage.IsEnabled&&TreeLabel("csharp"),
+            "switch updates already open changes, branch and actions",cancel);
+        Check(w.Pref.Folder==parent&&w.CurrentPage?.Id=="git"&&w.Lookup(note.Id)==note&&panel.Subject.Text==""&&panel.Filter.Text==""&&
+              w.Search.Text=="","project, document and draft isolation");
+        panel.Subject.Text="Черновик B";
+        Press(panel.Stage);
+        await WaitForRepo(()=>panel.Unstage.IsEnabled,"stage in selected repository",cancel);
+        Check((await Git(b,"diff","--cached","--name-only")).Contains("новый.cs")&&
+            (await Git(a,"diff","--cached","--name-only")).Trim()=="","only selected index modified");
+        w.Open(w.Lookup("git-graph")!);
+        await WaitForRepo(()=>w.Dock.ActiveContent==graph&&graph.Commits.SelectedItem is GitCommit {Subject:"Обновить клиент"},
+            "same graph document switches histories",cancel);
+        w.Open(w.Lookup("git")!);
+        Press(Option(a));
+        await WaitForRepo(()=>panel.Repository==a&&panel.Subject.Text=="Черновик A"&&panel.Filter.Text=="Order"&&w.Search.Text=="заказы",
+            "previous repository restores filters and draft",cancel);
+        Press(Option(b));Press(Option(a));Press(Option(b));
+        await WaitForRepo(()=>panel.Repository==b&&panel.Subject.Text=="Черновик B"&&TreeLabel("csharp")&&panel.Unstage.IsEnabled,
+            "latest repository wins during rapid switching",cancel);
+        w.Switch(a);w.SelectCategory("git",false);
+        await WaitForRepo(()=>w.GitToolbar.IsEnabled&&w.Repositories.Count==1&&!w.RepositoryButton.IsVisible,"one checkout hides picker",cancel);
+        w.Switch(parent);
+        await WaitForRepo(()=>w.GitScope==b&&w.RepositoryButton.IsVisible&&w.Dock.ActiveContent is GitPanel restored&&
+            restored.Subject.Text=="Черновик B"&&restored.Repository==b,"last repository restored per project",cancel);
+        var remote=Path.Combine(App.DataDir,"fixture-remote.git");
+        await Git(a,"init","--bare","-q",remote);
+        await Git(a,"push","-q",remote,"HEAD:refs/heads/fixture");
+        await Git(a,"remote","add","origin",remote);
+        await Git(b,"remote","add","origin",remote);
+        await WaitForRepo(()=>w.GitToolbar.IsEnabled,"nested toolbar ready",cancel);
+        Press(w.GitFetch);
+        await WaitForRepo(()=>!w.GitRunning&&w.GitToolbar.IsEnabled,"Fetch of nested repository completed",cancel);
+        Check((await Git(b,"branch","-r")).Contains("origin/fixture")&&!(await Git(a,"branch","-r")).Contains("origin/fixture"),
+            "Fetch only changes refs in selected repository");
+        var extra=Directory.CreateDirectory(Path.Combine(parent,"Taskman","java")).FullName;
+        await Git(extra,"init","-q","-b","java");
+        Press(w.CategoryAction);
+        await WaitForRepo(()=>w.Repositories.Count==3&&w.GitScope==b&&w.GitToolbar.IsEnabled,
+            "manual rescan discovers new checkout and preserves selection",cancel);
+        var open=w.RepositoryButton.ContextMenu.Items.OfType<MenuItem>().Single();
+        open.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Check(w.Pref.Folder==b&&w.WindowProjects.Contains(parent),"open repository as separate project");
+    }
+
+    static async Task WaitForRepo(Func<bool> ready,string description,CancellationToken cancel)
+    {
+        for(int i=0;i<400&&!ready();i++)await Task.Delay(25,cancel);
+        Check(ready(),description);
+    }
+
+    static async Task RepositoryPreview(MainWindow w,CancellationToken cancel)
+    {
+        w.Sidebar.Width=new GridLength(370);w.Width=1480;
+        w.SelectCategory("git",false);
+        await WaitForRepo(()=>w.GitToolbar.IsEnabled&&w.Repositories.Count>1,"project with nested repositories",cancel);
+        var name=Environment.GetEnvironmentVariable("VIBECODER_TEST_REPOSITORY");
+        if(name!=null)w.SelectRepository(w.Repositories.Single(r=>r.Name==name));
+        var frame=w.RepositoryFlyout(out _);
+        frame.Measure(new Size(450,1000));frame.Arrange(new Rect(frame.DesiredSize));frame.UpdateLayout();
+        await WaitForRepo(()=>Descendants<Button>(frame).Count(row=>row.Tag is GitRepository&&row.ToolTip.ToString()!.Contains("Изменённых файлов"))==w.Repositories.Count&&
+            w.GitToolbar.IsEnabled&&w.Dock.ActiveContent is GitGraph g&&g.Commits.Items.Count>0,"loaded nested repository data",cancel);
+        frame.Measure(new Size(450,1000));frame.Arrange(new Rect(frame.DesiredSize));frame.UpdateLayout();
+        CaptureElement(frame,"repository-list");
+        await Capture(w,"repository-preview");
+        File.AppendAllText(Path.Combine(Out,"test-output.txt"),"Repositories: "+string.Join(", ",w.Repositories.Select(r=>r.Name))+"\n");
     }
 }

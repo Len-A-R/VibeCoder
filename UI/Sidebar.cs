@@ -101,10 +101,7 @@ public partial class MainWindow
             case "jira":SyncJira(JiraButton,e);break;
             case "busy":Monitor(sender,e);break;
             case "files":RefreshExplorer();break;
-            case "git":
-                RefreshGitList();
-                if(open.GetValueOrDefault("git")?.Content is GitPanel panel)panel.Reload();
-                break;
+            case "git":RefreshRepositories();break;
             case "search":Search.Focus();break;
         }
     }
@@ -137,6 +134,8 @@ public partial class MainWindow
         CollapseFiles.Visibility=cat=="files"?Visibility.Visible:Visibility.Collapsed;
         GitTree.Visibility=cat=="git"?Visibility.Visible:Visibility.Collapsed;
         GitToolbar.Visibility=GitTree.Visibility;
+        RepositoryButton.Visibility=cat=="git"&&Repositories.Count>1?Visibility.Visible:Visibility.Collapsed;
+        if(cat!="git")repositoryPopup.IsOpen=false;
         ListScroll.Visibility=cat is "files" or "git"?Visibility.Collapsed:Visibility.Visible;
         if(cat=="files")Placeholder.Text="Найти файл или папку";
         if(cat=="git")Placeholder.Text="Ветки, теги и файлы";

@@ -4,8 +4,8 @@ namespace VibeCoder;
 
 public partial class MainWindow
 {
-    string TagOrderKey=>"git-tags/order/"+Pref.Folder.ToUpperInvariant();
-    string RecentTagsKey=>"git-tags/recent/"+Pref.Folder.ToUpperInvariant();
+    string TagOrderKey=>"git-tags/order/"+GitScopeKey;
+    string RecentTagsKey=>"git-tags/recent/"+GitScopeKey;
     string TagOrder=>Db.Get(TagOrderKey)??"asc";
     List<string> RecentTags()=>JsonSerializer.Deserialize<List<string>>(Db.Get(RecentTagsKey)??"[]")??[];
 
@@ -32,7 +32,7 @@ public partial class MainWindow
     void TagCommand(TreeMenu menu,GitTarget? source,string prefix="")
     {
         menu.Command("Новый тег…",async (root,cancel)=>{
-            var folder=Pref.Folder;
+            var folder=GitScope;
             var dialog=GitDialog("Создать тег",325,out var body);
             body.Children.Add(Text("Источник  ·  "+(source?.Name??"HEAD"),14,"Ink",true));
             var name=Box(prefix);var message=Box();
@@ -42,7 +42,7 @@ public partial class MainWindow
             if(dialog.ShowDialog()!=true)return false;
             var tag=name.Text.Trim();
             await GitOperations.CreateTag(root,tag,message.Text.Trim(),source?.Revision??"HEAD",cancel);
-            if(!stopping&&folder==Pref.Folder)UseTag(tag);
+            if(!stopping&&folder==GitScope)UseTag(tag);
             return true;
         },source!=null||gitStatus?.Head!="","Ctrl+Shift+T");
     }

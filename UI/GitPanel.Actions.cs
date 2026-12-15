@@ -67,6 +67,7 @@ internal partial class GitPanel
     async void ChangeIndex(List<GitChange> files,bool undo)
     {
         if(busy||host.GitRunning||loading!=null||files.Count==0)return;
+        if(!IsCurrentRepository())return;
         if(files.Any(f=>f.Group==GitGroup.Conflict)&&MessageBox.Show(host,
             "В списке есть конфликты. Отметить их решёнными и добавить файлы в индекс?",
             "Конфликты Git",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
@@ -132,6 +133,7 @@ internal partial class GitPanel
     internal async Task CommitIndex(bool amend)
     {
         if(busy||status==null||!Commit.IsEnabled||amend!=(Amend.IsChecked==true))return;
+        if(!IsCurrentRepository())return;
         busy=true;UpdateButtons();
         Warn("Создание коммита…");
         try
@@ -156,5 +158,12 @@ internal partial class GitPanel
         catch(Exception ex){Warn(ex.Message.Trim());return;}
         finally{busy=false;UpdateButtons();}
         Reload();
+    }
+
+    bool IsCurrentRepository()
+    {
+        if(host.CurrentRepository is {} repo&&SameFolder(repo.Root,root)&&Path.Exists(Path.Combine(root,".git")))return true;
+        Warn("Рабочая папка изменилась. Обновите список репозиториев.");
+        return false;
     }
 }

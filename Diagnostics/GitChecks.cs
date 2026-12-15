@@ -153,7 +153,7 @@ internal static partial class SelfTest
         await GitOperationsChecks(w,cancel);
         await LocalChangesChecks(w,cancel);
         Press(w.CategoryAction);
-        w.Switch(App.DataDir);
+        w.Switch(Directory.CreateDirectory(Path.Combine(App.DataDir,"empty-project")).FullName);
         w.SelectCategory("git",false);
         await Expect(()=>Node("changes")==null&&Label("В выбранной папке нет репозитория Git."),
             "Git project switch discards previous results and shows non-repository message");
