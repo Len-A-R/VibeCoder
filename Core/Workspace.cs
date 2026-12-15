@@ -35,6 +35,7 @@ public sealed partial class PageState : ObservableObject
     [ObservableProperty] bool edit;
     [ObservableProperty] string status = "";
     [ObservableProperty] string usage = "";
+    [ObservableProperty] JiraMetadata? jiraInfo;
     [ObservableProperty] [property: JsonIgnore] string live = "";
     [ObservableProperty] [property: JsonIgnore] string activity = "";
     [ObservableProperty] [property: JsonIgnore] bool busy;

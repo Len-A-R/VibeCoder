@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 
 namespace VibeCoder;
 
-public static class Jira
+public static partial class Jira
 {
     public static Uri Site(string text)
     {
@@ -15,18 +15,26 @@ public static class Jira
             throw new ArgumentException("Введите базовый адрес Jira по HTTPS без имени пользователя, пароля и параметров.");
         return uri;
     }
-    public static async Task<List<PageState>> Search(Preferences prefs,CancellationToken cancel)
+    static HttpClient Client(Preferences prefs)
     {
         var root=Site(prefs.Jira);
-        using var handler=new HttpClientHandler {AllowAutoRedirect=false,UseDefaultCredentials=prefs.JiraAuth=="Windows"};
-        using var http=new HttpClient(handler){BaseAddress=root,Timeout=TimeSpan.FromSeconds(35)};
+        System.Net.Http.Headers.AuthenticationHeaderValue? authorization=null;
         if(prefs.JiraAuth!="Windows")
         {
             string secret=Credentials.Read(Credentials.JiraKey(prefs));
             if(secret=="")throw new InvalidOperationException("Сохраните пароль или токен Jira в настройках.");
-            http.DefaultRequestHeaders.Authorization=prefs.JiraAuth=="Basic"
+            authorization=prefs.JiraAuth=="Basic"
                 ?new("Basic",Convert.ToBase64String(Encoding.UTF8.GetBytes(prefs.User+":"+secret))):new("Bearer",secret);
         }
+        var handler=new HttpClientHandler {AllowAutoRedirect=false,UseDefaultCredentials=prefs.JiraAuth=="Windows"};
+        var http=new HttpClient(handler){BaseAddress=root,Timeout=TimeSpan.FromSeconds(35)};
+        http.DefaultRequestHeaders.Authorization=authorization;
+        return http;
+    }
+
+    public static async Task<List<PageState>> Search(Preferences prefs,CancellationToken cancel)
+    {
+        using var http=Client(prefs);
         return await Search(http,prefs,cancel);
     }
 
@@ -39,7 +47,7 @@ public static class Jira
             using var r=await client.PostAsJsonAsync("rest/api/2/search",new
             {
                 jql=prefs.Jql,startAt=docs.Count,maxResults=50,
-                fields=new[]{"summary","description","status","assignee","priority","updated"}
+                fields=ListFields
             },cancel);
             if(!r.IsSuccessStatusCode)throw new HttpRequestException($"Jira вернула HTTP {(int)r.StatusCode}. Проверьте адрес, авторизацию и JQL.");
             var response=await r.Content.ReadFromJsonAsync<JsonObject>(cancel);
@@ -48,11 +56,9 @@ public static class Jira
             if(issues.Count==0)break;
             foreach(var item in issues)
             {
-                var f=item?["fields"];
-                docs.Add(new PageState {Kind=Kind.Issue,Site=prefs.Jira,Folder=prefs.Folder,Ticket=item.Str("key"),
-                    Title=f.Str("summary"),Status=f?["status"].Str("name")??"",Body=f.Str("description"),
-                    Usage="Исполнитель: "+(f?["assignee"].Str("displayName") is {Length:>0} name?name:"—")+
-                        "    ·    Приоритет: "+f?["priority"].Str("name")});
+                var doc=new PageState {Kind=Kind.Issue,Site=prefs.Jira,Folder=prefs.Folder,Ticket=item.Str("key")};
+                ApplyFields(doc,item?["fields"]);
+                docs.Add(doc);
             }
         }while(docs.Count<total&&docs.Count<500);
         return docs;

@@ -114,34 +114,7 @@ public partial class MainWindow
         return root;
     }
 
-    FrameworkElement Issue(PageState page)
-    {
-        var doc=new StackPanel{Margin=new Thickness(27)};
-        var caption=Text("",14,"Brand",true);Bind(caption,TextBlock.TextProperty,page,"Subtitle");doc.Children.Add(caption);
-        var title=Text("",23,"Ink",true);Bind(title,TextBlock.TextProperty,page,"Title");title.Margin=new Thickness(0,9,0,10);doc.Children.Add(title);
-        var meta=Text("",13,"Muted");Bind(meta,TextBlock.TextProperty,page,"Usage");doc.Children.Add(meta);
-        var actions=new WrapPanel{Margin=new Thickness(0,18,0,15)};
-        foreach(var a in Agents)actions.Children.Add(Btn("В "+a,()=>Chat(a,page.Ticket+"  "+page.Title+"\n\n"+page.Body,page.Ticket),"Tile"));
-        actions.Children.Add(Btn("＋ Заметка",()=>Note("",page.Ticket,page.Ticket+" · Заметка")));
-        actions.Children.Add(Btn("Открыть Jira ↗",()=>Process.Start(new ProcessStartInfo(new Uri(Jira.Site(page.Site),"browse/"+Uri.EscapeDataString(page.Ticket)).AbsoluteUri){UseShellExecute=true})));
-        doc.Children.Add(actions);
-        var body=new MarkdownView(page.Body,true);
-        doc.IsVisibleChanged+=(_,_)=>{if(doc.IsVisible)body.ShowMarkdown(page.Body);};
-        doc.Children.Add(body);
-        var links=new StackPanel();doc.Children.Add(links);
-        void Related()
-        {
-            links.Children.Clear();Field(links,"Связанные диалоги и заметки",new Separator());
-            foreach(var d in ProjectPages.Where(x=>x.Ticket==page.Ticket && x.Kind is Kind.Chat or Kind.Note))
-            {
-                var b=Btn(d.Title+"   ·   "+d.Subtitle,()=>Open(d));
-                b.HorizontalContentAlignment=HorizontalAlignment.Left;links.Children.Add(b);
-            }
-        }
-        doc.Loaded+=(_,_)=>Related();
-        doc.IsVisibleChanged+=(_,_)=>{if(doc.IsVisible)Related();};
-        return new ScrollViewer{Content=doc,Background=Paint("Paper"),VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
-    }
+    FrameworkElement Issue(PageState page)=>new JiraCard(this,page,lifetime.Token,!testing);
     FrameworkElement MonitorView()
     {
         var p=new StackPanel{Margin=new Thickness(25)};

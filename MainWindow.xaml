@@ -106,6 +106,17 @@
            <TextBlock x:Name="Placeholder" IsHitTestVisible="False" Margin="10,0,0,0" Foreground="{DynamicResource Muted}" FontSize="13"/></Grid>
        </DockPanel>
      </Border>
+     <DockPanel x:Name="JiraBar" DockPanel.Dock="Top" Visibility="Collapsed" Margin="1,0,1,10">
+      <Button x:Name="JiraFilterButton" Padding="6,5" Click="OpenJiraFilters" ToolTip="Фильтры задач">
+       <StackPanel Orientation="Horizontal">
+        <TextBlock Text="&#xE71C;" FontFamily="Segoe Fluent Icons" Margin="0,0,6,0"/>
+        <TextBlock x:Name="JiraFilterLabel" Text="Фильтры" FontSize="12"/>
+       </StackPanel>
+      </Button>
+      <Button DockPanel.Dock="Right" x:Name="JiraGroups" Click="ToggleGroups" FontFamily="Segoe Fluent Icons" FontSize="13" Padding="6,5" Foreground="{DynamicResource Muted}"/>
+      <Button DockPanel.Dock="Right" x:Name="JiraReset" Content="×" Click="ClearJiraFilters" Visibility="Collapsed" ToolTip="Сбросить все фильтры и поиск" Padding="5,2" Foreground="{DynamicResource Brand}"/>
+      <TextBlock x:Name="JiraCount" FontSize="11.5" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Muted}" Margin="3,0"/>
+     </DockPanel>
      <StackPanel DockPanel.Dock="Bottom" Margin="0,7,0,0">
       <Button x:Name="JiraButton" Content="Обновить задачи Jira" Click="SyncJira" Foreground="{DynamicResource Brand}"/>
       <Button x:Name="ImportButton" Content="История Codex" Click="ImportCodex" Foreground="{DynamicResource Muted}"/>
@@ -119,7 +130,7 @@
    <ad:DockingManager Grid.Column="3" x:Name="Dock" Background="{DynamicResource Rail}" DocumentPaneControlStyle="{StaticResource Pane}" AllowMixedOrientation="True" ActiveContentChanged="ActiveChanged"/>
   </Grid>
   <DockPanel Grid.Row="2" Margin="18,0,16,0">
-    <TextBlock x:Name="VersionText" DockPanel.Dock="Right" Text="VibeCoder   0.3" Foreground="{DynamicResource Muted}" FontSize="11.5" Margin="10,0,0,0"/>
+    <TextBlock x:Name="VersionText" DockPanel.Dock="Right" Text="VibeCoder   0.4" Foreground="{DynamicResource Muted}" FontSize="11.5" Margin="10,0,0,0"/>
     <TextBlock x:Name="FolderText" Foreground="{DynamicResource Muted}" FontSize="11.5" MaxWidth="380" TextTrimming="CharacterEllipsis" Margin="0,0,18,0"/>
     <TextBlock x:Name="Notice" FontSize="12" Foreground="{DynamicResource Brand}" TextTrimming="CharacterEllipsis"/>
   </DockPanel>

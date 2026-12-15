@@ -109,6 +109,7 @@ internal static partial class SelfTest
         var cancel=timeout.Token;
         await Capture(w,"start");
         Check(w.Dock.Layout!=null,"WPF startup");
+        if(Environment.GetCommandLineArgs().Contains("--jira-only")){await JiraChecks(w);return;}
         await DockChecks(w);
         if(Environment.GetCommandLineArgs().Contains("--dock-only"))return;
         if(Environment.GetCommandLineArgs().Contains("--results-only")){await ResultChecks(w);return;}
@@ -299,6 +300,7 @@ internal static partial class SelfTest
         w.Switch(chat.Folder);
         Check(w.Dock.Layout.Descendents().OfType<LayoutDocument>().Any(x=>x.ContentId==chat.Id),"per-project restore");
         await ResultChecks(w);
+        await JiraChecks(w);
         File.AppendAllText(Path.Combine(Out,"test-output.txt"),"Test data: "+App.DataDir+"\n");
     }
 

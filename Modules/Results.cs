@@ -11,7 +11,7 @@ namespace VibeCoder;
 
 public sealed record ResultFile(string Name,string Format,string Location="",string Source="",string? ToolInput=null,string? ToolOutput=null)
 {
-    public bool Editable=>Format is "html" or "svg" or "mermaid" or "chart" or "javascript" or "css" or "mcp";
+    public bool Editable=>Format is "html" or "svg" or "mermaid" or "chart" or "javascript" or "css" or "mcp" or "markdown" or "text";
     public bool Picture=>Format is "png" or "jpg" or "bmp" or "tiff" or "webp" or "gif";
     public bool CanAttach=>Format is "png" or "jpg" or "webp" or "gif";
     internal object ImageInput(string agent,bool api)

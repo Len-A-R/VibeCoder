@@ -116,7 +116,7 @@ internal sealed class ResultPane : DockPanel
         preview.Background=showing&&!editing?Paint("Tint"):Brushes.Transparent;
         preview.Foreground=showing&&!editing?Paint("Brand"):Paint("Muted");
         if(edit!=null)edit.Background=editing?Paint("Tint"):Brushes.Transparent;
-        zoom.Visibility=editing||!showing||file.Format=="pdf"?Visibility.Collapsed:Visibility.Visible;
+        zoom.Visibility=editing||!showing||file.Format is "pdf" or "markdown" or "text"?Visibility.Collapsed:Visibility.Visible;
         stage.Visibility=HasPreview()?Visibility.Visible:Visibility.Collapsed;
         if(inline)stage.Height=file.Picture?285:360;
     }
@@ -145,6 +145,17 @@ internal sealed class ResultPane : DockPanel
         }
         try
         {
+            if(file.Format=="markdown")
+            {
+                stage.Children.Add(new MarkdownView(SourceText){Margin=new Thickness(22,16,16,16)});
+                return;
+            }
+            if(file.Format=="text")
+            {
+                var text=Box(SourceText,true);text.FontFamily=new FontFamily("Cascadia Mono, Consolas");
+                text.IsReadOnly=true;text.BorderThickness=new Thickness(0);text.Margin=new Thickness(12);
+                stage.Children.Add(text);return;
+            }
             if(file.Format is "png" or "jpg" or "bmp" or "tiff")
             {
                 var picture=await Task.Run(()=>{

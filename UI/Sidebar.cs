@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Windows.Automation;
 using System.Windows.Shapes;
 
@@ -95,7 +94,8 @@ public partial class MainWindow
         }
         if(Pref.RailHidden)return;
         ListTitle.Text=Sections.First(x=>x.Id==cat).Title;
-        Placeholder.Text=cat=="search"?"Во всех проектах":"Поиск по списку";
+        Placeholder.Text=cat=="search"?"Во всех проектах":cat=="jira"?"Ключ или текст задачи":"Поиск по списку";
+        JiraBar.Visibility=cat=="jira"?Visibility.Visible:Visibility.Collapsed;
         ClearFilter.Visibility=Search.Text.Length>0?Visibility.Visible:Visibility.Collapsed;
         JiraButton.Visibility=cat=="jira"?Visibility.Visible:Visibility.Collapsed;
         ImportButton.Visibility=cat=="chats"?Visibility.Visible:Visibility.Collapsed;
@@ -109,21 +109,19 @@ public partial class MainWindow
         };
         Navigation.Children.Clear();
         var term=Search.Text.Trim();
-        if(cat=="folders")
+        if(cat=="jira")ShowJiraList(term);
+        else if(cat=="folders")
         {
             foreach(var path in Pref.Projects.Where(x=>x.Contains(term,StringComparison.OrdinalIgnoreCase)))
                 Navigation.Children.Add(Row(new DirectoryInfo(path).Name,path,Text("\uE8B7",16,"Muted"),path==Pref.Folder,()=>Switch(path),path));
         }
         else
         {
-            var last=cat=="jira"?Db.Get("issues/"+Pref.Folder+"|"+Pref.Jira):null;
-            var keys=last==null?null:JsonSerializer.Deserialize<List<string>>(last);
             IEnumerable<PageState> docs=cat switch
             {
                 "chats"=>ProjectPages.Where(x=>x.Kind==Kind.Chat),
                 "notes"=>ProjectPages.Where(x=>x.Kind==Kind.Note),
                 "results"=>ProjectPages.Where(x=>x.Kind==Kind.Result),
-                "jira"=>ProjectPages.Where(x=>x.Kind==Kind.Issue&&x.Site==Pref.Jira&&(keys==null||keys.Contains(x.Ticket))),
                 "star"=>ProjectPages.Where(x=>x.Pinned),
                 "busy"=>Pages.Where(x=>x.Busy||x.Waiting),
                 _=>term.Length==0?[]:Pages
@@ -134,7 +132,7 @@ public partial class MainWindow
                 var ids=Db.Search(term);
                 docs=docs.Where(x=>ids.Contains(x.Id)||x.Title.Contains(term,StringComparison.OrdinalIgnoreCase));
             }
-            docs=keys!=null?docs.OrderBy(x=>keys.IndexOf(x.Ticket)):docs.OrderByDescending(x=>x.Waiting).ThenByDescending(x=>x.Updated);
+            docs=docs.OrderByDescending(x=>x.Waiting).ThenByDescending(x=>x.Updated);
             foreach(var d in docs)
             {
                 FrameworkElement icon;

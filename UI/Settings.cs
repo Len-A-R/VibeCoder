@@ -94,7 +94,7 @@ public partial class MainWindow
             {
                 var old=Pages.Find(x=>x.Kind==Kind.Issue&&x.Folder==d.Folder&&x.Site==d.Site&&x.Ticket==d.Ticket);
                 if(old==null)Add(d);
-                else {old.Body=d.Body;old.Title=d.Title;old.Status=d.Status;old.Usage=d.Usage;}
+                else {old.Body=d.Body;old.Title=d.Title;old.Status=d.Status;old.Usage=d.Usage;old.JiraInfo=d.JiraInfo;}
             }
             Db.Set("issues/"+settings.Folder+"|"+settings.Jira,System.Text.Json.JsonSerializer.Serialize(list.Select(x=>x.Ticket)));
             Flush();QueueNav();Info($"Jira  ·  загружено {list.Count} задач"+(list.Count==500?" (лимит 500)":""));
