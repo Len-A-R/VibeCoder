@@ -154,6 +154,7 @@ internal static partial class SelfTest
         await LocalChangesChecks(w,cancel);
         Press(w.CategoryAction);
         w.Switch(App.DataDir);
+        w.SelectCategory("git",false);
         await Expect(()=>Node("changes")==null&&Label("В выбранной папке нет репозитория Git."),
             "Git project switch discards previous results and shows non-repository message");
         w.SelectCategory("folders",false);

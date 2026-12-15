@@ -1,0 +1,55 @@
+using System.Text.Json;
+
+namespace VibeCoder;
+
+public partial class MainWindow
+{
+    // Keep using the existing AvalonDock layout keys so old workspaces reopen in place.
+    sealed record ProjectView(string Active,string Category,double Rail,bool Hidden,string Filter,int Agent,
+        GitTarget? GraphTarget,Dictionary<string,bool> GitFolders,GitPanel.DraftState? GitDraft);
+
+    static bool SameFolder(string a,string b)=>FolderComparer.Equals(LocalHistory.Normalize(a),LocalHistory.Normalize(b));
+    string ProjectViewKey=>"project-view/"+Pref.Folder.ToUpperInvariant();
+
+    void SaveProject()
+    {
+        if(Pref.Folder=="")return;
+        if(!Pref.RailHidden&&Sidebar.ActualWidth>=205)Pref.Rail=Sidebar.ActualWidth;
+        Pref.Active=CurrentPage?.Id??"";
+        var expanded=gitExpanded.Where(pair=>SameFolder(pair.Key.Folder,Pref.Folder))
+            .ToDictionary(pair=>pair.Key.Key,pair=>pair.Value);
+        var view=new ProjectView(Pref.Active,Pref.Category,Pref.Rail,Pref.RailHidden,Search.Text,ChatAgent.SelectedIndex,
+            Graph?.Target,expanded,LocalChanges?.CaptureDraft());
+        SaveLayout("~");
+        Db.Set(ProjectViewKey,JsonSerializer.Serialize(view));
+    }
+
+    void LoadProject(bool startup=false)
+    {
+        StopExplorer();StopGitList();
+        var view=Db.Get(ProjectViewKey) is {} json?JsonSerializer.Deserialize<ProjectView>(json):null;
+        var active=view?.Active??(startup?Pref.Active:"");
+        var section=view?.Category??(startup?Pref.Category:"chats");
+        Pref.Category=categories.ContainsKey(section)?section:"chats";
+        Pref.Rail=view?.Rail??(startup?Pref.Rail:264);
+        Pref.RailHidden=view?.Hidden??(startup&&Pref.RailHidden);
+        Search.Text=view?.Filter??"";
+        ChatAgent.SelectedIndex=Math.Clamp(view?.Agent??0,0,ChatAgent.Items.Count-1);
+        ListScroll.ScrollToHome();
+        gitExpanded.Clear();
+        if(view!=null)foreach(var pair in view.GitFolders)gitExpanded[(Pref.Folder,pair.Key)]=pair.Value;
+        SetSidebar();UpdateProject();
+        if(!Restore("~"))Arrange([guide],false);
+        if(view?.GraphTarget!=null)Graph?.ShowHistory(view.GraphTarget);
+        if(view?.GitDraft!=null)LocalChanges?.RestoreDraftState(view.GitDraft);
+        // AvalonDock activates each pane while building the restored visual tree.
+        // Select the saved document after that pass, before a caller can open another tab.
+        if(open.ContainsKey(active)&&Lookup(active) is {} page)
+        {
+            Dock.UpdateLayout();
+            Open(page);
+        }
+        Pref.Active=CurrentPage?.Id??"";
+        UpdateNav();
+    }
+}

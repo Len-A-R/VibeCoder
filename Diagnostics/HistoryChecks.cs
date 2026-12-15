@@ -145,7 +145,7 @@ internal static partial class SelfTest
         Check(w.ExplorerTree.Items.Count==1&&((TreeViewItem)w.ExplorerTree.Items[0]).Tag as string==Path.Combine(nested,"Editor.cs"),"recursive filename search");
         w.Search.Clear();await Layout();
         Check(Find(src).IsExpanded,"restore expanded folders after search");
-        w.Switch(other);await Layout();
+        w.Switch(other);w.SelectCategory("files",false);await Layout();
         Check(w.ExplorerTree.Items.OfType<TreeViewItem>().Count()==0,"explorer changes roots with project");
         w.Switch(root);await Layout();
         Check(Find(src).IsExpanded,"expanded state per project");

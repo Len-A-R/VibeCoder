@@ -8,7 +8,7 @@ public partial class MainWindow
     {
         if(new SettingsWindow(this,jira,apiAgent).ShowDialog()!=true)return;
         catalogs.Clear();lookups.Clear();
-        SaveLayout("~");ApplyTheme();Restore("~");UpdateNav();Info("Параметры сохранены");
+        SaveProject();ApplyTheme();LoadProject();Info("Параметры сохранены");
     }
 
     async void SyncJira(object s,RoutedEventArgs e)

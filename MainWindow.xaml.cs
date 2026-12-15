@@ -29,7 +29,7 @@ public partial class MainWindow : Window
     internal static readonly string[] Agents=["Codex","Claude","Kimi"];
     internal PageState? CurrentPage=>(Dock.ActiveContent as FrameworkElement)?.DataContext as PageState;
     internal string LayoutPrefix=>"layout/"+Pref.Folder.ToUpperInvariant()+"/";
-    IEnumerable<PageState> ProjectPages=>Pages.Where(d=>d.Folder.Equals(Pref.Folder,StringComparison.OrdinalIgnoreCase));
+    IEnumerable<PageState> ProjectPages=>Pages.Where(d=>SameFolder(d.Folder,Pref.Folder));
     public MainWindow(string? folder=null,bool testing=false)
     {
         this.testing=testing;
@@ -49,11 +49,7 @@ public partial class MainWindow : Window
             TrayIcon?.RememberState();
             StateChanged+=(_,_)=>TrayIcon?.RememberState();
             Closed+=(_,_)=>TrayIcon?.Dispose();
-            ApplyTheme();BuildCategories();SetSidebar();UpdateProject();
-            if(!Restore("~"))Open(guide);
-            if(open.TryGetValue(Pref.Active,out var doc))doc.IsActive=true;
-            if(Pref.Category=="git"&&!Pref.RailHidden&&!open.ContainsKey(graphPage.Id))OpenGraph();
-            UpdateNav();
+            ApplyTheme();BuildCategories();LoadProject(true);
             if(!testing&&Environment.GetCommandLineArgs().Contains("--import-history"))_=ImportLocalHistory();
         };
     }
@@ -165,12 +161,10 @@ public partial class MainWindow : Window
     internal void Switch(string path)
     {
         if(!Directory.Exists(path)){Info("Папка недоступна: "+path);return;}
-        if(path.Equals(Pref.Folder,StringComparison.OrdinalIgnoreCase))return;
-        SaveLayout("~");Flush();Pref.Folder=path;
-        Search.Clear();UpdateProject();
-        if(!Restore("~"))Arrange([guide],false);
-        if(Pref.Category=="git"&&!Pref.RailHidden)OpenGraph();
-        UpdateNav();Flush();
+        path=LocalHistory.Normalize(Path.GetFullPath(path));
+        if(SameFolder(path,Pref.Folder))return;
+        SaveProject();Flush();Pref.Folder=path;
+        LoadProject();Flush();
     }
     void Home(object s,RoutedEventArgs e)=>Open(guide);
     void Monitor(object s,RoutedEventArgs e)=>Open(monitor);
@@ -229,8 +223,7 @@ public partial class MainWindow : Window
         {e.Cancel=true;return;}
         try
         {
-            SaveLayout("~");
-            if(!Pref.RailHidden)Pref.Rail=Sidebar.ActualWidth;
+            SaveProject();
             Pref.Maximized=WindowState==WindowState.Maximized;
             Pref.Width=RestoreBounds.Width;Pref.Height=RestoreBounds.Height;
             if(!double.IsFinite(Pref.Width)||Pref.Width<940)Pref.Width=1320;

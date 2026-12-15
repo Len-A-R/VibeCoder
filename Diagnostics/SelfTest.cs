@@ -123,6 +123,7 @@ internal static partial class SelfTest
         if(Environment.GetCommandLineArgs().Contains("--models-only")){await ModelChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--history-only")){await HistoryChecks(w);return;}
         if(Environment.GetCommandLineArgs().Contains("--questions-only")){await QuestionRailChecks(w);return;}
+        if(Environment.GetCommandLineArgs().Contains("--projects-only")){await ProjectChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--notes-only")){await NoteImageChecks(w);return;}
         if(Environment.GetCommandLineArgs().Contains("--jira-only")){await JiraChecks(w);return;}
         await SettingsChecks(w);
@@ -337,6 +338,7 @@ internal static partial class SelfTest
         await ModelChecks(w,cancel);
         await AccessChecks(w,cancel);
         await SignalChecks(w);
+        await ProjectChecks(w,cancel);
         File.AppendAllText(Path.Combine(Out,"test-output.txt"),"Test data: "+App.DataDir+"\n");
     }
 

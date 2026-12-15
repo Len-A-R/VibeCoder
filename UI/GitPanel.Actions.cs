@@ -6,6 +6,21 @@ internal partial class GitPanel
 {
     string amendHead="";
     (string Subject,string Description) draft;
+    internal sealed record DraftState(string Subject,string Description,string Filter,GitChange? File,bool Whole);
+    internal DraftState CaptureDraft()
+    {
+        var text=Amend.IsChecked==true?draft:(Subject.Text,Description.Text);
+        return new(text.Item1,text.Item2,Filter.Text,requested??Selection,whole);
+    }
+    internal void RestoreDraftState(DraftState saved)
+    {
+        Subject.Text=saved.Subject;Description.Text=saved.Description;Filter.Text=saved.Filter;
+        whole=saved.Whole;
+        Context.ToolTip=whole?"Показать только области изменений":"Показать весь файл";
+        Context.Background=whole?Paint("Tint"):Brushes.Transparent;
+        requested=saved.File;
+        if(IsLoaded&&loading==null)Reload();
+    }
 
     void Warn(string message)
     {
