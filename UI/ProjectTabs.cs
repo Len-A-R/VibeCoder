@@ -76,6 +76,49 @@ public partial class MainWindow
         return icon;
     }
 
+    static string TabAccentKey(string path)=>"project-accent/"+LocalHistory.Normalize(path).ToUpperInvariant();
+
+    MenuItem TabAccentMenu(string path,string? selected)
+    {
+        static Border Swatch(string hex)=>new()
+        {
+            Width=14,Height=14,CornerRadius=new CornerRadius(5),
+            Background=new SolidColorBrush(ThemeAccent.Parse(hex)),BorderThickness=new Thickness(1),BorderBrush=Paint("Edge")
+        };
+        var menu=new MenuItem{Header="Акцентный цвет",Icon=Swatch(selected??Pref.AccentColor)};
+        void Change(string? hex)
+        {
+            if(stopping||!ownedProjects.Contains(path)||hex==selected)return;
+            Db.Set(TabAccentKey(path),hex??"");
+            RenderProjects();
+        }
+        var reset=new MenuItem{Header="Как в настройках",IsChecked=selected==null};
+        reset.Click+=(_,_)=>Change(null);
+        menu.Items.Add(reset);
+        menu.Items.Add(new Separator());
+        foreach(var (hex,name) in ThemeAccent.Presets)
+        {
+            var choice=new MenuItem{Header=name,Icon=Swatch(hex),IsChecked=hex==selected,Tag=hex};
+            choice.Click+=(_,_)=>Change(hex);
+            menu.Items.Add(choice);
+        }
+        var custom=selected!=null&&!ThemeAccent.Presets.Any(p=>p.Hex==selected);
+        var other=new MenuItem{Header="Свой цвет…",Icon=ProjectSymbol("\uE790"),IsChecked=custom,InputGestureText=custom?selected:""};
+        other.Click+=(_,_)=>{
+            if(ThemeAccent.Pick(ThemeAccent.Parse(selected??Pref.AccentColor)) is {} color)
+                Change($"#{color.R:X2}{color.G:X2}{color.B:X2}");
+        };
+        menu.Items.Add(new Separator());
+        menu.Items.Add(other);
+        return menu;
+    }
+
+    void RestoreTabBorder(Border tab,string path)
+    {
+        if(SameFolder(Pref.Folder,path))tab.SetResourceReference(Border.BorderBrushProperty,"Brand");
+        else tab.BorderBrush=Brushes.Transparent;
+    }
+
     void SetProjectVisibility()
     {
         Workspace.Visibility=HasProject?Visibility.Visible:Visibility.Collapsed;
@@ -129,11 +172,14 @@ public partial class MainWindow
         foreach(var path in paths)
         {
             bool current=SameFolder(path,Pref.Folder),pinned=Pinned(path);
+            var accent=Db.Get(TabAccentKey(path)) is {Length:7} hex?hex:null;
             var title=parents.TryGetValue(path,out var hint)?hint+"  /  "+FolderLabel(path):FolderLabel(path);
             var row=new DockPanel{LastChildFill=true};
             var tab=new Border{Child=row,Tag=path,Height=36,CornerRadius=new CornerRadius(8),Margin=new Thickness(2,0,2,0),
-                BorderThickness=new Thickness(0,0,0,2),BorderBrush=current?Paint("Brand"):Brushes.Transparent,
-                Background=Paint(current?"Tint":"Rail")};
+                BorderThickness=new Thickness(0,0,0,2)};
+            if(accent!=null)ThemeAccent.Create(ThemeAccent.Parse(accent),Pref.Dark).Apply(tab.Resources);
+            RestoreTabBorder(tab,path);
+            tab.SetResourceReference(Border.BackgroundProperty,current?"Tint":"Rail");
             var close=Btn("\uE711",()=>CloseProject(path),"","Закрыть проект");
             close.FontFamily=new FontFamily("Segoe Fluent Icons");close.FontSize=10;
             close.Padding=new Thickness(4);close.Width=24;close.Height=26;close.Margin=new Thickness(0,0,3,0);
@@ -144,6 +190,12 @@ public partial class MainWindow
             var activate=Btn("",()=>Switch(path));
             activate.Padding=new Thickness(10,4,pinned?10:1,4);
             var content=new DockPanel();
+            if(accent!=null&&!current)
+            {
+                var marker=new Border{Width=3,Height=14,CornerRadius=new CornerRadius(1.5),Margin=new Thickness(0,0,6,0)};
+                marker.SetResourceReference(Border.BackgroundProperty,"Brand");
+                content.Place(marker,System.Windows.Controls.Dock.Left);
+            }
             if(pinned)
             {
                 var pin=ProjectSymbol("\uE718");pin.Margin=new Thickness(0,0,6,0);
@@ -152,7 +204,7 @@ public partial class MainWindow
             var badge=Text("",13,"Brand",true);
             badge.Margin=new Thickness(7,0,2,0);
             content.Place(badge,System.Windows.Controls.Dock.Right);
-            var name=Text(title,13,current?"Brand":"Muted",current);
+            var name=Text(title,13,current||accent!=null?"Brand":"Muted",current);
             name.TextWrapping=TextWrapping.NoWrap;name.TextTrimming=TextTrimming.CharacterEllipsis;
             name.MaxWidth=160;name.MinWidth=20;
             content.Children.Add(name);activate.Content=content;row.Children.Add(activate);
@@ -166,6 +218,7 @@ public partial class MainWindow
                 var item=new MenuItem{Header=label};item.Click+=(_,_)=>call();menu.Items.Add(item);
             }
             ActionItem(pinned?"Открепить":"Закрепить",()=>PinProject(path));
+            menu.Items.Add(TabAccentMenu(path,accent));
             ActionItem("В отдельное окно",()=>DetachProject(path));
             if(this!=session.Main)ActionItem("Вернуть в главное окно",()=>TransferProject(path,session.Main));
             else if(session.Windows.Count>1)

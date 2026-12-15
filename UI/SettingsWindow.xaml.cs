@@ -2,7 +2,6 @@ using Microsoft.Win32;
 using System.Windows.Automation;
 using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
-using Forms=System.Windows.Forms;
 
 namespace VibeCoder;
 
@@ -75,10 +74,7 @@ internal partial class SettingsWindow : Window
 
     void BuildAccentChoices(string saved)
     {
-        foreach(var (hex,name) in new (string,string)[]{
-            (ThemeAccent.Default,"Бирюзовый"),("#21834F","Зелёный"),("#0785B8","Голубой"),
-            ("#2966D3","Синий"),("#5654C7","Индиго"),("#9245C4","Фиолетовый"),
-            ("#C1377D","Розовый"),("#D24642","Красный"),("#CA661C","Оранжевый")})
+        foreach(var (hex,name) in ThemeAccent.Presets)
         {
             var color=ThemeAccent.Parse(hex);
             var option=new RadioButton{Tag=hex,ToolTip=name,GroupName="AccentColor",Style=(Style)FindResource("AccentChoice"),
@@ -114,10 +110,7 @@ internal partial class SettingsWindow : Window
 
     void PickAccent(object sender,RoutedEventArgs e)
     {
-        var color=ThemeAccent.Parse(accentColor);
-        using var picker=new Forms.ColorDialog{FullOpen=true,Color=System.Drawing.Color.FromArgb(color.R,color.G,color.B)};
-        if(picker.ShowDialog()==Forms.DialogResult.OK)
-            SelectAccent(Color.FromRgb(picker.Color.R,picker.Color.G,picker.Color.B));
+        if(ThemeAccent.Pick(ThemeAccent.Parse(accentColor)) is {} color)SelectAccent(color);
     }
 
     void Secret(Panel panel,string name,string label)

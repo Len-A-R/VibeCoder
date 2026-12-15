@@ -5,6 +5,13 @@ namespace VibeCoder;
 
 internal static partial class SelfTest
 {
+    static Border ProjectHeader(MainWindow window,string path)=>window.ProjectTabs.Children
+        .OfType<Border>().Single(tab=>MainWindow.SameFolder((string)tab.Tag,path));
+
+    static MenuItem AccentOption(MainWindow window,string path,string? color)=>ProjectHeader(window,path)
+        .ContextMenu.Items.OfType<MenuItem>().Single(m=>m.Header as string=="Акцентный цвет")
+        .Items.OfType<MenuItem>().Single(m=>color==null?m.Header as string=="Как в настройках":m.Tag as string==color);
+
     sealed class ProjectAgent : IAgent
     {
         internal readonly TaskCompletionSource Release=new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -64,6 +71,16 @@ internal static partial class SelfTest
             "projects live in the caption only");
         w.Switch(a.ToUpperInvariant()+Path.DirectorySeparatorChar);
         Check(w.Pref.OpenProjects.Count(p=>MainWindow.SameFolder(p,a))==1,"one tab per normalized folder");
+        var global=Paint("Brand");
+        void SetColor(string path,string? color)=>AccentOption(w,path,color).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        SetColor(a,"#2966D3");SetColor(b,"#CA661C");SetColor(c,"#9245C4");
+        await Layout();
+        Check(AccentOption(w,a,"#2966D3").IsChecked&&AccentOption(w,b,"#CA661C").IsChecked&&
+            Paint("Brand")==global&&w.CurrentPage==chat,"independent project colors leave theme and document intact");
+        SetColor(b,null);
+        Check(AccentOption(w,b,null).IsChecked&&ProjectHeader(w,b).TryFindResource("Brand")==global&&
+            AccentOption(w,a,"#2966D3").IsChecked,"reset one project to application accent");
+        SetColor(b,"#CA661C");
         w.PinProject(a);await Layout();
         Check(w.Pref.OpenProjects[0]==a&&w.Pref.PinnedProjects.Contains(a),"pin a project");
         w.MoveProject(c,b,false);
@@ -79,6 +96,13 @@ internal static partial class SelfTest
         Check(w.Navigation.Children.OfType<Button>().All(x=>x.Tag is PageState p&&p.Folder==a),"project isolation of chat sidebar");
         var oldWidth=w.Width;
         w.Width=1550;await Capture(w,"project-strip");
+        var originalDark=w.Pref.Dark;
+        w.Pref.Dark=!originalDark;w.ApplyTheme();w.RenderProjects();await Layout();
+        var palette=ThemeAccent.Create(ThemeAccent.Parse("#2966D3"),w.Pref.Dark);
+        Check(((SolidColorBrush)ProjectHeader(w,a).BorderBrush).Color==palette.Brand.Color&&
+            ((SolidColorBrush)ProjectHeader(w,a).Background).Color==palette.Tint.Color,"tab accent follows dark and light palettes");
+        await Capture(w,"project-alternate-theme");
+        w.Pref.Dark=originalDark;w.ApplyTheme();w.RenderProjects();await Layout();
         w.Width=w.MinWidth;await Capture(w,"project-compact");
         Check(w.ProjectMenuButton.IsVisible&&w.AddProjectButton.IsVisible&&w.DragArea.ActualWidth>=70&&w.ProjectScroll.ActualWidth>100,
             "project bar leaves drag region at minimum width");
@@ -90,6 +114,7 @@ internal static partial class SelfTest
         var reopen=w.ProjectMenu().Items.OfType<MenuItem>().Single(i=>i.Tag as string==c);
         reopen.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));await Layout();
         Check(w.Pref.Folder==c&&w.Pref.OpenProjects.Contains(c),"reopen from recent projects");
+        Check(AccentOption(w,c,"#9245C4").IsChecked,"tab accent survives closing and reopening a project");
         w.CloseProject(c);await Layout();
         Check(w.Pref.Folder!=c&&w.Pref.OpenProjects.Contains(w.Pref.Folder),"active tab close switches to a neighbor");
         Check(w.Pref.OpenProjects.Contains(a)&&w.Pref.PinnedProjects.Contains(a),"pin survives project switches");
@@ -122,6 +147,7 @@ internal static partial class SelfTest
         Check(detached.AgentTools.IsVisible&&detached.SidebarBody.IsVisible&&detached.Dock!=w.Dock&&
             detached.Dock.Layout.Descendents().OfType<LayoutDocumentPane>().Count()==2,"detached window retains shell and split");
         await Capture(detached,"project-detached");
+        Check(AccentOption(detached,a,"#2966D3").IsChecked,"project accent follows detached window");
         Check(detached.ProjectWindows.Count()==2&&detached.Pref.Folder==a&&detached.Pref.Projects==w.Pref.Projects,
             "independent active projects share recent list");
         Check(!Descendants<TextBlock>(detached.Dock).Any(t=>t.Text=="Начните писать…"&&t.IsVisible),

@@ -144,7 +144,7 @@ public partial class MainWindow
             if(area is Border border)border.BorderBrush=Paint("Brand");
         };
         area.DragLeave+=(_,_)=>{
-            if(area is Border border&&neighbor!=null)border.BorderBrush=SameFolder(Pref.Folder,neighbor)?Paint("Brand"):Brushes.Transparent;
+            if(area is Border border&&neighbor!=null)RestoreTabBorder(border,neighbor);
         };
         area.Drop+=(_,e)=>{
             if(session.Drag is not {} drag||!e.Data.GetDataPresent(ProjectFormat))return;
@@ -168,7 +168,7 @@ public partial class MainWindow
         finally
         {
             tab.QueryContinueDrag-=Query;session.Drag=null;
-            tab.BorderBrush=SameFolder(Pref.Folder,path)?Paint("Brand"):Brushes.Transparent;
+            RestoreTabBorder(tab,path);
         }
         if(cancelled||stopping)return;
         if(result==DragDropEffects.Move&&drag.Destination is {} target)

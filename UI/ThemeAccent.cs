@@ -5,6 +5,22 @@ namespace VibeCoder;
 internal record ThemeAccent(SolidColorBrush Brand,SolidColorBrush Accent,SolidColorBrush Tint)
 {
     internal const string Default="#226F66";
+    internal static readonly (string Hex,string Name)[] Presets=
+    [
+        (Default,"Бирюзовый"),("#21834F","Зелёный"),("#0785B8","Голубой"),
+        ("#2966D3","Синий"),("#5654C7","Индиго"),("#9245C4","Фиолетовый"),
+        ("#C1377D","Розовый"),("#D24642","Красный"),("#CA661C","Оранжевый")
+    ];
+
+    internal static Color? Pick(Color initial)
+    {
+        using var picker=new System.Windows.Forms.ColorDialog
+        {
+            FullOpen=true,Color=System.Drawing.Color.FromArgb(initial.R,initial.G,initial.B)
+        };
+        return picker.ShowDialog()==System.Windows.Forms.DialogResult.OK
+            ?Color.FromRgb(picker.Color.R,picker.Color.G,picker.Color.B):null;
+    }
 
     internal static Color Parse(string? hex)
     {
