@@ -5,7 +5,8 @@ using System.Text.Json.Nodes;
 
 namespace VibeCoder;
 
-public sealed record JiraMetadata(string Project,string Type,string Priority,string Assignee,string StatusCategory,string Updated)
+public sealed record JiraMetadata(string Project,string Type,string Priority,string Assignee,string StatusCategory,string Updated,
+    string[]? Versions=null,string[]? FixVersions=null)
 {
     public static JiraMetadata Of(PageState page)
     {
@@ -17,7 +18,12 @@ public sealed record JiraMetadata(string Project,string Type,string Priority,str
     }
 }
 
-public sealed record JiraAttachment(string Id,string Name,string Author,long Size,string Created,string Content);
+public sealed record JiraAttachment(string Id,string Name,string Author,long Size,string Created,string Content,
+    string Thumbnail="",string MimeType="")
+{
+    public bool IsImage=>MimeType.StartsWith("image/",StringComparison.OrdinalIgnoreCase)||
+        Results.Format(Name) is "png" or "jpg" or "bmp" or "gif" or "webp" or "tiff" or "svg";
+}
 public sealed record JiraComment(string Author,string Created,string Updated,string Body);
 public sealed record JiraLink(string Relation,string Key,string Title,string Status);
 public sealed record JiraDetails(JsonNode Fields,Dictionary<string,string> Attributes,List<JiraAttachment> Attachments,
@@ -25,12 +31,15 @@ public sealed record JiraDetails(JsonNode Fields,Dictionary<string,string> Attri
 
 public static partial class Jira
 {
-    static readonly string[] ListFields=["summary","description","status","assignee","priority","updated","project","issuetype"];
+    static readonly string[] ListFields=["summary","description","status","assignee","priority","updated","project","issuetype",
+        "versions","fixVersions"];
     static readonly string[] DetailFields=[..ListFields,"creator","reporter","created","resolution","resolutiondate","duedate",
-        "fixVersions","versions","labels","components","environment","timetracking","attachment","comment","issuelinks","parent","subtasks"];
+        "labels","components","environment","timetracking","attachment","comment","issuelinks","parent","subtasks"];
 
     static string Person(JsonNode? user)=>user.Str("displayName") is {Length:>0} n?n:user.Str("name");
     static string Name(JsonNode? item)=>item.Str("name");
+    static string[] VersionNames(JsonNode fields,string key)=>fields.Items(key).Select(Name)
+        .Select(name=>name.Trim()).Where(name=>name.Length>0).Distinct(StringComparer.Ordinal).ToArray();
     internal static string Date(string text)
     {
         if(text.Length==10&&DateTime.TryParseExact(text,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var date))
@@ -49,7 +58,8 @@ public static partial class Jira
         doc.Body=fields.Str("description");
         doc.Usage="Исполнитель: "+(assignee==""?"—":assignee)+"    ·    Приоритет: "+priority;
         doc.JiraInfo=new(fields["project"].Str("key") is {Length:>0} project?project:doc.Ticket.Split('-')[0],
-            Name(fields["issuetype"]),priority,assignee,fields["status"]?["statusCategory"].Str("key")??"",fields.Str("updated"));
+            Name(fields["issuetype"]),priority,assignee,fields["status"]?["statusCategory"].Str("key")??"",fields.Str("updated"),
+            VersionNames(fields,"versions"),VersionNames(fields,"fixVersions"));
     }
 
     static void Check(HttpResponseMessage r)
@@ -91,7 +101,8 @@ public static partial class Jira
         Field("Создана",Date(f.Str("created")));Field("Обновлена",Date(f.Str("updated")));
         Field("Срок",Date(f.Str("duedate")));Field("Решение",Name(f["resolution"]));
         Field("Решена",Date(f.Str("resolutiondate")));Field("Компоненты",Multiple("components"));
-        Field("Версии",Multiple("versions"));Field("Исправить в",Multiple("fixVersions"));
+        Field("Затронутые версии",string.Join(", ",VersionNames(f,"versions")));
+        Field("Исправить в",string.Join(", ",VersionNames(f,"fixVersions")));
         Field("Метки",string.Join(", ",f.Items("labels").Select(x=>x?.ToString())));
         Field("Оценка",f["timetracking"].Str("originalEstimate"));Field("Затрачено",f["timetracking"].Str("timeSpent"));
         Field("Осталось",f["timetracking"].Str("remainingEstimate"));Field("Окружение",f.Str("environment"));
@@ -110,7 +121,8 @@ public static partial class Jira
         }
 
         var files=f.Items("attachment").OfType<JsonObject>().Select(a=>new JiraAttachment(a.Str("id"),a.Str("filename"),
-            Person(a["author"]),a["size"]?.GetValue<long>()??0,a.Str("created"),a.Str("content"))).ToList();
+            Person(a["author"]),a["size"]?.GetValue<long>()??0,a.Str("created"),a.Str("content"),
+            a.Str("thumbnail"),a.Str("mimeType"))).ToList();
         var comments=new List<JiraComment>();
         var error="";
         try
@@ -141,21 +153,34 @@ public static partial class Jira
         return await Download(http,file,cancel);
     }
 
-    internal static async Task<string> Download(HttpClient http,JiraAttachment file,CancellationToken cancel)
+    static Uri AttachmentUri(Uri root,JiraAttachment file,bool thumbnail)
     {
-        var root=http.BaseAddress!;
+        var link=thumbnail?file.Thumbnail:file.Content;
+        var area=thumbnail?"thumbnail":"attachment";
         if(!long.TryParse(file.Id,NumberStyles.None,CultureInfo.InvariantCulture,out var id)||id<=0||
-           !Uri.TryCreate(root,file.Content,out var url)||url.UserInfo!=""||url.Query!=""||url.Fragment!=""||
-           !new Uri(root,$"secure/attachment/{id}/").IsBaseOf(url))
+           !Uri.TryCreate(root,link,out var url)||url.UserInfo!=""||url.Query!=""||url.Fragment!=""||
+           !new Uri(root,$"secure/{area}/{id}/").IsBaseOf(url))
             throw new InvalidDataException("Ссылка вложения не соответствует серверу Jira.");
+        return url;
+    }
+
+    static string AttachmentPath(Uri root,JiraAttachment file)
+    {
         var extension=Path.GetExtension(file.Name).ToLowerInvariant();
         if(extension.Length>15||!extension.Skip(1).All(char.IsAsciiLetterOrDigit))extension="";
         var key=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(root.AbsoluteUri)));
-        var folder=Path.Combine(App.DataDir,"JiraAttachments",key[..16],id.ToString(CultureInfo.InvariantCulture));
-        var target=Path.Combine(folder,"attachment"+extension);
+        return Path.Combine(App.DataDir,"JiraAttachments",key[..16],file.Id,"attachment"+extension);
+    }
+
+    internal static async Task<string> Download(HttpClient http,JiraAttachment file,CancellationToken cancel)
+    {
+        var root=http.BaseAddress!;
+        var url=AttachmentUri(root,file,false);
+        var target=AttachmentPath(root,file);
+        var folder=Path.GetDirectoryName(target)!;
         using var response=await http.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,cancel);
         Check(response);
-        if(response.Content.Headers.ContentType?.MediaType=="text/html"&&extension is not (".htm" or ".html"))
+        if(response.Content.Headers.ContentType?.MediaType=="text/html"&&Path.GetExtension(target) is not (".htm" or ".html"))
             throw new InvalidDataException("Вместо вложения получена страница входа.");
         Directory.CreateDirectory(folder);
         var temp=Path.Combine(folder,Guid.NewGuid().ToString("N")+".part");
@@ -170,5 +195,47 @@ public static partial class Jira
             return target;
         }
         finally { if(File.Exists(temp))File.Delete(temp); }
+    }
+
+    static readonly SemaphoreSlim ThumbnailSlots=new(4);
+    const int ThumbnailLimit=8*1024*1024;
+    public static async Task<byte[]?> Thumbnail(Preferences prefs,JiraAttachment file,CancellationToken cancel)
+    {
+        if(!file.IsImage)return null;
+        await ThumbnailSlots.WaitAsync(cancel);
+        try
+        {
+            using var client=Client(prefs);
+            return await Thumbnail(client,file,cancel);
+        }
+        finally{ThumbnailSlots.Release();}
+    }
+
+    internal static async Task<byte[]?> Thumbnail(HttpClient client,JiraAttachment file,CancellationToken cancel)
+    {
+        if(!file.IsImage)return null;
+        var root=client.BaseAddress!;
+        async Task<byte[]?> Read(Uri uri)
+        {
+            using var response=await client.GetAsync(uri,HttpCompletionOption.ResponseHeadersRead,cancel);
+            if(response.StatusCode==System.Net.HttpStatusCode.NotFound)return null;
+            Check(response);
+            var mime=response.Content.Headers.ContentType?.MediaType;
+            if(mime!=null&&!mime.StartsWith("image/",StringComparison.OrdinalIgnoreCase)&&mime!="application/octet-stream")return null;
+            if(response.Content.Headers.ContentLength>ThumbnailLimit)return null;
+            await response.Content.LoadIntoBufferAsync(ThumbnailLimit,cancel);
+            return await response.Content.ReadAsByteArrayAsync(cancel);
+        }
+        if(!string.IsNullOrWhiteSpace(file.Thumbnail))
+        {
+            var bytes=await Read(AttachmentUri(root,file,true));
+            if(bytes is {Length:>0})return bytes;
+        }
+        // A server without thumbnails can still supply a small raster image.
+        if(file.Size is <=0 or >ThumbnailLimit||Results.Format(file.Name)=="svg")return null;
+        var original=AttachmentUri(root,file,false);
+        var cache=AttachmentPath(root,file);
+        if(File.Exists(cache)&&new FileInfo(cache).Length==file.Size)return await File.ReadAllBytesAsync(cache,cancel);
+        return await Read(original);
     }
 }

@@ -23,10 +23,12 @@ internal sealed class JiraCard : DockPanel
     string loadedVersion="";
     bool applying;
     int generation;
+    internal Func<JiraAttachment,CancellationToken,Task<byte[]?>> LoadThumbnail {get;set;}
 
     internal JiraCard(MainWindow host,PageState page,CancellationToken lifetime,bool automatic)
     {
         this.host=host;this.page=page;this.lifetime=lifetime;this.automatic=automatic;
+        LoadThumbnail=(file,cancel)=>SameSite&&automatic?Jira.Thumbnail(host.Pref,file,cancel):Task.FromResult<byte[]?>(null);
         Background=Paint("Paper");
         var top=new StackPanel{Margin=new Thickness(18,9,16,4)};
         var line=new DockPanel();
@@ -213,16 +215,31 @@ internal sealed class JiraCard : DockPanel
     FrameworkElement AttachmentRow(JiraAttachment file)
     {
         var format=PreviewFormat(file.Name);
-        var panel=new DockPanel{Margin=new Thickness(0,0,0,6)};
+        var panel=new Grid();
+        panel.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+        panel.ColumnDefinitions.Add(new ColumnDefinition());
+        panel.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+        panel.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+        panel.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
         var buttons=new WrapPanel{VerticalAlignment=VerticalAlignment.Center};
-        panel.Place(buttons,System.Windows.Controls.Dock.Right);
-        var meta=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
+        panel.Children.Add(buttons);
+        var meta=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,5,0)};
         var name=Text(file.Name,13.5,"Ink",true);name.ToolTip=file.Name;
         meta.Children.Add(name);
         string info=string.Join("  ·  ",new[]{SizeLabel(file.Size),file.Author,Jira.Date(file.Created)}.Where(x=>x!=""));
         var sub=Text(info,11.8,"Muted");sub.Margin=new Thickness(0,3,0,0);meta.Children.Add(sub);
-        panel.Children.Add(meta);
+        Grid.SetColumn(meta,1);panel.Children.Add(meta);
         var rowGeneration=generation;
+        var visual=new JiraAttachmentPreview(file,format!=null,lifetime,LoadThumbnail,()=>Fetch(format!=null));
+        Grid.SetRowSpan(visual,2);panel.Children.Add(visual);
+        void Layout(bool narrow)
+        {
+            visual.Resize(narrow);
+            Grid.SetRow(buttons,narrow?1:0);Grid.SetColumn(buttons,narrow?1:2);
+            buttons.Margin=narrow?new Thickness(-6,3,0,0):new Thickness(0);
+        }
+        Layout(false);
+        panel.SizeChanged+=(_,e)=>{if(e.WidthChanged)Layout(e.NewSize.Width<460);};
         async void Fetch(bool preview)
         {
             if(!SameSite||!buttons.IsEnabled)return;
@@ -234,7 +251,7 @@ internal sealed class JiraCard : DockPanel
                 if(dialog.ShowDialog(Window.GetWindow(this))!=true)return;
                 destination=dialog.FileName;
             }
-            buttons.IsEnabled=false;sub.Text="Загрузка…";
+            panel.IsEnabled=false;sub.Foreground=Paint("Muted");sub.Text="Загрузка…";
             try
             {
                 var path=await Jira.Download(host.Pref,file,lifetime);
@@ -249,7 +266,7 @@ internal sealed class JiraCard : DockPanel
                 sub.Text=info;
             }
             catch(Exception ex){sub.Text=ex.Message.Short(170);sub.Foreground=Paint("Error");}
-            finally{buttons.IsEnabled=true;}
+            finally{panel.IsEnabled=true;}
         }
         if(format!=null)
         {
@@ -259,7 +276,6 @@ internal sealed class JiraCard : DockPanel
         var save=Btn("\uE896",()=>Fetch(false),"","Сохранить вложение…");save.FontFamily=new FontFamily("Segoe Fluent Icons");
         save.Padding=new Thickness(7);buttons.Children.Add(save);
         var container=PanelBox(panel,"Rail",10);container.Margin=new Thickness(0,0,0,6);
-        panel.Margin=new Thickness(0);
         return container;
     }
     static string SizeLabel(long bytes)=>bytes>=1048576?$"{bytes/1048576d:0.#} МБ":bytes>=1024?$"{bytes/1024d:0.#} КБ":$"{bytes} Б";

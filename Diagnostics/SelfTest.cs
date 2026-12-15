@@ -20,7 +20,10 @@ internal static partial class SelfTest
     {
         await Task.Delay(180);await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
         w.UpdateLayout();
-        var content=(FrameworkElement)w.Content;
+        CaptureElement((FrameworkElement)w.Content,file);
+    }
+    static void CaptureElement(FrameworkElement content,string file)
+    {
         var bitmap=new RenderTargetBitmap((int)content.ActualWidth,(int)content.ActualHeight,96,96,PixelFormats.Pbgra32);
         bitmap.Render(content);
         var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));
@@ -32,9 +35,10 @@ internal static partial class SelfTest
         {
             var json=await req.Content!.ReadAsStringAsync(cancel);
             if(!req.RequestUri!.AbsolutePath.EndsWith("/rest/api/2/search")||!json.Contains("jql"))throw new Exception("JQL");
+            if(!json.Contains("\"versions\"")||!json.Contains("\"fixVersions\""))throw new Exception("Jira version fields not requested");
             var id=json.Contains("\"startAt\":0")?1:2;
             return new(HttpStatusCode.OK){Content=new StringContent(
-                """{"total":2,"issues":[{"key":"DEMO-X","fields":{"summary":"Проверка вкладок","description":"Две вкладки","status":{"name":"В работе"}}}]}""".Replace("DEMO-X","DEMO-"+id),Encoding.UTF8,"application/json")};
+                """{"total":2,"issues":[{"key":"DEMO-X","fields":{"summary":"Проверка вкладок","description":"Две вкладки","status":{"name":"В работе"},"versions":[{"name":"9.0.1"}],"fixVersions":[{"name":"9.2.0"}]}}]}""".Replace("DEMO-X","DEMO-"+id),Encoding.UTF8,"application/json")};
         }
     }
     sealed class Stub : IAgent
