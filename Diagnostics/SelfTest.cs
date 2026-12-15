@@ -113,9 +113,17 @@ internal static partial class SelfTest
         var cancel=timeout.Token;
         await Capture(w,"start");
         Check(w.Dock.Layout!=null,"WPF startup");
+        await WindowChromeChecks(w);
+        if(Environment.GetCommandLineArgs().Contains("--chrome-only"))return;
+        if(Environment.GetCommandLineArgs().Contains("--signals-only")){await SignalChecks(w);return;}
+        if(Environment.GetCommandLineArgs().Contains("--access-only")){await AccessChecks(w,cancel);return;}
+        if(Environment.GetCommandLineArgs().Contains("--git-only")){await GitChecks(w,cancel);return;}
+        if(Environment.GetCommandLineArgs().Contains("--models-only")){await ModelChecks(w,cancel);return;}
+        if(Environment.GetCommandLineArgs().Contains("--history-only")){await HistoryChecks(w);return;}
         if(Environment.GetCommandLineArgs().Contains("--notes-only")){await NoteImageChecks(w);return;}
         if(Environment.GetCommandLineArgs().Contains("--jira-only")){await JiraChecks(w);return;}
         await DockChecks(w);
+        if(Environment.GetCommandLineArgs().Contains("--tabs-only")){await TabIconChecks(w);return;}
         if(Environment.GetCommandLineArgs().Contains("--dock-only"))return;
         if(Environment.GetCommandLineArgs().Contains("--results-only")){await ResultChecks(w);return;}
         await HighlightChecks();
@@ -123,10 +131,11 @@ internal static partial class SelfTest
         Check(models.Count>0 && models[0].Efforts.Length>0,"Codex models: "+models.Count);
         using(var rpc=new AgentProcess("Codex",w.Pref,w.Pref.Folder,cancel,"app-server"))
         {
-            await rpc.Call("initialize",new {clientInfo=new {name="vibecoder",version="0.1.0"}});
+            await rpc.Call("initialize",new {clientInfo=new {name="vibecoder",version=typeof(Codex).Assembly.GetName().Version!.ToString(3)}});
             await rpc.Send(new {method="initialized"});
             var ready=await rpc.Call("thread/start",new {ephemeral=true,model=models[0].Id,cwd=w.Pref.Folder,sandbox="read-only",approvalPolicy="on-request"});
             Check(ready["thread"].Str("id")!="","Codex ephemeral read-only thread");
+            Check(ready.Str("model")==models[0].Id,"Codex accepted the first listed model for the temporary thread");
         }
         if(AgentProcess.Resolve("Claude",w.Pref)!="")
             Check((await Claude.Models(w.Pref,cancel)).Count>0,"Claude initialize");
@@ -145,7 +154,7 @@ internal static partial class SelfTest
         w.SelectCategory("notes");
         Check(w.Pref.RailHidden&&w.Sidebar.Width.Value==0,"collapse from active category");
         w.SelectCategory("chats");
-        Check(!w.Pref.RailHidden&&w.ListTitle.Text=="Диалоги","expand on category change");
+        Check(!w.Pref.RailHidden&&w.ListTitle.Text=="Диалоги  ·  0","expand on category change and show chat count");
         w.SelectCategory("notes");
         await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
         w.UpdateLayout();
@@ -309,6 +318,12 @@ internal static partial class SelfTest
         await ResultChecks(w);
         await JiraChecks(w);
         await NoteImageChecks(w);
+        await TabIconChecks(w);
+        await GitChecks(w,cancel);
+        await HistoryChecks(w);
+        await ModelChecks(w,cancel);
+        await AccessChecks(w,cancel);
+        await SignalChecks(w);
         File.AppendAllText(Path.Combine(Out,"test-output.txt"),"Test data: "+App.DataDir+"\n");
     }
 
@@ -335,6 +350,7 @@ internal static partial class SelfTest
         floating.Show();
         await Layout();
         Check(tab.IsFloating,"empty note in floating window");
+        Check(tab.IconSource!=null&&Descendants<Image>(floating).Any(i=>i.Source==tab.IconSource),"note icon in floating window");
         var group=root.RootPanel.Children.OfType<LayoutDocumentPaneGroup>().Single();
         var third=new LayoutDocumentPane();
         group.Children.Add(third);
@@ -343,6 +359,7 @@ internal static partial class SelfTest
         root.CollectGarbage();
         await Layout();
         Check(!tab.IsFloating && group.Children.Count==3&&third.Children.Single()==tab,"third container after detaching an empty note");
+        Check(Descendants<Image>(w).Any(i=>i.Source==tab.IconSource),"detached note icon remains visible after docking");
         w.SaveLayout("three");
         w.Arrange([first],false);
         Check(w.Restore("three"),"restore three containers");

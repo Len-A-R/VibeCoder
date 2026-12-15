@@ -4,10 +4,37 @@ namespace VibeCoder;
 
 public sealed class Claude : IAgent
 {
+    internal static string PermissionMode(AgentAccess access)=>access switch
+    {
+        AgentAccess.ReadOnly=>"plan",AgentAccess.Ask=>"manual",
+        AgentAccess.AutoReview=>"auto",AgentAccess.Full=>"bypassPermissions",
+        _=>throw new InvalidOperationException("Неизвестный режим доступа Claude Code.")
+    };
+
+    internal static object Respond(Turn turn,JsonNode? req)
+    {
+        if(req.Str("subtype")=="can_use_tool")
+        {
+            if(req.Str("tool_name")=="AskUserQuestion")
+            {
+                var response=AgentQuestion.Answer(turn,req?["input"],true);
+                if(response!=null&&req?["input"]?.DeepClone() is JsonObject input)
+                {
+                    input["answers"]=System.Text.Json.JsonSerializer.SerializeToNode(
+                        response.ToDictionary(x=>x.Key,x=>string.Join(", ",x.Value)));
+                    return new {behavior="allow",updatedInput=input};
+                }
+            }
+            else if(turn.Approve(req.Str("tool_name")+"\n"+req.Str("input")))
+                return new {behavior="allow",updatedInput=req?["input"]};
+        }
+        return new {behavior="deny",message="Действие отклонено"};
+    }
+
     static AgentProcess Client(Preferences p,string folder,CancellationToken cancel,PageState? d=null)
     {
         var args=new List<string>{"-p","--verbose","--input-format","stream-json","--output-format","stream-json",
-            "--include-partial-messages","--permission-prompts","host","--permission-mode",d?.Edit==true?"manual":"plan"};
+            "--include-partial-messages","--permission-prompts","host","--permission-mode",PermissionMode(d?.Access??AgentAccess.ReadOnly)};
         if(d?.Session.Length>0)args.AddRange(["--resume",d.Session]);
         if(d?.Model.Length>0 && d.Model!="default")args.AddRange(["--model",d.Model]);
         if(d?.Effort.Length>0)args.AddRange(["--effort",d.Effort]);
@@ -51,8 +78,7 @@ public sealed class Claude : IAgent
             {
                 case "control_request":
                     var req=m["request"];
-                    var approve=req.Str("subtype")=="can_use_tool"&&t.Approve(req.Str("tool_name")+"\n"+req.Str("input"));
-                    object answer=approve?new {behavior="allow",updatedInput=req?["input"]}:new {behavior="deny",message="Действие отклонено"};
+                    object answer=Respond(t,req);
                     await client.Send(new {type="control_response",response=new {subtype="success",request_id=m.Str("request_id"),response=answer}});
                     break;
                 case "stream_event":

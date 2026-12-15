@@ -12,6 +12,7 @@ internal sealed class Tray : IDisposable
     readonly Forms.ContextMenuStrip popup = new();
     WindowState last=WindowState.Normal;
     bool closed;
+    Action? onNotice;
 
     public Tray(Window host)
     {
@@ -23,6 +24,17 @@ internal sealed class Tray : IDisposable
         popup.Items.Add("Выход",null,(_,_)=>{Show();host.Close();});
         notify=new Forms.NotifyIcon{Icon=icon,Text="VibeCoder",ContextMenuStrip=popup,Visible=true};
         notify.MouseClick+=(_,e)=>{if(e.Button==Forms.MouseButtons.Left)Show();};
+        notify.BalloonTipClicked+=(_,_)=>{
+            Show();
+            if(host.IsEnabled)onNotice?.Invoke();
+            else host.OwnedWindows.OfType<Window>().LastOrDefault(w=>w.IsVisible)?.Activate();
+        };
+    }
+    public void Notify(string title,string text,Action? click)
+    {
+        if(closed)return;
+        onNotice=click;
+        notify.ShowBalloonTip(7000,title,text,Forms.ToolTipIcon.Info);
     }
     public void Update(int working,int waiting)
     {

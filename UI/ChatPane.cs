@@ -12,12 +12,17 @@ internal sealed class ChatPane : DockPanel
     readonly ComboBox model=new(){Width=139,ToolTip="Модель"};
     readonly ComboBox effort=new(){Width=88,ToolTip="Уровень рассуждения"};
     readonly ComboBox profile=new(){MinWidth=155,ToolTip="Профиль подключения"};
-    readonly CheckBox write=new(){Content="Правки",Margin=new Thickness(9,0,9,0),VerticalAlignment=VerticalAlignment.Center};
+    readonly AccessPicker access;
     readonly StackPanel thread=new();
     readonly ScrollViewer scroll=new(){VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
     readonly TextBox draft=Box("",true);
     readonly TextBlock status=Text("",12,"Muted");
     readonly Button send;
+    readonly StackPanel bottom=new(){Margin=new Thickness(17,5,17,14)};
+    readonly DockPanel historyBar=new(){Margin=new Thickness(16,6,16,6)};
+    bool browsing;
+    int fromEnd;
+    const int PageSize=40;
     readonly Button attached=new(){HorizontalAlignment=HorizontalAlignment.Left,Foreground=Paint("Brand"),ToolTip="Убрать изображение из черновика"};
     readonly MarkdownView stream=new("",true);
     readonly System.Windows.Threading.DispatcherTimer renderTimer=new(){Interval=TimeSpan.FromMilliseconds(150)};
@@ -33,14 +38,30 @@ internal sealed class ChatPane : DockPanel
         var name=Text(d.Agent,16,"Ink",true);name.Margin=new Thickness(0,0,14,0);top.Children.Add(name);
         profile.ItemsSource=new[]{"Локальный агент",(d.Agent=="Codex"?"OpenAI":d.Agent=="Claude"?"Anthropic":"Moonshot")+" API · по ключу"};
         profile.SelectedIndex=d.Direct?1:0;profile.SelectionChanged+=ProfileChanged;top.Children.Add(profile);
-        write.ToolTip="Для Codex — запись в рабочей папке. Для Claude и Kimi — выход из режима планирования. Подтверждения определяются клиентом.";
-        Bind(write,System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,d,"Edit",true);
-        top.Children.Add(write);top.Children.Add(host.TicketPicker(d));
+        top.Children.Add(host.TicketPicker(d));
 
         this.Place(top);
         this.Place(new Border{Height=1,Background=Paint("Edge")});
 
-        var bottom=new StackPanel{Margin=new Thickness(17,5,17,14)};
+        browsing=d.Imported;
+        if(browsing)
+        {
+            top.Visibility=Visibility.Collapsed;
+            bottom.Visibility=Visibility.Collapsed;
+            if(!d.ReadOnlyHistory)
+            {
+                var resume=Btn("Продолжить",async ()=>{
+                    if(d.ReadOnlyHistory)return;
+                    browsing=false;historyBar.Visibility=Visibility.Collapsed;
+                    bottom.Visibility=Visibility.Visible;top.Visibility=Visibility.Visible;
+                    started=true;await Populate();FocusInput();
+                },"Tile","Продолжить исходную сессию. Не отправляйте сообщения в неё одновременно из двух клиентов.");
+                historyBar.Place(resume,System.Windows.Controls.Dock.Right);
+            }
+            var mode=d.Archived?"Архив":d.ReadOnlyHistory?"Папка недоступна · только чтение":"История";
+            historyBar.Children.Add(Text(mode+"  ·  "+d.Agent+"  ·  "+d.Folder,12,"Muted"));
+            this.Place(historyBar);
+        }
         status.Margin=new Thickness(4,4,0,7);bottom.Children.Add(status);
         var composer=new StackPanel();
         attached.Click+=(_,_)=>d.Attachment=null;
@@ -66,6 +87,8 @@ internal sealed class ChatPane : DockPanel
         model.LostKeyboardFocus+=(_,_)=>{if(model.IsEditable)d.Model=model.Text.Trim();};
         effort.SelectionChanged+=(_,_)=>{if(!setting&&effort.SelectedItem is string level)d.Effort=level=="Авто"?"":level;};
         controls.Children.Add(model);controls.Children.Add(effort);
+        access=new AccessPicker(d);
+        controls.Children.Add(access);
         send=Btn("↑",async ()=>{if(d.Busy)d.Stop?.Cancel();else await Submit();},"Solid");
         send.ToolTip="Отправить · Enter";send.Width=36;send.Height=34;send.FontSize=17;send.Padding=new Thickness(0);send.Margin=new Thickness(4,0,0,0);send.VerticalAlignment=VerticalAlignment.Bottom;
         var commands=new DockPanel();
@@ -84,24 +107,25 @@ internal sealed class ChatPane : DockPanel
         Loaded+=OnLoaded;Unloaded+=OnUnloaded;
     }
     public void FocusInput()=>Dispatcher.InvokeAsync(()=>{
-        if(IsLoaded&&IsVisible&&Window.GetWindow(this) is {IsActive:true} owner&&owner==host)draft.Focus();
+        if(!browsing&&IsLoaded&&IsVisible&&Window.GetWindow(this) is {IsActive:true} owner&&owner==host)draft.Focus();
     },System.Windows.Threading.DispatcherPriority.ContextIdle);
     async void OnLoaded(object s,RoutedEventArgs e)
     {
         d.PropertyChanged-=Changed;d.PropertyChanged+=Changed;
         d.History.CollectionChanged-=Append;d.History.CollectionChanged+=Append;
         Render();State();
-        if(!started){started=true;await Populate();}
+        if(!started&&!browsing){started=true;await Populate();}
     }
     void OnUnloaded(object s,RoutedEventArgs e)
     {
         renderTimer.Stop();
         d.PropertyChanged-=Changed;d.History.CollectionChanged-=Append;
     }
-    void Append(object? s,NotifyCollectionChangedEventArgs args)=>Render();
+    void Append(object? s,NotifyCollectionChangedEventArgs args){fromEnd=0;Render();}
     void Changed(object? s,PropertyChangedEventArgs e)
     {
         if(e.PropertyName is "Busy" or "Activity" or "Usage" or "Status" or "Waiting" or "Attachment")State();
+        if(e.PropertyName is "Access" or "Direct")access.Update(loading);
         if(e.PropertyName is "Busy")Render();
         if(e.PropertyName is "Live"&&d.Busy&&!renderTimer.IsEnabled)renderTimer.Start();
     }
@@ -122,7 +146,19 @@ internal sealed class ChatPane : DockPanel
             empty.Children.Add(hints);thread.Children.Add(empty);
         }
         var displayed=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach(var entry in d.History)
+        int end=Math.Max(0,d.History.Count-fromEnd),start=Math.Max(0,end-PageSize);
+        if(d.History.Count>PageSize)
+        {
+            var pages=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,0,0,12)};
+            var prior=Btn("‹ Ранее",()=>{fromEnd+=PageSize;Render();});
+            prior.IsEnabled=start>0;pages.Children.Add(prior);
+            pages.Children.Add(Text($"{start+1}–{end} из {d.History.Count}",12,"Muted"));
+            var next=Btn("Позже ›",()=>{fromEnd=Math.Max(0,fromEnd-PageSize);Render();});
+            next.IsEnabled=fromEnd>0;pages.Children.Add(next);
+            if(fromEnd>0)pages.Children.Add(Btn("К концу",()=>{fromEnd=0;Render();}));
+            thread.Children.Add(pages);
+        }
+        foreach(var entry in d.History.Skip(start).Take(end-start))
         {
             if(entry.Role=="Вы")displayed.Clear();
             if(entry.Role=="Результат"&&entry.File is {} result)
@@ -133,7 +169,7 @@ internal sealed class ChatPane : DockPanel
             bool me=entry.Role=="Вы";
             var group=new StackPanel{Margin=new Thickness(me?30:0,5,me?0:14,13)};
             var line=new DockPanel();
-            var caption=Text(entry.Role+"    ·    "+entry.At.ToString("HH:mm"),12,entry.Role=="Система"?"Error":"Muted",true);
+            var caption=Text(entry.Role+"    ·    "+entry.At.ToString(d.Imported?"dd.MM.yyyy HH:mm":"HH:mm"),12,entry.Role=="Система"?"Error":"Muted",true);
             if(!me&&entry.Role==d.Agent)
             {
                 var icon=Logo(d.Agent,18);icon.Margin=new Thickness(0,0,7,0);line.Place(icon,System.Windows.Controls.Dock.Left);
@@ -197,7 +233,7 @@ internal sealed class ChatPane : DockPanel
             else thread.Children.Add(group);
         }
         if(d.Busy){stream.ShowMarkdown(d.Live);thread.Children.Add(stream);}
-        scroll.ScrollToEnd();
+        if(fromEnd==0)scroll.ScrollToEnd();else scroll.ScrollToHome();
     }
 
     void AddResult(Panel parent,ResultFile file)
@@ -211,8 +247,8 @@ internal sealed class ChatPane : DockPanel
     {
         attached.Visibility=d.Attachment==null?Visibility.Collapsed:Visibility.Visible;
         attached.Content=d.Attachment?.Name.Short(45)+"   ×";
-        model.IsEnabled=effort.IsEnabled=profile.IsEnabled=write.IsEnabled=!loading&&!d.Busy;
-        write.Visibility=d.Direct?Visibility.Collapsed:Visibility.Visible;
+        model.IsEnabled=effort.IsEnabled=profile.IsEnabled=!loading&&!d.Busy;
+        access.Update(loading);
         send.IsEnabled=!loading||d.Busy;
         send.Content=d.Busy?"■":"↑";send.ToolTip=d.Busy?"Остановить":"Отправить · Enter";
         status.Text=loading?"Получение моделей…":d.Busy?(d.Waiting?"Требуется подтверждение":d.Activity):
@@ -228,7 +264,7 @@ internal sealed class ChatPane : DockPanel
             host.Chat(d.Agent,d.Draft,d.Ticket,direct).Attachment=d.Attachment;
             host.Info("Другой профиль открыт в новой вкладке. История не передана.");return;
         }
-        d.Direct=direct;d.Model=d.Effort="";Render();await Populate();
+        d.Direct=direct;d.Access=AgentAccess.ReadOnly;d.Model=d.Effort="";Render();await Populate();
     }
     async Task Populate()
     {

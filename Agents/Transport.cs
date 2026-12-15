@@ -29,7 +29,7 @@ public sealed class AgentProcess : IDisposable
     {
         if(prefs.Paths.TryGetValue(agent,out var file)&&!string.IsNullOrWhiteSpace(file))return file;
         string? found;
-        if(agent=="Codex" && File.Exists(found=Path.Combine(Local,@"Programs\OpenAI\Codex\bin\codex.exe"))) return found;
+        if(agent=="Codex"&&CodexInstall.Find(Local) is {} codex)return codex;
         var dirs=(Environment.GetEnvironmentVariable("PATH")??"").Split(';')
             .Prepend(Path.Combine(Home,@".local\bin")).Where(Path.IsPathFullyQualified);
         found=dirs.Select(x=>Path.Combine(x,agent.ToLowerInvariant()+".exe")).FirstOrDefault(File.Exists);
@@ -125,6 +125,8 @@ public record Turn(PageState Doc, Preferences Settings, string Prompt, Cancellat
 {
     public void Append(string text) => Doc.Live+=text;
     public ResultFile? Image { get; init; }
+    internal Func<AgentQuestion[],Dictionary<string,string[]>?>? Ask { get; init; }
+    internal bool PendingQuestion { get; set; }
     public object[] Content()=>Image==null?[new {type="text",text=Prompt}]:
         [new {type="text",text=Prompt},Image.ImageInput(Doc.Agent,false)];
     public void Tool(string text) {Doc.Activity=text.Short(180);}

@@ -39,27 +39,45 @@ public partial class MainWindow : Window
         if(!Directory.Exists(Pref.Folder))Pref.Folder=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         App.Theme(Pref.Dark);
         InitializeComponent();
-        Width=Math.Min(Pref.Width,SystemParameters.WorkArea.Width);
-        Height=Math.Min(Pref.Height,SystemParameters.WorkArea.Height);
-        if(Pref.Maximized&&!testing)WindowState=WindowState.Maximized;
+        Width=Pref.Width;
+        Height=Pref.Height;
         Pages=Db.Load();
         foreach(var page in Pages)Observe(page);
         timer.Tick+=(_,_)=>{timer.Stop();Flush();};
         Loaded+=(_,_)=>{
             if(!testing)TrayIcon=new Tray(this);
+            TrayIcon?.RememberState();
             StateChanged+=(_,_)=>TrayIcon?.RememberState();
             Closed+=(_,_)=>TrayIcon?.Dispose();
             ApplyTheme();BuildCategories();SetSidebar();UpdateProject();
             if(!Restore("~"))Open(guide);
             if(open.TryGetValue(Pref.Active,out var doc))doc.IsActive=true;
             UpdateNav();
+            if(!testing&&Environment.GetCommandLineArgs().Contains("--import-history"))_=ImportLocalHistory();
         };
     }
+
+    void WindowBarResized(object sender,SizeChangedEventArgs e)
+    {
+        var labels=e.NewSize.Width<1060?Visibility.Collapsed:Visibility.Visible;
+        CodexLabel.Visibility=ClaudeLabel.Visibility=KimiLabel.Visibility=labels;
+    }
+
+    void MinimizeWindow(object sender,RoutedEventArgs e)=>SystemCommands.MinimizeWindow(this);
+    void ToggleMaximized(object sender,RoutedEventArgs e)
+    {
+        if(WindowState==WindowState.Maximized)SystemCommands.RestoreWindow(this);
+        else SystemCommands.MaximizeWindow(this);
+    }
+    void CloseWindow(object sender,RoutedEventArgs e)=>SystemCommands.CloseWindow(this);
 
     internal void ApplyTheme()
     {
         App.Theme(Pref.Dark);
+        tabIcons.Clear();
         Dock.Theme=Pref.Dark?new Vs2013DarkTheme():new Vs2013LightTheme();
+        foreach(var (id,tab) in open)
+            if(Lookup(id) is {} page)RefreshHeader(tab,page);
     }
     void Observe(PageState page)
     {
@@ -67,7 +85,10 @@ public partial class MainWindow : Window
             if(args.PropertyName is "Live" or "Activity" or "Subtitle" or "Caption" or "Busy" or "Waiting")return;
             Changed(page);
         };
-        page.History.CollectionChanged+=(_,_)=>Changed(page);
+        page.History.CollectionChanged+=(_,_)=>{
+            if(page.Imported)page.Updated=DateTime.Now;
+            Changed(page);
+        };
     }
     internal PageState Add(PageState page)
     {
@@ -77,16 +98,16 @@ public partial class MainWindow : Window
     internal void Changed(PageState page)
     {
         if(stopping)return;
-        page.Updated=DateTime.Now;
+        if(!page.Imported)page.Updated=DateTime.Now;
         page.Refresh();
-        if(open.TryGetValue(page.Id,out var doc))doc.Title=page.Caption;
-        if(page.Kind is Kind.Chat or Kind.Note or Kind.Issue or Kind.Library or Kind.Result)dirty.Add(page);
+        if(open.TryGetValue(page.Id,out var doc))RefreshHeader(doc,page);
+        if(page.Kind is Kind.Chat or Kind.Note or Kind.Issue or Kind.Library or Kind.Result or Kind.ProjectFile)dirty.Add(page);
         timer.Start();
         QueueNav();
     }
     internal void Flush()
     {
-        foreach(var d in dirty)Db.Save(d);
+        if(dirty.Count>0)Db.SaveBatch(dirty);
         dirty.Clear();
         Db.Set("settings",JsonSerializer.Serialize(Pref));
     }
@@ -154,6 +175,8 @@ public partial class MainWindow : Window
     void Launch(object sender,RoutedEventArgs e)=>Chat((string)((Button)sender).Tag);
     internal PageState Chat(string agent,string draft="",string? ticket=null,bool direct=false)
     {
+        if(ChatAgent.SelectedIndex>0&&ChatAgent.SelectedItem as string!=agent)ChatAgent.SelectedIndex=0;
+        Pref.ChatGroups[LocalHistory.Normalize(Pref.Folder)]=true;
         var page=Add(new PageState{Kind=Kind.Chat,Agent=agent,Direct=direct,Title="Новый диалог",Draft=draft,
             Ticket=ticket??CurrentPage?.Ticket??"",Status="Готов"});
         RevealList("chats");Open(page);return page;
@@ -175,6 +198,10 @@ public partial class MainWindow : Window
         Add(new PageState{Kind=Kind.Library,Title="Инструкции и шаблоны"}));
     void Hotkey(object s,KeyEventArgs e)
     {
+        if(Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Shift)&&e.Key is Key.E or Key.G)
+        {
+            SelectCategory(e.Key==Key.E?"files":"git",false);e.Handled=true;return;
+        }
         if(Keyboard.Modifiers!=ModifierKeys.Control)return;
         if(e.OriginalSource is TextBox {Tag:MarkdownEditor} or MarkdownView {IsReadOnly:false}&&e.Key==Key.B)return;
         switch(e.Key)
@@ -212,6 +239,6 @@ public partial class MainWindow : Window
             Flush();
         }
         catch(Exception ex){e.Cancel=true;MessageBox.Show(this,ex.Message,"Ошибка сохранения");return;}
-        stopping=true;timer.Stop();lifetime.Cancel();Db.Dispose();
+        stopping=true;timer.Stop();StopExplorer();lifetime.Cancel();Db.Dispose();
     }
 }

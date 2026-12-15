@@ -8,7 +8,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.4.3</Version>
+    <Version>0.5.4</Version>
     <ApplicationIcon>Assets/vibe.ico</ApplicationIcon>
     <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;dist/**;tools/**</DefaultItemExcludes>
   </PropertyGroup>
@@ -24,6 +24,7 @@
     <PackageReference Include="Dirkster.AvalonDock.Serializer.Xml" Version="5.1.0" />
     <PackageReference Include="Dirkster.AvalonDock.Themes.VS2013" Version="5.1.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
+    <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <Resource Include="Assets/*.png" />
   </ItemGroup>

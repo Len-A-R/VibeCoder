@@ -3,9 +3,81 @@
  xmlns:ad="clr-namespace:AvalonDock;assembly=AvalonDock"
  xmlns:ac="clr-namespace:AvalonDock.Controls;assembly=AvalonDock"
  Title="VibeCoder" MinWidth="940" MinHeight="620" Width="1320" Height="840"
+ WindowStyle="None" ResizeMode="CanResize"
  Foreground="{DynamicResource Ink}" Background="{DynamicResource Rail}"
  WindowStartupLocation="CenterScreen" PreviewKeyDown="Hotkey" Closing="ClosingApp">
+ <!-- The native resize strip and caption fill the same 62 DIPs as the toolbar.
+      HTCAPTION delegates drag, restore-drag and double-click to Windows. -->
+ <WindowChrome.WindowChrome>
+  <WindowChrome CaptionHeight="56" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+ </WindowChrome.WindowChrome>
  <Window.Resources>
+  <Style x:Key="WindowButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="Width" Value="42"/>
+   <Setter Property="Height" Value="34"/>
+   <Setter Property="Padding" Value="0"/>
+   <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+   <Setter Property="FontSize" Value="12"/>
+   <Setter Property="Cursor" Value="Arrow"/>
+   <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+   <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+   <Style.Triggers>
+    <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+   </Style.Triggers>
+  </Style>
+  <Style x:Key="MaximizeButton" TargetType="Button" BasedOn="{StaticResource WindowButton}">
+   <Setter Property="Content" Value="&#xE922;"/>
+   <Setter Property="ToolTip" Value="Развернуть"/>
+   <Style.Triggers>
+    <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
+     <Setter Property="Content" Value="&#xE923;"/>
+     <Setter Property="ToolTip" Value="Восстановить"/>
+    </DataTrigger>
+   </Style.Triggers>
+  </Style>
+  <Style x:Key="CloseButton" TargetType="Button" BasedOn="{StaticResource WindowButton}">
+   <Style.Triggers>
+    <Trigger Property="IsMouseOver" Value="True">
+     <Setter Property="Background" Value="#C42B1C"/>
+     <Setter Property="Foreground" Value="White"/>
+    </Trigger>
+   </Style.Triggers>
+  </Style>
+  <Style TargetType="TreeViewItem" x:Key="FileNode">
+    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+    <Setter Property="Template">
+      <Setter.Value><ControlTemplate TargetType="TreeViewItem">
+        <StackPanel>
+          <Border x:Name="Row" Background="Transparent" Padding="1,3" CornerRadius="5">
+            <DockPanel>
+              <ToggleButton x:Name="Arrow" Focusable="False" Width="18" IsChecked="{Binding IsExpanded,RelativeSource={RelativeSource TemplatedParent},Mode=TwoWay}">
+                <ToggleButton.Template>
+                  <ControlTemplate TargetType="ToggleButton">
+                    <Border Background="Transparent"><TextBlock x:Name="Glyph" Text="&#xE76C;" HorizontalAlignment="Center" FontFamily="Segoe Fluent Icons" FontSize="10" Foreground="{DynamicResource Muted}"/></Border>
+                    <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Glyph" Property="Text" Value="&#xE70D;"/></Trigger></ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </ToggleButton.Template>
+              </ToggleButton>
+              <ContentPresenter x:Name="PART_Header" ContentSource="Header"/>
+            </DockPanel>
+          </Border>
+          <ItemsPresenter x:Name="ChildNodes" Margin="14,0,0,0"/>
+        </StackPanel>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsExpanded" Value="False"><Setter TargetName="ChildNodes" Property="Visibility" Value="Collapsed"/></Trigger>
+          <Trigger Property="HasItems" Value="False"><Setter TargetName="Arrow" Property="Visibility" Value="Hidden"/></Trigger>
+          <Trigger SourceName="Row" Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+          <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Tint}"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value>
+    </Setter>
+  </Style>
+  <DataTemplate x:Key="TabLabel">
+    <DockPanel VerticalAlignment="Center" IsHitTestVisible="False">
+      <Image Source="{Binding IconSource}" Width="17" Height="17" Margin="0,0,7,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+      <TextBlock Text="{Binding Title}" FontWeight="Medium" FontSize="13" TextTrimming="CharacterEllipsis"/>
+    </DockPanel>
+  </DataTemplate>
   <Style TargetType="ac:LayoutDocumentPaneControl" x:Key="Pane">
    <Setter Property="Background" Value="{DynamicResource Paper}"/>
    <Setter Property="ItemTemplate">
@@ -17,10 +89,7 @@
        <ac:DropDownControlArea DropDownContextMenu="{Binding Root.Manager.DocumentContextMenu}" DropDownContextMenuDataContext="{Binding LayoutItem, RelativeSource={RelativeSource TemplatedParent}}">
         <Border Background="Transparent" Padding="11,0,6,0">
          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-          <Image Source="{Binding IconSource}" Width="16" Height="16" Margin="0,0,7,0">
-           <Image.Style><Style TargetType="Image"><Style.Triggers><DataTrigger Binding="{Binding IconSource}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Image.Style>
-          </Image>
-          <TextBlock Text="{Binding Title}" FontWeight="Medium" FontSize="13" MaxWidth="190" TextTrimming="CharacterEllipsis"/>
+          <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource TabLabel}" MaxWidth="214"/>
           <Button Content="&#xE711;" FontFamily="Segoe Fluent Icons" FontSize="10" Foreground="{DynamicResource Muted}" ToolTip="Закрыть вкладку" Padding="6,5" Margin="8,0,0,0"
             Command="{Binding LayoutItem.CloseCommand, RelativeSource={RelativeSource TemplatedParent}}"/>
          </StackPanel>
@@ -35,6 +104,7 @@
     <Style TargetType="TabItem">
      <Setter Property="IsSelected" Value="{Binding IsSelected,Mode=TwoWay}"/>
      <Setter Property="ToolTip" Value="{Binding ToolTip}"/>
+     <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip}"/>
      <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem">
       <Border x:Name="Tab" CornerRadius="10,10,0,0" Background="Transparent" Height="38" Margin="1,0">
@@ -67,25 +137,41 @@
  </Window.Resources>
  <Grid Background="{DynamicResource Rail}">
   <Grid.RowDefinitions><RowDefinition Height="62"/><RowDefinition/><RowDefinition Height="28"/></Grid.RowDefinitions>
-  <DockPanel LastChildFill="False" VerticalAlignment="Center" Margin="17,0,14,0">
-   <Image Source="Assets/vibe.png" Width="28" Height="28"/>
-   <TextBlock Text="VibeCoder" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" FontSize="17" Margin="10,0,19,0"/>
-   <Border BorderBrush="{DynamicResource Edge}" BorderThickness="1,0,0,0" Margin="1,8,12,8"/>
-   <Button Style="{StaticResource Tool}" Click="Launch" Tag="Codex" ToolTip="Новый диалог Codex · Ctrl+1"><StackPanel Orientation="Horizontal"><Image Source="Assets/codex.png" Width="21"/><TextBlock Margin="7,0,0,0" Text="Codex"/></StackPanel></Button>
-   <Button Style="{StaticResource Tool}" Click="Launch" Tag="Claude" ToolTip="Новый диалог Claude · Ctrl+2"><StackPanel Orientation="Horizontal"><Image Source="Assets/claude.png" Width="21"/><TextBlock Margin="7,0,0,0" Text="Claude"/></StackPanel></Button>
-   <Button Style="{StaticResource Tool}" Click="Launch" Tag="Kimi" ToolTip="Новый диалог Kimi · Ctrl+3"><StackPanel Orientation="Horizontal"><Border Background="White" CornerRadius="5" Padding="2"><Image Source="Assets/kimi.png" Width="17"/></Border><TextBlock Margin="7,0,0,0" Text="Kimi"/></StackPanel></Button>
-   <Button Style="{StaticResource Tool}" Content="＋  Заметка" Click="NewNote" ToolTip="Создать заметку · Ctrl+N"/>
-   <Button DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" FontSize="17" Content="&#xE713;" Click="Configure" ToolTip="Настройки"/>
-   <Button DockPanel.Dock="Right" Click="Layouts" ToolTip="Раскладки и управление вкладками"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE8A9;" FontSize="16"/><TextBlock Text="  Раскладка"/></StackPanel></Button>
-   <Button DockPanel.Dock="Right" Click="Monitor" ToolTip="Диспетчер агентов · Ctrl+M"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE9D9;" FontSize="16"/><TextBlock x:Name="Count" Text="  Агенты"/></StackPanel></Button>
-  </DockPanel>
+  <Grid x:Name="WindowBar" Background="Transparent" SizeChanged="WindowBarResized">
+   <Grid.ColumnDefinitions>
+    <ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+   </Grid.ColumnDefinitions>
+   <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="17,0,0,0">
+    <Image Source="Assets/vibe.png" Width="28" Height="28"/>
+    <TextBlock Text="VibeCoder" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" FontSize="17" Margin="10,0,19,0"/>
+    <Border BorderBrush="{DynamicResource Edge}" BorderThickness="1,0,0,0" Margin="1,8,12,8"/>
+    <StackPanel x:Name="AgentTools" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
+     <Button Style="{StaticResource Tool}" Click="Launch" Tag="Codex" ToolTip="Новый диалог Codex · Ctrl+1" AutomationProperties.Name="Codex"><StackPanel Orientation="Horizontal"><Image Source="Assets/codex.png" Width="21"/><TextBlock x:Name="CodexLabel" Margin="7,0,0,0" Text="Codex"/></StackPanel></Button>
+     <Button Style="{StaticResource Tool}" Click="Launch" Tag="Claude" ToolTip="Новый диалог Claude · Ctrl+2" AutomationProperties.Name="Claude"><StackPanel Orientation="Horizontal"><Image Source="Assets/claude.png" Width="21"/><TextBlock x:Name="ClaudeLabel" Margin="7,0,0,0" Text="Claude"/></StackPanel></Button>
+     <Button Style="{StaticResource Tool}" Click="Launch" Tag="Kimi" ToolTip="Новый диалог Kimi · Ctrl+3" AutomationProperties.Name="Kimi"><StackPanel Orientation="Horizontal"><Border Background="White" CornerRadius="5" Padding="2"><Image Source="Assets/kimi.png" Width="17"/></Border><TextBlock x:Name="KimiLabel" Margin="7,0,0,0" Text="Kimi"/></StackPanel></Button>
+     <Button Style="{StaticResource Tool}" Content="＋  Заметка" Click="NewNote" ToolTip="Создать заметку · Ctrl+N"/>
+    </StackPanel>
+   </StackPanel>
+   <Border x:Name="DragArea" Grid.Column="1" Background="Transparent"/>
+   <StackPanel x:Name="WorkspaceTools" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
+    <Button Click="Monitor" ToolTip="Диспетчер агентов · Ctrl+M"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE9D9;" FontSize="16"/><TextBlock x:Name="Count" Text="  Агенты"/></StackPanel></Button>
+    <Button Click="Layouts" ToolTip="Раскладки и управление вкладками"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE8A9;" FontSize="16"/><TextBlock Text="  Раскладка"/></StackPanel></Button>
+    <Button FontFamily="Segoe Fluent Icons" FontSize="17" Content="&#xE713;" Click="Configure" ToolTip="Настройки"/>
+   </StackPanel>
+   <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,8,0">
+    <Border Width="1" Background="{DynamicResource Edge}" Margin="0,7,8,7"/>
+    <Button x:Name="MinimizeWindowButton" Style="{StaticResource WindowButton}" Content="&#xE921;" ToolTip="Свернуть" Click="MinimizeWindow"/>
+    <Button x:Name="MaximizeWindowButton" Style="{StaticResource MaximizeButton}" Click="ToggleMaximized"/>
+    <Button x:Name="CloseWindowButton" Style="{StaticResource CloseButton}" Content="&#xE8BB;" ToolTip="Закрыть" Click="CloseWindow"/>
+   </StackPanel>
+  </Grid>
   <Grid Grid.Row="1" Margin="0,0,9,0">
    <Grid.ColumnDefinitions><ColumnDefinition Width="62"/><ColumnDefinition x:Name="Sidebar" Width="252" MinWidth="205" MaxWidth="440"/><ColumnDefinition x:Name="Gutter" Width="7"/><ColumnDefinition/></Grid.ColumnDefinitions>
    <DockPanel Margin="9,2,9,0">
     <Button x:Name="Fold" Height="41" DockPanel.Dock="Top" Click="ToggleSidebar" FontFamily="Segoe Fluent Icons" FontSize="17" Foreground="{DynamicResource Muted}" Content="&#xE700;" ToolTip="Свернуть или развернуть список · Ctrl+B"/>
     <Button DockPanel.Dock="Bottom" FontFamily="Segoe Fluent Icons" FontSize="18" Height="40" Click="Home" Content="&#xE80F;" ToolTip="Начальная страница" Foreground="{DynamicResource Muted}"/>
     <Button DockPanel.Dock="Bottom" FontFamily="Segoe Fluent Icons" FontSize="17" Height="40" Click="HideToTray" Content="&#xE896;" ToolTip="Скрыть в системный трей" Foreground="{DynamicResource Muted}"/>
-    <StackPanel x:Name="Categories" Margin="0,12,0,0"/>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="Categories" Margin="0,8,0,0"/></ScrollViewer>
    </DockPanel>
    <Border x:Name="SidebarBody" Grid.Column="1" CornerRadius="14" Background="{DynamicResource Top}" Padding="11,11,11,9">
     <DockPanel>
@@ -97,6 +183,8 @@
      </Button>
      <DockPanel DockPanel.Dock="Top" Margin="9,13,0,9">
       <Button x:Name="CategoryAction" DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" FontSize="15" Padding="9,7" Click="CategoryCommand"/>
+      <Button x:Name="ChatGroupsButton" DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" FontSize="13" Padding="6,7"
+              Click="ToggleChatGroups" Visibility="Collapsed" Foreground="{DynamicResource Muted}"/>
       <TextBlock x:Name="ListTitle" FontWeight="SemiBold" FontSize="18" Foreground="{DynamicResource Ink}" TextTrimming="CharacterEllipsis"/>
      </DockPanel>
      <Border DockPanel.Dock="Top" Margin="2,1,2,11" Background="{DynamicResource Paper}" CornerRadius="9">
@@ -106,6 +194,10 @@
            <TextBlock x:Name="Placeholder" IsHitTestVisible="False" Margin="10,0,0,0" Foreground="{DynamicResource Muted}" FontSize="13"/></Grid>
        </DockPanel>
      </Border>
+     <WrapPanel x:Name="HistoryBar" DockPanel.Dock="Top" Visibility="Collapsed" Margin="4,0,0,10">
+      <CheckBox x:Name="AllChats" Content="Все проекты" Click="HistoryScopeChanged" VerticalAlignment="Center" FontSize="13" Margin="1,3,9,3"/>
+      <ComboBox x:Name="ChatAgent" Width="108" ToolTip="Агент" SelectionChanged="HistoryScopeChanged" Margin="0,2,0,2"/>
+     </WrapPanel>
      <DockPanel x:Name="JiraBar" DockPanel.Dock="Top" Visibility="Collapsed" Margin="1,0,1,10">
       <Button x:Name="JiraFilterButton" Padding="6,5" Click="OpenJiraFilters" ToolTip="Фильтры задач">
        <StackPanel Orientation="Horizontal">
@@ -118,19 +210,25 @@
       <TextBlock x:Name="JiraCount" FontSize="11.5" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Muted}" Margin="3,0"/>
      </DockPanel>
      <StackPanel DockPanel.Dock="Bottom" Margin="0,7,0,0">
+      <Button x:Name="CollapseFiles" Content="Свернуть дерево" Click="CollapseExplorer" Visibility="Collapsed" Foreground="{DynamicResource Muted}"/>
       <Button x:Name="JiraButton" Content="Обновить задачи Jira" Click="SyncJira" Foreground="{DynamicResource Brand}"/>
-      <Button x:Name="ImportButton" Content="История Codex" Click="ImportCodex" Foreground="{DynamicResource Muted}"/>
+      <Button x:Name="ImportButton" Content="История агентов  ⌄" Click="HistoryMenu" Foreground="{DynamicResource Muted}"/>
       <Button x:Name="LibraryButton" Content="Инструкции и шаблоны" Click="Library" Foreground="{DynamicResource Muted}"/>
       <Button x:Name="GitButton" Content="Изменения Git" Click="ShowGit" Foreground="{DynamicResource Muted}"/>
      </StackPanel>
-     <ScrollViewer x:Name="ListScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="Navigation"/></ScrollViewer>
+     <Grid>
+      <ScrollViewer x:Name="ListScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="Navigation"/></ScrollViewer>
+      <TreeView x:Name="ExplorerTree" Visibility="Collapsed" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource Ink}"
+                ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto" FontSize="13" Padding="0,2"/>
+     </Grid>
     </DockPanel>
    </Border>
    <GridSplitter x:Name="Divider" Grid.Column="2" Background="Transparent" HorizontalAlignment="Stretch" ResizeBehavior="PreviousAndNext"/>
-   <ad:DockingManager Grid.Column="3" x:Name="Dock" Background="{DynamicResource Rail}" DocumentPaneControlStyle="{StaticResource Pane}" AllowMixedOrientation="True" ActiveContentChanged="ActiveChanged"/>
+   <ad:DockingManager Grid.Column="3" x:Name="Dock" Background="{DynamicResource Rail}" DocumentPaneControlStyle="{StaticResource Pane}"
+                      DocumentTitleTemplate="{StaticResource TabLabel}" AllowMixedOrientation="True" ActiveContentChanged="ActiveChanged"/>
   </Grid>
   <DockPanel Grid.Row="2" Margin="18,0,16,0">
-    <TextBlock x:Name="VersionText" DockPanel.Dock="Right" Text="VibeCoder   0.4.3" Foreground="{DynamicResource Muted}" FontSize="11.5" Margin="10,0,0,0"/>
+    <TextBlock x:Name="VersionText" DockPanel.Dock="Right" Text="VibeCoder   0.5.4" Foreground="{DynamicResource Muted}" FontSize="11.5" Margin="10,0,0,0"/>
     <TextBlock x:Name="FolderText" Foreground="{DynamicResource Muted}" FontSize="11.5" MaxWidth="380" TextTrimming="CharacterEllipsis" Margin="0,0,18,0"/>
     <TextBlock x:Name="Notice" FontSize="12" Foreground="{DynamicResource Brand}" TextTrimming="CharacterEllipsis"/>
   </DockPanel>

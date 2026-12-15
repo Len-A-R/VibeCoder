@@ -7,7 +7,8 @@ public partial class MainWindow
     internal async Task<List<ModelInfo>> Models(PageState d)
     {
         var key=d.Folder+"|"+d.Agent+(d.Agent=="Kimi"?d.Id:"");
-        if(catalogs.TryGetValue(key,out var result))return result;
+        // A newly opened Codex tab should see CLI and model updates without restarting VibeCoder.
+        if(d.Agent!="Codex"&&catalogs.TryGetValue(key,out var result))return result;
         if(lookups.TryGetValue(key,out var pending))return await pending;
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         timeout.CancelAfter(TimeSpan.FromSeconds(25));
@@ -20,13 +21,16 @@ public partial class MainWindow
                 _=>Kimi.Models(d,Pref,timeout.Token,id=>{if(!stopping&&d.Session=="")d.Session=id;})
             };
             lookups[key]=task;
-            return catalogs[key]=await task;
+            var models=await task;
+            if(d.Agent!="Codex")catalogs[key]=models;
+            return models;
         }
         finally{lookups.Remove(key);}
     }
     internal async Task Send(PageState d,IAgent? testAgent=null)
     {
         if(d.Busy||string.IsNullOrWhiteSpace(d.Draft))return;
+        if(d.ReadOnlyHistory){Info("История открыта только для чтения.");return;}
         if(d.Direct&&testAgent==null&&Credentials.Read(Api.Key(d.Agent))=="")
         {
             Info("Для прямого API требуется ключ. Откройте настройки.");Configure(this,new());return;
@@ -40,11 +44,9 @@ public partial class MainWindow
         try
         {
             var handler=testAgent??runners[d.Direct?"API":d.Agent];
-            var turn=new Turn(d,Pref,prompt,cancel.Token,question=>{
-                d.Waiting=true;d.Refresh();UpdateNav();
-                try
+            var turn=new Turn(d,Pref,prompt,cancel.Token,question=>AwaitUser(d,()=>
                 {
-                    var w=Dialog(this,d.Agent+"  ·  Требуется подтверждение",710,475);
+                    var w=PromptWindow(d,"Требуется подтверждение",475);
                     var panel=new DockPanel{Margin=new Thickness(22)};
                     var actions=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,12,0,0)};
                     actions.Children.Add(Btn("Отклонить",w.Close,"Tile"));
@@ -54,12 +56,17 @@ public partial class MainWindow
                     var details=Box(question,true);details.IsReadOnly=true;details.Margin=new Thickness(0,14,0,0);
                     panel.Children.Add(details);w.Content=panel;
                     return w.ShowDialog()==true;
-                }
-                finally{d.Waiting=false;d.Refresh();QueueNav();}
-            },id=>{if(!stopping){d.Session=id;Flush();}}){Image=image};
+                }),id=>{if(!stopping){d.Session=id;Flush();}})
+            {
+                Image=image,Ask=questions=>AwaitUser(d,()=>AskQuestions(d,questions))
+            };
             await handler.Run(turn);
-            d.Status="Ответ готов";
-            if(d.Live==""&&d.History.LastOrDefault()?.File==null)d.Add("Система","Завершено без текстового ответа.");
+            cancel.Token.ThrowIfCancellationRequested();
+            // Text-only clients can ask for input in the final reply instead of emitting a tool request.
+            if(d.Live.TrimEnd().EndsWith('?'))turn.PendingQuestion=true;
+            d.Status=turn.PendingQuestion?"Нужен ответ":"Ответ готов";
+            if(!turn.PendingQuestion&&d.Live==""&&d.History.LastOrDefault()?.File==null)d.Add("Система","Завершено без текстового ответа.");
+            Signal(turn.PendingQuestion?SignalEvent.Question:SignalEvent.Finished,d);
         }
         catch(Exception ex)
         {

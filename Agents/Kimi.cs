@@ -5,6 +5,13 @@ namespace VibeCoder;
 public sealed class Kimi : IAgent
 {
     static JsonNode? Option(JsonNode options,string id)=>options.Items("configOptions").FirstOrDefault(x=>x.Str("id")==id);
+    // Kimi Code 2 distinguishes routine auto-approval (yolo) from unattended execution (auto).
+    internal static string PermissionMode(AgentAccess access)=>access switch
+    {
+        AgentAccess.ReadOnly=>"plan",AgentAccess.Ask=>"default",
+        AgentAccess.AutoReview=>"yolo",AgentAccess.Full=>"auto",
+        _=>throw new InvalidOperationException("Неизвестный режим доступа Kimi Code.")
+    };
     static async Task Init(AgentProcess rpc)
     {
         await rpc.Call("initialize",new {protocolVersion=1,clientCapabilities=new {},clientInfo=new {name="VibeCoder",version="0.1.0"}});
@@ -59,11 +66,14 @@ public sealed class Kimi : IAgent
         var info=d.Session==""?await rpc.Call("session/new",new {cwd=d.Folder,mcpServers=Array.Empty<object>()}):
             await rpc.Call("session/load",new {sessionId=d.Session,cwd=d.Folder,mcpServers=Array.Empty<object>()});
         if(d.Session=="")t.SaveSession(info.Str("sessionId"));
-        foreach(var (key,value) in new[]{("mode",d.Edit?"default":"plan"),("model",d.Model),("thinking",d.Effort)})
+        var mode=PermissionMode(d.Access);
+        foreach(var (key,value) in new[]{("mode",mode),("model",d.Model),("thinking",d.Effort)})
         {
             if(value.Length==0||Option(info,key).Str("currentValue")==value)continue;
             info=await rpc.Call("session/set_config_option",new {sessionId=d.Session,configId=key,value});
         }
+        if(Option(info,"mode").Str("currentValue")!=mode)
+            throw new InvalidOperationException("Kimi Code не подтвердил выбранный режим. Сообщение не отправлено.");
         ready=true;
         var result=await rpc.Call("session/prompt",new {sessionId=d.Session,prompt=t.Content()});
         if(result.Str("stopReason") is "cancelled" or "refusal")throw new InvalidOperationException(result.Str("stopReason"));

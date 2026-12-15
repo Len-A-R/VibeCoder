@@ -44,9 +44,16 @@ public sealed class Store : IDisposable
         }
         return rows;
     }
-    public void Save(PageState d)
+    public void Save(PageState d)=>SaveBatch([d]);
+    public void SaveBatch(IEnumerable<PageState> documents)
     {
         using var tx = db.BeginTransaction();
+        foreach(var d in documents)Write(d,tx);
+        tx.Commit();
+    }
+
+    void Write(PageState d,SqliteTransaction tx)
+    {
         using var doc = Command("INSERT OR REPLACE INTO docs VALUES($k,$v)", d.Id, JsonSerializer.Serialize(d));
         doc.Transaction = tx;
         doc.ExecuteNonQuery();
@@ -54,7 +61,6 @@ public sealed class Store : IDisposable
         using var idx = Command("DELETE FROM idx WHERE id=$k; INSERT INTO idx VALUES ($k,$v)",d.Id,terms);
         idx.Transaction = tx;
         idx.ExecuteNonQuery();
-        tx.Commit();
     }
     public HashSet<string> Search(string term)
     {

@@ -11,6 +11,11 @@ public partial class MainWindow
         var content=new StackPanel{Margin=new Thickness(0,0,14,10)};
         var dark=new CheckBox{Content="Тёмная тема",IsChecked=Pref.Dark,Margin=new Thickness(0,0,0,18)};
         content.Children.Add(dark);
+        content.Children.Add(Text("Уведомления",20,"Ink",true));
+        var finished=SignalRow(content,"Агент завершил работу",SignalEvent.Finished,Pref.OnFinished);
+        var question=SignalRow(content,"Нужен ответ или разрешение",SignalEvent.Question,Pref.OnQuestion);
+        var tip=Text("Баннеры показываются через системный трей. Их видимость зависит от настроек уведомлений Windows.",12,"Muted");
+        tip.Margin=new Thickness(0,0,0,18);content.Children.Add(tip);
         content.Children.Add(Text("Агенты",20,"Ink",true));
         content.Children.Add(Text("Оставьте путь пустым для автоматического поиска. Для CLI используйте штатный вход в учётную запись.",13,"Muted"));
         Dictionary<string,TextBox> paths=[];
@@ -67,6 +72,7 @@ public partial class MainWindow
                     else if(box.Password.Length>0)Credentials.Set(id,box.Password);
                 }
                 foreach(var (key,path) in paths)Pref.Paths[key]=path.Text.Trim();
+                Pref.OnFinished=finished();Pref.OnQuestion=question();
                 Pref.Dark=dark.IsChecked==true;Flush();catalogs.Clear();lookups.Clear();w.DialogResult=true;
             }
             catch(Exception ex){MessageBox.Show(w,ex.Message,"Настройки");}

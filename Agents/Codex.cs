@@ -6,17 +6,38 @@ public sealed class Codex : IAgent
 {
     static async Task Start(AgentProcess rpc)
     {
-        await rpc.Call("initialize",new { clientInfo=new { name="vibecoder", title="VibeCoder",version="0.1.0" } });
+        await rpc.Call("initialize",new { clientInfo=new { name="vibecoder", title="VibeCoder",version=typeof(Codex).Assembly.GetName().Version!.ToString(3) } });
         await rpc.Send(new {method="initialized"});
     }
     public static async Task<List<ModelInfo>> Models(Preferences prefs,CancellationToken ct)
     {
         using var rpc=new AgentProcess("Codex",prefs,prefs.Folder,ct,"app-server","--listen","stdio://");
         await Start(rpc);
-        var r=await rpc.Call("model/list",new{limit=100,includeHidden=false});
-        return r.Items("data").Select(m=>new ModelInfo(m.Str("model"),m.Str("displayName"),
-            m.Items("supportedReasoningEfforts").Select(x=>x.Str("reasoningEffort")).ToArray(),
-            m.Str("defaultReasoningEffort"))).ToList();
+        return await ReadModels(cursor=>rpc.Call("model/list",new{cursor,limit=100,includeHidden=false}));
+    }
+
+    internal static async Task<List<ModelInfo>> ReadModels(Func<string?,Task<JsonNode>> fetch)
+    {
+        var models=new List<ModelInfo>();
+        var ids=new HashSet<string>();
+        var cursors=new HashSet<string>();
+        string? cursor=null;
+        do
+        {
+            var page=await fetch(cursor);
+            foreach(var m in page.Items("data"))
+            {
+                var id=m.Str("model");
+                if(id.Length==0||m?["hidden"]?.GetValue<bool>()==true||!ids.Add(id))continue;
+                var info=new ModelInfo(id,m.Str("displayName") is {Length:>0} name?name:id,
+                    m.Items("supportedReasoningEfforts").Select(x=>x.Str("reasoningEffort")).ToArray(),
+                    m.Str("defaultReasoningEffort"));
+                if(m?["isDefault"]?.GetValue<bool>()==true)models.Insert(0,info);
+                else models.Add(info);
+            }
+            cursor=page.Str("nextCursor");
+        }while(cursor.Length>0&&cursors.Add(cursor));
+        return models;
     }
 
     public static async Task<List<PageState>> History(Preferences prefs,CancellationToken ct)
@@ -45,6 +66,62 @@ public sealed class Codex : IAgent
         }
     }
 
+    internal static Dictionary<string,object> SessionOptions(PageState d)
+    {
+        var (sandbox,policy,reviewer)=d.Access switch
+        {
+            AgentAccess.ReadOnly=>("read-only","never","user"),
+            AgentAccess.Ask=>("workspace-write","on-request","user"),
+            AgentAccess.AutoReview=>("workspace-write","on-request","auto_review"),
+            AgentAccess.Full=>("danger-full-access","never","user"),
+            _=>throw new InvalidOperationException("Неизвестный режим доступа Codex.")
+        };
+        var args=new Dictionary<string,object>{{"cwd",d.Folder},{"sandbox",sandbox},
+            {"approvalPolicy",policy},{"approvalsReviewer",reviewer}};
+        if(d.Model.Length>0)args["model"]=d.Model;
+        if(d.Session!=""){args["threadId"]=d.Session;args["excludeTurns"]=true;}
+        return args;
+    }
+
+    internal static void VerifyAccess(JsonNode session,Dictionary<string,object> expected)
+    {
+        var sandbox=session["sandbox"].Str("type") switch
+        {
+            "readOnly"=>"read-only","workspaceWrite"=>"workspace-write","dangerFullAccess"=>"danger-full-access",_=>""
+        };
+        var reviewer=session.Str("approvalsReviewer");
+        if(reviewer=="guardian_subagent")reviewer="auto_review";
+        if(sandbox!=(string)expected["sandbox"]||session.Str("approvalPolicy")!=(string)expected["approvalPolicy"]||
+           reviewer!=(string)expected["approvalsReviewer"])
+            throw new InvalidOperationException("Codex не подтвердил выбранный уровень доступа. Проверьте версию CLI и ограничения профиля. Сообщение не отправлено.");
+    }
+
+    internal static object? Approval(Turn t,string method,JsonNode? p)
+    {
+        if(method=="item/tool/requestUserInput")
+        {
+            var responses=AgentQuestion.Answer(t,p,false)??[];
+            return new {answers=responses.ToDictionary(x=>x.Key,x=>new {answers=x.Value})};
+        }
+        if(method is "item/commandExecution/requestApproval" or "item/fileChange/requestApproval")
+        {
+            var details=string.Join("\n",new[]{p.Str("command"),p.Str("cwd"),p.Str("grantRoot"),p.Str("reason"),
+                p.Str("networkApprovalContext"),t.Doc.Activity}.Where(x=>x!="").Distinct());
+            var allow=t.Doc.Access!=AgentAccess.ReadOnly&&t.Approve(
+                (method.Contains("command")?"Выполнить команду?":"Разрешить изменение файлов?")+"\n"+details);
+            return new {decision=allow?"accept":"decline"};
+        }
+        if(method=="item/permissions/requestApproval")
+        {
+            var permissions=p?["permissions"] as JsonObject;
+            bool grant=t.Doc.Access!=AgentAccess.ReadOnly&&permissions is {Count:>0}&&t.Approve(
+                "Разрешить дополнительный доступ до конца текущего запроса?\n"+p.Str("cwd")+"\n"+
+                p.Str("reason")+"\n"+permissions.ToJsonString(new System.Text.Json.JsonSerializerOptions{WriteIndented=true}));
+            return new {permissions=grant?permissions:new JsonObject(),scope="turn"};
+        }
+        return null;
+    }
+
     public async Task Run(Turn t)
     {
         var d=t.Doc;
@@ -54,16 +131,7 @@ public sealed class Codex : IAgent
         var streamed=new HashSet<string>();
         var apps=new List<JsonNode>();
         string? problem=null;
-        rpc.Request=(method,p)=>{
-            if(method is "item/commandExecution/requestApproval" or "item/fileChange/requestApproval")
-            {
-                var details=string.Join("\n",new[]{p.Str("command"),p.Str("cwd"),p.Str("grantRoot"),p.Str("reason"),d.Activity}.Where(x=>x!=""));
-                var allow=t.Approve((method.Contains("command")?"Выполнить команду?":"Разрешить изменение файлов?")+"\n"+details);
-                return new {decision=allow?"accept":"decline"};
-            }
-            if(method=="item/permissions/requestApproval")return new {permissions=new {},scope="turn"};
-            return null;
-        };
+        rpc.Request=(method,p)=>Approval(t,method,p);
         rpc.Event=(method,p)=>{
             var item=p?["item"];
             switch(method)
@@ -76,6 +144,12 @@ public sealed class Codex : IAgent
                     if(item.Str("type")=="agentMessage" && d.Live.Length>0)t.Append("\n\n");
                     break;
                 case "item/completed":
+                    if(item.Str("type")=="agentMessage"&&item.Items("questions").Count>0)
+                    {
+                        t.PendingQuestion=true;
+                        foreach(var question in item.Items("questions").OfType<JsonObject>())
+                            t.Append("\n\n"+question.Str("title")+string.Concat(question.Items("options").Select(x=>"\n- "+x)));
+                    }
                     if(item.Str("type")=="imageGeneration")Results.Block(d,item);
                     if(item.Str("type")=="mcpToolCall"&&item?["result"]!=null)
                     {
@@ -98,11 +172,9 @@ public sealed class Codex : IAgent
                     break;
             }
         };
-        var sandbox=d.Edit?"workspace-write":"read-only";
-        var args=new Dictionary<string,object>{{"cwd",d.Folder},{"sandbox",sandbox},{"approvalPolicy","on-request"}};
-        if(d.Model.Length>0)args["model"]=d.Model;
-        if(d.Session!="")args["threadId"]=d.Session;
+        var args=SessionOptions(d);
         var session=await rpc.Call(d.Session==""?"thread/start":"thread/resume",args);
+        VerifyAccess(session,args);
         var threadId=session["thread"].Str("id");
         if(threadId.Length==0)throw new InvalidOperationException("Codex не вернул идентификатор диалога.");
         t.SaveSession(threadId);

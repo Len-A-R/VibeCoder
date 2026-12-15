@@ -1,7 +1,6 @@
 using AvalonDock.Layout;
 using AvalonDock.Serializer.Xml;
 using System.Text;
-using System.Windows.Media.Imaging;
 
 namespace VibeCoder;
 
@@ -20,6 +19,7 @@ public partial class MainWindow
             Kind.Issue=>Issue(page),
             Kind.Monitor=>MonitorView(),
             Kind.Git=>GitView(),
+            Kind.ProjectFile=>ProjectFileView(page),
             Kind.Result when page.Result!=null=>new ResultPane(this,page,page.Result,false),
             _=>Welcome()
         };
@@ -27,10 +27,19 @@ public partial class MainWindow
         view.SetResourceReference(TextBlock.ForegroundProperty,"Ink");
         return view;
     }
+    void RefreshHeader(LayoutDocument tab,PageState page)
+    {
+        var (symbol,type)=TabType(page);
+        tab.IconSource=TabIcon(symbol);
+        tab.Title=page.Caption;
+        var title=page.Kind switch{Kind.Issue=>page.Ticket+" · "+page.Title,Kind.ProjectFile=>page.FilePath,_=>page.Title};
+        tab.ToolTip=title==type?type:type+" · "+title;
+    }
+
     void Register(LayoutDocument tab,PageState page)
     {
-        tab.Title=page.Caption;tab.ContentId=page.Id;tab.ToolTip=page.Title;
-        if(page.Kind==Kind.Chat)tab.IconSource=Logo(page.Agent).Source;
+        tab.ContentId=page.Id;
+        RefreshHeader(tab,page);
         tab.Closed+=(_,_)=>{
             if(open.GetValueOrDefault(page.Id)==tab)open.Remove(page.Id);
             if(page.Busy)Info(page.Agent+" продолжает работать. Диалог доступен слева.");
