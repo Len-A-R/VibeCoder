@@ -39,6 +39,8 @@ internal static partial class SelfTest
             Check(w.DragArea.ActualWidth>=70&&Middle(w.DragArea)==caption&&Hit(w.WindowBar,35,28)==caption,
                 "native drag and double-click caption at "+width);
             Check(tools.Length==7&&tools.All(b=>Middle(b)==client),"toolbar receives client clicks at "+width);
+            Check(Middle(w.AddProjectButton)==client&&Middle(w.ProjectMenuButton)==client&&
+                Middle(w.ProjectTabs.Children.OfType<Border>().First())==client,"project tabs and picker receive client clicks at "+width);
             Check(buttons.All(b=>Middle(b)==client)&&w.CloseWindowButton.TranslatePoint(new Point(w.CloseWindowButton.ActualWidth,0),w).X<=w.ActualWidth,
                 "three usable window buttons at "+width);
             Check(Hit(w,2,100)==left&&Hit(w,w.ActualWidth-2,100)==right&&Hit(w,200,2)==top&&Hit(w,200,w.ActualHeight-2)==bottom,

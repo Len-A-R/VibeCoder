@@ -83,6 +83,8 @@ internal static partial class SelfTest
         Check(w.ProjectMenuButton.IsVisible&&w.AddProjectButton.IsVisible&&w.DragArea.ActualWidth>=70&&w.ProjectScroll.ActualWidth>100,
             "project bar leaves drag region at minimum width");
         w.Width=oldWidth;
+        var saved=System.Text.Json.JsonSerializer.Deserialize<Preferences>(w.Db.Get("settings")!)!;
+        Check(saved.OpenProjects.SequenceEqual(w.Pref.OpenProjects)&&saved.PinnedProjects.Contains(a),"tab order and pins persisted");
         w.CloseProject(c);await Layout();
         Check(running.Busy&&!w.Pref.OpenProjects.Contains(c)&&w.CurrentPage==chat,"closing inactive project leaves agent running");
         var reopen=w.ProjectMenu().Items.OfType<MenuItem>().Single(i=>i.Tag as string==c);
@@ -120,6 +122,8 @@ internal static partial class SelfTest
         Check(detached.AgentTools.IsVisible&&detached.SidebarBody.IsVisible&&detached.Dock!=w.Dock&&
             detached.Dock.Layout.Descendents().OfType<LayoutDocumentPane>().Count()==2,"detached window retains shell and split");
         await Capture(detached,"project-detached");
+        Check(detached.ProjectWindows.Count()==2&&detached.Pref.Folder==a&&detached.Pref.Projects==w.Pref.Projects,
+            "independent active projects share recent list");
         Check(!Descendants<TextBlock>(detached.Dock).Any(t=>t.Text=="Начните писать…"&&t.IsVisible),
             "restored visual note hides empty placeholder");
         Check(chat.Busy&&!task.IsCompleted&&detached.Pages==w.Pages,"detaching leaves agent active with shared state");

@@ -73,7 +73,7 @@ public partial class MainWindow : Window
     {
         BrandLabel.Visibility=space<1150?Visibility.Collapsed:Visibility.Visible;
         CodexLabel.Visibility=ClaudeLabel.Visibility=KimiLabel.Visibility=NoteLabel.Visibility=
-            space<1370||projectHeaders.Count>3&&space<1660?Visibility.Collapsed:Visibility.Visible;
+            space<1130+Math.Min(projectHeaders.Count,5)*115?Visibility.Collapsed:Visibility.Visible;
         Count.Visibility=LayoutLabel.Visibility=space<1210?Visibility.Collapsed:Visibility.Visible;
         RevealProject();
     }
