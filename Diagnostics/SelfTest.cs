@@ -302,9 +302,16 @@ internal static partial class SelfTest
         w.SelectCategory("chats");
         using(var tray=new Tray(w))
         {
-            tray.Hide();
+            var items=tray.Menu.Items.OfType<MenuItem>().ToArray();
+            tray.Menu.Measure(new Size(450,450));
+            tray.Menu.Arrange(new Rect(tray.Menu.DesiredSize));
+            tray.Menu.UpdateLayout();
+            Check(tray.Menu.Template==Application.Current.FindResource("MenuSurface")&&items.Length==3&&
+                items.All(i=>i.Icon!=null&&i.Template==Application.Current.FindResource("MenuRow")),"tray uses shared menu and icons");
+            CaptureElement(tray.Menu,"menu-tray");
+            items[1].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Check(!w.IsVisible,"tray hides host");
-            tray.Show();
+            items[0].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Check(w.IsVisible,"tray restores host");
         }
         w.SaveLayout("final");

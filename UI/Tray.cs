@@ -1,6 +1,8 @@
 using Forms = System.Windows.Forms;
 using Drawing = System.Drawing;
 using System.Runtime.InteropServices;
+using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
 
 namespace VibeCoder;
 
@@ -9,7 +11,9 @@ internal sealed class Tray : IDisposable
     readonly Window host;
     readonly Drawing.Icon icon;
     readonly Forms.NotifyIcon notify;
-    readonly Forms.ContextMenuStrip popup = new();
+    internal ContextMenu Menu {get;}=new(){Placement=PlacementMode.MousePoint};
+    [DllImport("user32.dll")]
+    static extern bool SetForegroundWindow(nint hwnd);
     WindowState last=WindowState.Normal;
     bool closed;
     Action? onNotice;
@@ -18,12 +22,27 @@ internal sealed class Tray : IDisposable
     {
         this.host=host;
         icon=Drawing.Icon.ExtractIcon(Environment.ProcessPath!,0,smallIcon:true)??(Drawing.Icon)Drawing.SystemIcons.Application.Clone();
-        popup.Items.Add("Открыть VibeCoder",null,(_,_)=>Show());
-        popup.Items.Add("Скрыть в трей",null,(_,_)=>Hide());
-        popup.Items.Add(new Forms.ToolStripSeparator());
-        popup.Items.Add("Выход",null,(_,_)=>{Show();host.Close();});
-        notify=new Forms.NotifyIcon{Icon=icon,Text="VibeCoder",ContextMenuStrip=popup,Visible=true};
-        notify.MouseClick+=(_,e)=>{if(e.Button==Forms.MouseButtons.Left)Show();};
+        void Item(string label,string symbol,Action click)
+        {
+            var glyph=Text(symbol,14,"Muted");
+            glyph.FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
+            var item=new MenuItem{Header=label,Icon=glyph};
+            item.Click+=(_,_)=>click();
+            Menu.Items.Add(item);
+        }
+        Item("Открыть VibeCoder","\uE8A7",Show);
+        Item("Скрыть в трей","\uE74B",Hide);
+        Menu.Items.Add(new Separator());
+        Item("Выход","\uE8BB",()=>{Show();host.Close();});
+        Menu.Opened+=(_,_)=>{
+            // The main window may be hidden. Give the popup focus for Escape and outside clicks.
+            if(PresentationSource.FromVisual(Menu) is HwndSource source)SetForegroundWindow(source.Handle);
+        };
+        notify=new Forms.NotifyIcon{Icon=icon,Text="VibeCoder",Visible=true};
+        notify.MouseClick+=(_,e)=>{
+            if(e.Button==Forms.MouseButtons.Left)Show();
+            else if(!closed&&e.Button==Forms.MouseButtons.Right)Menu.IsOpen=true;
+        };
         notify.BalloonTipClicked+=(_,_)=>{
             Show();
             if(host.IsEnabled)onNotice?.Invoke();
@@ -62,6 +81,7 @@ internal sealed class Tray : IDisposable
     {
         if(closed)return;
         closed=true;
-        notify.Visible=false;notify.Dispose();popup.Dispose();icon.Dispose();
+        Menu.IsOpen=false;
+        notify.Visible=false;notify.Dispose();icon.Dispose();
     }
 }
