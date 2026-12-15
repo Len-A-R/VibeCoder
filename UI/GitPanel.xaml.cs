@@ -10,6 +10,7 @@ internal partial class GitPanel : UserControl
     readonly string folder;
     readonly CancellationToken lifetime;
     string root="";
+    internal string Repository=>root;
     GitStatus? status;
     GitChange? requested;
     internal GitChange? Selection {get;private set;}
@@ -17,15 +18,20 @@ internal partial class GitPanel : UserControl
     readonly Dictionary<GitChange,TreeViewItem> nodes=[];
     readonly HashSet<string> folded=[];
     CancellationTokenSource? loading,preview;
-    bool building,busy,whole;
+    bool building,busy,whole,retaining;
     internal bool IsBusy=>busy;
     internal void UpdateAvailability()=>UpdateButtons();
     internal GitPanel(MainWindow owner,string folder,CancellationToken cancel)
     {
         host=owner;this.folder=folder;lifetime=cancel;
         InitializeComponent();
-        Loaded+=(_,_)=>Reload();
-        Unloaded+=(_,_)=>{Stop(ref loading);Stop(ref preview);};
+        pulse.Tick+=AutoCheck;
+        Loaded+=(_,_)=>{if(loading==null)Reload();};
+        IsVisibleChanged+=(_,_)=>{
+            if(!IsVisible)StopWatching();
+            else if(IsLoaded&&loading==null&&!pulse.IsEnabled)Reload();
+        };
+        Unloaded+=(_,_)=>{StopWatching();Stop(ref loading);Stop(ref preview);};
         Message("Чтение изменений…");
         UpdateButtons();
     }
@@ -44,7 +50,7 @@ internal partial class GitPanel : UserControl
         requested=change;
         if(!IsLoaded)return;
         if(Filter.Text!="")Filter.Clear();
-        if(change!=null&&nodes.TryGetValue(change,out var node))Choose(node);
+        if(change!=null&&nodes.TryGetValue(change,out var node)){Choose(node);if(loading==null)requested=null;}
         else Reload();
     }
     void RefreshClick(object sender,RoutedEventArgs e)
@@ -54,20 +60,20 @@ internal partial class GitPanel : UserControl
     internal async void Reload()
     {
         if(busy||!IsLoaded)return;
+        StopWatching();
         var token=Begin(ref loading);
         Stop(ref preview);
         UpdateButtons();
         try
         {
-            var top=(await GitRead(folder,token,"rev-parse","--show-toplevel")).TrimEnd('\r','\n');
-            var snapshot=await Task.Run(()=>ReadGitStatus(top,token),token);
+            var directories=(await GitRead(folder,token,"rev-parse","--path-format=absolute","--show-toplevel",
+                "--absolute-git-dir","--git-common-dir")).Split(['\r','\n'],StringSplitOptions.RemoveEmptyEntries);
             if(token.IsCancellationRequested)return;
-            root=top;
-            status=snapshot;
-            Branch.Text=status.Branch+(status.Tracking==""?"":"   ·   "+status.Tracking);
-            Branch.ToolTip=root+"\n"+Branch.Text;
-            if(Amend.IsChecked==true&&amendHead!=status.Head)RestoreDraft();
-            Warn(snapshot.Truncated?"Список файлов неполный. Операции со всем индексом отключены.":"");
+            root=Path.GetFullPath(directories[0]);
+            Watch(directories);
+            var snapshot=await Task.Run(()=>ReadGitStatus(root,token),token);
+            if(token.IsCancellationRequested)return;
+            Warn("");SetStatus(snapshot);
             BuildTrees(requested??Selection);
             requested=null;
         }
@@ -86,7 +92,7 @@ internal partial class GitPanel : UserControl
         FilterHint.Visibility=Filter.Text==""?Visibility.Visible:Visibility.Collapsed;
         BuildTrees(Selection);
     }
-    void BuildTrees(GitChange? desired)
+    void BuildTrees(GitChange? desired,bool preserve=false)
     {
         building=true;
         try
@@ -111,7 +117,11 @@ internal partial class GitPanel : UserControl
         finally{building=false;}
         TreeViewItem? next=desired==null?null:nodes.GetValueOrDefault(desired);
         next??=nodes.FirstOrDefault(x=>x.Key.Path==desired?.Path).Value??nodes.Values.FirstOrDefault();
-        if(next!=null)Choose(next);
+        if(next!=null)
+        {
+            retaining=preserve&&Equals(next.Tag,Selection);
+            try{Choose(next);}finally{retaining=false;}
+        }
         else
         {
             Selection=null;SelectionChanged?.Invoke();
@@ -187,7 +197,7 @@ internal partial class GitPanel : UserControl
         if(building||e.NewValue is not TreeViewItem item)return;
         var other=sender==Working?Staged:Working;
         if(other.SelectedItem is TreeViewItem previous)previous.IsSelected=false;
-        if(item.Tag is GitChange file)Display(file);
+        if(item.Tag is GitChange file)Display(file,retaining);
         else
         {
             Selection=null;

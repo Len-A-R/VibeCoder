@@ -28,7 +28,7 @@ internal partial class GitPanel
     void Message(string text,bool clean=false)
     {
         Stop(ref preview);
-        Comparison=null;block=-1;
+        Comparison=null;block=-1;previewPath=null;
         OldLines.ItemsSource=NewLines.ItemsSource=null;
         EmptyIcon.Text=clean?"\uE73E":"\uE8A5";
         Hint.Text=text;FileTitle.Text="";
@@ -36,19 +36,31 @@ internal partial class GitPanel
         Previous.IsEnabled=Next.IsEnabled=Agent.IsEnabled=Context.IsEnabled=false;
     }
 
-    async void Display(GitChange file)
+    async void Display(GitChange file,bool preserve=false)
     {
+        preserve=preserve&&Selection==file&&Comparison!=null;
         Selection=file;SelectionChanged?.Invoke();
-        Message("Чтение изменений…");
+        if(!preserve)Message("Чтение изменений…");
+        previewPath=Path.GetFullPath(file.Path,root);
         var token=Begin(ref preview);
         FileTitle.Text=file.Path;FileTitle.ToolTip=file.From==null?file.Path:file.From+" → "+file.Path;
         try
         {
             var diff=await Task.Run(()=>GitComparison.Read(root,file,whole,token),token);
             if(token.IsCancellationRequested)return;
+            if(preserve&&Comparison?.Patch==diff.Patch)return;
+            var y=preserve?NewScroll?.VerticalOffset??0:0;
+            var left=preserve?OldScroll?.HorizontalOffset??0:0;
+            var right=preserve?NewScroll?.HorizontalOffset??0:0;
+            block=-1;
             Comparison=diff;
             Agent.IsEnabled=diff.Patch.Length>0;
-            if(diff.Notice!=""){Hint.Text=diff.Notice;return;}
+            if(diff.Notice!="")
+            {
+                Compare.Visibility=Visibility.Collapsed;Empty.Visibility=Visibility.Visible;
+                Previous.IsEnabled=Next.IsEnabled=Context.IsEnabled=false;
+                Hint.Text=diff.Notice;return;
+            }
             Before.Text=file.Group switch
             {
                 GitGroup.Staged=>status?.Head==""?"До первого коммита":"HEAD",
@@ -58,12 +70,20 @@ internal partial class GitPanel
             Minus.Text="−"+diff.Deleted;Plus.Text="+"+diff.Added;
             Empty.Visibility=Visibility.Collapsed;Compare.Visibility=Visibility.Visible;
             OldLines.ItemsSource=diff.Left;NewLines.ItemsSource=diff.Right;
-            OldScroll?.ScrollToHome();NewScroll?.ScrollToHome();
+            // Replacing a virtualized ItemsSource resets its scroll extent during the next layout.
+            if(preserve)
+            {
+                await Dispatcher.InvokeAsync(()=>{},System.Windows.Threading.DispatcherPriority.Loaded);
+                if(token.IsCancellationRequested)return;
+                OldScroll?.ScrollToVerticalOffset(y);NewScroll?.ScrollToVerticalOffset(y);
+                OldScroll?.ScrollToHorizontalOffset(left);NewScroll?.ScrollToHorizontalOffset(right);
+            }
+            else {OldScroll?.ScrollToHome();NewScroll?.ScrollToHome();}
             Previous.IsEnabled=Next.IsEnabled=diff.Blocks.Count>0;
             Context.IsEnabled=true;
             if(diff.Patch.Length>=1_000_000)Warn("Показан первый миллион символов. Сравнение неполное.");
         }
-        catch(Exception ex){if(!token.IsCancellationRequested)Hint.Text=ex.Message.Trim();}
+        catch(Exception ex){if(!token.IsCancellationRequested)Message(ex.Message.Trim());}
     }
 
     static ScrollViewer? Scroller(ListBox list)

@@ -112,6 +112,16 @@ public partial class MainWindow
         var folder=Pref.Folder;
         var panel=new GitPanel(this,folder,lifetime.Token);
         panel.SelectionChanged+=QueueNav;
+        panel.StatusChanged+=(next,refs)=>{
+            if(stopping||Pref.Folder!=folder)return;
+            if(Pref.Category=="git"&&!Pref.RailHidden)
+            {
+                if(refs||!Path.GetFullPath(folder).Equals(panel.Repository,StringComparison.OrdinalIgnoreCase))
+                    RefreshGitList(false);
+                else {gitStatus=next;QueueNav();}
+            }
+            if(refs)Graph?.Reload();
+        };
         panel.Changed+=()=>{
             if(stopping||Pref.Folder!=folder)return;
             if(Pref.Category=="git"&&!Pref.RailHidden)RefreshGitList();

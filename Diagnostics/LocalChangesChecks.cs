@@ -79,8 +79,8 @@ internal static partial class SelfTest
         Write("README.md","## Discount rules");
         await Git("add","--","Models");
         await Git("mv","Resources/Rules.json","Resources/Discounts.json");
-        Press(p.RefreshButton);
-        await Expect(()=>p.Stage.IsEnabled&&p.Staged.HasItems,"refresh stages and files");
+        await Expect(()=>p.Stage.IsEnabled&&p.Staged.HasItems&&p.WorkingCount.Text.EndsWith("4")&&
+            p.StagedCount.Text.EndsWith("3"),"automatic refresh after external changes and staging");
         p.Select(new(GitGroup.Staged,'R',"Resources/Discounts.json","Resources/Rules.json"));
         await Expect(()=>p.Comparison?.Patch.Contains("rename from")==true,"staged rename keeps both paths");
         Press(p.Unstage);
@@ -108,8 +108,28 @@ internal static partial class SelfTest
         await Expect(()=>p.OldLines.SelectedIndex==diff.Blocks[1]&&p.NewLines.SelectedIndex==diff.Blocks[1],"navigate between hunks");
         var left=Descendants<ScrollViewer>(p.OldLines).First();
         var right=Descendants<ScrollViewer>(p.NewLines).First();
+        await w.Dispatcher.InvokeAsync(()=>{},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         right.ScrollToVerticalOffset(180);
-        await Expect(()=>left.VerticalOffset>0&&Math.Abs(left.VerticalOffset-right.VerticalOffset)<1,"synchronized diff scrolling");
+        await Task.Delay(150,cancel);
+        var savedOffset=right.VerticalOffset;
+        Check(savedOffset>0&&Math.Abs(left.VerticalOffset-savedOffset)<1,$"synchronized diff scrolling {left.VerticalOffset} / {savedOffset}");
+        File.AppendAllText(Path.Combine(repo,src),"// externally saved\n");
+        await Expect(()=>p.Comparison?.Patch.Contains("+// externally saved")==true,"automatic diff refresh when already modified file changes again");
+        await Task.Delay(150,cancel);
+        Check(Math.Abs(right.VerticalOffset-savedOffset)<1&&Math.Abs(left.VerticalOffset-savedOffset)<1,
+            $"automatic refresh preserves diff offset {left.VerticalOffset} / {right.VerticalOffset}");
+        Write("Tests/Temporary.cs","class Temporary { }");
+        await Expect(()=>p.WorkingCount.Text.EndsWith("5"),"automatic detection of untracked file");
+        Check(p.Subject.Text=="Обновить правила расчёта скидок"&&p.Description.Text.Contains("Учитывать")&&p.Selection?.Path==src,
+            "automatic refresh retains selected file and draft");
+        File.Delete(Path.Combine(repo,"Tests/Temporary.cs"));
+        await Expect(()=>p.WorkingCount.Text.EndsWith("4"),"automatic detection of removed file");
+        p.Filter.Text="README.md";
+        await Git("add","--","README.md");
+        await Expect(()=>p.Selection?.Group==GitGroup.Staged&&p.Selection.Path=="README.md"&&p.Filter.Text=="README.md"&&
+            p.Unstage.IsEnabled,"automatic refresh after external git add preserves the filter");
+        await Git("restore","--staged","--","README.md");
+        await Expect(()=>p.Selection?.Group==GitGroup.Untracked&&p.Stage.IsEnabled,"automatic refresh after external unstage");
         p.Filter.Text="Tests/";
         Press(p.StageAll);
         await Expect(()=>!p.Working.HasItems&&p.UnstageAll.IsEnabled,"stage only files visible through filter");
