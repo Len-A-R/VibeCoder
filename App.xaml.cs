@@ -9,15 +9,16 @@ public partial class App : Application
 {
     static Mutex? gate;
     public static string DataDir {get;private set;}=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VibeCoder");
-    public static void Theme(bool dark)
+    public static void Theme(bool dark,string? accentColor=null)
     {
+        ThemeAccent.Create(ThemeAccent.Parse(accentColor),dark).Apply(Current.Resources);
         foreach(var (key,light,night) in new (string,string,string)[]
         {
             ("Ink","#272C31","#E0E4E6"),("Muted","#666F79","#A4AFB5"),("Edge","#E4E7E9","#353B40"),
             ("Paper","#FFFFFF","#212529"),("Rail","#F8F9FA","#1C2023"),("Top","#F0F2F4","#181C1F"),
-            ("Brand","#196D65","#8BD0C3"),("Tint","#E3F1EE","#263F3C"),("Green","#277562","#8BD0C3"),
+            ("Green","#277562","#8BD0C3"),
             ("Warning","#94612C","#E0B687"),("Error","#AB4240","#F0968E"),("Hover","#ECEFF1","#31383D"),
-            ("Code","#F3F5F6","#191D20"),("Accent","#226F66","#286F66"),("Quiet","#F3F5F6","#272D32"),
+            ("Code","#F3F5F6","#191D20"),("Quiet","#F3F5F6","#272D32"),
             ("SyntaxKeyword","#7540A7","#CEABF6"),("SyntaxType","#09685D","#77D6C0"),
             ("SyntaxFunction","#225BA3","#89BFFF"),("SyntaxString","#276A39","#91D79A"),
             ("SyntaxNumber","#A34A14","#F4B581"),("SyntaxConstant","#A23662","#F7A1C1"),

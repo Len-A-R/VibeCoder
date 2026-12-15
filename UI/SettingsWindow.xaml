@@ -75,7 +75,10 @@
            <Image Source="/Assets/vibe.png" Width="20" Height="20" RenderOptions.BitmapScalingMode="HighQuality"/>
            <TextBlock Text="VibeCoder" FontWeight="SemiBold" Margin="8,0,0,0"/>
           </StackPanel>
-          <Border Width="62" Background="{TemplateBinding Foreground}" Opacity=".08" CornerRadius="5" Margin="0,0,12,0"/>
+          <Grid Width="62" Margin="0,0,12,0">
+           <Border Background="{TemplateBinding Foreground}" Opacity=".08" CornerRadius="5"/>
+           <Border Background="{DynamicResource PreviewAccent}" Height="9" CornerRadius="3" Margin="6,8,6,0" VerticalAlignment="Top"/>
+          </Grid>
           <StackPanel Margin="0,7">
            <Border Height="7" CornerRadius="3" Background="{TemplateBinding Foreground}" Opacity=".55"/>
            <Border Height="7" CornerRadius="3" Background="{TemplateBinding Foreground}" Opacity=".2" Margin="0,9,24,0"/>
@@ -95,6 +98,31 @@
         <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Brand}"/>
         <Setter TargetName="Choice" Property="BorderBrush" Value="{DynamicResource Brand}"/>
         <Setter TargetName="Choice" Property="BorderThickness" Value="5"/>
+       </Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+  <Style TargetType="RadioButton" x:Key="AccentChoice">
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Width" Value="38"/>
+   <Setter Property="Height" Value="38"/>
+   <Setter Property="Margin" Value="0,0,7,0"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="RadioButton">
+      <Grid Background="Transparent">
+       <Ellipse x:Name="Ring" StrokeThickness="2"/>
+       <Ellipse Margin="5" Fill="{TemplateBinding Background}"/>
+       <Path x:Name="Check" Visibility="Hidden" Stroke="{TemplateBinding Foreground}" StrokeThickness="2.2"
+             StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M13,19 L17,23 L25,15"/>
+      </Grid>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Edge}"/></Trigger>
+       <Trigger Property="IsChecked" Value="True">
+        <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
+        <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Brand}"/>
        </Trigger>
       </ControlTemplate.Triggers>
      </ControlTemplate>
@@ -163,6 +191,19 @@
        <RadioButton x:Name="Light" Content="Светлая" Style="{StaticResource Theme}" Background="#F8F9FA" Foreground="#272C31" Margin="0,0,8,0"/>
        <RadioButton x:Name="Dark" Content="Тёмная" Style="{StaticResource Theme}" Background="#1C2023" Foreground="#E0E4E6" Margin="8,0,0,0"/>
       </UniformGrid>
+      <DockPanel Margin="0,22,0,10">
+       <TextBlock Text="Акцентный цвет" Foreground="{DynamicResource Ink}" FontSize="16" FontWeight="SemiBold"/>
+       <TextBlock x:Name="AccentLabel" HorizontalAlignment="Right" FontSize="13" Foreground="{DynamicResource Muted}"/>
+      </DockPanel>
+      <DockPanel>
+       <Button DockPanel.Dock="Right" x:Name="CustomAccent" Click="PickAccent" Style="{StaticResource Tile}" Margin="0" VerticalAlignment="Center">
+        <StackPanel Orientation="Horizontal">
+         <Ellipse x:Name="CustomSample" Width="15" Height="15" Stroke="{DynamicResource Edge}" Margin="0,0,8,0" Visibility="Collapsed"/>
+         <TextBlock Text="Свой цвет…"/>
+        </StackPanel>
+       </Button>
+       <WrapPanel x:Name="AccentChoices" AutomationProperties.Name="Акцентный цвет"/>
+      </DockPanel>
      </StackPanel>
     </ScrollViewer>
    </TabItem>

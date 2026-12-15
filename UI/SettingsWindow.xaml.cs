@@ -2,6 +2,7 @@ using Microsoft.Win32;
 using System.Windows.Automation;
 using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
+using Forms=System.Windows.Forms;
 
 namespace VibeCoder;
 
@@ -13,6 +14,7 @@ internal partial class SettingsWindow : Window
     readonly TextBox site,user,jql;
     readonly ComboBox auth;
     readonly Func<SignalChannels> finished,question;
+    string accentColor=ThemeAccent.Default;
 
     internal SettingsWindow(MainWindow owner,bool jira=false,string? apiAgent=null)
     {
@@ -22,6 +24,7 @@ internal partial class SettingsWindow : Window
         InitializeComponent();
         var pref=owner.Pref;
         (pref.Dark?Dark:Light).IsChecked=true;
+        BuildAccentChoices(pref.AccentColor);
         finished=owner.SignalRow(SignalFields,"Агент завершил работу",MainWindow.SignalEvent.Finished,pref.OnFinished);
         question=owner.SignalRow(SignalFields,"Нужен ответ или разрешение",MainWindow.SignalEvent.Question,pref.OnQuestion);
 
@@ -68,6 +71,53 @@ internal partial class SettingsWindow : Window
 
         if(jira)ShowField(JiraTab,site);
         else if(apiAgent!=null&&secrets.TryGetValue(apiAgent,out var key))ShowField(ApiTab,key.Box);
+    }
+
+    void BuildAccentChoices(string saved)
+    {
+        foreach(var (hex,name) in new (string,string)[]{
+            (ThemeAccent.Default,"Бирюзовый"),("#21834F","Зелёный"),("#0785B8","Голубой"),
+            ("#2966D3","Синий"),("#5654C7","Индиго"),("#9245C4","Фиолетовый"),
+            ("#C1377D","Розовый"),("#D24642","Красный"),("#CA661C","Оранжевый")})
+        {
+            var color=ThemeAccent.Parse(hex);
+            var option=new RadioButton{Tag=hex,ToolTip=name,GroupName="AccentColor",Style=(Style)FindResource("AccentChoice"),
+                Background=new SolidColorBrush(color),Foreground=ThemeAccent.Luminance(color)>.18?Brushes.Black:Brushes.White};
+            AutomationProperties.SetName(option,name);
+            option.Checked+=(_,_)=>PreviewAccent(color,name);
+            AccentChoices.Children.Add(option);
+        }
+        SelectAccent(ThemeAccent.Parse(saved));
+    }
+
+    internal void SelectAccent(Color color)
+    {
+        var choices=AccentChoices.Children.OfType<RadioButton>();
+        var match=choices.FirstOrDefault(b=>((SolidColorBrush)b.Background).Color==color);
+        if(match!=null){match.IsChecked=true;return;}
+        foreach(var choice in choices)choice.IsChecked=false;
+        PreviewAccent(color,null);
+    }
+
+    void PreviewAccent(Color color,string? name)
+    {
+        accentColor=$"#{color.R:X2}{color.G:X2}{color.B:X2}";
+        AccentLabel.Text=name??accentColor;
+        CustomSample.Visibility=name==null?Visibility.Visible:Visibility.Collapsed;
+        CustomSample.Fill=new SolidColorBrush(color);
+        var light=ThemeAccent.Create(color,false);
+        var dark=ThemeAccent.Create(color,true);
+        Light.Resources["PreviewAccent"]=light.Brand;
+        Dark.Resources["PreviewAccent"]=dark.Brand;
+        (host.Pref.Dark?dark:light).Apply(Resources);
+    }
+
+    void PickAccent(object sender,RoutedEventArgs e)
+    {
+        var color=ThemeAccent.Parse(accentColor);
+        using var picker=new Forms.ColorDialog{FullOpen=true,Color=System.Drawing.Color.FromArgb(color.R,color.G,color.B)};
+        if(picker.ShowDialog()==Forms.DialogResult.OK)
+            SelectAccent(Color.FromRgb(picker.Color.R,picker.Color.G,picker.Color.B));
     }
 
     void Secret(Panel panel,string name,string label)
@@ -120,6 +170,7 @@ internal partial class SettingsWindow : Window
             foreach(var (agent,path) in paths)pref.Paths[agent]=path.Text.Trim();
             pref.OnFinished=finished();pref.OnQuestion=question();
             pref.Dark=Dark.IsChecked==true;
+            pref.AccentColor=accentColor;
             host.Flush();
             DialogResult=true;
         }

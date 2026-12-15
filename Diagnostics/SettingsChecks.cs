@@ -42,6 +42,26 @@ internal static partial class SelfTest
             Select(d,d.SignalsTab);
             Check(Descendants<CheckBox>(d.SignalFields).Count()==4,"two independent notification events");
             Select(d,d.ThemeTab);
+            var colors=d.AccentChoices.Children.OfType<RadioButton>().ToArray();
+            Check(colors.Single(c=>c.IsChecked==true).Tag as string==ThemeAccent.Default,"default accent for existing preferences");
+            var originalBrand=Paint("Brand");
+            colors.Single(c=>c.Tag as string=="#2966D3").IsChecked=true;
+            d.UpdateLayout();
+            Check(d.AccentLabel.Text=="Синий"&&d.SaveButton.Background==d.Resources["Accent"]&&
+                Paint("Brand")==originalBrand&&pref.AccentColor==ThemeAccent.Default,"accent preview stays inside settings");
+            CaptureElement((FrameworkElement)d.Content,"settings-accent");
+            foreach(var value in colors.Select(c=>(string)c.Tag).Concat(["#000000","#FFFFFF","#FFFF00","#1AB693"]))
+            {
+                foreach(var dark in new[]{true,false})
+                {
+                    var palette=ThemeAccent.Create(ThemeAccent.Parse(value),dark);
+                    var brand=ThemeAccent.Luminance(palette.Brand.Color)+.05;
+                    var tint=ThemeAccent.Luminance(palette.Tint.Color)+.05;
+                    if(Math.Max(brand,tint)/Math.Min(brand,tint)<4.5||1.05/(ThemeAccent.Luminance(palette.Accent.Color)+.05)<4.5)
+                        throw new InvalidOperationException("accent contrast "+value);
+                }
+            }
+            Check(ThemeAccent.Parse("invalid")==ThemeAccent.Parse(ThemeAccent.Default),"accent contrast and invalid preference fallback");
             d.Dark.IsChecked=true;
             Save(d);
             Check(d.AgentsTab.IsSelected&&d.Error.Text.Contains("Claude")&&paths[1].Text=="missing-file","invalid CLI path selects agent tab");
@@ -63,7 +83,9 @@ internal static partial class SelfTest
         finally{d.Close();}
         Check(before==System.Text.Json.JsonSerializer.Serialize(pref),"closing discards edits on all settings tabs");
 
-        App.Theme(true);
+        var darkBeforeTest=pref.Dark;
+        pref.Dark=true;
+        App.Theme(true,pref.AccentColor);
         var api=Dialog(agent:"Claude");
         api.Show();
         try
@@ -71,10 +93,17 @@ internal static partial class SelfTest
             await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
             Check(api.ApiTab.IsSelected&&Descendants<PasswordBox>(api).ElementAt(1).IsFocused,"missing API key opens requested input");
             CaptureElement((FrameworkElement)api.Content,"settings-dark");
+            Select(api,api.ThemeTab);
+            api.SelectAccent(ThemeAccent.Parse("#A358F0"));
+            api.Width=api.MinWidth;
+            api.UpdateLayout();
+            Check(api.CustomSample.IsVisible&&api.AccentLabel.Text=="#A358F0"&&
+                !api.AccentChoices.Children.OfType<RadioButton>().Any(x=>x.IsChecked==true),"custom colour preview in dark theme");
+            CaptureElement((FrameworkElement)api.Content,"settings-accent-dark");
         }
-        finally{api.Close();App.Theme(pref.Dark);}
+        finally{api.Close();pref.Dark=darkBeforeTest;App.Theme(pref.Dark,pref.AccentColor);}
 
-        var original=(pref.Jira,pref.OnFinished,pref.Dark);
+        var original=(pref.Jira,pref.OnFinished,pref.Dark,pref.AccentColor);
         var pathsBefore=new Dictionary<string,string>(pref.Paths);
         var save=Dialog(jira:true);
         var action=w.Dispatcher.InvokeAsync(()=>{
@@ -86,6 +115,7 @@ internal static partial class SelfTest
                 Descendants<CheckBox>(save.SignalFields).First().IsChecked=true;
                 Select(save,save.ThemeTab);
                 save.Dark.IsChecked=true;
+                save.SelectAccent(ThemeAccent.Parse("#A358F0"));
                 Save(save);
             }
             finally{if(save.IsVisible)save.Close();}
@@ -95,10 +125,18 @@ internal static partial class SelfTest
             var result=save.ShowDialog();
             await action;
             Check(result==true&&pref.Jira=="https://example.test"&&pref.OnFinished==SignalChannels.Sound&&pref.Dark,"save applies all settings tabs");
+            var stored=System.Text.Json.JsonSerializer.Deserialize<Preferences>(w.Db.Get("settings")!)!;
+            App.Theme(stored.Dark,stored.AccentColor);
+            Check(stored.AccentColor=="#A358F0"&&((SolidColorBrush)Paint("Brand")).Color==
+                ThemeAccent.Create(ThemeAccent.Parse("#A358F0"),true).Brand.Color,"custom accent restored from saved settings");
+            var reopened=Dialog();
+            try{Check(reopened.AccentLabel.Text=="#A358F0","settings reopen with saved accent");}
+            finally{reopened.Close();}
         }
         finally
         {
-            (pref.Jira,pref.OnFinished,pref.Dark)=original;
+            (pref.Jira,pref.OnFinished,pref.Dark,pref.AccentColor)=original;
+            App.Theme(pref.Dark,pref.AccentColor);
             pref.Paths=pathsBefore;
             w.Flush();
         }

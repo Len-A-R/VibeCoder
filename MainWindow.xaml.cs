@@ -37,7 +37,7 @@ public partial class MainWindow : Window
         Pref=JsonSerializer.Deserialize<Preferences>(Db.Get("settings")??"{}")!;
         if(folder!=null)Pref.Folder=Path.GetFullPath(folder);
         if(!Directory.Exists(Pref.Folder))Pref.Folder=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        App.Theme(Pref.Dark);
+        App.Theme(Pref.Dark,Pref.AccentColor);
         InitializeComponent();
         Width=Pref.Width;
         Height=Pref.Height;
@@ -74,7 +74,7 @@ public partial class MainWindow : Window
 
     internal void ApplyTheme()
     {
-        App.Theme(Pref.Dark);
+        App.Theme(Pref.Dark,Pref.AccentColor);
         tabIcons.Clear();
         Dock.Theme=Pref.Dark?new Vs2013DarkTheme():new Vs2013LightTheme();
         foreach(var (id,tab) in open)
