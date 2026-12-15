@@ -35,8 +35,7 @@ public partial class MainWindow : Window
         this.testing=testing;
         Db=new Store(App.DataDir);
         Pref=JsonSerializer.Deserialize<Preferences>(Db.Get("settings")??"{}")!;
-        if(folder!=null)Pref.Folder=Path.GetFullPath(folder);
-        if(!Directory.Exists(Pref.Folder))Pref.Folder=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        InitializeProjects(folder);
         App.Theme(Pref.Dark,Pref.AccentColor);
         InitializeComponent();
         Width=Pref.Width;
@@ -56,8 +55,16 @@ public partial class MainWindow : Window
 
     void WindowBarResized(object sender,SizeChangedEventArgs e)
     {
-        var labels=e.NewSize.Width<1060?Visibility.Collapsed:Visibility.Visible;
-        CodexLabel.Visibility=ClaudeLabel.Visibility=KimiLabel.Visibility=labels;
+        if(AgentTools==null)return;
+        FitToolbar(e.NewSize.Width);
+    }
+    void FitToolbar(double space)
+    {
+        BrandLabel.Visibility=space<1150?Visibility.Collapsed:Visibility.Visible;
+        CodexLabel.Visibility=ClaudeLabel.Visibility=KimiLabel.Visibility=NoteLabel.Visibility=
+            space<1370||projectHeaders.Count>3&&space<1660?Visibility.Collapsed:Visibility.Visible;
+        Count.Visibility=LayoutLabel.Visibility=space<1210?Visibility.Collapsed:Visibility.Visible;
+        RevealProject();
     }
 
     void MinimizeWindow(object sender,RoutedEventArgs e)=>SystemCommands.MinimizeWindow(this);
@@ -127,12 +134,11 @@ public partial class MainWindow : Window
     void UpdateProject()
     {
         ConfigureAutoFetch();
-        Pref.Projects.RemoveAll(x=>x.Equals(Pref.Folder,StringComparison.OrdinalIgnoreCase));
-        Pref.Projects.Insert(0,Pref.Folder);
+        RememberProject(Pref.Folder);
         var dir=new DirectoryInfo(Pref.Folder);
-        ProjectTitle.Text=dir.Name;
-        FolderText.ToolTip=ProjectTitle.ToolTip=FolderText.Text=Pref.Folder;
+        FolderText.ToolTip=FolderText.Text=Pref.Folder;
         Title=dir.Name+"   —   VibeCoder";
+        RenderProjects();
     }
 
     internal void Rename(PageState d)
@@ -147,15 +153,9 @@ public partial class MainWindow : Window
         QueueNav();
     }
     void ClearSearch(object s,RoutedEventArgs e)=>Search.Clear();
-    void Projects(object s,RoutedEventArgs e)
-    {
-        var entries=new List<(string,Action)>{("Открыть папку…",PickProject)};
-        entries.AddRange(Pref.Projects.Where(Directory.Exists).Select(x=>(x,(Action)(()=>Switch(x)))));
-        Popup((Button)s,entries);
-    }
     internal void PickProject()
     {
-        var picker=new OpenFolderDialog{Title="Рабочая папка VibeCoder",InitialDirectory=Pref.Folder};
+        var picker=new OpenFolderDialog{Title="Рабочая папка VibeCoder",InitialDirectory=HasProject?Pref.Folder:Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)};
         if(picker.ShowDialog(this)==true)Switch(picker.FolderName);
     }
     internal void Switch(string path)
@@ -167,7 +167,11 @@ public partial class MainWindow : Window
         LoadProject();Flush();
     }
     void Home(object s,RoutedEventArgs e)=>Open(guide);
-    void Monitor(object s,RoutedEventArgs e)=>Open(monitor);
+    void Monitor(object s,RoutedEventArgs e)
+    {
+        if(!HasProject&&Pages.FirstOrDefault(d=>d.Busy&&Directory.Exists(d.Folder)) is {} running)Switch(running.Folder);
+        if(HasProject)Open(monitor);else Info("Нет работающих агентов");
+    }
     void NewNote(object s,RoutedEventArgs e)=>Note();
     void Launch(object sender,RoutedEventArgs e)=>Chat((string)((Button)sender).Tag);
     internal PageState Chat(string agent,string draft="",string? ticket=null,bool direct=false)
@@ -195,6 +199,13 @@ public partial class MainWindow : Window
         Add(new PageState{Kind=Kind.Library,Title="Инструкции и шаблоны"}));
     void Hotkey(object s,KeyEventArgs e)
     {
+        if(Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Shift)&&e.Key==Key.O)
+        {PickProject();e.Handled=true;return;}
+        if(!HasProject)
+        {
+            if(Keyboard.Modifiers==ModifierKeys.Control&&e.Key==Key.M){Monitor(s,e);e.Handled=true;}
+            return;
+        }
         if(Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Shift)&&e.Key is Key.E or Key.G)
         {
             SelectCategory(e.Key==Key.E?"files":"git",false);e.Handled=true;return;
@@ -209,7 +220,7 @@ public partial class MainWindow : Window
             case Key.N:Note();break;
             case Key.O:PickResult();break;
             case Key.B:ToggleSidebar(s,new());break;
-            case Key.M:Open(monitor);break;
+            case Key.M:Monitor(s,e);break;
             case Key.W:if(CurrentPage!=null&&open.TryGetValue(CurrentPage.Id,out var tab))tab.Close();break;
             case Key.K:SelectCategory("search",false);Search.Focus();Search.SelectAll();break;
             default:return;

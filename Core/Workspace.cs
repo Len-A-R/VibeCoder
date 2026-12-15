@@ -75,6 +75,8 @@ public sealed class Preferences
 {
     public string Folder { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     public List<string> Projects { get; set; } = [];
+    public List<string> OpenProjects { get; set; } = [];
+    public List<string> PinnedProjects { get; set; } = [];
     public string Jira { get; set; } = "";
     public string User { get; set; } = "";
     public string Jql { get; set; } = "assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC";
@@ -87,7 +89,6 @@ public sealed class Preferences
     public double Rail { get; set; } = 264;
     public bool RailHidden { get; set; }
     public string Category { get; set; } = "chats";
-    public bool AllChatProjects { get; set; } = true;
     public Dictionary<string,bool> ChatGroups { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public string MarkdownMode { get; set; } = "edit";
     public string Instructions { get; set; } = "";

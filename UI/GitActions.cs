@@ -95,7 +95,7 @@ public partial class MainWindow
 
     Window GitDialog(string action,int height,out StackPanel body)
     {
-        var dialog=Dialog(this,action+" · "+ProjectTitle.Text,480,height);
+        var dialog=Dialog(this,action+" · "+FolderLabel(Pref.Folder),480,height);
         var root=new DockPanel{Margin=new Thickness(22,16,22,18)};
         var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,12,0,0)};
         buttons.Children.Add(new Button{Content="Отмена",IsCancel=true,Margin=new Thickness(0,0,8,0)});

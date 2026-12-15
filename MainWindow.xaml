@@ -154,33 +154,48 @@
   <Grid.RowDefinitions><RowDefinition Height="62"/><RowDefinition/><RowDefinition Height="28"/></Grid.RowDefinitions>
   <Grid x:Name="WindowBar" Background="Transparent" SizeChanged="WindowBarResized">
    <Grid.ColumnDefinitions>
-    <ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+    <ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="78"/>
+    <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
    </Grid.ColumnDefinitions>
    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="17,0,0,0">
     <Image Source="Assets/vibe.png" Width="28" Height="28" SnapsToDevicePixels="True" RenderOptions.BitmapScalingMode="HighQuality"/>
-    <TextBlock Text="VibeCoder" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" FontSize="17" Margin="10,0,19,0"/>
-    <Border BorderBrush="{DynamicResource Edge}" BorderThickness="1,0,0,0" Margin="1,8,12,8"/>
-    <StackPanel x:Name="AgentTools" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
+    <TextBlock x:Name="BrandLabel" Text="VibeCoder" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" FontSize="17" Margin="10,0,19,0"/>
+   </StackPanel>
+   <Grid Grid.Column="1" x:Name="ProjectArea" SizeChanged="ProjectAreaResized">
+   <DockPanel x:Name="ProjectBar" VerticalAlignment="Center" HorizontalAlignment="Left"
+              Margin="9,0,0,0" WindowChrome.IsHitTestVisibleInChrome="True">
+    <Button x:Name="AddProjectButton" DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" FontSize="14" Padding="9,8"
+            Content="&#xE710;" Click="AddProject" ToolTip="Открыть папку проекта · Ctrl+Shift+O" AutomationProperties.Name="Открыть проект"/>
+    <Button x:Name="ProjectMenuButton" DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" FontSize="12" Padding="8,8"
+            Content="&#xE70D;" Click="Projects" ToolTip="Открытые и недавние проекты" AutomationProperties.Name="Список проектов"/>
+    <ScrollViewer x:Name="ProjectScroll" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Hidden" Focusable="False"
+                  PreviewMouseWheel="ScrollProjects" CanContentScroll="False">
+     <StackPanel x:Name="ProjectTabs" Orientation="Horizontal" VerticalAlignment="Center" AutomationProperties.Name="Открытые проекты"/>
+    </ScrollViewer>
+   </DockPanel>
+   </Grid>
+   <Border x:Name="DragArea" Grid.Column="2" Background="Transparent"/>
+   <StackPanel x:Name="AgentTools" Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
      <Button Style="{StaticResource Tool}" Click="Launch" Tag="Codex" ToolTip="Новый диалог Codex · Ctrl+1" AutomationProperties.Name="Codex"><StackPanel Orientation="Horizontal"><Image Source="Assets/codex.png" Width="21"/><TextBlock x:Name="CodexLabel" Margin="7,0,0,0" Text="Codex"/></StackPanel></Button>
      <Button Style="{StaticResource Tool}" Click="Launch" Tag="Claude" ToolTip="Новый диалог Claude · Ctrl+2" AutomationProperties.Name="Claude"><StackPanel Orientation="Horizontal"><Image Source="Assets/claude.png" Width="21"/><TextBlock x:Name="ClaudeLabel" Margin="7,0,0,0" Text="Claude"/></StackPanel></Button>
      <Button Style="{StaticResource Tool}" Click="Launch" Tag="Kimi" ToolTip="Новый диалог Kimi · Ctrl+3" AutomationProperties.Name="Kimi"><StackPanel Orientation="Horizontal"><Border Background="White" CornerRadius="5" Padding="2"><Image Source="Assets/kimi.png" Width="17"/></Border><TextBlock x:Name="KimiLabel" Margin="7,0,0,0" Text="Kimi"/></StackPanel></Button>
-     <Button Style="{StaticResource Tool}" Content="＋  Заметка" Click="NewNote" ToolTip="Создать заметку · Ctrl+N"/>
-    </StackPanel>
+     <Button Style="{StaticResource Tool}" Click="NewNote" ToolTip="Создать заметку · Ctrl+N" AutomationProperties.Name="Новая заметка">
+      <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons" FontSize="16" Text="&#xE70F;"/><TextBlock x:Name="NoteLabel" Text="  Заметка"/></StackPanel>
+     </Button>
    </StackPanel>
-   <Border x:Name="DragArea" Grid.Column="1" Background="Transparent"/>
-   <StackPanel x:Name="WorkspaceTools" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
+   <StackPanel x:Name="WorkspaceTools" Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
     <Button Click="Monitor" ToolTip="Диспетчер агентов · Ctrl+M"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE9D9;" FontSize="16"/><TextBlock x:Name="Count" Text="  Агенты"/></StackPanel></Button>
-    <Button Click="Layouts" ToolTip="Раскладки и управление вкладками"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE8A9;" FontSize="16"/><TextBlock Text="  Раскладка"/></StackPanel></Button>
+    <Button x:Name="LayoutsButton" Click="Layouts" ToolTip="Раскладки и управление вкладками"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE8A9;" FontSize="16"/><TextBlock x:Name="LayoutLabel" Text="  Раскладка"/></StackPanel></Button>
     <Button FontFamily="Segoe Fluent Icons" FontSize="17" Content="&#xE713;" Click="Configure" ToolTip="Настройки"/>
    </StackPanel>
-   <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,8,0">
+   <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,8,0">
     <Border Width="1" Background="{DynamicResource Edge}" Margin="0,7,8,7"/>
     <Button x:Name="MinimizeWindowButton" Style="{StaticResource WindowButton}" Content="&#xE921;" ToolTip="Свернуть" Click="MinimizeWindow"/>
     <Button x:Name="MaximizeWindowButton" Style="{StaticResource MaximizeButton}" Click="ToggleMaximized"/>
     <Button x:Name="CloseWindowButton" Style="{StaticResource CloseButton}" Content="&#xE8BB;" ToolTip="Закрыть" Click="CloseWindow"/>
    </StackPanel>
   </Grid>
-  <Grid Grid.Row="1" Margin="0,0,9,0">
+  <Grid x:Name="Workspace" Grid.Row="1" Margin="0,0,9,0">
    <Grid.ColumnDefinitions><ColumnDefinition Width="62"/><ColumnDefinition x:Name="Sidebar" Width="252" MinWidth="205" MaxWidth="440"/><ColumnDefinition x:Name="Gutter" Width="7"/><ColumnDefinition/></Grid.ColumnDefinitions>
    <DockPanel Margin="9,2,9,0">
     <Button x:Name="Fold" Height="41" DockPanel.Dock="Top" Click="ToggleSidebar" FontFamily="Segoe Fluent Icons" FontSize="17" Foreground="{DynamicResource Muted}" Content="&#xE700;" ToolTip="Свернуть или развернуть список · Ctrl+B"/>
@@ -190,13 +205,7 @@
    </DockPanel>
    <Border x:Name="SidebarBody" Grid.Column="1" CornerRadius="14" Background="{DynamicResource Top}" Padding="11,11,11,9">
     <DockPanel>
-     <Button DockPanel.Dock="Top" Click="Projects" HorizontalContentAlignment="Stretch" Padding="8,6" ToolTip="Выбрать проект">
-       <DockPanel><TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE838;" Foreground="{DynamicResource Muted}" FontSize="16" Margin="0,0,10,0"/>
-        <TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="Segoe Fluent Icons" FontSize="11" Foreground="{DynamicResource Muted}"/>
-        <TextBlock x:Name="ProjectTitle" FontSize="14" FontWeight="Medium" Foreground="{DynamicResource Ink}" TextTrimming="CharacterEllipsis"/>
-       </DockPanel>
-     </Button>
-     <DockPanel DockPanel.Dock="Top" Margin="9,13,0,9">
+     <DockPanel DockPanel.Dock="Top" Margin="9,1,0,9">
       <Button x:Name="CategoryAction" DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" FontSize="15" Padding="9,7" Click="CategoryCommand"/>
       <Button x:Name="ChatGroupsButton" DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" FontSize="13" Padding="6,7"
               Click="ToggleChatGroups" Visibility="Collapsed" Foreground="{DynamicResource Muted}"/>
@@ -222,7 +231,7 @@
        </DockPanel>
      </Border>
      <WrapPanel x:Name="HistoryBar" DockPanel.Dock="Top" Visibility="Collapsed" Margin="4,0,0,10">
-      <CheckBox x:Name="AllChats" Content="Все проекты" Click="HistoryScopeChanged" VerticalAlignment="Center" FontSize="13" Margin="1,3,9,3"/>
+      <Button x:Name="BackToChats" Content="‹  К проекту" Click="ProjectChats" Foreground="{DynamicResource Brand}" Visibility="Collapsed" Padding="7,5"/>
       <ComboBox x:Name="ChatAgent" Width="108" ToolTip="Агент" SelectionChanged="HistoryScopeChanged" Margin="0,2,0,2"/>
      </WrapPanel>
      <DockPanel x:Name="JiraBar" DockPanel.Dock="Top" Visibility="Collapsed" Margin="1,0,1,10">
@@ -255,6 +264,14 @@
    <GridSplitter x:Name="Divider" Grid.Column="2" Background="Transparent" HorizontalAlignment="Stretch" ResizeBehavior="PreviousAndNext"/>
    <ad:DockingManager Grid.Column="3" x:Name="Dock" Background="{DynamicResource Rail}" DocumentPaneControlStyle="{StaticResource Pane}"
                       DocumentTitleTemplate="{StaticResource TabLabel}" AllowMixedOrientation="True" ActiveContentChanged="ActiveChanged"/>
+  </Grid>
+  <Grid Grid.Row="1" x:Name="StartProjects" Visibility="Collapsed">
+   <StackPanel MaxWidth="530" VerticalAlignment="Center" Margin="20">
+    <Image Source="Assets/vibe.png" Width="54" Height="54" RenderOptions.BitmapScalingMode="HighQuality"/>
+    <TextBlock Text="Выберите проект" HorizontalAlignment="Center" FontSize="22" FontWeight="SemiBold" Margin="0,14"/>
+    <Button Style="{StaticResource Solid}" Click="AddProject" Content="Открыть папку…" HorizontalAlignment="Center" Margin="0,0,0,16"/>
+    <StackPanel x:Name="RecentProjects"/>
+   </StackPanel>
   </Grid>
   <DockPanel Grid.Row="2" Margin="18,0,16,0">
     <Button x:Name="AboutButton" DockPanel.Dock="Right" Click="ShowAbout" ToolTip="О программе VibeCoder"

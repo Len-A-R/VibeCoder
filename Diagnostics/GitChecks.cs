@@ -157,8 +157,7 @@ internal static partial class SelfTest
         w.SelectCategory("git",false);
         await Expect(()=>Node("changes")==null&&Label("В выбранной папке нет репозитория Git."),
             "Git project switch discards previous results and shows non-repository message");
-        w.SelectCategory("folders",false);
-        Check(w.GitButton.IsVisible,"Git overview remains available under projects");
+        Check(w.GitButton.IsVisible,"Git overview remains available under version control");
     }
 
     static async Task LongGitHistory(string root,CancellationToken cancel)

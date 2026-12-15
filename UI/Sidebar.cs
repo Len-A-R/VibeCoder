@@ -16,7 +16,6 @@ public partial class MainWindow
         ("jira","Задачи Jira","M10,4 H6 Q3,4 3,7 V18 Q3,21 6,21 H17 Q20,21 20,18 V12 M7,11 L11,15 L21,4"),
         ("star","Избранное","M12,2 L15,8.5 L22,9.3 L16.8,14 L18.2,21 L12,17.4 L5.8,21 L7.2,14 L2,9.3 L9,8.5 Z"),
         ("busy","В работе","M2,12 H7 L10,4 L14,20 L17,12 H22"),
-        ("folders","Проекты","M2,7 Q2,5 4,5 H9 L11,7 H20 Q22,7 22,9 V18 Q22,20 20,20 H4 Q2,20 2,18 Z M2,10 H22"),
         ("search","Общий поиск","M17,10 A7,7 0 1 1 3,10 A7,7 0 1 1 17,10 M15,15 L21,21")
     ];
     readonly Dictionary<string,Button> categories=[];
@@ -24,7 +23,6 @@ public partial class MainWindow
     {
         if(!Sections.Any(x=>x.Id==Pref.Category))Pref.Category="chats";
         Pref.ChatGroups=new(Pref.ChatGroups,StringComparer.OrdinalIgnoreCase);
-        AllChats.IsChecked=Pref.AllChatProjects;
         ChatAgent.ItemsSource=new string[]{"Все агенты","Codex","Claude","Kimi"};
         ChatAgent.SelectedIndex=0;
         foreach(var (id,title,geometry) in Sections)
@@ -63,7 +61,8 @@ public partial class MainWindow
     internal void SelectCategory(string id,bool toggle=true)
     {
         if(!categories.ContainsKey(id))return;
-        if(toggle&&Pref.Category==id&&!Pref.RailHidden){ToggleSidebar(this,new());return;}
+        if(toggle&&Pref.Category==id&&!Pref.RailHidden&&!allHistory){ToggleSidebar(this,new());return;}
+        allHistory=false;
         Pref.Category=id;
         if(Pref.RailHidden){Pref.RailHidden=false;SetSidebar();}
         Search.Clear();ListScroll.ScrollToHome();
@@ -101,7 +100,6 @@ public partial class MainWindow
             case "results":PickResult();break;
             case "jira":SyncJira(JiraButton,e);break;
             case "busy":Monitor(sender,e);break;
-            case "folders":PickProject();break;
             case "files":RefreshExplorer();break;
             case "git":
                 RefreshGitList();
@@ -118,6 +116,8 @@ public partial class MainWindow
         TrayIcon?.Update(active,waiting);
         Count.Text=active==0?"  Агенты":$"  Агенты  ·  {active}";
         if(open.TryGetValue("monitor",out var watch)&&watch.Content is FrameworkElement element)PopulateMonitor((StackPanel)element.Tag);
+        UpdateProjectStatus();
+        if(!HasProject)return;
         var cat=Pref.Category;
         foreach(var (key,b) in categories)
         {
@@ -132,7 +132,7 @@ public partial class MainWindow
         Placeholder.Text=cat=="search"?"Во всех проектах":cat=="jira"?"Ключ или текст задачи":"Поиск по списку";
         JiraBar.Visibility=cat=="jira"?Visibility.Visible:Visibility.Collapsed;
         HistoryBar.Visibility=cat=="chats"?Visibility.Visible:Visibility.Collapsed;
-        ChatGroupsButton.Visibility=HistoryBar.Visibility;
+        BackToChats.Visibility=ChatGroupsButton.Visibility=cat=="chats"&&allHistory?Visibility.Visible:Visibility.Collapsed;
         ExplorerTree.Visibility=cat=="files"?Visibility.Visible:Visibility.Collapsed;
         CollapseFiles.Visibility=cat=="files"?Visibility.Visible:Visibility.Collapsed;
         GitTree.Visibility=cat=="git"?Visibility.Visible:Visibility.Collapsed;
@@ -144,7 +144,7 @@ public partial class MainWindow
         JiraButton.Visibility=cat=="jira"?Visibility.Visible:Visibility.Collapsed;
         ImportButton.Visibility=cat=="chats"?Visibility.Visible:Visibility.Collapsed;
         LibraryButton.Visibility=cat=="notes"?Visibility.Visible:Visibility.Collapsed;
-        GitButton.Visibility=cat is "folders" or "git"?Visibility.Visible:Visibility.Collapsed;
+        GitButton.Visibility=cat=="git"?Visibility.Visible:Visibility.Collapsed;
         GitButton.Content="Локальные изменения";
         GitButton.ToolTip="Показать изменения во всём репозитории";
         CategoryAction.Visibility=cat is "star" or "search"?Visibility.Collapsed:Visibility.Visible;
@@ -152,7 +152,7 @@ public partial class MainWindow
         {
             "chats"=>("\uE710","Новый диалог"),"notes"=>("\uE710","Новая заметка"),"jira"=>("\uE72C","Обновить Jira"),
             "files"=>("\uE72C","Обновить дерево"),"git"=>("\uE72C","Обновить дерево и граф Git"),
-            "results"=>("\uE8B7","Открыть результат · Ctrl+O"),"folders"=>("\uE8B7","Открыть папку"),_=>("\uE8A7","Диспетчер агентов")
+            "results"=>("\uE8B7","Открыть результат · Ctrl+O"),_=>("\uE8A7","Диспетчер агентов")
         };
         Navigation.Children.Clear();
         var term=Search.Text.Trim();
@@ -160,16 +160,11 @@ public partial class MainWindow
         StopExplorer();
         if(cat=="git"){ShowGitList(term);return;}
         if(cat=="jira")ShowJiraList(term);
-        else if(cat=="folders")
-        {
-            foreach(var path in Pref.Projects.Where(x=>x.Contains(term,StringComparison.OrdinalIgnoreCase)))
-                Navigation.Children.Add(Row(new DirectoryInfo(path).Name,path,Text("\uE8B7",16,"Muted"),path==Pref.Folder,()=>Switch(path),path));
-        }
         else
         {
             IEnumerable<PageState> docs=cat switch
             {
-                "chats"=>Pages.Where(x=>x.Kind==Kind.Chat&&
+                "chats"=>(allHistory?Pages:ProjectPages).Where(x=>x.Kind==Kind.Chat&&
                     (ChatAgent.SelectedIndex<=0||x.Agent==ChatAgent.SelectedItem as string)),
                 "notes"=>ProjectPages.Where(x=>x.Kind==Kind.Note),
                 "results"=>ProjectPages.Where(x=>x.Kind==Kind.Result),
@@ -185,8 +180,12 @@ public partial class MainWindow
             }
             docs=docs.OrderByDescending(x=>x.Waiting).ThenByDescending(x=>x.Updated);
             var items=docs.ToList();
-            if(cat=="chats")ShowChatGroups(items,term);
-            else foreach(var d in items)Navigation.Children.Add(DocumentRow(d));
+            if(cat=="chats"&&allHistory)ShowChatGroups(items,term);
+            else
+            {
+                if(cat=="chats")ListTitle.Text="Диалоги  ·  "+items.Count;
+                foreach(var d in items)Navigation.Children.Add(DocumentRow(d));
+            }
         }
         if(Navigation.Children.Count==0)
         {

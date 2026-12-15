@@ -39,7 +39,7 @@ public partial class MainWindow
 
     bool IsChatGroupOpen(string folder)=>chatQuery!=""
         ? searchGroups.GetValueOrDefault(folder,true)
-        : Pref.ChatGroups.GetValueOrDefault(folder,AllChats.IsChecked!=true||visibleChatFolders.Length==1);
+        : Pref.ChatGroups.GetValueOrDefault(folder,visibleChatFolders.Length==1||FolderComparer.Equals(folder,Pref.Folder));
 
     void SetChatGroups(IEnumerable<string> folders,bool expand)
     {
@@ -65,13 +65,12 @@ public partial class MainWindow
         }
         var active=LocalHistory.Normalize(Pref.Folder);
         var groups=chats.GroupBy(d=>LocalHistory.Normalize(d.Folder),FolderComparer)
-            .Where(g=>AllChats.IsChecked==true||FolderComparer.Equals(g.Key,active))
             .OrderByDescending(g=>FolderComparer.Equals(g.Key,active))
             .ThenByDescending(g=>g.Any(d=>d.Waiting))
             .ThenByDescending(g=>g.Max(d=>d.Updated))
             .ThenBy(g=>g.Key,FolderComparer).ToArray();
         visibleChatFolders=groups.Select(g=>g.Key).ToArray();
-        ListTitle.Text="Диалоги  ·  "+groups.Sum(g=>g.Count());
+        ListTitle.Text="Вся история  ·  "+groups.Sum(g=>g.Count());
         var parentHints=ParentHints(visibleChatFolders);
         var collapse=groups.Length!=0&&visibleChatFolders.All(IsChatGroupOpen);
         ChatGroupsButton.IsEnabled=groups.Length!=0;

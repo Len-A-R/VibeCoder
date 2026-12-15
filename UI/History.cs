@@ -4,17 +4,18 @@ namespace VibeCoder;
 
 public partial class MainWindow
 {
-    bool importing;
+    bool importing,allHistory;
+
+    internal void ShowAllHistory()
+    {
+        SelectCategory("chats",false);
+        allHistory=true;UpdateNav();
+    }
+    void ProjectChats(object sender,RoutedEventArgs e)=>SelectCategory("chats",false);
 
     void HistoryScopeChanged(object sender,RoutedEventArgs e)
     {
         if(!IsLoaded)return;
-        if(sender==AllChats)
-        {
-            Pref.AllChatProjects=AllChats.IsChecked==true;
-            if(!Pref.AllChatProjects)Pref.ChatGroups[LocalHistory.Normalize(Pref.Folder)]=true;
-            timer.Start();
-        }
         ListScroll.ScrollToHome();
         QueueNav();
     }
@@ -22,6 +23,8 @@ public partial class MainWindow
     void HistoryMenu(object sender,RoutedEventArgs e)
     {
         Popup(ImportButton,[
+            ("Диалоги всех проектов",ShowAllHistory),
+            ("-",()=>{}),
             ("Загрузить новые диалоги всех проектов",()=>_=ImportLocalHistory()),
             ("Выбрать сеанс Codex в этом проекте…",()=>ImportCodex(ImportButton,new()))
         ]);
@@ -46,8 +49,7 @@ public partial class MainWindow
             var count=MergeHistory(report.Chats);
             if(count>0)
             {
-                Pref.AllChatProjects=true;AllChats.IsChecked=true;ChatAgent.SelectedIndex=0;
-                SelectCategory("chats",false);
+                ChatAgent.SelectedIndex=0;ShowAllHistory();
             }
             Info($"Загружено диалогов: {count}  ·  "+report.Summary);
         }

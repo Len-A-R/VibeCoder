@@ -75,18 +75,17 @@ internal static partial class SelfTest
         var again=LocalHistory.Scan(dir,report.Chats.Select(x=>x.Agent+"/"+x.Session),CancellationToken.None);
         Check(again.Chats.Count==0&&again.Existing==4,"skip known source sessions");
         Check(w.Db.Search("фильтры").Contains(report.Chats.Single(x=>x.Session==claude).Id)&&w.Pref.Projects.Contains(other),"imported text indexed and projects registered");
-        w.AllChats.IsChecked=false;
         w.SelectCategory("chats",false);
         List<Button> Headers()=>w.Navigation.Children.OfType<Button>().Where(b=>b.Tag is string).ToList();
         List<PageState> Visible()=>w.Navigation.Children.OfType<Button>().Select(x=>x.Tag).OfType<PageState>().ToList();
         Button Group(string path)=>Headers().Single(b=>string.Equals(b.Tag as string,path,StringComparison.OrdinalIgnoreCase));
         void Press(Button b)=>b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Check(Headers().Count==1&&Visible().Count==2,"current project group");
+        Check(Headers().Count==0&&Visible().Count==2,"current project dialogs only");
+        w.ShowAllHistory();await Layout();
         Press(Group(root));await Layout();
-        Check(Visible().Count==0&&Headers().Count==1,"project header collapses its dialogs");
+        Check(Visible().Count==0&&Headers().Count>=3,"project header collapses its dialogs");
         Press(Group(root));await Layout();
         Check(Visible().Count==2,"project header expands its dialogs");
-        w.AllChats.IsChecked=true;w.AllChats.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Layout();
         Check(Headers().Count>=3&&Visible().Contains(imported),"all projects grouped with current project first");
         Press(w.ChatGroupsButton);await Layout();
         Check(Visible().Count==w.Pages.Count(x=>x.Kind==Kind.Chat),"expand all visible projects");
@@ -103,20 +102,19 @@ internal static partial class SelfTest
         Press(Group(root));await Layout();
         w.Flush();
         var saved=JsonSerializer.Deserialize<Preferences>(w.Db.Get("settings")!)!;
-        Check(saved.AllChatProjects&&saved.ChatGroups[root]&&saved.ChatGroups[other]&&!saved.ChatGroups[Path.Combine(root,"missing")],
-            "per-project expansion and all-projects scope saved");
+        Check(saved.ChatGroups[root]&&saved.ChatGroups[other]&&!saved.ChatGroups[Path.Combine(root,"missing")],
+            "per-project expansion saved");
         var sibling=Path.Combine(dir,"other","Workspace");
         var extra=w.Add(new PageState{Kind=Kind.Chat,Title="Другой проект",Agent="Codex",Folder=sibling});
         var same=w.Add(new PageState{Kind=Kind.Chat,Title="Проверка регистра пути",Agent="Claude",Folder=root.ToUpperInvariant()+Path.DirectorySeparatorChar});
         await Layout();
         Check(Group(root)!=Group(sibling)&&Visible().Contains(same)&&!Visible().Contains(extra),"different parents stay separate and path casing is ignored");
         Check(Descendants<TextBlock>(Group(sibling)).Any(label=>label.Text=="other"),"matching leaf names show distinct parent labels");
-        w.SelectCategory("notes",false);w.SelectCategory("chats",false);await Layout();
+        w.SelectCategory("notes",false);w.ShowAllHistory();await Layout();
         Check(Visible().Contains(imported)&&!Visible().Contains(extra),"switching categories preserves group state");
         await Capture(w,"chat-projects");
-        w.AllChats.IsChecked=false;w.AllChats.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Layout();
-        Check(Visible().Contains(same)&&Headers().Count==1,"project-only mode shares the same path rules");
-        Press(Group(root));await Layout();
+        Press(w.BackToChats);await Layout();
+        Check(Visible().Contains(same)&&!Visible().Contains(extra)&&Headers().Count==0,"project-only mode shares the same path rules");
         var added=w.Chat("Codex",direct:true);await Layout();
         Check(Visible().Contains(added),"new chat reveals its collapsed project");
         w.Open(imported);await Layout();

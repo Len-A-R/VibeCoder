@@ -8,7 +8,7 @@ public partial class MainWindow
     sealed record ProjectView(string Active,string Category,double Rail,bool Hidden,string Filter,int Agent,
         GitTarget? GraphTarget,Dictionary<string,bool> GitFolders,GitPanel.DraftState? GitDraft);
 
-    static bool SameFolder(string a,string b)=>FolderComparer.Equals(LocalHistory.Normalize(a),LocalHistory.Normalize(b));
+    internal static bool SameFolder(string a,string b)=>FolderComparer.Equals(a,b)||FolderComparer.Equals(LocalHistory.Normalize(a),LocalHistory.Normalize(b));
     string ProjectViewKey=>"project-view/"+Pref.Folder.ToUpperInvariant();
 
     void SaveProject()
@@ -27,6 +27,13 @@ public partial class MainWindow
     void LoadProject(bool startup=false)
     {
         StopExplorer();StopGitList();
+        allHistory=false;
+        SetProjectVisibility();
+        if(!HasProject)
+        {
+            autoFetch.Stop();open.Clear();Dock.Layout=new AvalonDock.Layout.LayoutRoot();
+            Pref.Active="";RenderProjects();UpdateNav();return;
+        }
         var view=Db.Get(ProjectViewKey) is {} json?JsonSerializer.Deserialize<ProjectView>(json):null;
         var active=view?.Active??(startup?Pref.Active:"");
         var section=view?.Category??(startup?Pref.Category:"chats");
