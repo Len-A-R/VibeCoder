@@ -13,7 +13,7 @@ public partial class MainWindow
         internal TreeMenu(MainWindow host,Action<TreeMenu> fill)
         {
             this.host=host;this.fill=fill;folder=host.Pref.Folder;
-            Template=(ControlTemplate)host.FindResource("GitMenuSurface");
+            SetResourceReference(StyleProperty,typeof(ContextMenu));
             MaxHeight=SystemParameters.WorkArea.Height*.94;
         }
         internal void Populate()
@@ -23,7 +23,7 @@ public partial class MainWindow
         }
         internal void Entry(string label,Action click,bool enabled=true,string shortcut="",bool check=false)
         {
-            var item=new MenuItem{Header=label,Style=(Style)host.FindResource("GitMenuItem"),InputGestureText=shortcut,
+            var item=new MenuItem{Header=label,HeaderTemplate=MenuLabel,InputGestureText=shortcut,
                 IsChecked=check,IsEnabled=enabled&&!host.GitRunning};
             item.Click+=(_,_)=>{
                 if(folder!=host.Pref.Folder||host.stopping||host.GitRunning)return;
@@ -34,7 +34,7 @@ public partial class MainWindow
         }
         internal void Command(string label,Func<string,CancellationToken,Task<bool>> execute,bool enabled=true,string shortcut="",bool changes=true)
             =>Entry(label,()=>host.RunRepository(label.TrimEnd('…'),execute,changes:changes),enabled,shortcut);
-        internal void Line()=>Items.Add(new Separator{Background=Paint("Edge"),Margin=new Thickness(6,3,6,3)});
+        internal void Line()=>Items.Add(new Separator());
         internal void Shortcut(KeyEventArgs e)
         {
             if(e.Handled||e.IsRepeat||e.Key is not (Key.F2 or Key.Delete or Key.C or Key.B or Key.L or Key.T or Key.F))return;

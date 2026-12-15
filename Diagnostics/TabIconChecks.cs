@@ -39,6 +39,7 @@ internal static partial class SelfTest
         var menu=w.TabMenu();
         Check(menu.Items.Count==pages.Count&&menu.Items.OfType<MenuItem>().All(item=>item.Icon is Image img&&icons.Contains(img.Source)),
             "tab menu reuses the same icons");
+        MenuChecks(w,menu,"light");
         var noteTab=Tabs().Single(x=>x.ContentId==note.Id);
         var original=noteTab.IconSource;
         note.Title="План работы";
@@ -52,6 +53,7 @@ internal static partial class SelfTest
         Check(Tabs().Length==pages.Count&&Tabs().All(x=>x.IconSource!=null)&&Tabs().Single(x=>x.ContentId==note.Id).IconSource!=original,
             "all icons restored in dark theme");
         await Capture(w,"tab-icons-dark");
+        MenuChecks(w,w.TabMenu(),"dark");
         var results=new[]{"html","pdf","javascript","chart","mermaid","mp3","mp4","markdown","png","other"}
             .Select(f=>Create(Kind.Result,f,"",f)).ToList();
         w.Arrange([w.Lookup("home")!,..results],false);

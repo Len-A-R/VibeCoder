@@ -80,12 +80,12 @@ public partial class MainWindow
 
     internal ContextMenu TabMenu()
     {
-        var menu=new ContextMenu{MaxHeight=520};
+        var menu=new ContextMenu{MaxHeight=520,VerticalOffset=4};
         foreach(var (id,tab) in open)
         {
             if(Lookup(id) is not {} page)continue;
             var title=page.Kind==Kind.Issue?page.Ticket+" · "+page.Title:page.Title;
-            var item=new MenuItem{Header=title.Replace("_","__"),ToolTip=tab.ToolTip,
+            var item=new MenuItem{Header=title,HeaderTemplate=MenuLabel,ToolTip=tab.ToolTip,
                 Icon=new Image{Source=tab.IconSource,Width=16,Height=16}};
             item.Click+=(_,_)=>Open(page);
             menu.Items.Add(item);

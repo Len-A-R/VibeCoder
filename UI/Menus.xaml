@@ -1,0 +1,87 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:dock="clr-namespace:AvalonDock.Controls;assembly=AvalonDock">
+  <Style TargetType="Border" x:Key="MenuFrame">
+    <Setter Property="Background" Value="{DynamicResource Paper}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource Edge}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="9"/>
+    <Setter Property="Padding" Value="4"/>
+    <Setter Property="SnapsToDevicePixels" Value="True"/>
+  </Style>
+  <ControlTemplate x:Key="MenuSurface" TargetType="ContextMenu">
+    <Border x:Name="Surface" Style="{StaticResource MenuFrame}">
+      <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+      </ScrollViewer>
+    </Border>
+  </ControlTemplate>
+  <Style TargetType="ContextMenu">
+    <Setter Property="OverridesDefaultStyle" Value="True"/>
+    <Setter Property="Template" Value="{StaticResource MenuSurface}"/>
+    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+    <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="UseLayoutRounding" Value="True"/>
+    <Setter Property="MinWidth" Value="148"/>
+  </Style>
+  <Style TargetType="dock:ContextMenuEx" BasedOn="{StaticResource {x:Type ContextMenu}}"/>
+
+  <!-- File names, branch names and tab titles are literal text, including underscores. -->
+  <DataTemplate x:Key="MenuLabel">
+    <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" MaxWidth="495"/>
+  </DataTemplate>
+  <ControlTemplate x:Key="MenuRow" TargetType="MenuItem">
+    <Grid>
+      <Border x:Name="Row" Background="Transparent" Padding="6,5,11,5" CornerRadius="5" MinHeight="28">
+        <DockPanel>
+          <Path x:Name="Arrow" DockPanel.Dock="Right" Data="M1,1 L5,5 L1,9" Stroke="{DynamicResource Muted}"
+                StrokeThickness="1.4" StrokeLineJoin="Round" Margin="14,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+          <TextBlock x:Name="Gesture" DockPanel.Dock="Right" Text="{TemplateBinding InputGestureText}"
+                     Foreground="{DynamicResource Muted}" FontSize="11.5" Margin="18,0,0,0" VerticalAlignment="Center"/>
+          <Grid DockPanel.Dock="Left" Width="18" Margin="0,0,8,0">
+            <ContentPresenter x:Name="Icon" ContentSource="Icon" HorizontalAlignment="Center" VerticalAlignment="Center"
+                              RenderOptions.BitmapScalingMode="HighQuality"/>
+            <Path x:Name="Mark" Data="M1,6 L5,10 L13,2" Stroke="{DynamicResource Brand}" StrokeThickness="1.7"
+                  StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                  VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed"/>
+          </Grid>
+          <ContentPresenter x:Name="Header" ContentSource="Header" RecognizesAccessKey="True"
+                            VerticalAlignment="Center" HorizontalAlignment="Left" MaxWidth="495"/>
+        </DockPanel>
+      </Border>
+      <Popup x:Name="PART_Popup" Placement="Right" PlacementTarget="{Binding ElementName=Row}"
+             AllowsTransparency="True" Focusable="False" IsOpen="{Binding IsSubmenuOpen,RelativeSource={RelativeSource TemplatedParent}}">
+        <Border Style="{StaticResource MenuFrame}" MinWidth="148">
+          <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+          </ScrollViewer>
+        </Border>
+      </Popup>
+    </Grid>
+    <ControlTemplate.Triggers>
+      <Trigger Property="InputGestureText" Value=""><Setter TargetName="Gesture" Property="Visibility" Value="Collapsed"/></Trigger>
+      <Trigger Property="HasItems" Value="True"><Setter TargetName="Arrow" Property="Visibility" Value="Visible"/></Trigger>
+      <Trigger Property="IsChecked" Value="True">
+        <Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/>
+        <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
+      </Trigger>
+      <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Tint}"/></Trigger>
+      <Trigger Property="IsSubmenuOpen" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Tint}"/></Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Row" Property="Opacity" Value=".48"/></Trigger>
+    </ControlTemplate.Triggers>
+  </ControlTemplate>
+  <Style TargetType="MenuItem">
+    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="Template" Value="{StaticResource MenuRow}"/>
+  </Style>
+  <Style TargetType="dock:MenuItemEx" BasedOn="{StaticResource {x:Type MenuItem}}"/>
+  <Style TargetType="Separator" x:Key="{x:Static MenuItem.SeparatorStyleKey}">
+    <Setter Property="Template">
+      <Setter.Value><ControlTemplate TargetType="Separator">
+        <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Edge}" Margin="5,4"/>
+      </ControlTemplate></Setter.Value>
+    </Setter>
+  </Style>
+</ResourceDictionary>

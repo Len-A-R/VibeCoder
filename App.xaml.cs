@@ -33,6 +33,8 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        EventManager.RegisterClassHandler(typeof(ContextMenu),ContextMenu.OpenedEvent,
+            new RoutedEventHandler(StyleEditorMenu));
         if(e.Args.Length==2&&e.Args[0] is "--git-sequence-editor" or "--git-message-editor")
         {GitRebaseEditor.Start(this,e.Args);return;}
         bool testing=e.Args.Contains("--self-test");
@@ -67,5 +69,15 @@ public partial class App : Application
             Shutdown(1);
         }
     }
+    // The built-in text editor uses derived menu types, outside WPF's exact-type implicit style lookup.
+    static void StyleEditorMenu(object sender,RoutedEventArgs e)
+    {
+        var menu=(ContextMenu)sender;
+        if(menu.GetType()==typeof(ContextMenu)||menu.GetType().Assembly!=typeof(ContextMenu).Assembly)return;
+        menu.SetResourceReference(FrameworkElement.StyleProperty,typeof(ContextMenu));
+        foreach(var item in menu.Items.OfType<MenuItem>())
+            if(item.Style==null)item.SetResourceReference(FrameworkElement.StyleProperty,typeof(MenuItem));
+    }
+
     static void ConsoleTest(Exception e)=>File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"test-error.txt"),e.ToString());
 }

@@ -12,6 +12,7 @@ namespace VibeCoder;
 internal static class Views
 {
     internal static Brush Paint(string name)=>(Brush)Application.Current.FindResource(name);
+    internal static DataTemplate MenuLabel=>(DataTemplate)Application.Current.FindResource("MenuLabel");
 
     internal static TextBlock Text(string text,double size=14,string color="Ink",bool bold=false)
     {
@@ -47,11 +48,11 @@ internal static class Views
     }
     internal static void Popup(Button target,IEnumerable<(string Label,Action Act)> items)
     {
-        var menu=new ContextMenu{PlacementTarget=target,Placement=PlacementMode.Bottom,MaxHeight=520};
+        var menu=new ContextMenu{PlacementTarget=target,Placement=PlacementMode.Bottom,VerticalOffset=4,MaxHeight=520};
         foreach(var (label,act) in items)
         {
             if(label=="-"){menu.Items.Add(new Separator());continue;}
-            var mi=new MenuItem{Header=label.Replace("_","__")};
+            var mi=new MenuItem{Header=label,HeaderTemplate=MenuLabel};
             mi.Click+=(_,_)=>act();
             menu.Items.Add(mi);
         }
