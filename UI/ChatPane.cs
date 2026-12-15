@@ -15,6 +15,9 @@ internal sealed class ChatPane : DockPanel
     readonly AccessPicker access;
     readonly StackPanel thread=new();
     readonly ScrollViewer scroll=new(){VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+    internal readonly QuestionRail Questions;
+    readonly Dictionary<int,Border> prompts=[];
+    int startIndex,endIndex,selected=-1;
     readonly TextBox draft=Box("",true);
     readonly TextBlock status=Text("",12,"Muted");
     readonly Button send;
@@ -96,11 +99,24 @@ internal sealed class ChatPane : DockPanel
         commands.Children.Add(controls);composer.Children.Add(commands);
         bottom.Children.Add(PanelBox(composer,"Paper",10));
         this.Place(bottom,System.Windows.Controls.Dock.Bottom);
-        scroll.Content=thread;thread.Margin=new Thickness(22,14,22,10);Children.Add(scroll);
+        scroll.Content=thread;
+        Questions=new QuestionRail(d,host.Db,host.Pref.Dark,JumpToQuestion);
+        var blur=new System.Windows.Media.Effects.BlurEffect{Radius=3.2};
+        blur.Freeze();
+        Questions.Card.IsVisibleChanged+=(_,_)=>scroll.Effect=Questions.Card.IsVisible?blur:null;
+        var conversation=new Grid();
+        conversation.Children.Add(scroll);conversation.Children.Add(Questions);
+        Children.Add(conversation);
+        scroll.ScrollChanged+=TrackQuestion;
+        Questions.MouseWheel+=(_,e)=>{
+            if(!e.Handled){scroll.ScrollToVerticalOffset(scroll.VerticalOffset-e.Delta);e.Handled=true;}
+        };
         renderTimer.Tick+=(_,_)=>{
             renderTimer.Stop();
             if(!d.Busy||!IsLoaded)return;
-            var nearEnd=scroll.VerticalOffset>=scroll.ScrollableHeight-70;
+            Questions.UpdateLive();
+            if(fromEnd!=0)return;
+            var nearEnd=selected<0&&scroll.VerticalOffset>=scroll.ScrollableHeight-70;
             stream.ShowMarkdown(d.Live);
             if(nearEnd)scroll.ScrollToEnd();
         };
@@ -113,6 +129,8 @@ internal sealed class ChatPane : DockPanel
     {
         d.PropertyChanged-=Changed;d.PropertyChanged+=Changed;
         d.History.CollectionChanged-=Append;d.History.CollectionChanged+=Append;
+        Questions.Rebuild();
+        if(selected>=0)fromEnd=Math.Max(0,d.History.Count-selected-PageSize);
         Render();State();
         if(!started&&!browsing){started=true;await Populate();}
     }
@@ -121,17 +139,74 @@ internal sealed class ChatPane : DockPanel
         renderTimer.Stop();
         d.PropertyChanged-=Changed;d.History.CollectionChanged-=Append;
     }
-    void Append(object? s,NotifyCollectionChangedEventArgs args){fromEnd=0;Render();}
+    void Append(object? s,NotifyCollectionChangedEventArgs args)
+    {
+        bool own=args.Action==NotifyCollectionChangedAction.Add&&args.NewItems!.OfType<Entry>().Any(x=>x.Role=="Вы");
+        if(own||args.Action==NotifyCollectionChangedAction.Reset){selected=-1;fromEnd=0;}
+        else if(fromEnd>0&&args.Action==NotifyCollectionChangedAction.Add)fromEnd+=args.NewItems!.Count;
+        else if(selected>=0)fromEnd=Math.Max(0,d.History.Count-selected-PageSize);
+        Questions.Rebuild();
+        Render(!own&&fromEnd>0?scroll.VerticalOffset:null);
+    }
+
+    void Page(int offset)
+    {
+        selected=-1;fromEnd=offset;Render();
+    }
+
+    void JumpToQuestion(int index)
+    {
+        if(index<0||index>=d.History.Count||d.History[index].Role!="Вы")return;
+        if(prompts.TryGetValue(selected,out var old))old.BorderBrush=Paint("Edge");
+        selected=index;
+        if(!prompts.ContainsKey(index)||endIndex<d.History.Count&&prompts.Keys.Last()==index&&d.History[endIndex].Role!="Вы")
+        {
+            // Start the window at this question so its reply follows even across a page boundary.
+            fromEnd=Math.Max(0,d.History.Count-index-PageSize);
+            Render();
+        }
+        else AlignQuestion();
+    }
+
+    double Offset(Border box)=>Math.Clamp(scroll.VerticalOffset+box.TranslatePoint(new Point(),scroll).Y-10,0,scroll.ScrollableHeight);
+    void AlignQuestion()
+    {
+        if(!prompts.TryGetValue(selected,out var box))return;
+        scroll.UpdateLayout();
+        box.BorderBrush=Paint("Brand");
+        scroll.ScrollToVerticalOffset(Offset(box));
+        Questions.Track(selected);
+    }
+
+    void TrackQuestion(object sender,ScrollChangedEventArgs e)
+    {
+        if(e.OriginalSource!=scroll||!IsLoaded)return;
+        if(prompts.TryGetValue(selected,out var chosen))
+        {
+            if(e.ExtentHeightChange!=0||e.ViewportHeightChange!=0||Math.Abs(scroll.VerticalOffset-Offset(chosen))<1.5)return;
+            chosen.BorderBrush=Paint("Edge");selected=-1;
+        }
+        int index=scroll.VerticalOffset<1?startIndex:startIndex-1;
+        bool bottom=scroll.VerticalOffset>=scroll.ScrollableHeight-1;
+        foreach(var (entry,box) in prompts)
+        {
+            if(!bottom&&box.TranslatePoint(new Point(),scroll).Y>32)break;
+            index=entry;
+        }
+        Questions.Track(index);
+    }
     void Changed(object? s,PropertyChangedEventArgs e)
     {
         if(e.PropertyName is "Busy" or "Activity" or "Usage" or "Status" or "Waiting" or "Attachment")State();
         if(e.PropertyName is "Access" or "Direct")access.Update(loading);
-        if(e.PropertyName is "Busy")Render();
+        if(e.PropertyName is "Busy")Render(fromEnd>0?scroll.VerticalOffset:null);
         if(e.PropertyName is "Live"&&d.Busy&&!renderTimer.IsEnabled)renderTimer.Start();
     }
-    void Render()
+    void Render(double? keepOffset=null)
     {
         thread.Children.Clear();
+        prompts.Clear();
+        thread.Margin=new Thickness(Questions.Count>0?39:22,14,22,10);
         if(d.History.Count==0)
         {
             var empty=new StackPanel{Margin=new Thickness(8,38,8,24),MaxWidth=550};
@@ -147,19 +222,21 @@ internal sealed class ChatPane : DockPanel
         }
         var displayed=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         int end=Math.Max(0,d.History.Count-fromEnd),start=Math.Max(0,end-PageSize);
+        startIndex=start;endIndex=end;
         if(d.History.Count>PageSize)
         {
             var pages=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,0,0,12)};
-            var prior=Btn("‹ Ранее",()=>{fromEnd+=PageSize;Render();});
+            var prior=Btn("‹ Ранее",()=>Page(fromEnd+PageSize));
             prior.IsEnabled=start>0;pages.Children.Add(prior);
             pages.Children.Add(Text($"{start+1}–{end} из {d.History.Count}",12,"Muted"));
-            var next=Btn("Позже ›",()=>{fromEnd=Math.Max(0,fromEnd-PageSize);Render();});
+            var next=Btn("Позже ›",()=>Page(Math.Max(0,fromEnd-PageSize)));
             next.IsEnabled=fromEnd>0;pages.Children.Add(next);
-            if(fromEnd>0)pages.Children.Add(Btn("К концу",()=>{fromEnd=0;Render();}));
+            if(fromEnd>0)pages.Children.Add(Btn("К концу",()=>Page(0)));
             thread.Children.Add(pages);
         }
-        foreach(var entry in d.History.Skip(start).Take(end-start))
+        for(int index=start;index<end;index++)
         {
+            var entry=d.History[index];
             if(entry.Role=="Вы")displayed.Clear();
             if(entry.Role=="Результат"&&entry.File is {} result)
             {
@@ -228,12 +305,16 @@ internal sealed class ChatPane : DockPanel
             if(me)
             {
                 var box=PanelBox(group,"Tint",12);box.Margin=new Thickness(26,5,0,16);
-                group.Margin=new Thickness(0);thread.Children.Add(box);
+                group.Margin=new Thickness(0);prompts[index]=box;thread.Children.Add(box);
             }
             else thread.Children.Add(group);
         }
-        if(d.Busy){stream.ShowMarkdown(d.Live);thread.Children.Add(stream);}
-        if(fromEnd==0)scroll.ScrollToEnd();else scroll.ScrollToHome();
+        if(d.Busy&&fromEnd==0){stream.ShowMarkdown(d.Live);thread.Children.Add(stream);}
+        if(prompts.ContainsKey(selected)){AlignQuestion();return;}
+        selected=-1;
+        Questions.Track(fromEnd==0?end-1:start);
+        if(keepOffset is double offset)scroll.ScrollToVerticalOffset(offset);
+        else if(fromEnd==0)scroll.ScrollToEnd();else scroll.ScrollToHome();
     }
 
     void AddResult(Panel parent,ResultFile file)
