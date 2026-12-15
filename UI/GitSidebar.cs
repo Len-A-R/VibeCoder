@@ -175,8 +175,9 @@ public partial class MainWindow
 
         void Paths(ItemCollection items,string key,IEnumerable<(string Path,object Item)> entries,bool expand)
         {
-            var groups=entries.GroupBy(x=>x.Path.Split('/',2)[0],StringComparer.Ordinal)
-                .OrderByDescending(g=>g.Any(v=>v.Path.Contains('/'))).ThenBy(g=>g.Key,StringComparer.OrdinalIgnoreCase);
+            var groups=entries.GroupBy(x=>x.Path.Split('/',2)[0],StringComparer.Ordinal);
+            if(key!="tags"&&!key.StartsWith("tags/"))
+                groups=groups.OrderByDescending(g=>g.Any(v=>v.Path.Contains('/'))).ThenBy(g=>g.Key,StringComparer.OrdinalIgnoreCase);
             foreach(var group in groups)
             {
                 var nested=group.Where(v=>v.Path.Contains('/')).ToList();
@@ -195,8 +196,12 @@ public partial class MainWindow
                     {
                         bool local=target.Revision.StartsWith("refs/heads/");
                         bool tag=target.Revision.StartsWith("refs/tags/");
-                        GitNode(items,group.Key,tag?"tag":"branch",target,()=>OpenGraph(target),
+                        var node=GitNode(items,group.Key,tag?"tag":"branch",target,()=>{
+                            if(tag)UseTag(target.Name);
+                            OpenGraph(target);
+                        },
                             tip:target.Name,current:local&&target.Name==status.Branch);
+                        if(tag)GitMenu(node,m=>TagMenu(m,target));
                     }
                 }
             }
@@ -232,10 +237,11 @@ public partial class MainWindow
                 }
             });
         }
-        var tags=refs.Tags.Where(t=>Match(t.Name)).ToList();
+        var tags=SortedTags(refs.Tags.Where(t=>Match(t.Name))).ToList();
         if(!filter||tags.Count>0)
         {
             var section=GitNode(roots,"Теги","tag","tags",count:tags.Count);
+            GitMenu(section,m=>TagMenu(m,null));
             if(tags.Count>0)GitChildren(section,"tags",false,filter,nodes=>Paths(nodes,"tags",tags.Select(t=>(t.Name,(object)t)),false));
         }
         var stash=refs.Stashes.Where(s=>Match(s.Name)).ToList();

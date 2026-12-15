@@ -67,6 +67,15 @@ internal static class GitOperations
         await GitRead(folder,cancel,"fetch","--all");
     }
 
+    internal static async Task CreateTag(string root,string name,string message,string revision,CancellationToken cancel)
+    {
+        if(name.Length==0||name.StartsWith('-'))throw new IOException("Введите имя тега.");
+        var args=new List<string>{"tag"};
+        if(message!="")args.AddRange(["-a","-m",message]);
+        args.AddRange(["--",name,revision]);
+        await GitRead(root,cancel,args.ToArray());
+    }
+
     internal static async Task<bool> Stash(string folder,string message,bool untracked,CancellationToken cancel)
     {
         var args=new List<string>{"stash","push"};

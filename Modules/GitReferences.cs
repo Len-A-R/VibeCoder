@@ -7,7 +7,7 @@ public partial class MainWindow
 
     static async Task<GitRefs> ReadGitRefs(string folder,CancellationToken cancel)
     {
-        var raw=await GitRead(folder,cancel,"for-each-ref","--format=%(refname)%00%(symref)%00",
+        var raw=await GitRead(folder,cancel,"for-each-ref","--sort=-creatordate","--format=%(refname)%00%(symref)%00",
             "refs/heads","refs/remotes","refs/tags");
         List<GitTarget> branches=[],remotes=[],tags=[],stashes=[];
         foreach(var line in raw.Split('\n',StringSplitOptions.RemoveEmptyEntries))

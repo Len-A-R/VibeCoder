@@ -28,6 +28,10 @@ internal static partial class SelfTest
         await GitOperations.SetRemote(repo,"test","origin",remote.Replace('\\','/'),oldUrl,cancel);
         Check((await GitOperations.RemoteAddress(repo,"origin",cancel)).Replace('\\','/')==remote.Replace('\\','/'),"remote add, rename and edit");
         await Commit(repo,"initial");
+        await GitOperations.CreateTag(repo,"v2","","HEAD",cancel);
+        await GitOperations.CreateTag(repo,"v1","первый выпуск","HEAD",cancel);
+        Check((await Git(repo,"cat-file","-t","v1")).Trim()=="tag"&&(await Git(repo,"cat-file","-t","v2")).Trim()=="commit",
+            "annotated and lightweight tags");
         var branch=await GitOperations.Current(repo,cancel);
         await GitOperations.Transfer(repo,branch,true,"origin","main",true,cancel);
         branch=await GitOperations.Current(repo,cancel);
@@ -82,8 +86,26 @@ internal static partial class SelfTest
         w.CategoryAction.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await Wait(()=>w.GitToolbar.IsEnabled,"Git toolbar refresh completed");
         await Capture(w,"git-toolbar");
+        await CheckTagMenu(w,Wait);
         await Git(repo,"remote","remove","--","origin");
         Check(string.IsNullOrWhiteSpace(await Git(repo,"remote")),"remove remote locally");
+    }
+
+    static async Task CheckTagMenu(MainWindow w,Func<Func<bool>,string,Task> wait)
+    {
+        TreeViewItem Tags()=>GitItem(w.GitTree,"tags");
+        Tags().IsExpanded=true;
+        string? First()=>((Tags().Items[0] as TreeViewItem)?.Tag as GitTarget)?.Name;
+        void Sort(int index)=>TreeCommands(Tags())[index].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Check(First()=="v1"&&TreeCommands(Tags())[1].IsChecked,"ascending tag menu");
+        Sort(2);
+        await wait(()=>First()=="v2"&&TreeCommands(Tags())[2].IsChecked,"descending tag menu");
+        var tag=(TreeViewItem)Tags().Items[1];
+        tag.IsSelected=true;
+        tag.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,PresentationSource.FromVisual(w),
+            0,System.Windows.Input.Key.Enter){RoutedEvent=System.Windows.Input.Keyboard.KeyDownEvent});
+        Sort(3);
+        await wait(()=>First()=="v1"&&TreeCommands(Tags())[3].IsChecked,"recently opened tag first");
     }
 
     static TreeViewItem GitItem(ItemsControl parent,object tag)
