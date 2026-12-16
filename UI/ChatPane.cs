@@ -22,6 +22,8 @@ internal sealed partial class ChatPane : Grid
     readonly Dictionary<int,Border> prompts=[];
     int startIndex,endIndex,selected=-1;
     readonly TextBox draft=Box("",true);
+    readonly Border surveyHost=new(){Visibility=Visibility.Collapsed};
+    internal SurveyCard? SurveyView=>surveyHost.Child as SurveyCard;
     readonly TextBlock status=Text("",12,"Muted");
     readonly Button send;
     readonly StackPanel bottom=new(){Margin=new Thickness(17,5,17,14)};
@@ -108,6 +110,8 @@ internal sealed partial class ChatPane : Grid
         commands.Children.Add(controls);composer.Children.Add(commands);
         bottom.Children.Add(PanelBox(composer,"Paper",10));
         main.Place(bottom,System.Windows.Controls.Dock.Bottom);
+        main.Place(surveyHost,System.Windows.Controls.Dock.Bottom);
+        main.SizeChanged+=(_,_)=>surveyHost.MaxHeight=Math.Max(152,main.ActualHeight*.67);
         scroll.Content=thread;
         Questions=new QuestionRail(d,host.Db,host.Pref.Dark,JumpToQuestion);
         var blur=new System.Windows.Media.Effects.BlurEffect{Radius=3.2};
@@ -132,7 +136,7 @@ internal sealed partial class ChatPane : Grid
         Loaded+=OnLoaded;Unloaded+=OnUnloaded;
     }
     public void FocusInput()=>Dispatcher.InvokeAsync(()=>{
-        if(Gallery==null&&!browsing&&main.IsVisible&&IsLoaded&&IsVisible&&host.CurrentPage==(d.MainChat??d)&&Window.GetWindow(this) is {IsActive:true} owner&&owner==host)draft.Focus();
+        if(Gallery==null&&SurveyView==null&&!browsing&&main.IsVisible&&IsLoaded&&IsVisible&&host.CurrentPage==(d.MainChat??d)&&Window.GetWindow(this) is {IsActive:true} owner&&owner==host)draft.Focus();
     },System.Windows.Threading.DispatcherPriority.ContextIdle);
     async void OnLoaded(object s,RoutedEventArgs e)
     {
@@ -215,7 +219,7 @@ internal sealed partial class ChatPane : Grid
         if(MaterialsPopup.IsOpen&&e.PropertyName is "Attachment" or "ExtraAttachments")ReloadMaterials();
         if(e.PropertyName==nameof(PageState.SideOpen)&&d.MainChat==null)UpdateSide(true);
         if(e.PropertyName==nameof(PageState.ActiveSide)&&d.MainChat==null&&d.SideOpen)Workspace?.RestoreSelection();
-        if(e.PropertyName is "Busy" or "Activity" or "Usage" or "Status" or "Waiting" or "Attachment" or "ExtraAttachments")State();
+        if(e.PropertyName is "Busy" or "Activity" or "Usage" or "Status" or "Waiting" or "ActiveSurvey" or "Attachment" or "ExtraAttachments")State();
         if(e.PropertyName is "Access" or "Direct")access.Update(loading);
         if(e.PropertyName is "Busy")Render(fromEnd>0?scroll.VerticalOffset:null);
         if(e.PropertyName is "Live"&&d.Busy&&!renderTimer.IsEnabled)renderTimer.Start();
@@ -383,8 +387,26 @@ internal sealed partial class ChatPane : Grid
         parent.Children.Add(card);
     }
 
+    void UpdateSurvey()
+    {
+        var survey=d.ActiveSurvey;
+        if(SurveyView?.Survey==survey)return;
+        if(survey==null)
+        {
+            surveyHost.Child=null;surveyHost.Visibility=Visibility.Collapsed;
+            bottom.Visibility=browsing?Visibility.Collapsed:Visibility.Visible;
+            return;
+        }
+        bottom.Visibility=Visibility.Collapsed;
+        surveyHost.Child=new SurveyCard(survey,answers=>{
+            if(d.ActiveSurvey==survey)survey.Respond(answers);
+        });
+        surveyHost.Visibility=Visibility.Visible;
+        if(fromEnd==0&&selected<0)scroll.ScrollToEnd();
+    }
     void State()
     {
+        UpdateSurvey();
         Working.Update(d);
         ShowAttachments();
         model.IsEnabled=effort.IsEnabled=profile.IsEnabled=!loading&&!d.Busy;

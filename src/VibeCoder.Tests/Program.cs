@@ -204,15 +204,14 @@ finally
 
 sealed class Probe:IAgent
 {
-    public Task Run(Turn turn)
+    public async Task Run(Turn turn)
     {
         turn.SaveSession("mock-session");
         turn.Append("stream");
         if(turn.Approve("test approval"))
         {
-            var answer=turn.Ask!([new AgentQuestion("color","","Цвет?",[("green","")],false,false)]);
+            var answer=await turn.Ask!([new AgentQuestion("color","","Цвет?",[new("green","")],false,false)]);
             turn.Append(answer!["color"][0]);
         }
-        return Task.CompletedTask;
     }
 }

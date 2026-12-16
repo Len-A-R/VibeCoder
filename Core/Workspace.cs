@@ -110,6 +110,8 @@ public sealed partial class PageState : ObservableObject
     [ObservableProperty] [property: JsonIgnore] string activity = "";
     [ObservableProperty] [property: JsonIgnore] bool busy;
     [ObservableProperty] [property: JsonIgnore] bool waiting;
+    AgentSurvey? activeSurvey;
+    [JsonIgnore] internal AgentSurvey? ActiveSurvey {get=>activeSurvey;set=>SetProperty(ref activeSurvey,value);}
     [JsonIgnore] public CancellationTokenSource? Stop { get; set; }
     [JsonIgnore] public bool ReadOnlyHistory=>Imported&&(Archived||!Directory.Exists(Folder));
     [JsonIgnore] public string Caption => Kind == Kind.Issue ? Ticket : Title.Length > 42 ? Title[..41]+"…" : Title;

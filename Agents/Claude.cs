@@ -11,13 +11,13 @@ public sealed class Claude : IAgent
         _=>throw new InvalidOperationException("Неизвестный режим доступа Claude Code.")
     };
 
-    internal static object Respond(Turn turn,JsonNode? req)
+    internal static async Task<object> Respond(Turn turn,JsonNode? req)
     {
         if(req.Str("subtype")=="can_use_tool")
         {
             if(req.Str("tool_name")=="AskUserQuestion")
             {
-                var response=AgentQuestion.Answer(turn,req?["input"],true);
+                var response=await AgentQuestion.Answer(turn,req?["input"],true);
                 if(response!=null&&req?["input"]?.DeepClone() is JsonObject input)
                 {
                     input["answers"]=System.Text.Json.JsonSerializer.SerializeToNode(
@@ -78,7 +78,7 @@ public sealed class Claude : IAgent
             {
                 case "control_request":
                     var req=m["request"];
-                    object answer=Respond(t,req);
+                    object answer=await Respond(t,req);
                     await client.Send(new {type="control_response",response=new {subtype="success",request_id=m.Str("request_id"),response=answer}});
                     break;
                 case "stream_event":

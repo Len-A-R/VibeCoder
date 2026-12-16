@@ -2,7 +2,7 @@ namespace VibeCoder;
 
 internal sealed record AgentHooks(
     Func<string,bool> Approve,
-    Func<AgentQuestion[],Dictionary<string,string[]>?> Ask,
+    Func<AgentQuestion[],Task<Dictionary<string,string[]>?>> Ask,
     Action Persist,
     Action<bool> Finished,
     Action<string> Notify,

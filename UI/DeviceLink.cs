@@ -74,7 +74,7 @@ public partial class MainWindow
                         Credentials.Read(Api.Key(name))!="")).ToArray();
                     var conversations=chats.OrderByDescending(c=>c.Updated).Select(c=>new Conversation(c.Id,c.Agent,c.Model,c.Title,
                         c.Status,c.Activity,c.Busy,c.Direct,c.Access==AgentAccess.Ask,c.Updated,
-                        observer||!Permitted(c)?null:Prompts.GetValueOrDefault(c.Id).Request)).ToArray();
+                        observer||!Permitted(c)?null:Prompt.From(c)??Prompts.GetValueOrDefault(c.Id).Request)).ToArray();
                     var notes=pages.Where(p=>p.Kind==Kind.Note).OrderByDescending(p=>p.Updated)
                         .Select(p=>new Runtime.Note(p.Id,p.Title,p.Body,p.Updated.Ticks.ToString())).ToArray();
                     return new(State:new Snapshot(Path.GetFileName(folder),version,tools,conversations,notes,
@@ -115,6 +115,11 @@ public partial class MainWindow
                 case "stop" when doc!=null&&doc.Busy&&Permitted(doc):
                     doc.Stop?.Cancel();return new(doc.Id);
                 case "answer" when doc!=null&&Permitted(doc):
+                    if(doc.ActiveSurvey is {IsSecret:false} survey&&survey.Id==request.QuestionId)
+                    {
+                        if(request.Accept&&!survey.Valid(request.Answers))return new(Error:"Заполните все ответы.");
+                        return survey.Respond(request.Accept?request.Answers:null)?new(doc.Id):new(Error:"Опрос уже завершён.");
+                    }
                     if(!Prompts.TryGetValue(doc.Id,out var decision)||decision.Request.Id!=request.QuestionId)
                         return new(Error:"Запрос уже закрыт или заменён.");
                     if(request.Accept&&decision.Request.Questions.Any(q=>request.Answers==null||

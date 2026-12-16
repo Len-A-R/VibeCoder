@@ -30,7 +30,7 @@ internal sealed class ChatActivity : StackPanel
     internal void Update(PageState page)
     {
         waiting=page.Waiting;
-        Visibility=page.Busy?Visibility.Visible:Visibility.Collapsed;
+        Visibility=page.Busy&&page.ActiveSurvey==null?Visibility.Visible:Visibility.Collapsed;
         dots.Visibility=waiting?Visibility.Collapsed:Visibility.Visible;
         prompt.Visibility=waiting?Visibility.Visible:Visibility.Collapsed;
         label.Text=waiting?"Нужен ваш ответ":page.Agent+" работает";

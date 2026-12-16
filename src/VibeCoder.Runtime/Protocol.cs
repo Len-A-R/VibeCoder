@@ -10,8 +10,16 @@ public sealed record Request(string Action,string Id="",string Text="",string Ti
 
 public sealed record Material(string Key,string Name,string Format);
 public sealed record Message(string Role,string Text,DateTime At,Material[]? Files=null);
-public sealed record Question(string Key,string Title,string[] Options,bool Multiple,bool Secret);
-public sealed record Prompt(string Id,string Details,Question[] Questions);
+public sealed record Question(string Key,string Title,string[] Options,bool Multiple,bool Secret,string Header="",string[]? Hints=null)
+{
+    internal static Question From(AgentQuestion q)=>new(q.Key,q.Title,q.Choices.Select(x=>x.Label).ToArray(),
+        q.Multiple,q.Secret,q.Header,q.Choices.Select(x=>x.Hint).ToArray());
+}
+public sealed record Prompt(string Id,string Details,Question[] Questions)
+{
+    public static Prompt? From(PageState doc)=>doc.ActiveSurvey is {IsSecret:false} poll?
+        new(poll.Id,"",poll.Questions.Select(Question.From).ToArray()):null;
+}
 public sealed record Conversation(string Id,string Agent,string Model,string Title,string Status,string Activity,bool Busy,
     bool Direct,bool Edit,DateTime Updated,Prompt? Prompt);
 public sealed record Note(string Id,string Title,string Body,string Version);

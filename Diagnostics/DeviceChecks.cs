@@ -101,9 +101,9 @@ internal static partial class SelfTest
         {
             page.Draft="Запрос";bool accepted=false;
             var decision=w.Dispatcher.InvokeAsync(()=>Decide(question),DispatcherPriority.ApplicationIdle).Task.Unwrap();
-            await w.Send(page,new SignallingAgent(turn=>{
+            await w.Send(page,new QuestionAgent(async turn=>{
                 turn.Append("Ответ");
-                accepted=question?turn.Ask!([new AgentQuestion("key","","Выбор",[],false,false)])?["key"][0]=="Вариант":
+                accepted=question?(await turn.Ask!([new AgentQuestion("key","","Выбор",[],false,false)]))?["key"][0]=="Вариант":
                     turn.Approve("Проверить доступ");
             }));
             await decision;

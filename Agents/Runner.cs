@@ -42,7 +42,7 @@ public partial class MainWindow
                     using var pending=session.For(d).RemoteQuestion(d,w,question,[],_=>{});
                     return w.ShowDialog()==true;
                 }),
-            questions=>session.For(d).AwaitUser(d,()=>session.For(d).AskQuestions(d,questions)),
+            questions=>session.For(d).AskQuestions(d,questions),
             ()=>{session.Changed(d);session.Flush();},
             question=>session.For(d).Signal(question?SignalEvent.Question:SignalEvent.Finished,d),
             message=>session.For(d).Info(message),

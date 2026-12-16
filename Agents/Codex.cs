@@ -102,13 +102,14 @@ public sealed class Codex : IAgent
             throw new InvalidOperationException("Codex не подтвердил выбранный уровень доступа. Проверьте версию CLI и ограничения профиля. Сообщение не отправлено.");
     }
 
+    internal static async Task<object> UserInput(Turn t,JsonNode? payload)
+    {
+        var responses=await AgentQuestion.Answer(t,payload,false)??[];
+        return new {answers=responses.ToDictionary(x=>x.Key,x=>new {answers=x.Value})};
+    }
+
     internal static object? Approval(Turn t,string method,JsonNode? p)
     {
-        if(method=="item/tool/requestUserInput")
-        {
-            var responses=AgentQuestion.Answer(t,p,false)??[];
-            return new {answers=responses.ToDictionary(x=>x.Key,x=>new {answers=x.Value})};
-        }
         if(method is "item/commandExecution/requestApproval" or "item/fileChange/requestApproval")
         {
             var details=string.Join("\n",new[]{p.Str("command"),p.Str("cwd"),p.Str("grantRoot"),p.Str("reason"),
@@ -137,6 +138,7 @@ public sealed class Codex : IAgent
         var streamed=new HashSet<string>();
         var apps=new List<JsonNode>();
         string? problem=null;
+        rpc.UserInput=p=>UserInput(t,p);
         rpc.Request=(method,p)=>Approval(t,method,p);
         rpc.Event=(method,p)=>{
             var item=p?["item"];

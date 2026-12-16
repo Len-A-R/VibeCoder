@@ -231,17 +231,17 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
                 store.Save(doc);Changed();
             }
         }
-        Request Wait(string details,Question[] questions)
+        async Task<Request> Wait(string details,Question[] questions)
         {
             var pending=new Pending(new(NewId(),details,questions),new(TaskCreationOptions.RunContinuationsAsynchronously));
             lock(gate){job.Waiting=pending;Changed();events.Publish(doc,true);}
-            try{return pending.Answer.Task.WaitAsync(job.Stop.Token).GetAwaiter().GetResult();}
+            try{return await pending.Answer.Task.WaitAsync(job.Stop.Token).ConfigureAwait(false);}
             finally{lock(gate){job.Waiting=null;Changed();}}
         }
         var hooks=new AgentHooks(
-            text=>doc.Access==AgentAccess.Ask&&Wait(text,[]).Accept,
-            questions=>{
-                var answer=Wait("",questions.Select(q=>new Question(q.Key,q.Title,q.Choices.Select(x=>x.Label).ToArray(),q.Multiple,q.Secret)).ToArray());
+            text=>doc.Access==AgentAccess.Ask&&Wait(text,[]).GetAwaiter().GetResult().Accept,
+            async questions=>{
+                var answer=await Wait("",questions.Select(Question.From).ToArray());
                 return answer.Accept?answer.Answers:null;
             },Persist,question=>events.Publish(doc,question),_=>{},()=>{});
         void OnChange(object? sender,System.ComponentModel.PropertyChangedEventArgs args)

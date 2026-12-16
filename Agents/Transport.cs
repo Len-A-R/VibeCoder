@@ -21,6 +21,7 @@ public sealed class AgentProcess : IDisposable
     readonly StringBuilder errors = new();
     int next;
     public Action<string,JsonNode?> Event = (_,_)=>{};
+    internal Func<JsonNode?,Task<object>>? UserInput {get;set;}
     public Func<string,JsonNode?,object?> Request = (_,_)=>null;
 
     static string Home=>Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -108,7 +109,7 @@ public sealed class AgentProcess : IDisposable
     {
         var method=m.Str("method");
         if(m["id"]==null){Event(method,m["params"]);return;}
-        var answer=Request(method,m["params"]);
+        var answer=method=="item/tool/requestUserInput"&&UserInput!=null?await UserInput(m["params"]):Request(method,m["params"]);
         if(answer!=null)await Send(new {jsonrpc="2.0",id=m["id"],result=answer});
         else await Send(new {jsonrpc="2.0",id=m["id"],error=new {code=-32601,message="Unsupported request"}});
     }
@@ -129,7 +130,7 @@ public record Turn(PageState Doc, Preferences Settings, string Prompt, Cancellat
     public ResultFile? Image { get; init; }
     internal ResultFile[]? ExtraImages {get;init;}
     internal SideContext? Context { get; init; }
-    internal Func<AgentQuestion[],Dictionary<string,string[]>?>? Ask { get; init; }
+    internal Func<AgentQuestion[],Task<Dictionary<string,string[]>?>>? Ask { get; init; }
     internal bool PendingQuestion { get; set; }
     public object[] Content()
     {

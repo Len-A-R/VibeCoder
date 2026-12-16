@@ -189,19 +189,31 @@ public sealed partial class WorkspaceView
         if(pending.Details!="")prompts.Children.Add(Paragraph(pending.Details));
         foreach(var q in pending.Questions)
         {
+            if(q.Header!=""&&q.Header!=q.Title)prompts.Children.Add(Text(q.Header,12,Muted,true));
             prompts.Children.Add(Text(q.Title,14,Ink,true));
             var field=Field("Ответ",secret:q.Secret);
             if(q.Options.Length>0)
             {
-                var options=q.Options.Select(o=>new CheckBox{Content=o}).ToArray();
+                var options=q.Options.Select((o,i)=>{
+                    var hint=q.Hints?.ElementAtOrDefault(i)??"";
+                    var lines=Stack(Text(o,14,Ink,true));lines.Spacing=3;
+                    if(hint!="")lines.Children.Add(Text(hint,12,Muted));
+                    return new CheckBox{Content=lines,Tag=o,HorizontalAlignment=HorizontalAlignment.Stretch,
+                        HorizontalContentAlignment=HorizontalAlignment.Stretch};
+                }).ToArray();
                 foreach(var option in options)
                 {
                     if(!q.Multiple)option.IsCheckedChanged+=(_,_)=>{
-                        if(option.IsChecked==true)foreach(var other in options.Where(x=>x!=option))other.IsChecked=false;
+                        if(option.IsChecked!=true)return;
+                        field.Text="";
+                        foreach(var other in options.Where(x=>x!=option))other.IsChecked=false;
                     };
                     prompts.Children.Add(option);
                 }
-                responses[q.Key]=()=>options.Where(x=>x.IsChecked==true).Select(x=>x.Content!.ToString()!).Concat(
+                if(!q.Multiple)field.TextChanged+=(_,_)=>{
+                    if(!string.IsNullOrWhiteSpace(field.Text))foreach(var option in options)option.IsChecked=false;
+                };
+                responses[q.Key]=()=>options.Where(x=>x.IsChecked==true).Select(x=>(string)x.Tag!).Concat(
                     string.IsNullOrWhiteSpace(field.Text)?Array.Empty<string>():[field.Text]).ToArray();
             }
             else responses[q.Key]=()=>[field.Text??""];
