@@ -26,7 +26,7 @@ public static class Credentials
     [DllImport("advapi32", CharSet = CharSet.Unicode, SetLastError=true)]
     static extern bool CredDelete(string target, uint type, uint flags);
     [DllImport("advapi32")] static extern void CredFree(IntPtr ptr);
-    public static string JiraKey(Preferences p)=>"Jira/"+p.Jira.TrimEnd('/')+"/"+p.JiraAuth+"/"+p.User;
+    public static string JiraKey(Preferences p)=>Platform.JiraKey(p);
     public static string Read(string key)
     {
         if(!CredRead("VibeCoder/"+key,1,0,out var ptr))return "";

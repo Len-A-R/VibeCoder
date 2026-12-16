@@ -156,7 +156,7 @@ public sealed class Preferences
     public string JiraAuth { get; set; } = "Windows";
     public Dictionary<string,string> Paths { get; set; } = [];
     public bool Dark { get; set; }
-    public string AccentColor { get; set; } = ThemeAccent.Default;
+    public string AccentColor { get; set; } = Platform.DefaultAccent;
     public SignalChannels OnFinished { get; set; }
     public SignalChannels OnQuestion { get; set; }
     public double Rail { get; set; } = 264;

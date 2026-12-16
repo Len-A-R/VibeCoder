@@ -65,7 +65,7 @@ public sealed class Api : IAgent
     }
     public async Task Run(Turn t)
     {
-        var key=Credentials.Read(Key(t.Doc.Agent));
+        var key=Platform.ReadSecret(Key(t.Doc.Agent));
         if(key=="")throw new InvalidOperationException("Сохраните API-ключ в настройках. Локальный агент не будет запущен.");
         if(t.Doc.Model=="")throw new InvalidOperationException("Укажите идентификатор модели API.");
         using var request=Build(t,key);

@@ -169,7 +169,7 @@ public static partial class Jira
         var extension=Path.GetExtension(file.Name).ToLowerInvariant();
         if(extension.Length>15||!extension.Skip(1).All(char.IsAsciiLetterOrDigit))extension="";
         var key=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(root.AbsoluteUri)));
-        return Path.Combine(App.DataDir,"JiraAttachments",key[..16],file.Id,"attachment"+extension);
+        return Path.Combine(Platform.DataDirectory,"JiraAttachments",key[..16],file.Id,"attachment"+extension);
     }
 
     internal static async Task<string> Download(HttpClient http,JiraAttachment file,CancellationToken cancel)

@@ -29,11 +29,13 @@ public sealed class AgentProcess : IDisposable
     {
         if(prefs.Paths.TryGetValue(agent,out var file)&&!string.IsNullOrWhiteSpace(file))return file;
         string? found;
-        if(agent=="Codex"&&CodexInstall.Find(Local) is {} codex)return codex;
-        var dirs=(Environment.GetEnvironmentVariable("PATH")??"").Split(';')
-            .Prepend(Path.Combine(Home,@".local\bin")).Where(Path.IsPathFullyQualified);
-        found=dirs.Select(x=>Path.Combine(x,agent.ToLowerInvariant()+".exe")).FirstOrDefault(File.Exists);
+        bool windows=OperatingSystem.IsWindows();
+        if(windows&&agent=="Codex"&&CodexInstall.Find(Local) is {} codex)return codex;
+        var dirs=(Environment.GetEnvironmentVariable("PATH")??"").Split(Path.PathSeparator)
+            .Prepend(Path.Combine(Home,".local","bin")).Where(Path.IsPathFullyQualified);
+        found=dirs.Select(x=>Path.Combine(x,agent.ToLowerInvariant()+(windows?".exe":""))).FirstOrDefault(File.Exists);
         if(found!=null)return found;
+        if(!windows)return "";
         if(agent=="Claude")
         {
             var ext=Path.Combine(Home,@".vscode\extensions");
@@ -59,7 +61,7 @@ public sealed class AgentProcess : IDisposable
         if(exe.EndsWith(".mjs",StringComparison.OrdinalIgnoreCase))
         {
             var node=Path.Combine(Home,@".cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe");
-            info.FileName=File.Exists(node)?node:"node.exe";
+            info.FileName=!OperatingSystem.IsWindows()?"node":File.Exists(node)?node:"node.exe";
             info.ArgumentList.Add(exe);
         }
         foreach(var arg in args)info.ArgumentList.Add(arg);

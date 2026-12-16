@@ -86,6 +86,8 @@ public static class LocalHistory
     public static string Normalize(string folder)
     {
         if(string.IsNullOrWhiteSpace(folder))return "";
+        if(!OperatingSystem.IsWindows())return Path.IsPathFullyQualified(folder)?
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)):folder;
         if(folder.StartsWith(@"\\?\"))folder=folder[4..];
         if(folder.StartsWith("/mnt/")&&folder.Length>6&&char.IsAsciiLetter(folder[5])&&folder[6]=='/')
             folder=char.ToUpperInvariant(folder[5])+":"+folder[6..];

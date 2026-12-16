@@ -21,7 +21,7 @@ public static partial class Jira
         System.Net.Http.Headers.AuthenticationHeaderValue? authorization=null;
         if(prefs.JiraAuth!="Windows")
         {
-            string secret=Credentials.Read(Credentials.JiraKey(prefs));
+            string secret=Platform.ReadSecret(Platform.JiraKey(prefs));
             if(secret=="")throw new InvalidOperationException("Сохраните пароль или токен Jira в настройках.");
             authorization=prefs.JiraAuth=="Basic"
                 ?new("Basic",Convert.ToBase64String(Encoding.UTF8.GetBytes(prefs.User+":"+secret))):new("Bearer",secret);

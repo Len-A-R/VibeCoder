@@ -33,7 +33,7 @@ public sealed record ResultFile(string Name,string Format,string Location="",str
     {
         if(!Editable)return "";
         if(Source!=""||Location=="")return Source;
-        if(Format is "text" or "markdown")return MainWindow.ReadTextFile(Location);
+        if(Format is "text" or "markdown")return Platform.ReadTextFile(Location);
         if(new FileInfo(Location).Length>8*1024*1024)throw new IOException("Исходник превышает 8 МБ.");
         return File.ReadAllText(Location);
     }
@@ -64,10 +64,11 @@ internal static partial class Results
 
     public static bool InDirectory(string path,string directory)
     {
-        if(!Path.IsPathFullyQualified(directory)||path.StartsWith(@"\\")||path[2..].Contains(':'))return false;
+        if(!Path.IsPathFullyQualified(directory)||!Path.IsPathFullyQualified(path))return false;
+        if(OperatingSystem.IsWindows()&&(path.StartsWith(@"\\")||path.AsSpan(2).Contains(':')))return false;
         var root=Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
         var relative=Path.GetRelativePath(root,path);
-        if(Path.IsPathRooted(relative)||relative==".."||relative.StartsWith(@"..\"))return false;
+        if(Path.IsPathRooted(relative)||relative==".."||relative.StartsWith(".."+Path.DirectorySeparatorChar,StringComparison.Ordinal))return false;
         var part=root;
         foreach(var segment in relative.Split(Path.DirectorySeparatorChar))
         {
@@ -88,13 +89,16 @@ internal static partial class Results
             if(raw.StartsWith("http",StringComparison.OrdinalIgnoreCase)&&raw.Contains("://"))return null;
             if(raw.StartsWith("sandbox:/",StringComparison.OrdinalIgnoreCase))raw=raw[8..];
             if(!picked)raw=Uri.UnescapeDataString(raw);
-            raw=raw.Replace('/','\\');
-            if(raw.Length>3&&raw[0]=='\\'&&raw[2]==':')raw=raw[1..];
-            if(raw.StartsWith(@"\\")||raw.IndexOf(':',Math.Min(2,raw.Length))>=0)return null;
+            if(OperatingSystem.IsWindows())
+            {
+                raw=raw.Replace('/','\\');
+                if(raw.Length>3&&raw[0]=='\\'&&raw[2]==':')raw=raw[1..];
+                if(raw.StartsWith(@"\\")||raw.IndexOf(':',Math.Min(2,raw.Length))>=0)return null;
+            }
             var path=Path.GetFullPath(raw,folder);
             if(Format(path) is not {} format)return null;
-            if(!picked&&!InDirectory(path,folder)&&!InDirectory(path,Path.Combine(Home,@".codex\visualizations"))&&
-               !InDirectory(path,Path.Combine(Home,@".codex\generated_images"))&&!InDirectory(path,Path.Combine(App.DataDir,"Media")))return null;
+            if(!picked&&!InDirectory(path,folder)&&!InDirectory(path,Path.Combine(Home,".codex","visualizations"))&&
+               !InDirectory(path,Path.Combine(Home,".codex","generated_images"))&&!InDirectory(path,Path.Combine(Platform.DataDirectory,"Media")))return null;
             if(!File.Exists(path))return null;
             return new(Path.GetFileName(path),format,path);
         }
@@ -204,7 +208,7 @@ internal static partial class Results
         {
             var bytes=Convert.FromBase64String(data);
             var name=Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant()+"."+ext;
-            var location=Path.Combine(App.DataDir,"Media",name);
+            var location=Path.Combine(Platform.DataDirectory,"Media",name);
             Directory.CreateDirectory(Path.GetDirectoryName(location)!);
             if(!File.Exists(location))File.WriteAllBytes(location,bytes);
             return new ResultFile("Результат "+name[..8]+"."+ext,ext,location);

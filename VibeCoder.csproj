@@ -10,12 +10,15 @@
     <Nullable>enable</Nullable>
     <Version>0.8.1</Version>
     <ApplicationIcon>Assets/vibe.ico</ApplicationIcon>
-    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;dist/**;tools/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;dist/**;tools/**;src/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="src/VibeCoder.Core/VibeCoder.Core.csproj" />
+    <Compile Remove="Core/Workspace.cs;Core/Store.cs;Modules/Jira*.cs;Modules/Results.cs;Modules/LocalHistory.cs;Modules/MergeDocument.cs" />
+    <Compile Remove="Agents/*.cs" />
+    <Compile Include="Agents/Runner.cs" />
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
-    <PackageReference Include="Markdig" Version="1.3.2" />
     <PackageReference Include="TextMateSharp.Grammars" Version="3.0.1" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3650.58" />
     <EmbeddedResource Include="Vendor/*.js" />
@@ -24,9 +27,6 @@
     <PackageReference Include="Dirkster.AvalonDock" Version="5.1.0" />
     <PackageReference Include="Dirkster.AvalonDock.Serializer.Xml" Version="5.1.0" />
     <PackageReference Include="Dirkster.AvalonDock.Themes.VS2013" Version="5.1.0" />
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
-    <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
-    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <Resource Include="Assets/*.png" />
   </ItemGroup>
 </Project>

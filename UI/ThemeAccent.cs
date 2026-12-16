@@ -4,7 +4,7 @@ namespace VibeCoder;
 
 internal record ThemeAccent(SolidColorBrush Brand,SolidColorBrush Accent,SolidColorBrush Tint)
 {
-    internal const string Default="#226F66";
+    internal const string Default=Platform.DefaultAccent;
     internal static readonly (string Hex,string Name)[] Presets=
     [
         (Default,"Бирюзовый"),("#21834F","Зелёный"),("#0785B8","Голубой"),

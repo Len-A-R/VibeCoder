@@ -8,7 +8,7 @@ namespace VibeCoder;
 public partial class App : Application
 {
     static Mutex? gate;
-    public static string DataDir {get;private set;}=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VibeCoder");
+    public static string DataDir {get=>Platform.DataDirectory;private set=>Platform.DataDirectory=value;}
     public static void Theme(bool dark,string? accentColor=null)
     {
         ThemeAccent.Create(ThemeAccent.Parse(accentColor),dark).Apply(Current.Resources);
@@ -33,6 +33,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        Platform.ReadSecret=Credentials.Read;
         EventManager.RegisterClassHandler(typeof(ContextMenu),ContextMenu.OpenedEvent,
             new RoutedEventHandler(StyleEditorMenu));
         if(e.Args.Length==2&&e.Args[0] is "--git-sequence-editor" or "--git-message-editor")
