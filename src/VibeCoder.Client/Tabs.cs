@@ -192,7 +192,9 @@ public sealed partial class WorkspaceView
         {
             var name=Single(state?.Project??"Проекты",13,Accent,true);
             name.MaxWidth=compact||Bounds.Width<580?94:210;
-            var button=Small(Row(name,Text("⌄",13,Accent,true)),"Открытые проекты",ChooseProject);
+            var arrow=new Avalonia.Controls.Shapes.Path{Width=10,Height=6,Stroke=Accent,StrokeThickness=1.6,
+                StrokeLineCap=PenLineCap.Round,Data=Geometry.Parse("M1 1L5 5L9 1"),VerticalAlignment=VerticalAlignment.Center};
+            var button=Small(Row(name,arrow),"Открытые проекты",ChooseProject);
             button.Background=Tint;
             tabBar.Child=Columns("Auto,*,Auto",button,scroller,actions);
         }
