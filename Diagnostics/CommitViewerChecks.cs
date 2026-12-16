@@ -62,6 +62,17 @@ internal static partial class SelfTest
         await Expect(()=>view.Files.Count==4&&graph.Commits.Items.Count==2,"commit viewer shows all changes");
         var parent=(GitCommit)graph.Commits.Items[1];
         var head=(GitCommit)graph.Commits.Items[0];
+        Check(view.IsVisible&&graph.DetailRow.ActualHeight>0,"split graph is the default view");
+        var savedSize=graph.DetailRow.Height;
+        Press(graph.ListOnly);
+        graph.Commits.SelectedItem=parent;
+        await Expect(()=>!view.IsVisible&&view.Header==null&&graph.DetailRow.ActualHeight==0&&graph.DividerRow.ActualHeight==0,
+            "list-only uses full height without loading details");
+        Press(graph.WithDetails);
+        await Expect(()=>view.Header?.Commit==parent&&view.IsVisible&&graph.DetailRow.Height==savedSize,
+            "restore split layout and show currently selected commit");
+        graph.Commits.SelectedItem=head;
+        await Expect(()=>view.Header?.Commit==head,"restore latest commit");
         Press(view.Enlarge);
         await Expect(()=>graph.HistoryRow.ActualHeight==0,"maximize commit details");
         GitDiffViewer? Inline(string name)=>Descendants<GitDiffViewer>(view.Overview)

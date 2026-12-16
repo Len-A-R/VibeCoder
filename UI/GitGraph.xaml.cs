@@ -53,6 +53,7 @@ internal partial class GitGraph : UserControl
     GitLanes lanes=new();
     CancellationTokenSource? loading,details;
     GridLength? originalHistory;
+    GridLength? hiddenDetails;
     internal GitTarget? Target {get;private set;}
     internal event Action? RefreshTree;
     internal event Action? TargetChanged;
@@ -65,6 +66,7 @@ internal partial class GitGraph : UserControl
         this.host=host;this.lifetime=lifetime;
         InitializeComponent();
         Details.Initialize(host,lifetime);
+        UpdateLayoutButtons();
         Details.ToggleSize+=()=>Enlarge(originalHistory==null);
         Commits.ItemsSource=rows;
         SizeChanged+=(_,_)=>{
@@ -176,6 +178,35 @@ internal partial class GitGraph : UserControl
         catch(IOException){/* A missing upstream must not hide the commit history. */}
     }
 
+    void UpdateLayoutButtons()
+    {
+        foreach(var button in new[]{ListOnly,WithDetails})
+        {
+            bool active=button==ListOnly?hiddenDetails.HasValue:!hiddenDetails.HasValue&&!originalHistory.HasValue;
+            button.Background=active?Paint("Tint"):Brushes.Transparent;
+            button.Foreground=Paint(active?"Brand":"Muted");
+        }
+    }
+    void LayoutClick(object sender,RoutedEventArgs e)
+    {
+        Enlarge(false);
+        bool hide=sender==ListOnly;
+        if(hide==hiddenDetails.HasValue)return;
+        if(hide)
+        {
+            hiddenDetails=DetailRow.Height;
+            DetailRow.MinHeight=0;DetailRow.Height=new GridLength(0);
+            DividerRow.Height=new GridLength(0);
+        }
+        else
+        {
+            DetailRow.Height=hiddenDetails!.Value;DetailRow.MinHeight=110;
+            hiddenDetails=null;DividerRow.Height=new GridLength(5);
+        }
+        Divider.Visibility=hide?Visibility.Collapsed:Visibility.Visible;
+        UpdateLayoutButtons();
+        ReadSelection();
+    }
     void Enlarge(bool expand)
     {
         if(expand==originalHistory.HasValue)return;
@@ -191,13 +222,19 @@ internal partial class GitGraph : UserControl
         }
         Details.Enlarge.Content=expand?"\uE73F":"\uE740";
         Details.Enlarge.ToolTip=expand?"Вернуть граф":"Развернуть сведения о коммите";
+        UpdateLayoutButtons();
     }
 
-    async void CommitSelected(object sender,SelectionChangedEventArgs e)
+    void CommitSelected(object sender,SelectionChangedEventArgs e)=>ReadSelection();
+    async void ReadSelection()
     {
         Stop(ref details);
         Details.Clear("Чтение коммита…");
-        if(Commits.SelectedItem is not GitCommit commit)return;
+        if(hiddenDetails.HasValue||Commits.SelectedItem is not GitCommit commit)
+        {
+            Details.Visibility=Visibility.Collapsed;
+            return;
+        }
         var token=Start(ref details);
         Details.Visibility=Visibility.Visible;
         var repository=folder;
