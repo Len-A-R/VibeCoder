@@ -125,11 +125,18 @@ public record Turn(PageState Doc, Preferences Settings, string Prompt, Cancellat
 {
     public void Append(string text) => Doc.Live+=text;
     public ResultFile? Image { get; init; }
+    internal ResultFile[]? ExtraImages {get;init;}
     internal SideContext? Context { get; init; }
     internal Func<AgentQuestion[],Dictionary<string,string[]>?>? Ask { get; init; }
     internal bool PendingQuestion { get; set; }
-    public object[] Content()=>Image==null?[new {type="text",text=Prompt}]:
-        [new {type="text",text=Prompt},Image.ImageInput(Doc.Agent,false)];
+    public object[] Content()
+    {
+        var content=new List<object>();
+        if(Prompt!="")content.Add(new {type="text",text=Prompt});
+        if(Image!=null)content.Add(Image.ImageInput(Doc.Agent,false));
+        foreach(var file in ExtraImages??[])content.Add(file.ImageInput(Doc.Agent,false));
+        return content.ToArray();
+    }
     public void Tool(string text) {Doc.Activity=text.Short(180);}
 }
 

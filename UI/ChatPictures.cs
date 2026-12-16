@@ -14,6 +14,7 @@ internal sealed record ChatPicture(int Index,ResultFile File)
         List<ResultFile> files=[];
         if(entry.Role==agent||user&&text.Contains("!["))
             (text,files)=Results.Extract(text,folder,user);
+        if(entry.ExtraImages!=null)files.InsertRange(0,entry.ExtraImages);
         if(entry.File is {} file)files.Insert(0,file);
         if(entry.ImportedPictures is {Length:>0} pictures)
         {

@@ -29,7 +29,7 @@ public partial class MainWindow
     }
     internal async Task Send(PageState d,IAgent? testAgent=null)
     {
-        if(d.Busy||string.IsNullOrWhiteSpace(d.Draft))return;
+        if(d.Busy||string.IsNullOrWhiteSpace(d.Draft)&&d.Attachment==null)return;
         if(d.MainChat is {} parent)
         {
             if(parent.ReadOnlyHistory){Info("История открыта только для чтения.");return;}
@@ -44,10 +44,11 @@ public partial class MainWindow
         var prompt=d.Draft.Trim();
         var context=d.MainChat!=null?SideContext.Capture(d):null;
         var input=context!=null&&!d.Direct?context.WithPrompt(prompt):prompt;
-        if(d.Title=="Новый диалог")d.Title=prompt.ReplaceLineEndings(" ").Short(64);
+        if(d.Title=="Новый диалог")d.Title=prompt==""?d.Attachment!.Name:prompt.ReplaceLineEndings(" ").Short(64);
         d.Draft="";d.Live="";d.Busy=true;d.Activity="Подключение…";d.Status="Работает";
-        var image=d.Attachment;d.Attachment=null;
-        d.History.Add(new Entry("Вы",prompt,DateTime.Now,File:image));d.Refresh();Flush();QueueNav();
+        var images=d.DraftImages;d.SetImages([]);
+        var entry=new Entry("Вы",prompt,DateTime.Now,File:images.FirstOrDefault()){ExtraImages=images.Length>1?images[1..]:null};
+        d.History.Add(entry);d.Refresh();Flush();QueueNav();
         using var cancel=CancellationTokenSource.CreateLinkedTokenSource(session.AgentsLifetime.Token);d.Stop=cancel;
         try
         {
@@ -66,7 +67,7 @@ public partial class MainWindow
                     return w.ShowDialog()==true;
                 }),id=>{if(!session.AgentsLifetime.IsCancellationRequested){d.Session=id;Flush();}})
             {
-                Image=image,Context=context,Ask=questions=>session.For(d).AwaitUser(d,()=>session.For(d).AskQuestions(d,questions))
+                Image=entry.File,ExtraImages=entry.ExtraImages,Context=context,Ask=questions=>session.For(d).AwaitUser(d,()=>session.For(d).AskQuestions(d,questions))
             };
             await handler.Run(turn);
             cancel.Token.ThrowIfCancellationRequested();
@@ -85,7 +86,7 @@ public partial class MainWindow
                 d.History[^1]=failed with {ExcludeFromApi=true};
             if(d.Live!=""){d.Add(d.Agent,d.Live);d.Live="";}
             d.Add("Система",cancel.IsCancellationRequested?"Выполнение остановлено.":ex.Message.Short(1800));
-            if(!cancel.IsCancellationRequested&&d.Draft==""){d.Draft=prompt;d.Attachment??=image;}
+            if(!cancel.IsCancellationRequested&&d.Draft==""&&d.Attachment==null){d.Draft=prompt;d.SetImages(images);}
         }
         finally
         {

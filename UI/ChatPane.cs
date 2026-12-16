@@ -27,7 +27,7 @@ internal sealed partial class ChatPane : Grid
     bool browsing;
     int fromEnd;
     const int PageSize=40;
-    readonly StackPanel attached=new(){Orientation=Orientation.Horizontal};
+    internal readonly StackPanel Attached=new(){Orientation=Orientation.Horizontal};
     internal ChatGallery? Gallery {get;private set;}
     readonly MarkdownView stream=new("",true);
     readonly System.Windows.Threading.DispatcherTimer renderTimer=new(){Interval=TimeSpan.FromMilliseconds(150)};
@@ -75,7 +75,7 @@ internal sealed partial class ChatPane : Grid
         }
         status.Margin=new Thickness(4,4,0,7);bottom.Children.Add(status);
         var composer=new StackPanel();
-        composer.Children.Add(attached);
+        SetupAttachments(composer);
         draft.Padding=new Thickness(5,5,5,8);draft.MinHeight=72;draft.MaxHeight=205;draft.BorderThickness=new Thickness(0);
         draft.FontSize=15;draft.ToolTip="Enter — отправить, Shift+Enter — новая строка";
         Bind(draft,TextBox.TextProperty,d,"Draft",true);
@@ -210,7 +210,7 @@ internal sealed partial class ChatPane : Grid
     void Changed(object? s,PropertyChangedEventArgs e)
     {
         if(e.PropertyName==nameof(PageState.SideOpen)&&d.MainChat==null)UpdateSide(true);
-        if(e.PropertyName is "Busy" or "Activity" or "Usage" or "Status" or "Waiting" or "Attachment")State();
+        if(e.PropertyName is "Busy" or "Activity" or "Usage" or "Status" or "Waiting" or "Attachment" or "ExtraAttachments")State();
         if(e.PropertyName is "Access" or "Direct")access.Update(loading);
         if(e.PropertyName is "Busy")Render(fromEnd>0?scroll.VerticalOffset:null);
         if(e.PropertyName is "Live"&&d.Busy&&!renderTimer.IsEnabled)renderTimer.Start();
@@ -381,17 +381,7 @@ internal sealed partial class ChatPane : Grid
     void State()
     {
         Working.Update(d);
-        attached.Visibility=d.Attachment==null?Visibility.Collapsed:Visibility.Visible;
-        if(!Equals(attached.Tag,d.Attachment))
-        {
-            attached.Tag=d.Attachment;
-            attached.Children.Clear();
-            if(d.Attachment is {} file)
-            {
-                attached.Children.Add(new ChatThumbnail(new(-1,file),OpenImage,60));
-                attached.Children.Add(Btn("×",()=>d.Attachment=null,"","Убрать изображение из черновика"));
-            }
-        }
+        ShowAttachments();
         model.IsEnabled=effort.IsEnabled=profile.IsEnabled=!loading&&!d.Busy;
         access.Update(loading);
         send.IsEnabled=!loading||d.Busy;
@@ -406,7 +396,7 @@ internal sealed partial class ChatPane : Grid
         if(d.History.Count>0||d.SideChat is {History.Count:>0}||d.Session!=""&&d.Agent!="Kimi")
         {
             setting=true;profile.SelectedIndex=d.Direct?1:0;setting=false;
-            host.Chat(d.Agent,d.Draft,d.Ticket,direct).Attachment=d.Attachment;
+            host.Chat(d.Agent,d.Draft,d.Ticket,direct).SetImages(d.DraftImages);
             host.Info("Другой профиль открыт в новой вкладке. История не передана.");return;
         }
         d.Direct=direct;d.Access=AgentAccess.ReadOnly;d.Model=d.Effort="";Render();await Populate();
@@ -449,7 +439,7 @@ internal sealed partial class ChatPane : Grid
     }
     async Task Submit()
     {
-        if(loading||d.Busy||d.Draft.Trim()=="")return;
+        if(loading||d.Busy||d.Draft.Trim()==""&&d.Attachment==null)return;
         if(model.IsEditable)d.Model=model.Text.Trim();
         editor.SetMode("edit");await host.Send(d);FocusInput();
     }
@@ -461,8 +451,8 @@ internal sealed partial class ChatPane : Grid
             yield return ((x.Kind==Kind.Issue?x.Ticket+"   ":"")+x.Title.Short(64),()=>Insert(x.Ticket+" "+x.Title+"\n"+x.Body));
         }
         yield return ("Прикрепить изображение…",()=>{
-            var picker=new OpenFileDialog{Title="Изображение",InitialDirectory=d.Folder,Filter="Изображения|*.png;*.jpg;*.jpeg;*.gif;*.webp"};
-            if(picker.ShowDialog()==true)d.Attachment=Results.Local(picker.FileName,d.Folder,true);
+            var picker=new OpenFileDialog{Title="Изображения",InitialDirectory=d.Folder,Multiselect=true,Filter=NoteImages.Filter};
+            if(picker.ShowDialog()==true)AddFiles(picker.FileNames);
         });
         yield return ("Вставить текстовый файл…",Attach);
     }

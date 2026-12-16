@@ -30,7 +30,7 @@ internal sealed record SideContext(int End,List<Entry> Entries)
         foreach(var entry in Entries)
         {
             text.Append(entry.Role=="Вы"?"Пользователь":entry.Role).Append(": ").AppendLine(entry.Text);
-            if(entry.File is {Picture:true} image)text.AppendLine("[Изображение: "+image.Location+"]");
+            foreach(var image in entry.Images)text.AppendLine("[Изображение: "+image.Location+"]");
         }
         return text.Append("\nНовый вопрос бокового чата:\n").Append(question).ToString();
     }

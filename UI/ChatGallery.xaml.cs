@@ -42,10 +42,11 @@ internal partial class ChatGallery : UserControl
 
     internal async void Show(ChatPicture selected)
     {
-        pictures=[selected];
+        pictures=selected.Index<0?chat.DraftImages.Select((file,i)=>new ChatPicture(-1-i,file)).ToList():[selected];
+        if(pictures.Count==0)pictures.Add(selected);
         layer.Children.Add(this);
         Focus();
-        Select(0);
+        Select(selected.Index<0?Math.Min(-1-selected.Index,pictures.Count-1):0);
         if(selected.Index<0)return;
         var entries=chat.History.ToArray();
         var agent=chat.Agent;var folder=chat.Folder;

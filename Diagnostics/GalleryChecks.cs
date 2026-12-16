@@ -74,6 +74,34 @@ internal static partial class SelfTest
                 opened.Dimensions.Text.Contains("16 × 10"),format+" full gallery with playback",cancel);
             pane.Gallery!.Close();chat.Attachment=null;
         }
+        chat.Draft="Сообщение с картинками";
+        Check(!pane.PasteImages(new DataObject(DataFormats.UnicodeText,"text")),"normal paste stays with the text editor");
+        var bitmap=new DataObject(DataFormats.Bitmap,await ChatPicture.Read(a,true,cancel));
+        var png=new DataObject("PNG",new MemoryStream(File.ReadAllBytes(c.Location)));
+        Check(pane.PasteImages(bitmap)&&pane.PasteImages(png)&&chat.DraftImages.Length==2,"bitmap and PNG paste append independently");
+        Check(pane.PasteImages(new DataObject(DataFormats.FileDrop,new[]{a.Location,b.Location}))&&chat.DraftImages.Length==4,
+            "multiple copied picture files");
+        var first=chat.Attachment;var removed=chat.DraftImages[1];
+        Press(Descendants<Button>(pane.Attached.Children[1]).Single(x=>x.ToolTip as string=="Убрать вложение"));
+        Check(chat.DraftImages.SequenceEqual([first!,a,b])&&chat.Draft=="Сообщение с картинками"&&File.Exists(removed.Location),
+            "remove one attachment without deleting source or text");
+        w.Flush();
+        Check(w.Db.Load().Single(x=>x.Id==chat.Id).DraftImages.Length==3,"multiple attachments in saved draft");
+        Press(Photos().Single(t=>t.Picture.Index==-3));
+        Check(pane.Gallery is {Count:3}&&pane.Gallery.FileShown==b,"draft gallery opens selected attachment");
+        pane.Gallery!.Close();
+        chat.History.RemoveAt(chat.History.Count-1); // The earlier deleted-file fixture cannot be sent to an API.
+        var probe=new SideProbe(async turn=>{
+            Check(turn.Content().Length==4,"CLI receives all images");
+            using var api=Api.Build(turn,"dummy");
+            using var json=System.Text.Json.JsonDocument.Parse(await api.Content!.ReadAsStringAsync());
+            Check(json.RootElement.GetProperty("input").EnumerateArray().Last().GetProperty("content").GetArrayLength()==4,
+                "API receives all images");
+            turn.Append("Готово");
+        });
+        await w.Send(chat,probe);
+        Check(chat.DraftImages.Length==0&&chat.History[^2].Images.Count()==3&&chat.History[^1].Text=="Готово",
+            "sent attachments move from draft to history");
         w.Pref.Dark=dark;w.ApplyTheme();
     }
 }

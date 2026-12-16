@@ -11,6 +11,10 @@ public sealed record Entry(string Role, string Text, DateTime At, bool ExcludeFr
 {
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public ResultFile[]? ImportedPictures {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public ResultFile[]? ExtraImages {get;init;}
+    [JsonIgnore] public IEnumerable<ResultFile> Images=>File is {CanAttach:true} image?
+        new[]{image}.Concat(ExtraImages??[]):ExtraImages??[];
 }
 public sealed record ModelInfo(string Id, string Name, string[] Efforts, string Default)
 {
@@ -40,7 +44,15 @@ public sealed partial class PageState : ObservableObject
     [ObservableProperty] string title = "";
     [ObservableProperty] string body = "";
     [ObservableProperty] string draft = "";
+    // Keep reading the original single attachment in existing drafts.
     [ObservableProperty] ResultFile? attachment;
+    [ObservableProperty] ResultFile[] extraAttachments=[];
+    [JsonIgnore] public ResultFile[] DraftImages=>Attachment is {} first?[first,..ExtraAttachments]:ExtraAttachments;
+    internal void SetImages(ResultFile[] files)
+    {
+        ExtraAttachments=files.Length>1?files[1..]:[];
+        Attachment=files.FirstOrDefault();
+    }
     [ObservableProperty] string model = "";
     [ObservableProperty] string effort = "";
     [ObservableProperty] string ticket = "";
