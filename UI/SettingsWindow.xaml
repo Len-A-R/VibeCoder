@@ -1,6 +1,6 @@
 <Window x:Class="VibeCoder.SettingsWindow" x:ClassModifier="internal"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="Параметры VibeCoder" Width="690" Height="552" MinWidth="620" MinHeight="330"
+ Title="Параметры VibeCoder" Width="784" Height="592" MinWidth="710" MinHeight="330"
  WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{DynamicResource Paper}" Foreground="{DynamicResource Ink}">
  <Window.Resources>
   <Style TargetType="TabItem">
@@ -173,6 +173,9 @@
       <TextBlock Text="Подключение к Jira" Style="{StaticResource Heading}"/>
      </StackPanel>
     </ScrollViewer>
+   </TabItem>
+   <TabItem x:Name="GitTab" Header="Git" Tag="&#xE8D4;">
+    <ScrollViewer x:Name="GitScroll" Style="{StaticResource Page}"/>
    </TabItem>
    <TabItem x:Name="SignalsTab" Header="Уведомления" Tag="&#xEA8F;">
     <ScrollViewer Style="{StaticResource Page}">

@@ -23,7 +23,8 @@ internal static partial class SelfTest
         try
         {
             await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
-            Check(d.Tabs.Items.Count==5&&d.AgentsTab.IsSelected,"settings open on local agents");
+            var gitBefore=GitConfig.Current;
+            Check(d.Tabs.Items.Count==6&&d.AgentsTab.IsSelected,"settings open on local agents");
             foreach(var tab in d.Tabs.Items.Cast<TabItem>())
             {
                 Select(d,tab);
@@ -32,6 +33,20 @@ internal static partial class SelfTest
                     "one settings page and shared actions: "+tab.Header);
                 CaptureElement((FrameworkElement)d.Content,"settings-"+tab.Name);
             }
+            Select(d,d.GitTab);
+            for(int i=1;i<4;i++){d.GitPage.Open(i);d.UpdateLayout();CaptureElement((FrameworkElement)d.Content,"settings-git-"+i);}
+            var profile=new GitAccountWindow(d,gitBefore,new GitAccount("test","Рабочий","https://git.example.test","test",Tls:GitTls.Pem))
+                {WindowStartupLocation=WindowStartupLocation.Manual,Left=-12000,Top=-12000};
+            profile.Show();await Capture(profile,"git-account");profile.Close();
+            Check(await d.GitPage.ChangedOptions()==null,"unchanged Git settings preserve defaults");
+            d.GitPage.Scope.SelectedIndex=0;
+            d.GitPage.Author.Text="Test";
+            Save(d);
+            Check(d.GitTab.IsSelected&&d.Error.Text.Contains("почту"),"Git identity validation");
+            d.GitPage.Email.Text="user@example.test";
+            var candidate=await d.GitPage.ChangedOptions();
+            Check(candidate?.Default.Email=="user@example.test"&&GitConfig.Current==gitBefore,"Git settings stay in draft until saved");
+            d.GitPage.Email.Text=d.GitPage.Author.Text="";
             Select(d,d.AgentsTab);
             var paths=Descendants<TextBox>(d).ToArray();
             Check(paths.Length==3&&!Descendants<PasswordBox>(d).Any(),"CLI paths separate from keys");

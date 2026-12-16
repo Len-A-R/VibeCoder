@@ -8,6 +8,8 @@ namespace VibeCoder;
 internal partial class SettingsWindow : Window
 {
     readonly MainWindow host;
+    internal string? GitRoot {get;}
+    internal readonly GitSettingsPage GitPage;
     readonly Dictionary<string,TextBox> paths=[];
     readonly Dictionary<string,(PasswordBox Box,CheckBox Remove)> secrets=[];
     readonly TextBox site,user,jql;
@@ -15,12 +17,17 @@ internal partial class SettingsWindow : Window
     readonly Func<SignalChannels> finished,question;
     string accentColor=ThemeAccent.Default;
 
-    internal SettingsWindow(MainWindow owner,bool jira=false,string? apiAgent=null)
+    internal SettingsWindow(MainWindow owner,bool jira=false,string? apiAgent=null,bool git=false)
     {
         host=owner;
         Owner=owner;
         MaxHeight=SystemParameters.WorkArea.Height*.94;
         InitializeComponent();
+        GitRoot=host.CurrentRepository?.Root;
+        if(GitRoot==null&&Directory.Exists(host.GitScope))
+            for(var dir=new DirectoryInfo(host.GitScope);dir!=null;dir=dir.Parent)
+                if(Path.Exists(Path.Combine(dir.FullName,".git"))){GitRoot=dir.FullName;break;}
+        GitScroll.Content=GitPage=new GitSettingsPage(this,GitRoot);
         var pref=owner.Pref;
         (pref.Dark?Dark:Light).IsChecked=true;
         BuildAccentChoices(pref.AccentColor);
@@ -68,7 +75,8 @@ internal partial class SettingsWindow : Window
         jql=Box(pref.Jql,true);jql.Height=66;
         Field(JiraFields,"Мои задачи   ·   JQL",jql);
 
-        if(jira)ShowField(JiraTab,site);
+        if(git)Tabs.SelectedItem=GitTab;
+        else if(jira)ShowField(JiraTab,site);
         else if(apiAgent!=null&&secrets.TryGetValue(apiAgent,out var key))ShowField(ApiTab,key.Box);
     }
 
@@ -132,7 +140,7 @@ internal partial class SettingsWindow : Window
         Dispatcher.InvokeAsync(()=>{field.Focus();field.BringIntoView();},DispatcherPriority.Input);
     }
 
-    void Save(object sender,RoutedEventArgs e)
+    async void Save(object sender,RoutedEventArgs e)
     {
         Error.Text="";
         var url=site.Text.Trim().TrimEnd('/');
@@ -148,6 +156,16 @@ internal partial class SettingsWindow : Window
             }
         }
 
+        GitConfig? git;
+        try
+        {
+            SaveButton.IsEnabled=false;
+            git=await GitPage.ChangedOptions();
+            if(!IsVisible)return;
+            if(git!=null&&!host.CanChangeGit)throw new IOException("Дождитесь завершения операции Git.");
+        }
+        catch(Exception ex){Error.Text=GitOperations.Error(ex);Tabs.SelectedItem=GitTab;return;}
+        finally{SaveButton.IsEnabled=true;}
         var connection=new Preferences{Jira=url,JiraAuth=(string)auth.SelectedItem,User=user.Text.Trim()};
         foreach(var (name,(box,remove)) in secrets)
         {
@@ -165,6 +183,7 @@ internal partial class SettingsWindow : Window
             pref.Dark=Dark.IsChecked==true;
             pref.AccentColor=accentColor;
             host.Flush();
+            git?.Save(host.Db);
             DialogResult=true;
         }
         catch(Exception ex){Error.Text=ex.Message;}
