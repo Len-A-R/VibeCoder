@@ -144,7 +144,7 @@ public partial class MainWindow
     {
         p.Children.Clear();
         var header=new DockPanel();
-        header.Place(Btn(link==null?"Подключить устройство…":"Устройства · доступ включён",DeviceDialog,"Tile"),System.Windows.Controls.Dock.Right);
+        header.Place(Btn(link==null?"Диспетчер устройств…":"Устройства · доступ включён",DeviceDialog,"Tile"),System.Windows.Controls.Dock.Right);
         header.Children.Add(Text("Диспетчер агентов",22,"Ink",true));p.Children.Add(header);
         var chats=Conversations.OrderByDescending(x=>x.Busy).ThenByDescending(x=>x.Updated).ToList();
         if(chats.Count==0)p.Children.Add(Text("Здесь появятся диалоги всех проектов.",14,"Muted"));

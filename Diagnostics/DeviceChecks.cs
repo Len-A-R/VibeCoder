@@ -18,13 +18,14 @@ internal static partial class SelfTest
         page.Add("Codex","**Результаты**\n\n![Пример](Пример.png)\n\n~~~html\n<button style='font-size:30px' onclick=\"this.innerText=42\">6 × 7</button>\n~~~");
         var hidden=w.Add(new PageState{Kind=Kind.Note,Folder=other,Title="Другой проект",Body="Private"});
         w.Note("Проверить клиент","","План тестирования");
-        await w.Dispatcher.InvokeAsync(()=>{
+        async Task Manager(string name)=>await w.Dispatcher.InvokeAsync(()=>{
             var close=w.Dispatcher.InvokeAsync(async ()=>{
-                var dialog=w.OwnedWindows.Cast<Window>().First(x=>x.Title=="Подключение устройства");
-                try{await Capture(dialog,"devices");}finally{dialog.Close();}
+                var dialog=w.OwnedWindows.Cast<Window>().First(x=>x.Title=="Диспетчер устройств");
+                try{await Capture(dialog,name);}finally{dialog.Close();}
             },DispatcherPriority.ApplicationIdle);
             w.DeviceDialog();
         });
+        await Manager("devices");
         Check(w.link==null,"dialog stays offline until explicitly enabled");
         using var link=w.link=new MainWindow.DeviceLink(w,"127.0.0.1",true,true,0);
         await link.Start();
@@ -60,6 +61,8 @@ internal static partial class SelfTest
         await using var watch=new RemoteWorkspace(devices.Invite(0));
         var list=first.State!;
         await watch.Call(new("list"),cancel);
+        await Manager("devices-online");
+        Check(link.Running&&(await remote.Call(new("list"),cancel)).State!=null,"closing device manager preserves the connection");
         Check(list.Project=="Подключение"&&list.Chats.Single().Id==page.Id&&list.Notes.Single().Title=="План тестирования",
             "desktop bridge scoped to the current folder");
         Check((await remote.Call(new("note",Id:hidden.Id,Text:"bad",Title:"x",Version:hidden.Updated.Ticks.ToString()),cancel)).Error!=""&&

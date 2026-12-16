@@ -31,6 +31,7 @@ internal sealed class Tray : IDisposable
             Menu.Items.Add(item);
         }
         Item("Открыть VibeCoder","\uE8A7",Show);
+        Item("Диспетчер устройств","\uE8CC",()=>{Show();if(host.IsEnabled)host.DeviceDialog();});
         Item("Скрыть в трей","\uE74B",Hide);
         Menu.Items.Add(new Separator());
         Item("Выход","\uE8BB",()=>{Show();host.ExitSession();});
