@@ -91,7 +91,12 @@ internal sealed class ChatThumbnail : Button
         var token=loading.Token;
         try
         {
-            var bitmap=await ChatPicture.Read(Picture.File,true,token);
+            BitmapSource bitmap;
+            try{bitmap=await ChatPicture.Read(Picture.File,true,token);}
+            catch(Exception) when(Picture.File.Format=="webp"&&!token.IsCancellationRequested&&File.Exists(Picture.File.Location))
+            {
+                bitmap=await WebThumbnail(token);
+            }
             if(token.IsCancellationRequested)return;
             tile.Child=null;
             tile.Background=new ImageBrush(bitmap){Stretch=Stretch.UniformToFill};
@@ -104,6 +109,35 @@ internal sealed class ChatThumbnail : Button
                 if(!File.Exists(Picture.File.Location)&&tile.Child is TextBlock label)
                     label.Text=tile.Width>60?"Нет файла":"—";
             }
+        }
+    }
+
+    // On systems without a WIC WebP codec, use the same local-only media viewer as the gallery.
+    static readonly SemaphoreSlim webReaders=new(2);
+    async Task<BitmapSource> WebThumbnail(CancellationToken token)
+    {
+        await webReaders.WaitAsync(token);
+        var placeholder=tile.Child;
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            using var web=new ResultBrowser(Picture.File,"",true){IsHitTestVisible=false,Opacity=0};
+            tile.Child=web;
+            if(!await web.LoadedPage.WaitAsync(token)||web.Core is not {} core)throw new IOException("Не удалось открыть WebP.");
+            var result=await core.ExecuteScriptAsync("""
+                (()=>{const img=document.images[0], canvas=document.createElement('canvas');
+                const k=Math.min(1,280/Math.max(img.naturalWidth,img.naturalHeight));
+                canvas.width=Math.max(1,img.naturalWidth*k);canvas.height=Math.max(1,img.naturalHeight*k);
+                canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+                return canvas.toDataURL('image/png').split(',')[1]})()
+                """).WaitAsync(token);
+            using var memory=new MemoryStream(Convert.FromBase64String(System.Text.Json.JsonSerializer.Deserialize<string>(result)!));
+            return NoteImages.Decode(memory,280);
+        }
+        finally
+        {
+            tile.Child=placeholder;
+            webReaders.Release();
         }
     }
 }

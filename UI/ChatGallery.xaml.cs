@@ -73,6 +73,7 @@ internal partial class ChatGallery : UserControl
 
     void ShowControls()
     {
+        Focus();
         Caption.Text=FileShown.Name;Caption.ToolTip=FileShown.Location;
         Position.Text=$"{current+1} / {Count}";
         Previous.Visibility=current==0?Visibility.Collapsed:Visibility.Visible;
@@ -117,7 +118,7 @@ internal partial class ChatGallery : UserControl
             if(token.IsCancellationRequested)return;
             Picture.Source=bitmap;
             CopyButton.IsEnabled=bitmap!=null;
-            width=bitmap?.PixelWidth??0;height=bitmap?.PixelHeight??0;
+            double naturalWidth=bitmap?.PixelWidth??0,naturalHeight=bitmap?.PixelHeight??0;
             // Keep animated images live without opening a separate document.
             if(file.Format is "gif" or "webp")
             {
@@ -129,12 +130,13 @@ internal partial class ChatGallery : UserControl
                     if(token.IsCancellationRequested)return;
                     if(System.Text.Json.JsonSerializer.Deserialize<int[]>(metrics) is [>0,>0] dimensions)
                     {
-                        width=dimensions[0];height=dimensions[1];visual=web;
+                        naturalWidth=dimensions[0];naturalHeight=dimensions[1];visual=web;
                     }
                 }
                 if(token.IsCancellationRequested)return;
                 if(visual!=web){Stage.Children.Remove(web);web.Dispose();browser=null;}
             }
+            width=naturalWidth;height=naturalHeight;
             if(width<=0||height<=0)throw new IOException("Формат файла не поддерживается.");
             Picture.Visibility=visual==Picture?Visibility.Visible:Visibility.Collapsed;
             Fit.IsEnabled=Percent.IsEnabled=true;

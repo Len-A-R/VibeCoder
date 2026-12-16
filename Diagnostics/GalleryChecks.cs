@@ -63,6 +63,17 @@ internal static partial class SelfTest
         Press(pane.Gallery!.DismissButton);
         Check(chat.Attachment==a&&pane.Gallery==null,"viewing draft does not remove attachment");
         chat.Attachment=null;
+        foreach(var (format,encoded) in new[]{
+            ("webp","UklGRh4AAABXRUJQVlA4TBEAAAAvD0ACAAfQzt50sv+BiOh/AAA="),
+            ("gif","R0lGODlhEAAKAIEAADedkwAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACwAAACwAAAAAEAAKAAAIFwABCBxIsKDBgwgTKlzIsKHDhxAjHgwIACH5BAELAAEALAAAAAAQAAoAgcyZZgAAAAAAAAAAAAgXAAEIHEiwoMGDCBMqXMiwocOHECMeDAgAOw==")})
+        {
+            chat.Attachment=Results.Binary("image/"+format,encoded);
+            await WaitForRepo(()=>Photos().Any(t=>t.Picture.Index==-1&&t.Decoded),format+" draft thumbnail",cancel);
+            Press(Photos().Single(t=>t.Picture.Index==-1));
+            await WaitForRepo(()=>pane.Gallery is {LoadedImage:true} opened&&Descendants<ResultBrowser>(opened).Any()&&
+                opened.Dimensions.Text.Contains("16 × 10"),format+" full gallery with playback",cancel);
+            pane.Gallery!.Close();chat.Attachment=null;
+        }
         w.Pref.Dark=dark;w.ApplyTheme();
     }
 }
