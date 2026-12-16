@@ -9,6 +9,7 @@ internal sealed partial class ChatPane : Grid
 {
     readonly MainWindow host;
     readonly PageState d;
+    internal PageState FocusedConversation=>SidePane is {IsKeyboardFocusWithin:true} side?side.d:d;
     readonly ComboBox model=new(){Width=139,ToolTip="Модель"};
     readonly ComboBox effort=new(){Width=88,ToolTip="Уровень рассуждения"};
     readonly ComboBox profile=new(){MinWidth=155,ToolTip="Профиль подключения"};

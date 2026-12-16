@@ -173,7 +173,8 @@ internal sealed class SideWorkspace : DockPanel
         var open=owner.SideTabs.Where(t=>!t.Closed).ToList();
         int position=open.IndexOf(tab);
         DropView(tab);
-        if(tab.Chat is {} chat&&(chat.Busy||chat.History.Count!=0||chat.Draft!=""||chat.Attachment!=null))
+        if(tab.Chat is {} chat&&(chat.Busy||chat.History.Count!=0||chat.Draft!=""||chat.Attachment!=null||
+            chat.ChatSources?.Count>0||host.Pages.Any(p=>p.Kind==Kind.Result&&p.ParentChat==chat.Id)))
             tab.Closed=true;
         else owner.SideTabs.Remove(tab);
         open.Remove(tab);

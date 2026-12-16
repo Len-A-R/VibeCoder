@@ -44,6 +44,8 @@ public sealed partial class PageState : ObservableObject
     public string Site { get; set; } = "";
     public ResultFile? Result { get; set; }
     public string ParentChat { get; set; } = "";
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public bool IsChatSource {get;set;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public List<ResultFile>? ChatSources {get;set;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public PageState? SideChat {get;set;}
     public List<SideTab> SideTabs {get;set;}=[];
     [ObservableProperty] string activeSide="";

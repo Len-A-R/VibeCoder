@@ -242,8 +242,10 @@ internal partial class ChatGallery : UserControl
     void OpenClick(object sender,RoutedEventArgs e)
     {
         var file=FileShown;
+        var index=pictures[current].Index;
+        bool fromSources=index<0||index<chat.History.Count&&chat.History[index].Role=="Вы";
         var items=new List<(string,Action)>{
-            ("Открыть во вкладке",()=>{Close();host.ResultTab(file,chat);}),
+            ("Открыть во вкладке",()=>{Close();host.ResultTab(file,chat,fromSources:fromSources);}),
             ("Открыть в приложении Windows",()=>{
                 try{System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file.Location){UseShellExecute=true});}
                 catch(Exception ex){Dimensions.Text=ex.Message.Short();}

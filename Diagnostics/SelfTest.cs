@@ -142,6 +142,7 @@ internal static partial class SelfTest
         await DockChecks(w);
         if(Environment.GetCommandLineArgs().Contains("--tabs-only")){await TabIconChecks(w);return;}
         if(Environment.GetCommandLineArgs().Contains("--dock-only"))return;
+        if(Environment.GetCommandLineArgs().Contains("--chat-materials-only")){await ChatMaterialChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--results-only")){await ResultChecks(w);return;}
         await HighlightChecks();
         var models=await Codex.Models(w.Pref,cancel);
@@ -340,6 +341,7 @@ internal static partial class SelfTest
         w.Switch(chat.Folder);
         Check(w.Dock.Layout.Descendents().OfType<LayoutDocument>().Any(x=>x.ContentId==chat.Id),"per-project restore");
         await ResultChecks(w);
+        await ChatMaterialChecks(w,cancel);
         await JiraChecks(w);
         await NoteImageChecks(w);
         await TabIconChecks(w);

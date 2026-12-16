@@ -88,7 +88,7 @@ internal sealed class SideStart : Grid
             foreach(var tab in previous)
             {
                 var reopen=Btn(tab.Chat!.History.FirstOrDefault(e=>e.Role=="Вы")?.Text.ReplaceLineEndings(" ").Short(48) is {Length:>0} question?
-                    question:tab.Chat.Draft.Short(48),()=>restore(tab));
+                    question:tab.Chat.Draft.Length>0?tab.Chat.Draft.Short(48):tab.Chat.Title.Short(48),()=>restore(tab));
                 reopen.HorizontalAlignment=HorizontalAlignment.Left;body.Children.Add(reopen);
             }
         }

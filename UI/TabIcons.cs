@@ -19,8 +19,12 @@ public partial class MainWindow
         Kind.GitGraph=>("branch","Граф коммитов"),
         Kind.ProjectFile=>("code","Файл проекта"),
         Kind.Monitor=>("monitor","Диспетчер агентов"),
-        Kind.Result=>page.Result?.Format switch
-        {
+        Kind.Result=>ResultType(page.Result),
+        _=>("file","Документ")
+    };
+
+    internal static (string Symbol,string Description) ResultType(ResultFile? file)=>file?.Format switch
+    {
             "pdf"=>("pdf","Документ PDF"),
             "chart"=>("chart","График"),
             "mermaid"=>("diagram","Диаграмма"),
@@ -30,10 +34,8 @@ public partial class MainWindow
             "mp3" or "wav" or "ogg"=>("audio","Аудио"),
             "mp4" or "webm" or "mov"=>("video","Видео"),
             "svg"=>("image","Векторное изображение"),
-            _ when page.Result?.Picture==true=>("image","Изображение"),
+            _ when file?.Picture==true=>("image","Изображение"),
             _=>("file","Результат")
-        },
-        _=>("file","Документ")
     };
 
     internal ImageSource TabIcon(string symbol)

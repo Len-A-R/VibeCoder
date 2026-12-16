@@ -6,9 +6,9 @@ namespace VibeCoder;
 
 public partial class MainWindow
 {
-    internal PageState ResultTab(ResultFile file,PageState? related=null,bool source=false)
+    internal PageState ResultTab(ResultFile file,PageState? related=null,bool source=false,bool fromSources=false)
     {
-        var parent=related?.Kind==Kind.Chat?related.MainChat?.Id??related.Id:related?.ParentChat??"";
+        var parent=related?.Kind==Kind.Chat?related.Id:related?.ParentChat??"";
         var existing=ProjectPages.FirstOrDefault(x=>x.Kind==Kind.Result&&x.ParentChat==parent&&x.Result==file);
         if(existing==null)
         {
@@ -16,20 +16,21 @@ public partial class MainWindow
             try{body=file.ReadSource();}
             catch(Exception ex){Info(ex.Message);body="";}
             existing=Add(new PageState{Kind=Kind.Result,Title=file.Name,Result=file,Body=body,
-                ParentChat=parent,Ticket=related?.Ticket??""});
+                ParentChat=parent,Ticket=related?.Ticket??"",IsChatSource=fromSources});
         }
+        else if(!fromSources&&existing.IsChatSource){existing.IsChatSource=false;Changed(existing);}
         Open(existing);
-        if(source&&open[existing.Id].Content is ResultPane pane)pane.Edit(true);
+        if(source&&open.GetValueOrDefault(existing.Id)?.Content is ResultPane pane)pane.Edit(true);
         return existing;
     }
 
-    void PickResult()
+    internal void PickResult(PageState? related=null)
     {
+        if(related==null&&Dock.ActiveContent is ChatPane pane)related=pane.FocusedConversation;
         var dialog=new OpenFileDialog{Title="Открыть результат",InitialDirectory=Pref.Folder,
-            Filter="Макеты, графики, документы и медиа|*.html;*.htm;*.js;*.css;*.svg;*.mmd;*.mermaid;*.chart.json;*.pdf;*.png;*.jpg;*.jpeg;*.bmp;*.tiff;*.webp;*.gif;*.mp4;*.webm;*.mov;*.wav;*.mp3;*.ogg"};
-        if(dialog.ShowDialog(this)!=true)return;
-        if(Results.Local(dialog.FileName,Pref.Folder,true) is {} f)ResultTab(f);
-        else Info("Формат не поддерживается");
+            Filter="Макеты, графики, документы и медиа|*.md;*.txt;*.html;*.htm;*.js;*.css;*.svg;*.mmd;*.mermaid;*.chart.json;*.pdf;*.png;*.jpg;*.jpeg;*.bmp;*.tiff;*.webp;*.gif;*.mp4;*.webm;*.mov;*.wav;*.mp3;*.ogg"};
+        if(dialog.ShowDialog(this)==true&&ChatMaterials.Picked(dialog.FileName,Pref.Folder) is {} f)
+            ResultTab(f,related);
     }
 }
 
@@ -72,7 +73,7 @@ internal sealed class ResultPane : DockPanel
         controls.Margin=new Thickness(0,6,0,0);
         controls.Children.Add(preview);
         if(inline)controls.Children.Add(Btn("Во вкладке",()=>host.ResultTab(file,page),"","Открыть во вкладке"));
-        else if(page.ParentChat!=""&&host.Lookup(page.ParentChat) is {} chat)
+        else if(page.ParentChat!=""&&host.Conversations.FirstOrDefault(c=>c.Id==page.ParentChat&&MainWindow.SameFolder(c.Folder,page.Folder)) is {} chat)
             controls.Children.Add(Btn("К диалогу",()=>host.Open(chat)));
         if(file.Editable)
         {
