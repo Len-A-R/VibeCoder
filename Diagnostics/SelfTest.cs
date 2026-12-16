@@ -321,12 +321,13 @@ internal static partial class SelfTest
             tray.Menu.Measure(new Size(450,450));
             tray.Menu.Arrange(new Rect(tray.Menu.DesiredSize));
             tray.Menu.UpdateLayout();
-            Check(tray.Menu.Template==Application.Current.FindResource("MenuSurface")&&items.Length==3&&
+            Check(tray.Menu.Template==Application.Current.FindResource("MenuSurface")&&
+                items.Select(i=>i.Header as string).SequenceEqual(["Открыть VibeCoder","Диспетчер устройств","Скрыть в трей","Выход"])&&
                 items.All(i=>i.Icon!=null&&i.Template==Application.Current.FindResource("MenuRow")),"tray uses shared menu and icons");
             CaptureElement(tray.Menu,"menu-tray");
-            items[1].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            items.Single(i=>i.Header as string=="Скрыть в трей").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Check(!w.IsVisible,"tray hides host");
-            items[0].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            items.Single(i=>i.Header as string=="Открыть VibeCoder").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Check(w.IsVisible,"tray restores host");
         }
         w.SaveLayout("final");
