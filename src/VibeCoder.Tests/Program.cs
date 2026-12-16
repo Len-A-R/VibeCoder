@@ -65,6 +65,8 @@ try
         try{await wrongCertificate.Call(new("list"));}catch(HttpRequestException){rejected=true;}
         Check(rejected,"certificate mismatch rejected");
         Check((await observer.Call(new("send",Text:"test"))).Error!="","observer cannot launch an agent");
+        Check((await observer.Call(new("models"))).Error!="","observer cannot start CLI model discovery");
+        Check((await control.Call(new("models",Direct:true))).Models!.Length>0,"API model suggestions available to controller");
         Check((await observer.Call(new("note",Title:"x",Text:"test"))).Error!="","observer cannot write notes");
         var note=await control.Call(new("note",Title:"Заметка",Text:"**Markdown**"));
         noteId=note.Id;
@@ -102,6 +104,11 @@ try
         var state=(await host.Call(new("list"))).State!;
         Check(state.Notes.Single().Id==noteId&&state.Chats.Count(c=>!c.Busy)==1,"restart restores notes and history");
         Check((await host.Call(new("send",Text:"edit",Edit:true))).Error!="","write access disabled by default");
+        if(args.Contains("--codex-models"))
+        {
+            var models=await host.Call(new("models"));
+            Check(models.Models?.Length>0,"Codex CLI handshake and model list · "+models.Models?.Length);
+        }
         var executable=Path.Combine(AppContext.BaseDirectory,"Server",OperatingSystem.IsWindows()?"VibeCoder.Server.exe":"VibeCoder.Server");
         if(File.Exists(executable))
         {

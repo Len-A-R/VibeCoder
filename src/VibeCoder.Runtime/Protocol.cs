@@ -18,7 +18,7 @@ public sealed record Tool(string Agent,bool Cli,bool Api);
 public sealed record Snapshot(string Project,string Version,Tool[] Tools,Conversation[] Chats,Note[] Notes,
     bool AllowChanges,bool Jira,bool Mobile,bool Observer);
 public sealed record Reply(string Id="",string Error="",Snapshot? State=null,Message[]? Messages=null,string Live="",
-    string Branch="",Change[]? Changes=null,Revision[]? Revisions=null,Issue[]? Issues=null,string Diff="");
+    string Branch="",Change[]? Changes=null,Revision[]? Revisions=null,Issue[]? Issues=null,string Diff="",ModelInfo[]? Models=null);
 
 public interface IProjectEndpoint
 {

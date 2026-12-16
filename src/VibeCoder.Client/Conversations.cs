@@ -55,7 +55,36 @@ public sealed partial class WorkspaceView
             edit=new CheckBox{Content="Разрешить правки с подтверждением",IsVisible=!direct&&state.AllowChanges};
             options.Children.Add(choices);
             options.Children.Add(mode);
-            options.Children.Add(Columns("3*,2*",model,effort));
+            var catalog=Click("Модели",()=>{});
+            catalog.IsEnabled=!state.Observer&&(direct||current.Cli);
+            var available=new StackPanel{Spacing=8};
+            catalog.Click+=async (_,_)=>{
+                if(!catalog.IsEnabled)return;
+                catalog.IsEnabled=false;catalog.Content="Чтение…";
+                try
+                {
+                    var result=await Call(new("models",Agent:current.Agent,Direct:direct));
+                    if(result?.Models is not {Length:>0} choices)return;
+                    available.Children.Clear();
+                    var models=new ComboBox{ItemsSource=choices,HorizontalAlignment=HorizontalAlignment.Stretch,MinHeight=38};
+                    var levels=new ComboBox{HorizontalAlignment=HorizontalAlignment.Stretch,MinHeight=38};
+                    models.SelectionChanged+=(_,_)=>{
+                        if(models.SelectedItem is not ModelInfo item)return;
+                        model.Text=item.Id;
+                        levels.IsVisible=item.Efforts.Length>0;
+                        levels.ItemsSource=new[]{"Авто"}.Concat(item.Efforts).ToArray();
+                        levels.SelectedIndex=Array.IndexOf(item.Efforts,item.Default)+1;
+                        effort.Text=levels.SelectedIndex>0?item.Default:"";
+                    };
+                    levels.SelectionChanged+=(_,_)=>effort.Text=levels.SelectedIndex>0?levels.SelectedItem as string:"";
+                    available.Children.Add(Columns("3*,2*",models,levels));
+                    models.SelectedItem=choices.FirstOrDefault(c=>c.Id==model.Text)??choices[0];
+                }
+                catch(Exception ex){Notice(ex.Message,true);}
+                finally{catalog.Content="Модели";catalog.IsEnabled=true;}
+            };
+            options.Children.Add(Columns("3*,2*,Auto",model,effort,catalog));
+            options.Children.Add(available);
             options.Children.Add(edit);
             if(direct?!current.Api:!current.Cli)
             {
@@ -140,7 +169,8 @@ public sealed partial class WorkspaceView
         if(end)Dispatcher.UIThread.Post(()=>scroll?.ScrollToEnd(),DispatcherPriority.Background);
         wasBusy=current.Busy;
         if(submit!=null)submit.Content=current.Busy?"Остановить":"Отправить";
-        if(activity!=null)activity.Text=current.Busy?current.Activity:current.Agent+" · "+current.Status;
+        if(activity!=null)activity.Text=current.Prompt!=null?"Ожидание ответа":current.Busy?
+            (reply.Live!=""&&current.Activity=="Подключение…"?"Получаю ответ…":current.Activity):current.Agent+" · "+current.Status;
         if(message!=null)message.IsEnabled=!current.Busy;
         if(promptId==(current.Prompt?.Id??""))return;
         promptId=current.Prompt?.Id??"";

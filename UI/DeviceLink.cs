@@ -40,6 +40,7 @@ public partial class MainWindow
             var doc=chats.FirstOrDefault(c=>c.Id==request.Id);
             switch(request.Action)
             {
+                case "models":return await WorkspaceService.Models(request,window.Pref.ForFolder(folder),cancel);
                 case "list":
                     string version=epoch+"-"+window.session.DeviceRevision;
                     if(request.Version==version)return new();

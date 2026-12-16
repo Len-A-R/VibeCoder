@@ -72,12 +72,32 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
     }
 
     public Task<Reply> Call(Request command,CancellationToken cancel=default)=>Execute(command,false,cancel);
+    public static async Task<Reply> Models(Request request,Preferences settings,CancellationToken cancel)
+    {
+        if(!Protocol.Agents.Contains(request.Agent))return new(Error:"Неизвестный агент.");
+        if(request.Direct)return new(Models:Api.Suggestions(request.Agent).Select(id=>new ModelInfo(id,id,[],"")).ToArray());
+        using var limit=CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        limit.CancelAfter(TimeSpan.FromSeconds(25));
+        try
+        {
+            var result=await (request.Agent switch
+            {
+                "Codex"=>Codex.Models(settings,limit.Token),
+                "Claude"=>Claude.Models(settings,limit.Token),
+                _=>Kimi.Models(new PageState{Agent="Kimi",Folder=settings.Folder},settings,limit.Token,_=>{})
+            });
+            return new(Models:result.ToArray());
+        }
+        catch(OperationCanceledException) when(!cancel.IsCancellationRequested){return new(Error:"Агент не ответил за 25 секунд.");}
+    }
+
     public async Task<Reply> Execute(Request request,bool observer,CancellationToken cancel)
     {
         try
         {
             cancel.ThrowIfCancellationRequested();
             if(observer&&!Protocol.ReadAction(request.Action))return new(Error:"Подключение доступно только для просмотра.");
+            if(request.Action=="models"&&(!mobile||request.Direct))return await Models(request,prefs,cancel);
             if(!mobile&&request.Action is "git" or "diff")return await Git(folder,request,cancel);
             if(request.Action=="jira")
             {
