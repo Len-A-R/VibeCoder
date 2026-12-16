@@ -31,6 +31,8 @@ internal partial class GitDiffViewer : UserControl
     CancellationTokenSource? loading;
     DiffSource? source;
     int? displayedContext;
+    GitEncoding? displayedEncoding;
+    bool selectingEncoding;
     int block=-1;
     bool whole;
     internal GitComparison? Comparison {get;private set;}
@@ -50,6 +52,8 @@ internal partial class GitDiffViewer : UserControl
     public GitDiffViewer()
     {
         InitializeComponent();
+        Charset.ItemsSource=GitEncoding.All;
+        Charset.IsEnabled=false;
         DataContextChanged+=(_,e)=>{
             if(e.NewValue is not InlineDiff request)
             {
@@ -72,7 +76,7 @@ internal partial class GitDiffViewer : UserControl
         };
         IsVisibleChanged+=(_,_)=>{
             if(IsVisible&&IsLoaded&&source?.Commit!=null&&loading==null&&
-                (Comparison==null||displayedContext!=CurrentContext))Display(source);
+                (Comparison==null||displayedContext!=CurrentContext||displayedEncoding!=Charset.SelectedItem as GitEncoding))Display(source);
         };
         Unloaded+=(_,_)=>{
             if(host!=null)host.DiffSettings.Changed-=ContextChanged;
@@ -93,8 +97,18 @@ internal partial class GitDiffViewer : UserControl
         Less.IsEnabled=!whole&&lines>0;
         More.IsEnabled=!whole&&lines<GitDiffSettings.Limit;
     }
-    void ContextChanged()
+    void EncodingSelected(object sender,SelectionChangedEventArgs e)
     {
+        if(!selectingEncoding&&!lifetime.IsCancellationRequested&&source!=null&&Charset.SelectedItem is GitEncoding encoding)
+            host.DiffSettings.SetEncoding(source.EncodingKey,encoding);
+    }
+    void ContextChanged(string? encodingKey)
+    {
+        if(encodingKey!=null)
+        {
+            if(source!=null&&source.EncodingKey==encodingKey)Display(source,true);
+            return;
+        }
         SyncInputs();
         if(!whole&&source!=null)Display(source);
     }
@@ -117,6 +131,7 @@ internal partial class GitDiffViewer : UserControl
     {
         Cancel();
         source=null;Comparison=null;block=-1;
+        Charset.IsEnabled=false;
         OldLines.ItemsSource=NewLines.ItemsSource=null;
         EmptyIcon.Text=clean?"\uE73E":"\uE8A5";
         Hint.Text=text;FileTitle.Text="";Warning.Text="";
@@ -127,10 +142,15 @@ internal partial class GitDiffViewer : UserControl
     internal async void Display(DiffSource file,bool preserve=false)
     {
         var context=CurrentContext;
+        var encoding=host.DiffSettings.EncodingFor(file.EncodingKey);
         preserve=preserve&&source==file&&Comparison!=null&&displayedContext==context;
         if(!preserve)Message("Чтение изменений…");
         else Cancel();
         source=file;
+        selectingEncoding=true;
+        Charset.SelectedItem=encoding;
+        Charset.IsEnabled=true;
+        selectingEncoding=false;
         FileTitle.Text=file.Path;FileTitle.ToolTip=file.Path;
         if(!IsLoaded||lifetime.IsCancellationRequested||file.Commit!=null&&!IsVisible)return;
         loading=CancellationTokenSource.CreateLinkedTokenSource(lifetime);
@@ -139,15 +159,15 @@ internal partial class GitDiffViewer : UserControl
         {
             await readers.WaitAsync(token);
             GitComparison diff;
-            try{diff=await Task.Run(()=>GitComparison.Read(file,context,token),token);}
+            try{diff=await Task.Run(()=>GitComparison.Read(file,context,encoding,token),token);}
             finally{readers.Release();}
             if(token.IsCancellationRequested)return;
-            if(preserve&&Comparison?.Patch==diff.Patch)return;
+            if(preserve&&displayedEncoding==encoding&&Comparison?.Patch==diff.Patch)return;
             var y=preserve?NewScroll?.VerticalOffset??0:0;
             var left=preserve?OldScroll?.HorizontalOffset??0:0;
             var right=preserve?NewScroll?.HorizontalOffset??0:0;
             block=-1;
-            Comparison=diff;displayedContext=context;
+            Comparison=diff;displayedContext=context;displayedEncoding=encoding;
             Agent.IsEnabled=diff.Patch.Length>0;
             if(diff.Notice!="")
             {

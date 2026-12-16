@@ -6,7 +6,7 @@ internal sealed class GitDiffSettings
     internal const int Limit=999;
     readonly Store db;
     internal int Lines {get;private set;}=12;
-    internal event Action? Changed;
+    internal event Action<string?>? Changed;
 
     internal GitDiffSettings(Store db)
     {
@@ -17,6 +17,16 @@ internal sealed class GitDiffSettings
     {
         if(lines is <0 or >Limit||lines==Lines)return;
         db.Set(Key,lines.ToString());
-        Lines=lines;Changed?.Invoke();
+        Lines=lines;Changed?.Invoke(null);
+    }
+    internal GitEncoding EncodingFor(string key)
+    {
+        var saved=db.Get(key);
+        return GitEncoding.All.FirstOrDefault(e=>e.Label==saved)??GitEncoding.All[0];
+    }
+    internal void SetEncoding(string key,GitEncoding encoding)
+    {
+        db.Set(key,encoding.Label);
+        Changed?.Invoke(key);
     }
 }

@@ -9,7 +9,28 @@ internal sealed record DiffLine(int? Number,string Text,string Kind)
     internal List<CodeHighlight.Token>? Tokens;
 }
 
-internal sealed record DiffSource(string Root,string Path,string Before,string After,GitChange? Local=null,string? Commit=null);
+internal sealed record DiffSource(string Root,string Path,string Before,string After,GitChange? Local=null,string? Commit=null)
+{
+    internal string EncodingKey=>"git/codepage/"+Root.ToUpperInvariant()+"/"+Path;
+}
+
+internal sealed record GitEncoding(string Label,int CodePage)
+{
+    internal static readonly GitEncoding[] All=[new("UTF-8",65001),new("WIN-1251",1251),new("DOS-866",866),
+        new("KOI8-R",20866),new("WIN-1252",1252),new("ISO-8859-1",28591)];
+    static GitEncoding()=>Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+    public override string ToString()=>Label;
+    internal Encoding Charset=>Encoding.GetEncoding(CodePage);
+
+    // Git writes path metadata in UTF-8 but copies the original file bytes into each hunk.
+    internal string DecodePatch(string data)
+    {
+        int hunk=data.IndexOf("\n@@ ",StringComparison.Ordinal);
+        if(hunk<0)return Encoding.UTF8.GetString(Encoding.Latin1.GetBytes(data));
+        var bytes=Encoding.Latin1.GetBytes(data);
+        return Encoding.UTF8.GetString(bytes,0,hunk)+Charset.GetString(bytes,hunk,bytes.Length-hunk);
+    }
+}
 
 internal sealed class GitComparison
 {
@@ -19,7 +40,7 @@ internal sealed class GitComparison
     internal string Notice {get;private set;}="";
     internal int Added,Deleted;
 
-    internal static async Task<GitComparison> Read(DiffSource source,int? context,CancellationToken cancel)
+    internal static async Task<GitComparison> Read(DiffSource source,int? context,GitEncoding encoding,CancellationToken cancel)
     {
         bool untracked=source.Local?.Group==GitGroup.Untracked;
         var extent=context??1_000_000;
@@ -38,7 +59,9 @@ internal sealed class GitComparison
             args.Add(":(top,literal)"+file.Path);
         }
         else throw new ArgumentException("Не задан источник сравнения.");
-        var patch=await GitRun(source.Root,cancel,null,untracked,args.ToArray());
+        var patch=encoding.CodePage==65001?await GitRun(source.Root,cancel,null,untracked,args.ToArray()):
+            encoding.DecodePatch(await GitProcess(source.Root,cancel,null,untracked,
+                info=>info.StandardOutputEncoding=Encoding.Latin1,args.ToArray()));
         var diff=Parse(patch);
         var language=Syntax(source.Path);
         if(language!="")

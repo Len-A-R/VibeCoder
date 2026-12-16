@@ -11,7 +11,8 @@ internal static partial class SelfTest
         await Git("init","-q","-b","main");
         var src=Directory.CreateDirectory(Path.Combine(repo,"Services")).FullName;
         var path=Path.Combine(src,"Delivery.cs");
-        var rules=Path.Combine(src,"Rules.txt");
+        var rules=Path.Combine(src,"Правила.txt");
+        var windows=GitEncoding.All.Single(x=>x.CodePage==1251);
         var obsolete=Path.Combine(repo,"old.txt");
         const string initial="""
             using System;
@@ -33,13 +34,13 @@ internal static partial class SelfTest
             }
             """;
         File.WriteAllText(path,initial);
-        File.WriteAllText(rules,"one\ntwo\nthree\nfour\nfive\nsix\nseven\n");
+        File.WriteAllText(rules,"one\ntwo\nthree\nчетыре\nfive\nsix\nseven\n",windows.Charset);
         File.WriteAllText(obsolete,"old\n");
         await Git("add","-A");
         await Git("commit","-qm","Добавить расчёт доставки");
         File.WriteAllText(path,initial.Replace("5000m","3000m").Replace("350m","250m")
             .Replace("        if (amount >=", "        if (amount < 0)\n            throw new ArgumentOutOfRangeException();\n\n        if (amount >="));
-        File.WriteAllText(rules,File.ReadAllText(rules).Replace("four","FOUR"));
+        File.WriteAllText(rules,File.ReadAllText(rules,windows.Charset).Replace("четыре","ЧЕТЫРЕ"),windows.Charset);
         File.Delete(obsolete);
         File.WriteAllBytes(Path.Combine(repo,"sample.bin"),[1,2,0,3]);
         await Git("add","-A");
@@ -71,8 +72,12 @@ internal static partial class SelfTest
         await Capture(w,"git-commit-dark");
         Press(view.ToggleAll);
         Check(view.Files.All(f=>f.Expanded),"expand all also expands remaining collapsed files");
-        await Expect(()=>Inline("Rules.txt")?.Comparison?.Left.Count==8,"second inline file");
-        var other=Inline("Rules.txt")!;
+        await Expect(()=>Inline("Правила.txt")?.Comparison?.Left.Count==8,"second inline file");
+        var other=Inline("Правила.txt")!;
+        other.Charset.SelectedItem=windows;
+        await Expect(()=>other.Comparison?.Left[4].Text=="четыре"&&other.Comparison.Right[4].Text=="ЧЕТЫРЕ"&&
+            other.Comparison.Patch.Contains("Правила.txt"),"Windows-1251 hunk with UTF-8 paths on both sides");
+        Check(Inline("Delivery.cs")!.Charset.SelectedIndex==0,"encoding is independent per file");
         w.UpdateLayout();
         Check(Descendants<ScrollViewer>(other.NewLines).First().ScrollableHeight<1,"short inline diff fits all lines");
         Press(other.Less);Press(other.Less);Press(other.More);
@@ -86,10 +91,13 @@ internal static partial class SelfTest
         await Expect(()=>view.Diff.Comparison?.Left[1].Number==1&&!view.Diff.More.IsEnabled,"whole committed file");
         Press(view.Diff.Context);
         Press(view.CommitTab);
-        await Expect(()=>Inline("Rules.txt")?.Comparison?.Left.Count==2,"hidden comparisons refresh to latest context");
+        await Expect(()=>Inline("Правила.txt")?.Comparison?.Left.Count==2,"hidden comparisons refresh to latest context");
         Press(view.ToggleAll);
         Check(view.Files.All(f=>!f.Expanded),"collapse all");
         Press(view.ChangesTab);
+        view.FileList.SelectedItem=view.Files.Single(f=>f.File.Path.EndsWith("Правила.txt"));
+        await Expect(()=>windows.Equals(view.Diff.Charset.SelectedItem)&&view.Diff.Comparison?.Right[1].Text=="ЧЕТЫРЕ",
+            "selected encoding persists between comparison modes");
         view.FileList.SelectedItem=view.Files.Single(f=>f.File.Code=="D");
         await Expect(()=>view.Diff.Comparison is {Added:0,Deleted:1},"deleted file compared to parent");
         view.FileList.SelectedItem=view.Files.Single(f=>f.File.Path=="sample.bin");
