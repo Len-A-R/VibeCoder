@@ -19,6 +19,41 @@ public sealed partial class WorkspaceView
         return new SelectableTextBlock{Text=text,FontSize=12.5,LineHeight=18,Foreground=color,
             FontFamily=new FontFamily("Cascadia Mono, DejaVu Sans Mono, monospace"),TextWrapping=TextWrapping.Wrap};
     }
+    string gitVersion="",gitQuery="";
+    DateTime nextGitRefresh;
+    int contextLines=5;
+
+    sealed class LaneGraph : Control
+    {
+        readonly Revision commit;
+        public LaneGraph(Revision value)
+        {
+            commit=value;
+            int width=(value.Lines??[]).Select(e=>Math.Max(e.From,e.To)).Append(value.Lane).Max();
+            Width=18+Math.Clamp(width,0,6)*10;ClipToBounds=true;
+        }
+        static readonly IBrush[] Colors=[Accent,Warn,Color("#9AABF4"),Color("#EE91BE")];
+        static IBrush Paint(int index)=>Colors[Math.Abs(index%Colors.Length)];
+        public override void Render(DrawingContext dc)
+        {
+            double mid=Bounds.Height/2;
+            double X(int lane)=>8+lane*10;
+            var center=new Point(X(commit.Lane),mid);
+            var brush=Paint(commit.Color);
+            if(commit.FromAbove)dc.DrawLine(new Pen(brush,1.6),new Point(center.X,0),center);
+            foreach(var edge in commit.Lines??[])
+            {
+                var pen=new Pen(Paint(edge.Color),1.6);
+                double x=X(edge.From),y=X(edge.To);
+                var from=new Point(x,edge.FromCommit?mid:0);
+                if(!edge.FromCommit)dc.DrawLine(pen,from,new Point(x,mid));
+                dc.DrawLine(pen,new Point(x,mid),new Point(y,mid+11));
+                dc.DrawLine(pen,new Point(y,mid+11),new Point(y,Bounds.Height));
+            }
+            dc.DrawEllipse(commit.Parents?.Length>1?Panel:brush,new Pen(brush,2),center,4,4);
+        }
+    }
+
     void RenderGit(StackPanel rows,Reply result)
     {
         var repo=result.Repo;
@@ -86,25 +121,45 @@ public sealed partial class WorkspaceView
             rows.Children.Add(refs);
         }
         var commits=result.Revisions??[];
-        var filter=Field("Фильтр коммитов");
+        var filter=Field("Поиск по истории",gitQuery);
         filter.Margin=new Thickness(0,8,0,3);
-        var history=Stack();history.Spacing=2;
-        void Draw()
+        var history=Stack();history.Spacing=0;
+        int search=0,load=listVersion;
+        void Draw(Revision[] revisions)
         {
-            var term=filter.Text?.Trim()??"";
             history.Children.Clear();
-            foreach(var rev in commits.Where(r=>new[]{r.Author,r.Subject,r.Full,r.Labels,r.At.ToLocalTime().ToString("g")}
-                .Any(s=>s.Contains(term,StringComparison.OrdinalIgnoreCase))))
+            foreach(var rev in revisions.Take(500))
             {
-                var item=Item(rev.Subject,rev.Hash+"  ·  "+rev.Author,()=>_=Run(()=>CommitDetail(rev,repo)));
-                var color=new[]{Accent,Warn,Color("#9AABF4"),Color("#EE91BE")}[Math.Abs(rev.Color%4)];
-                var point=Text(rev.Parents?.Length>1?"◯":"●",13,color,true);
-                point.Margin=new Thickness(4+Math.Min(3,rev.Lane)*9,0,0,0);
-                history.Children.Add(Columns("Auto,*",point,item));
+                var labels=rev.Labels!=""?rev.Labels+"  ·  ":"";
+                var item=Item(rev.Subject,rev.Hash+"  ·  "+labels+rev.Author,()=>_=Run(()=>CommitDetail(rev,repo)));
+                var graph=new LaneGraph(rev);
+                Control entry=item;
+                if(rev.Remote!="")
+                {
+                    var mark=Symbol(4,Accent);
+                    mark.VerticalAlignment=VerticalAlignment.Center;
+                    ToolTip.SetTip(mark,rev.Remote);
+                    entry=Columns("*,Auto",item,mark);
+                }
+                ToolTip.SetTip(item,rev.Subject+"\n"+rev.Author+" · "+rev.At.ToLocalTime().ToString("g")+"\n"+rev.Labels);
+                history.Children.Add(Columns("Auto,*",graph,entry));
             }
+            if(revisions.Length>500)history.Children.Add(Text("Показано 500 совпадений. Уточните запрос.",13,Muted));
             if(history.Children.Count==0)history.Children.Add(Text("Нет совпадений",13,Muted));
         }
-        filter.TextChanged+=(_,_)=>Draw();Draw();rows.Children.Add(filter);rows.Children.Add(history);
+        async Task Search()
+        {
+            int current=++search;
+            gitQuery=filter.Text??"";
+            string term=gitQuery.Trim();
+            if(term==""){Draw(commits);return;}
+            await Task.Delay(360);
+            if(load!=listVersion||current!=search||tab!=2)return;
+            var match=await Call(new("history",Text:term));
+            if(load==listVersion&&current==search&&tab==2&&match?.Revisions is {} found)Draw(found);
+        }
+        filter.TextChanged+=(_,_)=>{if(load==listVersion)_=Run(Search);};
+        _=Run(Search);rows.Children.Add(filter);rows.Children.Add(history);
     }
     async Task CommitDetail(Revision rev,RepoInfo? repo)
     {
@@ -154,7 +209,7 @@ public sealed partial class WorkspaceView
     async Task ShowPatch(Change file,RepoInfo? repo,Revision? commit=null)
     {
         int view=++revision;
-        var response=await Call(new(commit==null?"diff":"commit-diff",Id:commit?.Full??"",Text:file.Path,Title:file.Group));
+        var response=await Call(new(commit==null?"diff":"commit-diff",Id:commit?.Full??"",Text:file.Path,Title:file.Group,Git:new("diff","",Context:contextLines)));
         if(view!=revision||response==null)return;
         var body=Stack(Text(file.Path,13,Muted));
         if(commit!=null)body.Children.Add(Mini("‹  "+commit.Hash,()=>_=Run(()=>CommitDetail(commit,repo))));
@@ -168,6 +223,12 @@ public sealed partial class WorkspaceView
                 body.Children.Add(Click(caption,()=>ConfirmGit(caption,new(staged?"unstage":"stage",repo.Version,file.Path,file.Group)),true));
             }
         }
+        void Context(int delta)
+        {
+            contextLines=Math.Clamp(contextLines+delta,0,100);
+            _=Run(()=>ShowPatch(file,repo,commit));
+        }
+        body.Children.Add(Row(Text("Контекст",13,Muted),Mini("−",()=>Context(-1)),Text(contextLines.ToString(),13,Accent),Mini("+",()=>Context(1))));
         var patch=new StackPanel{Spacing=1};
         var rows=response.Diff.Split('\n');
         if(!narrow)body.Children.Add(Columns("*,*",Text("До",13,Muted,true),Text("После",13,Muted,true)));
@@ -208,6 +269,7 @@ public sealed partial class WorkspaceView
         int view=++revision;
         var response=await Call(new("resolve",Text:file.Path,Title:file.Group));
         if(view!=revision||response?.Conflict is not {} conflict)return;
+        if(conflict.Parts.Length==0){Notice("В файле нет доступных для редактирования блоков.",true);return;}
         var answers=new string[conflict.Parts.Length];
         var edits=conflict.Parts.Select(p=>p.Draft).ToArray();
         int block=0;

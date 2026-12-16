@@ -71,6 +71,7 @@ public sealed partial class WorkspaceView
         devices.Children.Add(Click("Подключить компьютер",()=>Show("server"),true));
         if(!device)
         {
+            devices.Children.Add(Click("Создать или клонировать Git",()=>Show("git-setup")));
             devices.Children.Add(Click("Открыть папку",()=>_=Run(async ()=>{
                 var top=TopLevel.GetTopLevel(this);
                 if(top==null)return;
@@ -140,6 +141,7 @@ public sealed partial class WorkspaceView
                 fields.Children.Add(button);
             }
         }
+        else if(selected=="git-setup"&&!device)RepositorySetup(fields);
         else if(selected=="settings")
         {
             fields.Children.Add(DetailHeading("Локальные настройки"));
@@ -212,6 +214,7 @@ public sealed partial class WorkspaceView
     }
     void DrawRepositoryList()
     {
+        gitVersion="";
         var target=service;int section=tab;
         int load=++listVersion;
         bool git=section==2;
@@ -231,8 +234,17 @@ public sealed partial class WorkspaceView
             var result=await Call(new(git?"git":"jira"));
             if(load!=listVersion||service!=target||section!=tab)return;
             rows.Children.Clear();
-            if(result==null){rows.Children.Add(Text("Данные недоступны.",13,Muted));return;}
-            if(git)RenderGit(rows,result);
+            if(result==null)
+            {
+                rows.Children.Add(Text("Данные недоступны.",13,Muted));
+                if(git&&!device&&service==local)rows.Children.Add(Click("Создать или клонировать",()=>{host.ConnectionsTab();host.Show("git-setup");}));
+                return;
+            }
+            if(git)
+            {
+                gitVersion=result.Repo?.Version??"";
+                RenderGit(rows,result);
+            }
             else
             {
                 foreach(var i in result.Issues??[])

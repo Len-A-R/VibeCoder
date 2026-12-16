@@ -30,13 +30,17 @@ async Task<string> Git(params string[] args)=>await GitClient.GitRead(folder,def
 try
 {
     var noteId="";
-    await Git("init","-q","-b","main");
+    await LocalRepository.Init(folder,"main",default);
+    Check(Directory.Exists(Path.Combine(folder,".git")),"initialize a repository from desktop client");
     await Git("config","--local","user.name","Test");
     await Git("config","--local","user.email","test@example.test");
     await Git("config","--local","commit.gpgSign","false");
     await Git("config","--local","core.hooksPath",Path.Combine(root,"no-hooks"));
     var name=Path.Combine(folder,"Проверка [1].txt");
     File.WriteAllText(name,"before\n");await Git("add","-A");await Git("commit","-qm","Первый");
+    string clone=Path.Combine(root,"clone");
+    await LocalRepository.Clone(folder,clone,"",default);
+    Check(File.Exists(Path.Combine(clone,Path.GetFileName(name))),"clone a local repository");
     File.WriteAllText(name,"after\n");
     if(OperatingSystem.IsLinux())
     {
@@ -77,6 +81,10 @@ try
         Check(git.Branch=="main"&&git.Revisions!.Single().Subject=="Первый"&&git.Changes!.Length==1,"real Git history and working tree");
         Check((await control.Call(new("diff",Text:"../x",Title:"Working"))).Error!="","diff restricted to project changes");
         Check((await control.Call(new("diff",Text:"Проверка [1].txt",Title:"Working"))).Diff.Contains("+after"),"literal UTF-8 diff");
+        Check((await observer.Call(new("git",Version:git.Repo!.Version))).Repo==null,"skip unchanged Git state");
+        Check((await observer.Call(new("history",Text:"test"))).Revisions!.Single().Subject=="Первый","history filter by author");
+        Check((await observer.Call(new("history",Text:"not present"))).Revisions!.Length==0,"history excludes unrelated commits");
+        Check((await observer.Call(new("diff",Text:Path.GetFileName(name),Title:"Working",Git:new("diff","",Context:0)))).Diff.Contains("+after"),"custom diff context");
         var path=Path.GetFileName(name);
         var stage=new Request("change",Accept:true,Git:new("stage",git.Repo!.Version,path,"Working"));
         Check((await control.Call(stage)).Error!="","remote write requires extra Git permission");

@@ -14,9 +14,10 @@ public sealed record Conversation(string Id,string Agent,string Model,string Tit
 public sealed record Note(string Id,string Title,string Body,string Version);
 public sealed record Issue(string Key,string Title,string Status,string Body);
 public sealed record Change(string Group,string Path);
-public sealed record Revision(string Hash,string Author,string Subject,string Labels,DateTime At,string Full="",int Lane=0,int Color=0,string[]? Parents=null);
+public sealed record Edge(int From,int To,int Color,bool FromCommit);
+public sealed record Revision(string Hash,string Author,string Subject,string Labels,DateTime At,string Full="",int Lane=0,int Color=0,string[]? Parents=null,Edge[]? Lines=null,bool FromAbove=false,string Remote="");
 public sealed record GitAction(string Action,string Version,string Path="",string Group="",string Value="",string Hash="",
-    string[]? Decisions=null,string Encoding="UTF-8");
+    string[]? Decisions=null,string Encoding="UTF-8",int Context=5);
 public sealed record MergePart(string Left,string Right,string Draft,int FirstLine);
 public sealed record ConflictView(string Token,string Encoding,bool LeftDeleted,bool RightDeleted,MergePart[] Parts,string Result,int[] Starts,int[] Lengths);
 public sealed record RepoInfo(string Version,string[] Local,string[] Remote,string[] Tags,string[] Stashes,string[] Servers,bool CanWrite,string Tracking,string Operation);
@@ -43,6 +44,6 @@ public interface IWorkspace : IAsyncDisposable
 public static class Protocol
 {
     public const string Route="/v1/workspace";
-    public static bool ReadAction(string action)=>action is "list" or "chat" or "material" or "git" or "diff" or "jira" or "watch" or "commit-files" or "commit-diff";
+    public static bool ReadAction(string action)=>action is "list" or "chat" or "material" or "git" or "diff" or "jira" or "watch" or "history" or "commit-files" or "commit-diff";
     public static readonly string[] Agents=["Codex","Claude","Kimi"];
 }

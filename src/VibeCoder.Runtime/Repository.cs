@@ -8,7 +8,7 @@ namespace VibeCoder.Runtime;
 public static class Repository
 {
     static readonly SemaphoreSlim writes=new(1,1);
-    public static bool Handles(string action)=>action is "git" or "diff" or "change" or "resolve" or "commit-files" or "commit-diff";
+    public static bool Handles(string action)=>action is "git" or "diff" or "change" or "resolve" or "history" or "commit-files" or "commit-diff";
     static string Version(string root,GitStatus status)
     {
         string input=string.Join('\0',root,status.Branch,status.Head,status.Index,status.Tracking,
@@ -17,6 +17,8 @@ public static class Repository
     }
     static string[] Lines(string value)=>value.Split(['\r','\n'],StringSplitOptions.RemoveEmptyEntries);
 
+    static Revision Project(GitCommit c)=>new(c.ShortHash,c.Author,c.Subject,c.Labels.Details,c.Time,c.Hash,c.Lane,c.Color,c.Parents,
+        c.Lines.Select(l=>new Edge(l.From,l.To,l.Color,l.FromCommit)).ToArray(),c.FromAbove,c.Labels.Remote);
     public static async Task<Reply> Execute(string folder,Request request,bool write,CancellationToken cancel)
     {
         bool mutation=request.Action=="change";
@@ -25,12 +27,22 @@ public static class Repository
         if(mutation&&!await writes.WaitAsync(0,cancel))return new(Error:"Операция Git уже выполняется.");
         try
         {
+            if(request.Action=="history")
+            {
+                string query=request.Text.Trim();
+                if(query.Length is 0 or >256)return new(Error:"Введите до 256 символов для поиска.");
+                var matches=(await GitHistory.Read(folder,null,0,cancel,true)).Where(c=>c.Matches(query)||
+                    c.Time.ToString("g").Contains(query,StringComparison.OrdinalIgnoreCase)).Take(501);
+                return new(Revisions:matches.Select(Project).ToArray());
+            }
             var status=await ReadGitStatus(folder,cancel);
             string version=Version(folder,status);
+            if(request.Action=="git"&&request.Version==version)return new();
             var git=request.Git;
+            string context="-U"+Math.Clamp(git?.Context??5,0,100);
             if(mutation)
             {
-                if(git==null||git.Version!=version||status.Truncated)
+                if(git==null||git.Value==null||git.Path==null||git.Hash==null||git.Version!=version||status.Truncated)
                     return new(Error:"Список изменений устарел или неполон. Обновите Git.");
                 await Apply(folder,status,git,cancel);
                 return new(Id:"done");
@@ -44,7 +56,7 @@ public static class Repository
                     return new(Changes:details.Files.Select(f=>new Change(f.Code,f.Path)).ToArray(),Live:details.Message);
                 if(!details.Files.Any(f=>f.Path==request.Text))return new(Error:"Нет такого изменения.");
                 return new(Diff:await GitRead(folder,cancel,"show","--format=","--root","--diff-merges=first-parent",
-                    "--no-show-signature","--no-color","--no-textconv","--no-ext-diff","--no-renames","-U5",hash,"--",":(top,literal)"+request.Text));
+                    "--no-show-signature","--no-color","--no-textconv","--no-ext-diff","--no-renames",context,hash,"--",":(top,literal)"+request.Text));
             }
             if(request.Action is "diff" or "resolve")
             {
@@ -63,7 +75,7 @@ public static class Repository
                     return new(Conflict:new(merge.Fingerprint,encoding.Label,doc.LeftDeleted,doc.RightDeleted,blocks,doc.Result,
                         doc.Blocks.Select(b=>b.Start).ToArray(),doc.Blocks.Select(b=>b.Length).ToArray()));
                 }
-                List<string> args=["diff","--no-textconv","--no-ext-diff","--no-color","-U5"];
+                List<string> args=["diff","--no-textconv","--no-ext-diff","--no-color",context];
                 if(file.Group==GitGroup.Untracked)
                 {
                     if(!Results.InDirectory(Path.GetFullPath(file.Path,folder),folder))return new(Error:"Ссылки на внешние файлы недоступны.");
@@ -89,8 +101,7 @@ public static class Repository
             var servers=Lines(await GitRead(folder,cancel,"remote"));
             string operation=status.Head==""?"":(await GitCheckout.Read(folder,cancel)).Operation??"";
             return new(Branch:status.Branch,Changes:status.Changes.Select(f=>new Change(f.Group.ToString(),f.Path)).ToArray(),
-                Revisions:history.Take(GitHistory.Batch).Select(c=>new Revision(c.ShortHash,c.Author,c.Subject,c.Labels.Details,c.Time,
-                    c.Hash,c.Lane,c.Color,c.Parents)).ToArray(),Repo:new(version,local,remote,tags,stashes,servers,write&&!status.Truncated,status.Tracking,operation));
+                Revisions:history.Take(GitHistory.Batch).Select(Project).ToArray(),Repo:new(version,local,remote,tags,stashes,servers,write&&!status.Truncated,status.Tracking,operation));
         }
         catch(Exception ex) when(ex is IOException or ArgumentException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {return new(Error:GitOperations.Error(ex).Short(500));}

@@ -229,6 +229,13 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
                 Notice("Связь восстановлена");
                 UpdateConnectionLabel();
             }
+            if(tab==2&&gitVersion!=""&&DateTime.UtcNow>=nextGitRefresh&&!offline&&list.IsVisible)
+            {
+                nextGitRefresh=DateTime.UtcNow.AddSeconds(4);
+                int load=listVersion;
+                var updated=await Call(new("git",Version:gitVersion));
+                if(tab==2&&load==listVersion&&updated?.Repo!=null)DrawRepositoryList();
+            }
             if(output.State is not {} snapshot)return;
             var old=state;
             version=snapshot.Version;state=snapshot;
@@ -280,6 +287,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
                 if(name=="merge"&&file.Group=="Conflict")await Resolve(file,result.Repo);
             }
         }
+        else if(name=="git-setup"){Navigate(4);Show("git-setup");}
         else if(name=="markdown")
         {
             Navigate(1);
