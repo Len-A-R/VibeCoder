@@ -8,7 +8,7 @@ namespace VibeCoder.Runtime;
 public sealed class RemoteWorkspace : IWorkspace
 {
     readonly HttpClient http;
-    readonly Dictionary<string,RemoteWorkspace> projects;
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string,RemoteWorkspace> projects;
     public RemoteWorkspace Connection {get;}
     public string ProjectId {get;private set;}="";
     public ProjectChoice[]? Projects {get;private set;}
@@ -20,14 +20,13 @@ public sealed class RemoteWorkspace : IWorkspace
     public RemoteWorkspace Select(string id)
     {
         if(id==ProjectId)return this;
-        if(!projects.TryGetValue(id,out var item))projects[id]=item=new RemoteWorkspace(this,id);
-        return item;
+        return projects.GetOrAdd(id,key=>new RemoteWorkspace(this,key));
     }
     public RemoteWorkspace(string connection)
     {
         Connection=this;projects=[];
         string[] fields=connection.Trim().Split('|',StringSplitOptions.TrimEntries);
-        if(fields.Length!=3||!Uri.TryCreate(fields[0],UriKind.Absolute,out var address)||
+        if(fields.Length is not (3 or 4)||fields.Length==4&&(fields[3].Length!=64||!fields[3].All(Uri.IsHexDigit))||!Uri.TryCreate(fields[0],UriKind.Absolute,out var address)||
             address.Scheme!=Uri.UriSchemeHttps||address.UserInfo!=""||address.AbsolutePath!="/"||address.Query!=""||address.Fragment!=""||
             fields[1].Length!=64||fields[2].Length!=64||!fields[1].All(Uri.IsHexDigit)||!fields[2].All(Uri.IsHexDigit))
             throw new ArgumentException("Нужна строка подключения, выданная службой VibeCoder.");
@@ -36,6 +35,13 @@ public sealed class RemoteWorkspace : IWorkspace
         handler.SslOptions.RemoteCertificateValidationCallback=(_,cert,_,_)=>cert!=null&&
             CryptographicOperations.FixedTimeEquals(pin,SHA256.HashData(cert.GetRawCertData()));
         http=new HttpClient(handler){BaseAddress=address,Timeout=TimeSpan.FromSeconds(45),MaxResponseContentBufferSize=32*1024*1024};
+        if(fields.Length==4)
+        {
+            http.DefaultRequestHeaders.Add("X-VC-Invitation",fields[3]);
+            http.DefaultRequestHeaders.Add("X-VC-Session",Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
+            http.DefaultRequestHeaders.Add("X-VC-Platform",OperatingSystem.IsAndroid()?"Android":OperatingSystem.IsIOS()?"iOS":
+                OperatingSystem.IsMacOS()?"macOS":OperatingSystem.IsLinux()?"Linux":"Windows");
+        }
         http.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",fields[2]);
     }
     public async Task<Reply> Call(Request command,CancellationToken cancel=default)

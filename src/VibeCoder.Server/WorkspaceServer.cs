@@ -46,6 +46,18 @@ public sealed class WorkspaceServer : IAsyncDisposable
             var value=Convert.FromHexString(auth[7..]);
             bool readOnly=CryptographicOperations.FixedTimeEquals(value,observer);
             if(!readOnly&&!CryptographicOperations.FixedTimeEquals(value,controller))return Results.Unauthorized();
+            DeviceClaim? claim=null;
+            if(service is DesktopEndpoint)
+            {
+                var invite=context.Request.Headers["X-VC-Invitation"].ToString();
+                var session=context.Request.Headers["X-VC-Session"].ToString();
+                var platform=context.Request.Headers["X-VC-Platform"].ToString();
+                if(invite.Length!=64||session.Length!=64||!invite.All(Uri.IsHexDigit)||!session.All(Uri.IsHexDigit))
+                    return Results.Unauthorized();
+                if(platform is not ("Windows" or "Android" or "iOS" or "Linux" or "macOS"))platform="Устройство";
+                claim=new DeviceClaim(invite,Convert.ToHexString(SHA256.HashData(Convert.FromHexString(session))),
+                    platform,context.Connection.RemoteIpAddress?.ToString()??"");
+            }
             if(!capacity.Wait(0))return Results.StatusCode(429);
             try
             {
@@ -53,6 +65,7 @@ public sealed class WorkspaceServer : IAsyncDisposable
                 var request=await context.Request.ReadFromJsonAsync<Request>(context.RequestAborted);
                 if(request==null||request.Id==null||request.Text==null||request.Title==null||
                     request.Answers?.Any(p=>p.Value==null||p.Value.Any(x=>x==null))==true)return Results.BadRequest();
+                request=request with {Device=claim};
                 if(request.Images!=null&&(request.Action!="send"||request.Images.Length>4||request.Images.Any(x=>x==null)))return Results.BadRequest();
                 if(request.Action=="watch"&&request.Version!="")
                 {

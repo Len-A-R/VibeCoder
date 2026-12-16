@@ -51,9 +51,13 @@ internal static partial class SelfTest
             Check(approved,"Android device completed a Windows approval");
             return;
         }
-        await using var remote=new RemoteWorkspace(link.Code);
-        await using var watch=new RemoteWorkspace(link.Access!.View);
+        var code=link.Code;
+        await using var remote=new RemoteWorkspace(code);
         var first=await remote.Call(new("list"),cancel);
+        var devices=link.Devices!;
+        await using var replay=new RemoteWorkspace(code);
+        Check((await replay.Call(new("list"),cancel)).Revoked,"invitation cannot be reused by another client");
+        await using var watch=new RemoteWorkspace(devices.Invite(0));
         var list=first.State!;
         await watch.Call(new("list"),cancel);
         Check(list.Project=="Подключение"&&list.Chats.Single().Id==page.Id&&list.Notes.Single().Title=="План тестирования",
@@ -123,6 +127,17 @@ internal static partial class SelfTest
         w.CloseProject(folder);
         Check((await remote.Call(new("note",Title:"Stale"),cancel)).Error!=""&&
             (await second.Call(new("list"),cancel)).Projects!.All(p=>p.Id!=first.ProjectId),"closed project is removed and old requests rejected");
+        var phone=devices.Devices.First();
+        var viewer=devices.Devices.Last();
+        Check(phone.Online&&viewer.Online&&viewer.Address=="127.0.0.1","individual device status and address");
+        devices.Change(phone.Id,0,false);
+        Check((await second.Call(new("note",Title:"Blocked"),cancel)).Error!=""&&
+            (await second.Call(new("list"),cancel)).State!.Observer,"downgrade applies to every project");
+        devices.Change(phone.Id,1,false);
+        Check((await second.Call(new("note",Title:"Granted"),cancel)).Id!="","restore control without reconnect");
+        devices.Revoke(viewer.Id);
+        Check((await watch.Call(new("list"),cancel)).Revoked&&(await second.Call(new("list"),cancel)).State!=null,
+            "revoking one device leaves the other connected");
         w.Switch(folder);
         Check((await remote.Call(new("chat",Id:page.Id),cancel)).Error!="","reopening a project does not replay old commands");
     }

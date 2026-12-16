@@ -20,9 +20,11 @@ public sealed class DesktopRelay : IDisposable
     readonly Process server;
     readonly CancellationTokenSource stop=new();
     public event Action? Closed;
-    public ConnectionInfo? Access {get;private set;}
+    public DeviceAccess? Devices {get;private set;}
+    public int InitialMode {get;init;}=-1;
+    public bool InitialGit {get;init;}
     public bool Running=>!stop.IsCancellationRequested&&!server.HasExited;
-    public string Code=>control?Access?.Control??"":Access?.View??"";
+    public string Code=>Devices?.Code??"";
 
     public DesktopRelay(IProjectEndpoint endpoint,string address,bool control,int port=58439)
     {
@@ -43,7 +45,10 @@ public sealed class DesktopRelay : IDisposable
         {
             var response=await server.StandardOutput.ReadLineAsync(stop.Token).AsTask().WaitAsync(TimeSpan.FromSeconds(15));
             if(response==null)throw new IOException("Служба не запустилась. Проверьте адрес и порт 58439.");
-            Access=JsonSerializer.Deserialize<ConnectionInfo>(response)??throw new IOException("Нет данных подключения.");
+            var access=JsonSerializer.Deserialize<ConnectionInfo>(response)??throw new IOException("Нет данных подключения.");
+            stop.Token.ThrowIfCancellationRequested();
+            Devices=new DeviceAccess(access.Control);
+            Devices.Invite(InitialMode<0?(control?2:0):InitialMode,InitialGit);
             _=Pump();
         }
         catch{Dispose();throw;}
@@ -60,7 +65,23 @@ public sealed class DesktopRelay : IDisposable
                 try
                 {
                     var command=JsonSerializer.Deserialize<LocalCommand>(line)!;
-                    reply=await endpoint.Execute(command.Command,command.Observer||!control,stop.Token);
+                    var request=command.Command;
+                    var denied=new Reply(Error:"Доступ отозван или приглашение уже использовано. Получите новую строку.",Revoked:true);
+                    if(Devices?.Authorize(request.Device,request.Action) is not {} device)reply=denied;
+                    else
+                    {
+                        var rights=device.Rights;
+                        if(rights.Observer&&!Protocol.ReadAction(request.Action)||!rights.Git&&request.Action=="change"||
+                            !rights.Edit&&request.Action=="send"&&request.Edit)
+                            reply=new(Error:"Нет разрешения на это действие.");
+                        else
+                        {
+                            var scoped=request with {Device=null,Rights=rights};
+                            reply=await endpoint.Execute(scoped,command.Observer||rights.Observer,stop.Token);
+                            if(Devices?.Devices.Contains(device)!=true)reply=denied;
+                            else if(device.Rights!=rights)reply=new(Error:"Права доступа изменились. Обновите данные.");
+                        }
+                    }
                 }
                 catch(Exception){reply=new(Error:"Действие недоступно. Проверьте состояние проекта на компьютере.");}
                 if(!stop.IsCancellationRequested)await server.StandardInput.WriteLineAsync(JsonSerializer.Serialize(reply));
@@ -74,7 +95,7 @@ public sealed class DesktopRelay : IDisposable
     public void Dispose()
     {
         if(stop.IsCancellationRequested)return;
-        stop.Cancel();Access=null;
+        stop.Cancel();Devices?.Clear();Devices=null;
         try{server.StandardInput.Close();}catch(IOException){}
         _=Task.Run(async ()=>{
             try

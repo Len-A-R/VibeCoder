@@ -107,7 +107,7 @@ public sealed partial class WorkspaceView
             if(sharing is {Running:true} relay)
             {
                 address.SelectedItem=new Uri(relay.Code.Split('|')[0]).Host;
-                role.SelectedIndex=relay.Code==relay.Access!.Control?1:0;
+                role.SelectedIndex=relay.InitialMode==2?1:0;
                 address.IsEnabled=role.IsEnabled=false;
                 var code=Field("",relay.Code);code.IsReadOnly=true;
                 fields.Children.Add(Columns("*,Auto",code,Click("Копировать",()=>_=Run(async ()=>{
@@ -124,7 +124,7 @@ public sealed partial class WorkspaceView
                     button.IsEnabled=false;
                     try
                     {
-                        var relay=new DesktopRelay(local,(string)address.SelectedItem!,role.SelectedIndex==1);
+                        var relay=new DesktopRelay(local,(string)address.SelectedItem!,role.SelectedIndex==1){InitialMode=role.SelectedIndex==1?2:0,InitialGit=git.IsChecked==true};
                         var shared=local;shared.ShareGit=role.SelectedIndex==1&&git.IsChecked==true;
                         sharing=relay;
                         relay.Closed+=()=>{

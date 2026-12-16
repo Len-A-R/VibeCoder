@@ -23,24 +23,24 @@ public partial class MainWindow
         readonly string epoch=Guid.NewGuid().ToString("N");
         internal string Address {get;}
         internal int Mode=>edit?2:control?1:0;
-        internal bool ShareGit {get;init;}
-        internal ConnectionInfo? Access=>relay.Access;
+        internal bool ShareGit=>relay.InitialGit;
+        internal DeviceAccess? Devices=>relay.Devices;
         internal readonly Dictionary<string,(Prompt Request,Action<Request> Complete)> Prompts=[];
         internal void Notify(PageState page,bool question)
         {
             if(session.OwnerOf(page.Folder)!=null)For(page.Folder).Publish(page,question);
         }
         internal string Code=>relay.Code;
-        internal bool CanAnswer(PageState page)=>control&&session.OwnerOf(page.Folder)!=null&&
-            (page.Access==AgentAccess.ReadOnly||edit&&page.Access==AgentAccess.Ask);
+        internal bool CanAnswer(PageState page)=>session.OwnerOf(page.Folder)!=null&&
+            page.Access is AgentAccess.ReadOnly or AgentAccess.Ask;
         internal bool Running=>relay.Running;
-        internal DeviceLink(MainWindow owner,string address,bool control,bool edit,int port=58439)
+        internal DeviceLink(MainWindow owner,string address,bool control,bool edit,int port=58439,bool git=false)
         {
             session=owner.session;Address=address;
             directory=new ProjectDirectory(()=>session.Main.Pref.OpenProjects.Where(p=>session.OwnerOf(p)!=null).ToArray(),
                 ()=>session.Main.Pref.Folder,Dispatch);
             this.control=control;this.edit=edit&&control;
-            relay=new DesktopRelay(this,address,control,port);
+            relay=new DesktopRelay(this,address,control,port){InitialMode=Mode,InitialGit=git};
             relay.Closed+=()=>{
                 Prompts.Clear();
                 if(session.Devices==this)session.Devices=null;
@@ -56,6 +56,9 @@ public partial class MainWindow
         async Task<Reply> Dispatch(string folder,Request request,bool observer,CancellationToken cancel)
         {
             if(!Running||session.OwnerOf(folder) is not {} window)return new(Error:"Доступ отключён.");
+            var rights=request.Rights??new DeviceRights(0,false);
+            var edit=rights.Edit;
+            bool Permitted(PageState page)=>CanAnswer(page)&&(edit||page.Access==AgentAccess.ReadOnly);
             var pages=window.Pages.Where(p=>SameFolder(p.Folder,folder));
             if(observer&&!Protocol.ReadAction(request.Action))return new(Error:"Доступно только чтение.");
             if(request.Action=="watch")return For(folder).After(request.Version);
@@ -65,13 +68,13 @@ public partial class MainWindow
             {
                 case "models":return await WorkspaceService.Models(request,window.Pref.ForFolder(folder),cancel);
                 case "list":
-                    string version=epoch+"-"+window.session.DeviceRevision;
+                    string version=epoch+"-"+window.session.DeviceRevision+"-"+rights.Mode+"-"+rights.Git;
                     if(request.Version==version)return new();
                     var tools=Agents.Select(name=>new Tool(name,AgentProcess.Resolve(name,window.Pref)!="",
                         Credentials.Read(Api.Key(name))!="")).ToArray();
                     var conversations=chats.OrderByDescending(c=>c.Updated).Select(c=>new Conversation(c.Id,c.Agent,c.Model,c.Title,
                         c.Status,c.Activity,c.Busy,c.Direct,c.Access==AgentAccess.Ask,c.Updated,
-                        observer?null:Prompts.GetValueOrDefault(c.Id).Request)).ToArray();
+                        observer||!Permitted(c)?null:Prompts.GetValueOrDefault(c.Id).Request)).ToArray();
                     var notes=pages.Where(p=>p.Kind==Kind.Note).OrderByDescending(p=>p.Updated)
                         .Select(p=>new Runtime.Note(p.Id,p.Title,p.Body,p.Updated.Ticks.ToString())).ToArray();
                     return new(State:new Snapshot(Path.GetFileName(folder),version,tools,conversations,notes,
@@ -86,7 +89,7 @@ public partial class MainWindow
                         window.Db.Get("git-selected/"+folder.ToUpperInvariant());
                     if(string.IsNullOrEmpty(root))root=folder;
                     if(!SameFolder(root,folder)&&!Results.InDirectory(root,folder))return new(Error:"Корень Git вне выбранного проекта.");
-                    bool write=control&&ShareGit&&!observer;
+                    bool write=rights.Git&&!observer;
                     if(action!="change"||!write)return await Repository.Execute(root,request,write,cancel);
                     if(!window.CanChangeGit||chats.Any(c=>c.Busy))return new(Error:"Дождитесь завершения активных операций.");
                     window.GitRunning=true;window.UpdateNav();
@@ -109,9 +112,9 @@ public partial class MainWindow
                     note??=window.Add(new PageState{Kind=Kind.Note,Folder=folder});
                     note.Title=request.Title;note.Body=request.Text;window.Flush();
                     return new(note.Id);
-                case "stop" when doc!=null&&doc.Busy:
+                case "stop" when doc!=null&&doc.Busy&&Permitted(doc):
                     doc.Stop?.Cancel();return new(doc.Id);
-                case "answer" when doc!=null&&CanAnswer(doc):
+                case "answer" when doc!=null&&Permitted(doc):
                     if(!Prompts.TryGetValue(doc.Id,out var decision)||decision.Request.Id!=request.QuestionId)
                         return new(Error:"Запрос уже закрыт или заменён.");
                     if(request.Accept&&decision.Request.Questions.Any(q=>request.Answers==null||
@@ -132,7 +135,7 @@ public partial class MainWindow
                             Model=request.Direct&&request.Model==""?Api.Suggestions(request.Agent)[0]:request.Model,Effort=request.Effort,
                             Access=request.Edit?AgentAccess.Ask:AgentAccess.ReadOnly});
                     }
-                    if(doc.ReadOnlyHistory||doc.Busy||!CanAnswer(doc)||doc.Draft!=""||doc.Attachment!=null)
+                    if(doc.ReadOnlyHistory||doc.Busy||!Permitted(doc)||doc.Draft!=""||doc.Attachment!=null)
                         return new(Error:"Диалог занят, имеет черновик или требует другого уровня доступа. Проверьте его на компьютере.");
                     if(doc.Direct&&Credentials.Read(Api.Key(doc.Agent))=="")return new(Error:"На компьютере нет ключа API.");
                     if(doc.Access!=AgentAccess.ReadOnly&&chats.Any(c=>c.Busy&&c.Access!=AgentAccess.ReadOnly))
@@ -198,8 +201,7 @@ public partial class MainWindow
             action.IsEnabled=address.IsEnabled=mode.IsEnabled=false;
             try
             {
-                var item=new DeviceLink(this,(string)address.SelectedItem,mode.SelectedIndex>0,mode.SelectedIndex==2)
-                    {ShareGit=mode.SelectedIndex>0&&git.IsChecked==true};
+                var item=new DeviceLink(this,(string)address.SelectedItem,mode.SelectedIndex>0,mode.SelectedIndex==2,git:git.IsChecked==true);
                 link=item;
                 await item.Start();
                 if(link==item){QueueNav();error.Text="";}

@@ -93,7 +93,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         catch(OperationCanceledException) when(!cancel.IsCancellationRequested){return new(Error:"Агент не ответил за 25 секунд.");}
     }
 
-    public Task<Reply> Execute(Request request,bool observer,CancellationToken cancel)=>Dispatch(request,observer,ShareGit,cancel);
+    public Task<Reply> Execute(Request request,bool observer,CancellationToken cancel)=>Dispatch(request,observer,request.Rights?.Git??ShareGit,cancel);
 
     async Task<Reply> Dispatch(Request request,bool observer,bool writeGit,CancellationToken cancel)
     {
@@ -101,6 +101,12 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         {
             cancel.ThrowIfCancellationRequested();
             if(observer&&!Protocol.ReadAction(request.Action))return new(Error:"Подключение доступно только для просмотра.");
+            if(request.Rights is {Edit:false}&&request.Action is "answer" or "send" or "stop")
+            {
+                lock(gate)
+                    if(documents.TryGetValue(request.Id,out var doc)&&doc.Access!=AgentAccess.ReadOnly)
+                        return new(Error:"На устройстве нет права управления этим агентом.");
+            }
             if(request.Action=="models"&&(!mobile||request.Direct))return await Models(request,prefs,cancel);
             if(!mobile&&Repository.Handles(request.Action))
             {
@@ -119,7 +125,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
                 if(disposed)return new(Error:"Служба остановлена.");
                 return request.Action switch
                 {
-                    "list"=>List(request.Version,observer),
+                    "list"=>List(request.Version,observer,request.Rights),
                     "watch"=>events.After(request.Version),
                     "chat" or "material"=>History(request),
                     "send"=>Send(request),
@@ -135,19 +141,20 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         {return new(Error:ex.Message.Short(350));}
     }
 
-    Reply List(string since,bool observer)
+    Reply List(string since,bool observer,DeviceRights? rights)
     {
-        if(since==version)return new();
+        var stamp=rights==null?version:version+"-"+rights.Mode+"-"+rights.Git;
+        if(since==stamp)return new();
         var chats=documents.Values.Where(p=>p.Kind==Kind.Chat).OrderByDescending(p=>p.Updated).Select(p=>{
             var job=jobs.GetValueOrDefault(p.Id);
             return new Conversation(p.Id,p.Agent,p.Model,p.Title,job==null?p.Status:job.Waiting!=null?"Нужен ответ":"Работает",
-                job?.Activity??"",job!=null,p.Direct,p.Access==AgentAccess.Ask,p.Updated,observer?null:job?.Waiting?.Prompt);
+                job?.Activity??"",job!=null,p.Direct,p.Access==AgentAccess.Ask,p.Updated,observer||rights is {Edit:false}&&p.Access!=AgentAccess.ReadOnly?null:job?.Waiting?.Prompt);
         }).ToArray();
         var notes=documents.Values.Where(p=>p.Kind==Kind.Note).OrderByDescending(p=>p.Updated)
             .Select(p=>new Note(p.Id,p.Title,p.Body,Stamp(p))).ToArray();
         var tools=Protocol.Agents.Select(name=>new Tool(name,!mobile&&(overrideAgent!=null||AgentProcess.Resolve(name,prefs)!=""),
             Platform.ReadSecret(Api.Key(name))!="")).ToArray();
-        return new(State:new(mobile?"На устройстве":new DirectoryInfo(folder).Name,version,tools,chats,notes,allowChanges,prefs.Jira!="",mobile,observer));
+        return new(State:new(mobile?"На устройстве":new DirectoryInfo(folder).Name,stamp,tools,chats,notes,allowChanges&&rights?.Edit!=false,prefs.Jira!="",mobile,observer));
     }
 
     Reply History(Request request)
