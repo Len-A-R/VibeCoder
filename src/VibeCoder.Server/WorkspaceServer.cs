@@ -1,0 +1,70 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using System.Text.Json;
+using VibeCoder.Runtime;
+
+namespace VibeCoder.Server;
+
+public sealed class WorkspaceServer : IAsyncDisposable
+{
+    readonly WebApplication web;
+    readonly X509Certificate2 certificate;
+    readonly string pin;
+    readonly byte[] controller=RandomNumberGenerator.GetBytes(32),observer=RandomNumberGenerator.GetBytes(32);
+    readonly SemaphoreSlim capacity=new(12);
+    public string Connection(bool readOnly=false)=>web.Urls.Single()+"|"+pin+"|"+Convert.ToHexString(readOnly?observer:controller);
+    public Task Wait(CancellationToken token=default)=>web.WaitForShutdownAsync(token);
+
+    public WorkspaceServer(WorkspaceService service,IPAddress bind,int port)
+    {
+        using var rsa=RSA.Create(2048);
+        var cert=new CertificateRequest("CN=VibeCoder",rsa,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
+        var names=new SubjectAlternativeNameBuilder();names.AddIpAddress(bind);cert.CertificateExtensions.Add(names.Build());
+        cert.CertificateExtensions.Add(new X509BasicConstraintsExtension(false,false,0,true));
+        cert.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature|X509KeyUsageFlags.KeyEncipherment,true));
+        using var issued=cert.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-2),DateTimeOffset.UtcNow.AddDays(90));
+        certificate=X509CertificateLoader.LoadPkcs12(issued.Export(X509ContentType.Pfx),null);
+        pin=Convert.ToHexString(SHA256.HashData(certificate.RawData));
+        var builder=WebApplication.CreateEmptyBuilder(new WebApplicationOptions{ContentRootPath=AppContext.BaseDirectory});
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseKestrel(k=>{
+            k.AddServerHeader=false;
+            k.Limits.MaxRequestBodySize=2_000_000;
+            k.Limits.MaxConcurrentConnections=48;
+            k.Listen(bind,port,l=>l.UseHttps(certificate));
+        });
+        builder.Services.AddRouting();
+        web=builder.Build();
+        web.MapPost(Protocol.Route,async (HttpContext context)=>{
+            context.Response.Headers.CacheControl="no-store";
+            var auth=context.Request.Headers.Authorization.ToString();
+            if(context.Request.Headers.ContainsKey("Origin")||!auth.StartsWith("Bearer ",StringComparison.Ordinal)||
+                auth.Length!=71||!auth[7..].All(Uri.IsHexDigit))return Results.Unauthorized();
+            var value=Convert.FromHexString(auth[7..]);
+            bool readOnly=CryptographicOperations.FixedTimeEquals(value,observer);
+            if(!readOnly&&!CryptographicOperations.FixedTimeEquals(value,controller))return Results.Unauthorized();
+            if(!capacity.Wait(0))return Results.StatusCode(429);
+            try
+            {
+                if(!context.Request.HasJsonContentType())return Results.BadRequest();
+                var request=await context.Request.ReadFromJsonAsync<Request>(context.RequestAborted);
+                if(request==null||request.Id==null||request.Text==null||request.Title==null||
+                    request.Answers?.Any(p=>p.Value==null||p.Value.Any(x=>x==null))==true)return Results.BadRequest();
+                return Results.Json(await service.Execute(request,readOnly,context.RequestAborted));
+            }
+            catch(JsonException){return Results.BadRequest();}
+            catch(OperationCanceledException){return Results.StatusCode(499);}
+            catch(Exception){return Results.Json(new Reply(Error:"Ошибка службы. Проверьте доступность проекта."));}
+            finally{capacity.Release();}
+        });
+    }
+
+    public Task Start(CancellationToken cancel=default)=>web.StartAsync(cancel);
+    public async ValueTask DisposeAsync()
+    {
+        await web.DisposeAsync();
+        capacity.Dispose();certificate.Dispose();
+    }
+}

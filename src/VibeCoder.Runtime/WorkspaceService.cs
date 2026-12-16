@@ -1,0 +1,264 @@
+using System.Security.Cryptography;
+using System.Text;
+using static VibeCoder.GitClient;
+
+namespace VibeCoder.Runtime;
+
+public sealed class WorkspaceService : IWorkspace
+{
+    readonly object gate=new();
+    readonly Store store;
+    readonly FileStream lease;
+    readonly Preferences prefs;
+    readonly string folder;
+    readonly bool allowChanges,mobile;
+    readonly Dictionary<string,PageState> documents;
+    readonly Dictionary<string,Job> jobs=[];
+    readonly CancellationTokenSource shutdown=new();
+    readonly Func<string,IAgent?>? overrideAgent;
+    string version=NewId();
+    bool disposed;
+    sealed record Pending(Prompt Prompt,TaskCompletionSource<Request> Answer);
+    sealed class Job
+    {
+        public required CancellationTokenSource Stop;
+        public Pending? Waiting;
+        public Task Task=Task.CompletedTask;
+        public string Live="",Activity="";
+        public Message[] Messages=[];
+    }
+
+    static string NewId()=>Guid.NewGuid().ToString("N");
+    void Changed()=>version=NewId();
+    static Message[] Messages(PageState doc)=>doc.History.TakeLast(200).Select(e=>new Message(e.Role,e.Text,e.At)).ToArray();
+    static string Stamp(PageState page)=>page.Updated.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    public static string Storage(string directory,string root)
+    {
+        string key=GitConfig.RootKey(root);
+        return Path.Combine(directory,"workspaces",Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..24]);
+    }
+
+    public WorkspaceService(string directory,Preferences settings,bool allowChanges=false,bool mobile=false)
+        :this(directory,settings,allowChanges,mobile,null){}
+    internal WorkspaceService(string directory,Preferences settings,bool allowChanges,bool mobile,Func<string,IAgent?>? agent)
+    {
+        folder=Path.TrimEndingDirectorySeparator(Path.GetFullPath(settings.Folder));
+        if(!Directory.Exists(folder))throw new DirectoryNotFoundException("Папка проекта недоступна.");
+        prefs=settings.ForFolder(folder);
+        this.mobile=mobile;this.allowChanges=allowChanges&&!mobile;
+        overrideAgent=agent;
+        var path=Storage(directory,folder);
+        Directory.CreateDirectory(path);
+        if(!OperatingSystem.IsWindows())File.SetUnixFileMode(path,UnixFileMode.UserRead|UnixFileMode.UserWrite|UnixFileMode.UserExecute);
+        try{lease=new FileStream(Path.Combine(path,"host.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);}
+        catch(IOException){throw new IOException("Этот проект уже открыт службой. Подключитесь к ней вместо запуска второй копии.");}
+        try
+        {
+            store=new Store(path);
+            documents=store.Load().Where(p=>GitConfig.RootKey(p.Folder)==GitConfig.RootKey(folder)&&p.Kind is Kind.Note or Kind.Chat)
+                .ToDictionary(p=>p.Id);
+        }
+        catch{lease.Dispose();throw;}
+    }
+
+    public Task<Reply> Call(Request command,CancellationToken cancel=default)=>Execute(command,false,cancel);
+    public async Task<Reply> Execute(Request request,bool observer,CancellationToken cancel)
+    {
+        try
+        {
+            cancel.ThrowIfCancellationRequested();
+            if(observer&&!Protocol.ReadAction(request.Action))return new(Error:"Подключение доступно только для просмотра.");
+            if(!mobile&&request.Action is "git" or "diff")return await Git(request,cancel);
+            if(request.Action=="jira")
+            {
+                if(prefs.Jira=="")return new(Error:"Jira не настроена для этого проекта.");
+                var issues=await Jira.Search(prefs,cancel);
+                return new(Issues:issues.Select(d=>new Issue(d.Ticket,d.Title,d.Status,d.Body)).ToArray());
+            }
+            lock(gate)
+            {
+                if(disposed)return new(Error:"Служба остановлена.");
+                return request.Action switch
+                {
+                    "list"=>List(request.Version,observer),
+                    "chat"=>History(request.Id),
+                    "send"=>Send(request),
+                    "stop"=>Stop(request.Id),
+                    "answer"=>Answer(request),
+                    "note"=>SaveNote(request),
+                    _=>new(Error:"Неизвестная команда.")
+                };
+            }
+        }
+        catch(OperationCanceledException){throw;}
+        catch(Exception ex) when(ex is IOException or ArgumentException or InvalidOperationException or HttpRequestException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {return new(Error:ex.Message.Short(350));}
+    }
+
+    Reply List(string since,bool observer)
+    {
+        if(since==version)return new();
+        var chats=documents.Values.Where(p=>p.Kind==Kind.Chat).OrderByDescending(p=>p.Updated).Select(p=>{
+            var job=jobs.GetValueOrDefault(p.Id);
+            return new Conversation(p.Id,p.Agent,p.Model,p.Title,job==null?p.Status:job.Waiting!=null?"Нужен ответ":"Работает",
+                job?.Activity??"",job!=null,p.Direct,p.Access==AgentAccess.Ask,p.Updated,observer?null:job?.Waiting?.Prompt);
+        }).ToArray();
+        var notes=documents.Values.Where(p=>p.Kind==Kind.Note).OrderByDescending(p=>p.Updated)
+            .Select(p=>new Note(p.Id,p.Title,p.Body,Stamp(p))).ToArray();
+        var tools=Protocol.Agents.Select(name=>new Tool(name,!mobile&&(overrideAgent!=null||AgentProcess.Resolve(name,prefs)!=""),
+            Platform.ReadSecret(Api.Key(name))!="")).ToArray();
+        return new(State:new(mobile?"На устройстве":new DirectoryInfo(folder).Name,version,tools,chats,notes,allowChanges,prefs.Jira!="",mobile,observer));
+    }
+
+    Reply History(string id)
+    {
+        if(!documents.TryGetValue(id,out var doc)||doc.Kind!=Kind.Chat)return new(Error:"Диалог не найден.");
+        return jobs.TryGetValue(id,out var job)?new(id,Messages:job.Messages,Live:job.Live):new(id,Messages:Messages(doc));
+    }
+
+    Reply SaveNote(Request request)
+    {
+        if(string.IsNullOrWhiteSpace(request.Title)||request.Title.Length>256||request.Text.Length>500_000)
+            return new(Error:"Нужно название до 256 символов и текст до 500 000 символов.");
+        var doc=new PageState{Kind=Kind.Note,Folder=folder};
+        if(request.Id!="")
+        {
+            if(!documents.TryGetValue(request.Id,out var prior)||prior.Kind!=Kind.Note||Stamp(prior)!=request.Version)
+                return new(Error:"Заметка уже изменена. Скопируйте текст и откройте актуальную версию.");
+            doc.Id=prior.Id;
+        }
+        doc.Title=request.Title.Trim();doc.Body=request.Text;
+        doc.Updated=DateTime.UtcNow;
+        store.Save(doc);documents[doc.Id]=doc;Changed();return new(doc.Id);
+    }
+
+    Reply Send(Request request)
+    {
+        if(string.IsNullOrWhiteSpace(request.Text)||request.Text.Length>100_000)return new(Error:"Введите сообщение до 100 000 символов.");
+        if(request.Model==null||request.Model.Length>160||request.Effort==null||request.Effort.Length>36||
+            request.Model.StartsWith('-')||request.Model.Any(char.IsControl)||request.Effort.StartsWith('-')||request.Effort.Any(char.IsControl))
+            return new(Error:"Проверьте модель и уровень рассуждения.");
+        PageState doc;
+        if(request.Id=="")
+        {
+            if(!Protocol.Agents.Contains(request.Agent))return new(Error:"Такого агента нет.");
+            if(request.Edit&&(!allowChanges||request.Direct))return new(Error:"Редактирование отключено на компьютере.");
+            doc=new PageState{Kind=Kind.Chat,Folder=folder,Agent=request.Agent,Title=request.Text.Trim().ReplaceLineEndings(" ").Short(64),
+                Model=request.Model.Trim(),Effort=request.Effort.Trim(),Direct=request.Direct,Access=request.Edit?AgentAccess.Ask:AgentAccess.ReadOnly};
+        }
+        else
+        {
+            if(!documents.TryGetValue(request.Id,out var existing)||existing.Kind!=Kind.Chat)return new(Error:"Диалог не найден.");
+            doc=existing;
+            if(jobs.ContainsKey(doc.Id))return new(Error:"Агент уже работает.");
+        }
+        if(!doc.Direct&&mobile)return new(Error:"Для локальных агентов подключите компьютер.");
+        if(doc.Access!=AgentAccess.ReadOnly&&(doc.Access!=AgentAccess.Ask||!allowChanges))return new(Error:"Для этого диалога нужно разрешить правки при запуске службы.");
+        if(doc.Access==AgentAccess.Ask&&jobs.Keys.Any(id=>documents[id].Access==AgentAccess.Ask))
+            return new(Error:"В этом проекте уже работает агент с правом изменений.");
+        var handler=overrideAgent?.Invoke(doc.Agent);
+        if(doc.Direct&&doc.Model=="")doc.Model=Api.Suggestions(doc.Agent)[0];
+        if(handler==null&&doc.Direct&&Platform.ReadSecret(Api.Key(doc.Agent))=="")return new(Error:"Нет API-ключа для этого агента.");
+        if(handler==null&&!doc.Direct&&AgentProcess.Resolve(doc.Agent,prefs)=="")return new(Error:"На компьютере не найден CLI "+doc.Agent+".");
+        doc.Draft=request.Text;doc.Updated=DateTime.UtcNow;
+        var job=new Job{Stop=CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token),Messages=Messages(doc)};
+        documents[doc.Id]=doc;jobs.Add(doc.Id,job);Changed();
+        // Detaching a client must never cancel the job or its pending approval.
+        job.Task=Task.Run(()=>Run(doc,job,handler));
+        return new(doc.Id);
+    }
+
+    async Task Run(PageState doc,Job job,IAgent? agent)
+    {
+        void Persist()
+        {
+            lock(gate)
+            {
+                job.Messages=Messages(doc);
+                doc.Updated=DateTime.UtcNow;
+                store.Save(doc);Changed();
+            }
+        }
+        Request Wait(string details,Question[] questions)
+        {
+            var pending=new Pending(new(NewId(),details,questions),new(TaskCreationOptions.RunContinuationsAsynchronously));
+            lock(gate){job.Waiting=pending;Changed();}
+            try{return pending.Answer.Task.WaitAsync(job.Stop.Token).GetAwaiter().GetResult();}
+            finally{lock(gate){job.Waiting=null;Changed();}}
+        }
+        var hooks=new AgentHooks(
+            text=>doc.Access==AgentAccess.Ask&&Wait(text,[]).Accept,
+            questions=>{
+                var answer=Wait("",questions.Select(q=>new Question(q.Key,q.Title,q.Choices.Select(x=>x.Label).ToArray(),q.Multiple,q.Secret)).ToArray());
+                return answer.Accept?answer.Answers:null;
+            },Persist,_=>{},_=>{},()=>{});
+        void OnChange(object? sender,System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if(args.PropertyName is not ("Live" or "Activity"))return;
+            lock(gate){job.Live=doc.Live;job.Activity=doc.Activity;Changed();}
+        }
+        doc.PropertyChanged+=OnChange;
+        try{await AgentExecution.Run(doc,prefs,hooks,job.Stop.Token,agent);}
+        catch(Exception ex){doc.Status="Ошибка";doc.Add("Система",ex.Message.Short());}
+        finally
+        {
+            doc.PropertyChanged-=OnChange;
+            lock(gate)
+            {
+                if(job.Stop.IsCancellationRequested)
+                {
+                    if(doc.Live!="")doc.Add(doc.Agent,doc.Live);
+                    doc.Live="";doc.Status="Остановлен";doc.Busy=false;doc.Stop=null;
+                    doc.Add("Система","Выполнение остановлено.");
+                }
+                jobs.Remove(doc.Id);job.Stop.Dispose();Changed();
+                doc.Updated=DateTime.UtcNow;
+                store.Save(doc);
+            }
+        }
+    }
+
+    Reply Stop(string id)
+    {
+        if(!jobs.TryGetValue(id,out var job))return new(Error:"Выполнение уже завершено.");
+        job.Stop.Cancel();return new(id);
+    }
+    Reply Answer(Request request)
+    {
+        if(!jobs.TryGetValue(request.Id,out var job)||job.Waiting is not {} pending||pending.Prompt.Id!=request.QuestionId||
+            !pending.Answer.TrySetResult(request))return new(Error:"Запрос уже закрыт или заменён.");
+        return new(request.Id);
+    }
+
+    async Task<Reply> Git(Request request,CancellationToken cancel)
+    {
+        if(!Path.Exists(Path.Combine(folder,".git")))return new(Error:"Откройте корневую папку репозитория Git.");
+        var status=await ReadGitStatus(folder,cancel);
+        if(request.Action=="diff")
+        {
+            var file=status.Changes.FirstOrDefault(c=>c.Path==request.Text&&c.Group.ToString()==request.Title);
+            if(file==null||file.Group==GitGroup.Untracked)return new(Error:"Сравнение доступно для отслеживаемого файла из списка.");
+            List<string> args=["diff","--no-textconv","--no-ext-diff","--no-color","-U4"];
+            if(file.Group==GitGroup.Staged)args.Add("--cached");
+            if(file.Group==GitGroup.Conflict)args.Add("--ours");
+            args.AddRange(["--",":(top,literal)"+file.Path]);
+            return new(Diff:await GitRead(folder,cancel,args.ToArray()));
+        }
+        var revisions=status.Head==""?[]:await GitHistory.Read(folder,null,0,cancel);
+        return new(Branch:status.Branch,Changes:status.Changes.Select(f=>new Change(f.Group.ToString(),f.Path)).ToArray(),
+            Revisions:revisions.Take(200).Select(c=>new Revision(c.ShortHash,c.Author,c.Subject,c.Labels.Details,c.Time)).ToArray());
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Task[] tasks;
+        lock(gate)
+        {
+            if(disposed)return;
+            disposed=true;tasks=jobs.Values.Select(job=>job.Task).ToArray();
+        }
+        shutdown.Cancel();
+        try{await Task.WhenAll(tasks);}
+        finally{store.Dispose();lease.Dispose();shutdown.Dispose();}
+    }
+}
