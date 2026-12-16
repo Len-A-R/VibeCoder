@@ -116,6 +116,8 @@ internal static partial class SelfTest
         GitDiffViewer? Inline()=>Descendants<GitDiffViewer>(details.Overview).FirstOrDefault(d=>d.IsVisible&&d.Inline);
         await Expect(()=>Inline()?.Comparison?.Right.Any(l=>l.Text=="feature"&&l.Kind=="new")==true,"inline merge diff from nested project");
         Check(Inline()!.Before.Text.Contains(merge.Parents[0][..8]),"left side identifies first parent");
+        Check(details.Files[0].Request.Source.EncodingKey==GitEncoding.Key(root,"Проект/тест [1].txt"),
+            "same encoding key for history in nested projects and local changes at worktree root");
         await Capture(w,"git-inline");
         Press(details.ChangesTab);
         await Expect(()=>details.Diff.Comparison?.Patch.Contains("+feature")==true,"changes tab reuses the same comparison");

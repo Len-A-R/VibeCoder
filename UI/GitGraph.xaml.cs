@@ -275,7 +275,8 @@ internal partial class GitGraph : UserControl
         }
         var token=Start(ref details);
         Details.Visibility=Visibility.Visible;
-        var repository=folder;
+        // The file paths in --no-relative diffs are relative to the worktree root.
+        var repository=host.CurrentRepository?.Root??folder;
         try
         {
             var result=await GitHistory.Details(repository,commit.Hash,token);
