@@ -22,10 +22,13 @@ internal sealed partial class ChatPane
         var header=new Grid();
         header.Children.Add(top);
         if(d.Imported)header.Children.Add(historyBar);
+        InitializeMaterials();
         if(d.MainChat!=null)
         {
             Background=Paint("Rail");
-            main.Place(header);
+            bar.Place(MaterialsButton,System.Windows.Controls.Dock.Right);
+            bar.Children.Add(header);
+            main.Place(bar);
             return;
         }
         ColumnDefinitions.Add(divider);ColumnDefinitions.Add(right);
@@ -50,6 +53,7 @@ internal sealed partial class ChatPane
         SideButton.Margin=new Thickness(4,4,10,4);
         SideButton.VerticalAlignment=VerticalAlignment.Center;
         bar.Place(SideButton,System.Windows.Controls.Dock.Right);
+        bar.Place(MaterialsButton,System.Windows.Controls.Dock.Right);
         bar.Children.Add(header);
         main.Place(bar);
     }

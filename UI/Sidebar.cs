@@ -12,7 +12,6 @@ public partial class MainWindow
         ("files","Проводник","M9,3 H18 L22,7 V17 H16 M17,3 V8 H22 M3,7 H12 L16,11 V21 H3 Z M11,7 V12 H16"),
         ("git","Контроль версий",BranchIcon),
         ("notes","Заметки","M6,3 H18 Q20,3 20,5 V15 L14,21 H6 Q4,21 4,19 V5 Q4,3 6,3 Z M14,21 V16 Q14,15 15,15 H20 M8,8 H16 M8,12 H13"),
-        ("results","Результаты","M4,4 H20 Q22,4 22,6 V18 Q22,20 20,20 H4 Q2,20 2,18 V6 Q2,4 4,4 Z M3,17 L9,10 L14,15 L17,12 L22,17 M15,8 H17"),
         ("jira","Задачи Jira","M10,4 H6 Q3,4 3,7 V18 Q3,21 6,21 H17 Q20,21 20,18 V12 M7,11 L11,15 L21,4"),
         ("star","Избранное","M12,2 L15,8.5 L22,9.3 L16.8,14 L18.2,21 L12,17.4 L5.8,21 L7.2,14 L2,9.3 L9,8.5 Z"),
         ("busy","В работе","M2,12 H7 L10,4 L14,20 L17,12 H22"),
@@ -97,7 +96,6 @@ public partial class MainWindow
         {
             case "chats":Popup((Button)sender,Agents.Select(a=>(a,(Action)(()=>Chat(a)))));break;
             case "notes":Note();break;
-            case "results":PickResult();break;
             case "jira":SyncJira(JiraButton,e);break;
             case "busy":Monitor(sender,e);break;
             case "files":RefreshExplorer();break;
@@ -152,7 +150,7 @@ public partial class MainWindow
         {
             "chats"=>("\uE710","Новый диалог"),"notes"=>("\uE710","Новая заметка"),"jira"=>("\uE72C","Обновить Jira"),
             "files"=>("\uE72C","Обновить дерево"),"git"=>("\uE72C","Обновить дерево и граф Git"),
-            "results"=>("\uE8B7","Открыть результат · Ctrl+O"),_=>("\uE8A7","Диспетчер агентов")
+            _=>("\uE8A7","Диспетчер агентов")
         };
         Navigation.Children.Clear();
         var term=Search.Text.Trim();
@@ -167,7 +165,6 @@ public partial class MainWindow
                 "chats"=>(allHistory?Pages:ProjectPages).Where(x=>x.Kind==Kind.Chat&&
                     (ChatAgent.SelectedIndex<=0||x.Agent==ChatAgent.SelectedItem as string)),
                 "notes"=>ProjectPages.Where(x=>x.Kind==Kind.Note),
-                "results"=>ProjectPages.Where(x=>x.Kind==Kind.Result),
                 "star"=>ProjectPages.Where(x=>x.Pinned),
                 "busy"=>Conversations.Where(x=>x.Busy||x.Waiting),
                 _=>term.Length==0?[]:Pages
@@ -191,7 +188,6 @@ public partial class MainWindow
         {
             var hint=Text(term!=""?"Совпадений нет":cat switch
             {
-                "results"=>"Здесь появятся результаты, открытые во вкладках. Нажмите Ctrl+O, чтобы выбрать файл.",
                 "notes"=>"Создайте первую заметку кнопкой «＋».",
                 "chats"=>"Выберите агента на верхней панели, чтобы начать диалог.",
                 "busy"=>"Сейчас все агенты свободны.",
@@ -212,9 +208,10 @@ public partial class MainWindow
             icon=Logo(d.Agent,18);
             if(d.Agent=="Kimi"&&Pref.Dark)icon=new Border{Child=icon,Background=Brushes.White,CornerRadius=new CornerRadius(4),Height=18};
         }
+        else if(d.Kind==Kind.Result)icon=new Image{Source=TabIcon(ResultType(d.Result).Symbol)};
         else
         {
-            var path=Sections.First(x=>x.Id==(d.Kind==Kind.Issue?"jira":d.Kind==Kind.Result?"results":"notes")).Geometry;
+            var path=Sections.First(x=>x.Id==(d.Kind==Kind.Issue?"jira":"notes")).Geometry;
             icon=new System.Windows.Shapes.Path{Data=Geometry.Parse(path),Stroke=Paint(d.Kind==Kind.Issue?"Brand":"Muted"),
                 Stretch=Stretch.Uniform,Width=16,Height=16,StrokeThickness=1.4,StrokeLineJoin=PenLineJoin.Round};
         }

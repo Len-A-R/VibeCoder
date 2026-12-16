@@ -42,7 +42,7 @@ public partial class MainWindow
         Pref.Category=categories.ContainsKey(section)?section:"chats";
         Pref.Rail=view?.Rail??(startup?Pref.Rail:264);
         Pref.RailHidden=view?.Hidden??(startup&&Pref.RailHidden);
-        Search.Text=view?.Filter??"";
+        Search.Text=section=="results"?"":view?.Filter??"";
         ChatAgent.SelectedIndex=Math.Clamp(view?.Agent??0,0,ChatAgent.Items.Count-1);
         ListScroll.ScrollToHome();
         gitExpanded.Clear();

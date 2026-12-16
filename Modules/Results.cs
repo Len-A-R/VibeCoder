@@ -33,6 +33,7 @@ public sealed record ResultFile(string Name,string Format,string Location="",str
     {
         if(!Editable)return "";
         if(Source!=""||Location=="")return Source;
+        if(Format is "text" or "markdown")return MainWindow.ReadTextFile(Location);
         if(new FileInfo(Location).Length>8*1024*1024)throw new IOException("Исходник превышает 8 МБ.");
         return File.ReadAllText(Location);
     }

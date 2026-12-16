@@ -49,6 +49,90 @@ internal static partial class SelfTest
         Check((await ChatMaterials.Read(w,chat,cancel)).Outputs.Count==3,"source preview does not become an output");
         w.Flush();
         Check(w.Db.Load().Single(p=>p.Id==chat.Id).ChatSources?.Single()==reference,"persist file references with conversation");
+        static void Press(Button b)=>b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        w.Arrange([chat],false);
+        await w.Dispatcher.InvokeAsync(()=>{},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        var pane=(ChatPane)w.Dock.ActiveContent;
+        Check(!w.Categories.Children.OfType<Button>().Any(b=>b.Tag as string=="results")&&pane.MaterialsButton.IsVisible,
+            "materials in chat header and no project results category");
+        async Task<FrameworkElement> OpenMenu(ChatPane chatPane)
+        {
+            await w.Dispatcher.InvokeAsync(()=>{},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            w.UpdateLayout();
+            Check(chatPane.MaterialsButton.IsLoaded&&chatPane.MaterialsButton.IsVisible,"visible materials button");
+            Press(chatPane.MaterialsButton);
+            for(int i=0;i<80&&chatPane.MaterialsPopup.IsOpen&&chatPane.Materials==null;i++)await Task.Delay(25,cancel);
+            Check(chatPane.MaterialsPopup.IsOpen&&chatPane.Materials!=null,"open chat menu · "+
+                (chatPane.MaterialsPopup.IsOpen?"open":"closed")+" "+chatPane.IsVisible+" "+chatPane.IsLoaded);
+            var frame=(FrameworkElement)chatPane.MaterialsPopup.Child;
+            frame.UpdateLayout();
+            return frame;
+        }
+        static List<Button> Items(FrameworkElement root)=>Descendants<Button>(root).Where(b=>b.Tag is ChatMaterial).ToList();
+        var popup=await OpenMenu(pane);
+        await WaitForRepo(()=>Descendants<ChatThumbnail>(popup).Count(x=>x.Decoded)>=3,"source and output thumbnails",cancel);
+        Check(Items(popup).Count==6&&pane.Materials!.Sources.Count==4,"menu previews three rows per section");
+        CaptureElement(popup,"chat-materials-dark");
+        await Capture(w,"chat-materials-header");
+        Press(Descendants<Button>(popup).Single(b=>b.Tag as string=="all-sources"));
+        popup.UpdateLayout();
+        Check(Items(popup).Count==7,"show all sources opens remaining rows");
+        Press(Items(popup).Single(button=>((ChatMaterial)button.Tag).File==b));
+        await WaitForRepo(()=>pane.Gallery?.FileShown==b&&!pane.MaterialsPopup.IsOpen,"open source in conversation gallery",cancel);
+        pane.Gallery!.Close();
+        popup=await OpenMenu(pane);
+        Press(Items(popup).Single(button=>((ChatMaterial)button.Tag).Document==written));
+        Check(w.CurrentPage==written&&written.Body=="Отредактированная версия","menu focuses saved document without replacing edits");
+        w.Open(chat);w.UpdateLayout();
+        w.Open(side);
+        await WaitForRepo(()=>pane.SidePane?.IsVisible==true,"open related side conversation",cancel);
+        var sub=pane.SidePane!;
+        popup=await OpenMenu(sub);
+        Check(Items(popup).Count==2&&sub.Materials!.Sources.Count==0,"side chat menu is isolated");
+        sub.MaterialsPopup.IsOpen=false;
+        written.Pinned=true;w.SelectCategory("star",false);
+        Check(w.Navigation.Children.OfType<Button>().Any(b=>b.Tag==written),"favorite results still accessible");
+        w.SelectCategory("search",false);w.Search.Text="Описание";w.UpdateLayout();
+        w.Flush();
+        await WaitForRepo(()=>w.Navigation.Children.OfType<Button>().Any(b=>b.Tag==written),
+            "chat results remain searchable",cancel);
+        w.SelectCategory("chats",false);chat.SideOpen=false;w.Open(chat);w.UpdateLayout();
+        var savedDraft=chat.Draft;
+        pane.RememberSources([source,source]);
+        Check(chat.ChatSources!.Count==1&&chat.Draft==savedDraft,$"adding a source is idempotent and does not send its contents · {chat.ChatSources.Count}");
+        popup=await OpenMenu(pane);
+        var sourceItem=Items(popup).Single(button=>((ChatMaterial)button.Tag).File==reference);
+        Press(Descendants<Button>((FrameworkElement)sourceItem.Parent).Single(b=>b.ToolTip as string=="Добавить в черновик"));
+        Check(chat.Draft.Contains("Требования к интерфейсу")&&!pane.MaterialsPopup.IsOpen,"insert source explicitly into draft");
+        chat.Draft="";
+        popup=await OpenMenu(pane);
+        Press(Descendants<Button>(popup).Single(b=>b.ToolTip as string=="Убрать из источников, сохранив файл"));
+        await WaitForRepo(()=>pane.Materials?.Sources.Count==3&&File.Exists(source),"unlink only the selected source",cancel);
+        var accept=w.Dispatcher.InvokeAsync(()=>{
+            var dialog=w.OwnedWindows.OfType<Window>().Single(x=>x.Title=="Создать результат");
+            try
+            {
+                Descendants<TextBox>(dialog).Single(box=>box.Text=="Новый результат").Text="Новый документ";
+                Press(Descendants<Button>(dialog).Single(b=>b.Content as string=="Создать"));
+            }
+            finally{if(dialog.IsVisible)dialog.Close();}
+        },System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        Press(Descendants<Button>(popup).Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Создать результат"));
+        await accept;
+        var fresh=w.Pages.Single(p=>p.Title=="Новый документ");
+        Check(w.CurrentPage==fresh&&fresh.ParentChat==chat.Id&&fresh.Result!.Editable,"create a new result in this chat");
+        w.Open(chat);w.UpdateLayout();
+        popup=await OpenMenu(pane);
+        Press(Descendants<Button>(popup).Single(x=>x.Tag as string=="all-results"));
+        popup.UpdateLayout();
+        Check(Items(popup).Any(button=>((ChatMaterial)button.Tag).Document==fresh),"show all results includes newly created document");
+        pane.MaterialsPopup.IsOpen=false;
+        w.Pref.Dark=false;w.ApplyTheme();
+        w.Arrange([other],false);w.UpdateLayout();
+        var empty=(ChatPane)w.Dock.ActiveContent;
+        popup=await OpenMenu(empty);
+        CaptureElement(popup,"chat-materials-light");
+        empty.MaterialsPopup.IsOpen=false;
         w.Pref.Dark=dark;w.ApplyTheme();
     }
 }

@@ -14,7 +14,11 @@ public partial class MainWindow
         {
             string body;
             try{body=file.ReadSource();}
-            catch(Exception ex){Info(ex.Message);body="";}
+            catch(Exception ex)
+            {
+                if(fromSources)throw;
+                Info(ex.Message);body="";
+            }
             existing=Add(new PageState{Kind=Kind.Result,Title=file.Name,Result=file,Body=body,
                 ParentChat=parent,Ticket=related?.Ticket??"",IsChatSource=fromSources});
         }

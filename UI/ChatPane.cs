@@ -155,6 +155,7 @@ internal sealed partial class ChatPane : Grid
     }
     void Append(object? s,NotifyCollectionChangedEventArgs args)
     {
+        if(MaterialsPopup.IsOpen)ReloadMaterials();
         bool own=args.Action==NotifyCollectionChangedAction.Add&&args.NewItems!.OfType<Entry>().Any(x=>x.Role=="Вы");
         if(own||args.Action==NotifyCollectionChangedAction.Reset){selected=-1;fromEnd=0;}
         else if(fromEnd>0&&args.Action==NotifyCollectionChangedAction.Add)fromEnd+=args.NewItems!.Count;
@@ -211,6 +212,7 @@ internal sealed partial class ChatPane : Grid
     }
     void Changed(object? s,PropertyChangedEventArgs e)
     {
+        if(MaterialsPopup.IsOpen&&e.PropertyName is "Attachment" or "ExtraAttachments")ReloadMaterials();
         if(e.PropertyName==nameof(PageState.SideOpen)&&d.MainChat==null)UpdateSide(true);
         if(e.PropertyName==nameof(PageState.ActiveSide)&&d.MainChat==null&&d.SideOpen)Workspace?.RestoreSelection();
         if(e.PropertyName is "Busy" or "Activity" or "Usage" or "Status" or "Waiting" or "Attachment" or "ExtraAttachments")State();
@@ -469,12 +471,16 @@ internal sealed partial class ChatPane : Grid
     {
         var file=new OpenFileDialog{Title="Вставить текстовый файл",InitialDirectory=d.Folder};
         if(file.ShowDialog()!=true)return;
+        InsertFile(file.FileName);
+    }
+    void InsertFile(string path)
+    {
         try
         {
-            if(new FileInfo(file.FileName).Length>1024*1024)throw new IOException("Для вставки выберите текстовый файл до 1 МБ.");
-            var text=File.ReadAllText(file.FileName);
-            if(text.Contains('\0'))throw new IOException("Выбран двоичный файл.");
-            Insert(Path.GetFileName(file.FileName)+"\n"+text);
+            if(new FileInfo(path).Length>1024*1024)throw new IOException("Для вставки выберите текстовый файл до 1 МБ.");
+            var text=MainWindow.ReadTextFile(path);
+            RememberSources([path]);
+            Insert(Path.GetFileName(path)+"\n"+text);
         }
         catch(Exception ex){host.Info(ex.Message);}
     }
