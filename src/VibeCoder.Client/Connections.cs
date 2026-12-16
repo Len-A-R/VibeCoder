@@ -16,7 +16,25 @@ public sealed partial class WorkspaceView
     {
         var devices=Stack(Text("Подключения",19,Ink,true));
         foreach(var c in connections)
-            devices.Children.Add(Item(c.Label,c.Service==local?"На этом устройстве":"Служба проекта",()=>_=Run(()=>Use(c.Service)),service==c.Service));
+        {
+            var item=Item(c.Label,c.Service==local?"На этом устройстве":"Служба проекта",()=>_=Run(()=>Use(c.Service)),service==c.Service);
+            if(c.Service==local){devices.Children.Add(item);continue;}
+            var forget=Click("×",()=>_=Run(async ()=>{
+                connections.Remove(c);
+                savedDrafts.Remove(c.Service);savedEdits.Remove(c.Service);
+                if(c.Service==service)
+                {
+                    service=null;state=null;repositoryView=null;offline=false;revision++;
+                    drafts=[];edits=[];
+                }
+                await c.Service.DisposeAsync();
+                if(service==null&&local!=null)await Use(local);
+                else Navigate(4);
+                Notice("Компьютер отключён");
+            }));
+            ToolTip.SetTip(forget,"Отключить компьютер и забыть ключ сеанса");
+            devices.Children.Add(Columns("*,Auto",item,forget));
+        }
         devices.Children.Add(Click("Подключить компьютер",()=>Show("server"),true));
         if(!device)
         {

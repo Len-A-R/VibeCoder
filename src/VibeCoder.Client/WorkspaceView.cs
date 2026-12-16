@@ -45,6 +45,8 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     IWorkspace? service;
     WorkspaceService? local;
     bool narrow,showDetail,busy,disposed;
+    bool offline;
+    TextBlock? connectionLabel;
     readonly Preferences settings=new();
     static readonly Dictionary<string,Bitmap> images=[];
     internal static Bitmap Asset(string name)
@@ -173,7 +175,8 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
             if(!savedEdits.TryGetValue(next,out var notes))savedEdits[next]=notes=[];
             drafts=text;edits=notes;repositoryView=null;
         }
-        service=next;state=initial.State;version=state.Version;tab=0;revision++;
+        service=next;state=initial.State;version=state.Version;tab=0;revision++;offline=false;
+        direct=state.Mobile;
         selected=filter="";showDetail=false;
         if(!narrow&&state.Chats.Length>0)selected=state.Chats[0].Id;
         Compose();
@@ -196,11 +199,19 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     async Task Refresh()
     {
         if(busy||service==null||disposed)return;
+        var target=service;
         busy=true;
         try
         {
             var output=await Call(new("list",Version:version));
-            if(output?.State is not {} snapshot)return;
+            if(output==null||service!=target)return;
+            if(offline)
+            {
+                offline=false;
+                Notice("Связь восстановлена");
+                UpdateConnectionLabel();
+            }
+            if(output.State is not {} snapshot)return;
             var old=state;
             version=snapshot.Version;state=snapshot;
             if(tab==0)
@@ -213,8 +224,19 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
             if(prompt!=null)Notice("Нужен ответ · "+prompt.Title,true);
             else if(old?.Chats.Any(c=>c.Busy)==true&&!snapshot.Chats.Any(c=>c.Busy))Notice("Работа завершена");
         }
-        catch(Exception){Notice("Связь прервана. Повторяю подключение…",true);version="";}
+        catch(Exception)
+        {
+            if(service!=target||disposed)return;
+            offline=true;UpdateConnectionLabel();
+            Notice("Связь прервана. Повторяю подключение…",true);version="";
+        }
         finally{busy=false;}
+    }
+    void UpdateConnectionLabel()
+    {
+        if(connectionLabel==null)return;
+        connectionLabel.Text=service==null?"Подключить":service==local?"Локально":offline?"Нет связи":state?.Observer==true?"Просмотр":"Подключено";
+        connectionLabel.Foreground=offline?Warn:Accent;
     }
     void Navigate(int index)
     {
@@ -226,7 +248,8 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
         layout.Children.Clear();
         var name=state?.Project??"Рабочее пространство";
         var mark=Row(Logo("vibe",29),Text("VibeCoder",17,Ink,true));
-        var hostLabel=Click(Single(service==null?"Подключить":service==local?"Локально":state?.Observer==true?"Просмотр":"Подключено",12,Accent,true),()=>Navigate(4));
+        connectionLabel=Single("",12,Accent,true);UpdateConnectionLabel();
+        var hostLabel=Click(connectionLabel,()=>Navigate(4));
         hostLabel.Padding=new Thickness(10,6);hostLabel.MinHeight=32;
         header.Child=Columns("Auto,*,Auto",mark,Single(state!=null&&!narrow?" /   "+name:name,13,Muted),hostLabel);
         layout.ColumnDefinitions=new ColumnDefinitions(narrow?"*":"158,296,*");

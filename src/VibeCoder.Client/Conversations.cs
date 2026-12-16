@@ -88,9 +88,13 @@ public sealed partial class WorkspaceView
             options.Children.Add(edit);
             if(direct?!current.Api:!current.Cli)
             {
-                var settings=Click(direct?"Указать API-ключ":"Подключить компьютер",()=>Navigate(4));
-                options.Children.Add(Text(direct?"Для выбранного API нужен ключ.":"CLI не найден. Установите его на компьютере или выберите API.",13,Warn));
-                options.Children.Add(settings);
+                bool remote=service!=local;
+                options.Children.Add(Text(direct?(remote?"Задайте ключ API на подключённом компьютере.":"Для выбранного API нужен ключ."):
+                    "CLI не найден. Установите его на компьютере или выберите API.",13,Warn));
+                options.Children.Add(Click(direct&&!remote?"Указать API-ключ":"Подключения",()=>{
+                    Navigate(4);
+                    if(direct&&!remote)Show("settings");
+                }));
             }
             else options.Children.Add(Text(direct?"Прямой API · оплачивается отдельно":"По умолчанию агент работает в режиме чтения.",13,Muted));
         }
