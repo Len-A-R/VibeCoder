@@ -66,6 +66,7 @@ internal partial class GitGraph : UserControl
     {
         this.host=host;this.lifetime=lifetime;
         InitializeComponent();
+        InitializeMenu();
         Details.Initialize(host,lifetime);
         UpdateLayoutButtons();
         Details.ToggleSize+=()=>Enlarge(originalHistory==null);
@@ -137,13 +138,14 @@ internal partial class GitGraph : UserControl
             var scope=await host.ResolveGitFolder(token);
             if(token.IsCancellationRequested)return;
             folder=scope;
+            if(!more)PrepareMenu();
             var prefix=host.RepositoryLabel;
             Scope.Text=(prefix==""?"":prefix+"   /   ")+(target?.Name??"Все коммиты");
             Scope.ToolTip=prefix==""?target?.Revision:folder;
             All.Visibility=target==null?Visibility.Collapsed:Visibility.Visible;
             var skip=rows.Count;
             var history=Task.Run(()=>GitHistory.Read(scope,target,skip,token),token);
-            if(!more)await Task.WhenAll(history,LoadTracking(token));
+            if(!more)await Task.WhenAll(history,LoadTracking(token),LoadCheckout(scope,token));
             var page=await history;
             if(token.IsCancellationRequested)return;
             // Repeat one commit across pages to detect refs that moved while browsing.
@@ -204,6 +206,11 @@ internal partial class GitGraph : UserControl
         Enlarge(false);
         bool hide=sender==ListOnly;
         if(hide==hiddenDetails.HasValue)return;
+        SetListOnly(hide);
+        ReadSelection();
+    }
+    void SetListOnly(bool hide)
+    {
         if(hide)
         {
             hiddenDetails=DetailRow.Height;
@@ -217,7 +224,6 @@ internal partial class GitGraph : UserControl
         }
         Divider.Visibility=hide?Visibility.Collapsed:Visibility.Visible;
         UpdateLayoutButtons();
-        ReadSelection();
     }
     void Enlarge(bool expand)
     {
@@ -238,7 +244,13 @@ internal partial class GitGraph : UserControl
     }
 
     void CommitSelected(object sender,SelectionChangedEventArgs e){if(!switchingResults)ReadSelection();}
-    async void ReadSelection()
+    internal void CompareWorktree(GitCommit commit)
+    {
+        if(Commits.SelectedItem is not GitCommit row||row.Hash!=commit.Hash)return;
+        if(hiddenDetails.HasValue)SetListOnly(false);
+        ReadSelection(true);
+    }
+    async void ReadSelection(bool compare=false)
     {
         Stop(ref details);
         Details.Clear("Чтение коммита…");
@@ -254,7 +266,9 @@ internal partial class GitGraph : UserControl
         try
         {
             var result=await GitHistory.Details(repository,commit.Hash,token);
-            if(!token.IsCancellationRequested)Details.Show(repository,commit,result.Message,result.Files,token);
+            if(token.IsCancellationRequested)return;
+            Details.Show(repository,commit,result.Message,result.Files,token);
+            if(compare)await Details.CompareWorktree();
         }
         catch(Exception ex){if(!token.IsCancellationRequested)Details.Clear(ex.Message);}
     }

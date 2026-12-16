@@ -10,8 +10,11 @@ public partial class MainWindow
         readonly MainWindow host;
         readonly string folder;
         readonly Action<TreeMenu> fill;
-        internal TreeMenu(MainWindow host,Action<TreeMenu> fill)
+        readonly bool graph;
+        MenuItem? parent;
+        internal TreeMenu(MainWindow host,Action<TreeMenu> fill,bool graph=false)
         {
+            this.graph=graph;
             this.host=host;this.fill=fill;folder=host.GitScope;
             SetResourceReference(StyleProperty,typeof(ContextMenu));
             MaxHeight=SystemParameters.WorkArea.Height*.94;
@@ -30,14 +33,22 @@ public partial class MainWindow
                 try{click();}
                 catch(Exception ex){host.Info(GitOperations.Error(ex));}
             };
-            Items.Add(item);
+            (parent?.Items??Items).Add(item);
         }
         internal void Command(string label,Func<string,CancellationToken,Task<bool>> execute,bool enabled=true,string shortcut="",bool changes=true)
-            =>Entry(label,()=>host.RunRepository(label.TrimEnd('…'),execute,changes:changes),enabled,shortcut);
-        internal void Line()=>Items.Add(new Separator());
+            =>Entry(label,()=>host.RunRepository(label.TrimEnd('…'),execute,changes:changes,fromGraph:graph),enabled,shortcut);
+        internal void Submenu(string label,Action fillChildren,bool enabled=true)
+        {
+            var group=new MenuItem{Header=label,HeaderTemplate=MenuLabel,IsEnabled=enabled&&!host.GitRunning};
+            var previous=parent;
+            (previous?.Items??Items).Add(group);
+            parent=group;
+            try{fillChildren();}finally{parent=previous;}
+        }
+        internal void Line()=>(parent?.Items??Items).Add(new Separator());
         internal void Shortcut(KeyEventArgs e)
         {
-            if(e.Handled||e.IsRepeat||e.Key is not (Key.F2 or Key.Delete or Key.C or Key.B or Key.L or Key.T or Key.F))return;
+            if(e.Handled||e.IsRepeat||e.Key is not (Key.F2 or Key.Delete or Key.C or Key.B or Key.L or Key.T or Key.F or Key.G))return;
             Populate();
             foreach(var item in Items.OfType<MenuItem>().Where(i=>i.IsEnabled&&i.InputGestureText.Length>0))
             {

@@ -29,7 +29,7 @@ public partial class MainWindow
         if(TagOrder=="recent"){gitRendered=null;QueueNav();}
     }
 
-    void TagCommand(TreeMenu menu,GitTarget? source,string prefix="")
+    void TagCommand(TreeMenu menu,GitTarget? source,string prefix="",string shortcut="Ctrl+Shift+T")
     {
         menu.Command("Новый тег…",async (root,cancel)=>{
             var folder=GitScope;
@@ -44,7 +44,7 @@ public partial class MainWindow
             await GitOperations.CreateTag(root,tag,message.Text.Trim(),source?.Revision??"HEAD",cancel);
             if(!stopping&&folder==GitScope)UseTag(tag);
             return true;
-        },source!=null||gitStatus?.Head!="","Ctrl+Shift+T");
+        },source!=null||gitStatus?.Head!="",shortcut);
     }
 
     void TagMenu(TreeMenu menu,GitTarget? tag)

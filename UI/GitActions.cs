@@ -10,9 +10,9 @@ public partial class MainWindow
     void RunGitAction(string action,GitTarget? stash=null)=>RunRepository(action,null,stash);
 
     async void RunRepository(string action,Func<string,CancellationToken,Task<bool>>? operation,
-        GitTarget? stash=null,bool background=false,bool changes=true)
+        GitTarget? stash=null,bool background=false,bool changes=true,bool fromGraph=false)
     {
-        if(GitRunning||(!background&&gitStatus==null)||stopping)return;
+        if(GitRunning||(!background&&!fromGraph&&gitStatus==null)||stopping)return;
         if(LocalChanges?.IsBusy==true){Info("Дождитесь завершения операции с индексом.");return;}
         string folder=GitScope;
         bool refresh=false;

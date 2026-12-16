@@ -103,6 +103,7 @@
     <WrapPanel>
      <Button x:Name="CommitTab" Style="{StaticResource Tab}" Content="Коммит" Click="TabClick"/>
      <Button x:Name="ChangesTab" Style="{StaticResource Tab}" Content="Изменения" Click="TabClick"/>
+     <Button x:Name="LocalTab" Style="{StaticResource Tab}" Content="С рабочей папкой" Click="TabClick" Visibility="Collapsed"/>
      <Button x:Name="TreeTab" Style="{StaticResource Tab}" Content="Дерево файлов" Click="TabClick"/>
      <TextBlock x:Name="Count" Style="{StaticResource Small}" Margin="10,0,4,0"/>
     </WrapPanel>

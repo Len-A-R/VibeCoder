@@ -1,3 +1,5 @@
+using System.Windows.Input;
+
 namespace VibeCoder;
 
 internal static partial class SelfTest
@@ -74,6 +76,30 @@ internal static partial class SelfTest
         Check(graph.Commits.Items.Count==0,"do not join separate words from different columns");
         graph.Filter.Text="VIBECODER test";
         Check(graph.Commits.Items.Count==2,"author column");
+        graph.Commits.SelectedIndex=0;
+        Press(graph.ListOnly);
+        w.UpdateLayout();
+        var clicked=(ListBoxItem)graph.Commits.ItemContainerGenerator.ContainerFromIndex(1);
+        clicked.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Right){RoutedEvent=Mouse.PreviewMouseDownEvent});
+        Check(graph.Commits.SelectedItem is GitCommit choice&&choice.Hash==parent.Hash,"right-click selects the clicked filtered row");
+        var menu=(MainWindow.TreeMenu)graph.Commits.ContextMenu;
+        menu.Populate();
+        var actions=menu.Items.OfType<MenuItem>().ToArray();
+        Check(actions.Length==11&&actions[2].Items.Count==2&&actions[3].Header.ToString()!.Contains("main")&&actions.All(x=>x.IsEnabled),
+            "commit context actions use active branch with sidebar closed");
+        Check(actions.Select(x=>x.InputGestureText).Where(s=>s!="").SequenceEqual(["Ctrl+Shift+B","Ctrl+Shift+G","Ctrl+C","Ctrl+Shift+C"]),
+            "graph menu shortcut labels");
+        menu.Measure(new Size(900,900));menu.Arrange(new Rect(menu.DesiredSize));menu.UpdateLayout();
+        CaptureElement(menu,"menu-commit");
+        actions.Single(x=>x.Header.ToString()!.StartsWith("Сравнить")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        await Expect(()=>view.LocalTab.IsVisible&&view.FileList.Items.Count==5&&view.Diff.Comparison!=null,"worktree comparison from list-only mode");
+        view.FileList.SelectedItem=view.FileList.Items.Cast<CommitChange>().Single(x=>x.File.Path=="Services/Delivery.cs");
+        await Expect(()=>view.Diff.Before.Text==parent.ShortHash&&view.Diff.After.Text=="Рабочая папка"&&
+            view.Diff.Comparison?.Left.Any(l=>l.Text.Contains("5000m"))==true&&view.Diff.Comparison.Right.Any(l=>l.Text.Contains("not committed")),
+            "worktree comparison uses clicked revision and local contents");
+        Press(view.ChangesTab);
+        await Expect(()=>view.FileList.Items.Count==4&&view.Diff.Comparison?.Deleted==0,"switch back to commit parent comparison");
+        Press(view.CommitTab);
         graph.Filter.Text=parent.Date;
         Check(graph.Commits.Items.Contains(graph.Commits.SelectedItem)&&graph.Commits.Items.Cast<GitCommit>().Any(c=>c.Hash==parent.Hash),
             "displayed date and time");
@@ -161,6 +187,36 @@ internal static partial class SelfTest
         graph.Commits.SelectedItem=parent;
         await Expect(()=>view.Header?.Commit==parent&&view.Files.Count==4&&view.Diff.Comparison is {Added:>0,Deleted:0}&&!view.FilesTree.HasItems,
             "root commit and rapid selection discard stale previews");
+        async Task CreateFromMenu(int index,string name,string expectedDialog)
+        {
+            var popup=(MainWindow.TreeMenu)graph.Commits.ContextMenu;
+            popup.Populate();
+            var item=popup.Items.OfType<MenuItem>().ElementAt(index);
+            bool confirmed=false;
+            var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(30)};
+            timer.Tick+=(_,_)=>{
+                var dialog=w.OwnedWindows.OfType<Window>().FirstOrDefault(d=>d.IsVisible&&d.Title.StartsWith(expectedDialog));
+                if(dialog==null)return;
+                timer.Stop();
+                var input=Descendants<TextBox>(dialog).First();
+                input.Text=name;
+                foreach(var option in Descendants<CheckBox>(dialog))option.IsChecked=false;
+                confirmed=Descendants<TextBlock>(dialog).Any(t=>t.Text.Contains(parent.ShortHash));
+                dialog.DialogResult=confirmed;
+            };
+            timer.Start();
+            try
+            {
+                item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                await Expect(()=>confirmed&&!w.GitRunning&&graph.Details.Header?.Commit.Hash==head.Hash,"graph menu dialog uses selected revision: "+name);
+            }
+            finally{timer.Stop();}
+            Check((await Git("rev-parse",name)).Trim()==parent.Hash&&(await Git("rev-parse","HEAD")).Trim()==head.Hash,
+                "command created "+name+" at selected commit without switching");
+        }
+        await CreateFromMenu(0,"from-graph","Создать ветку");
+        graph.Commits.SelectedIndex=1;
+        await CreateFromMenu(1,"tag-from-graph","Создать тег");
         w.DiffSettings.Set(original);
     }
 }

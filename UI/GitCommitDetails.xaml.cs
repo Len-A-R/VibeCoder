@@ -24,6 +24,8 @@ internal partial class GitCommitDetails : UserControl
 {
     MainWindow host=null!;
     readonly List<CommitChange> files=[];
+    readonly List<CommitChange> localFiles=[];
+    bool local;
     internal IReadOnlyList<CommitChange> Files=>files;
     internal CommitHeader? Header {get;private set;}
     internal event Action? ToggleSize;
@@ -48,7 +50,9 @@ internal partial class GitCommitDetails : UserControl
         Header=null;
         ResetTree();
         Overview.ItemsSource=null;
+        if(local)SelectTab(ChangesTab);
         FileList.ItemsSource=null;
+        localFiles.Clear();LocalTab.Visibility=Visibility.Collapsed;
         files.Clear();expandedCount=0;Count.Text="";
         Diff.Message("");
         State.Text=message;
@@ -80,6 +84,25 @@ internal partial class GitCommitDetails : UserControl
         if(Changes.Visibility==Visibility.Visible)SelectFirst();
         if(Snapshot.Visibility==Visibility.Visible)OpenTree();
     }
+    internal async Task CompareWorktree()
+    {
+        var commit=Header!.Commit;
+        var token=commitToken;
+        var changed=await GitHistory.Worktree(repository,commit.Hash,token);
+        if(token.IsCancellationRequested)return;
+        foreach(var file in changed)
+        {
+            var source=new DiffSource(repository,file.Path,commit.ShortHash,"Рабочая папка",
+                Local:file.Code=="?"?new MainWindow.GitChange(MainWindow.GitGroup.Untracked,'?',file.Path):null,
+                WorktreeBase:commit.Hash);
+            var icon=host.TabIcon(MainWindow.Syntax(file.Path)==""?"document":"code");
+            localFiles.Add(new CommitChange(file,icon,new InlineDiff(host,source,token)));
+        }
+        LocalTab.Visibility=Visibility.Visible;
+        LocalTab.ToolTip=commit.ShortHash+" → Рабочая папка";
+        SelectTab(LocalTab);
+    }
+
     void UpdateAction()
     {
         ToggleAll.IsEnabled=files.Count>0;
@@ -103,21 +126,29 @@ internal partial class GitCommitDetails : UserControl
     }
     void SelectFirst()
     {
-        if(files.Count==0)Diff.Message("Нет изменений в файлах.");
-        else if(FileList.SelectedIndex<0)FileList.SelectedItem=files.FirstOrDefault(x=>x.Expanded)??files[0];
+        var list=local?localFiles:files;
+        if(list.Count==0)Diff.Message(local?"Рабочая папка совпадает с коммитом.":"Нет изменений в файлах.");
+        else if(FileList.SelectedIndex<0)FileList.SelectedItem=list.FirstOrDefault(x=>x.Expanded)??list[0];
     }
     void TabClick(object sender,RoutedEventArgs e)=>SelectTab((Button)sender);
     void SelectTab(Button tab)
     {
-        foreach(var b in new[]{CommitTab,ChangesTab,TreeTab})
+        if(local!=(tab==LocalTab))
+        {
+            local=tab==LocalTab;
+            var list=local?localFiles:files;
+            FileList.ItemsSource=list;
+            Count.Text="Файлы  ·  "+list.Count;
+        }
+        foreach(var b in new[]{CommitTab,ChangesTab,LocalTab,TreeTab})
         {
             b.Foreground=Paint(b==tab?"Brand":"Muted");
             b.Background=b==tab?Paint("Tint"):Brushes.Transparent;
         }
         Overview.Visibility=ToggleAll.Visibility=tab==CommitTab?Visibility.Visible:Visibility.Collapsed;
-        Changes.Visibility=tab==ChangesTab?Visibility.Visible:Visibility.Collapsed;
+        Changes.Visibility=tab==ChangesTab||local?Visibility.Visible:Visibility.Collapsed;
         Snapshot.Visibility=tab==TreeTab?Visibility.Visible:Visibility.Collapsed;
-        if(tab==ChangesTab&&Header!=null)SelectFirst();
+        if((tab==ChangesTab||local)&&Header!=null)SelectFirst();
         if(tab==TreeTab&&Header!=null)OpenTree();
     }
     void FileSelected(object sender,SelectionChangedEventArgs e)

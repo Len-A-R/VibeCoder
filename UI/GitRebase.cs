@@ -46,24 +46,27 @@ public partial class MainWindow
             (r,c)=>Start(r,c,true),enabled);
     }
 
-    void ProgressMenu(TreeMenu menu)
+    void ProgressMenu(TreeMenu menu,GitCheckout? state=null)
     {
-        if(gitRefs?.Rebasing==true)
+        if(state!=null?state.Operation=="rebase":gitRefs?.Rebasing==true)
         {
             menu.Command("Продолжить Rebase…",async (root,cancel)=>{
                 if(!GitConfirm("Rebase","Продолжить перебазирование с текущим состоянием индекса?"))return false;
+                if(state!=null)await state.Verify(root,cancel,"rebase");
                 await RebaseProcess(root,Pref,cancel,"--continue");return true;
             });
             menu.Command("Отменить Rebase…",async (root,cancel)=>{
                 if(!GitConfirm("Rebase","Отменить перебазирование и вернуться к исходной ветке? Правки разрешения конфликтов будут потеряны."))return false;
+                if(state!=null)await state.Verify(root,cancel,"rebase");
                 await RebaseProcess(root,Pref,cancel,"--abort");return true;
             });
             menu.Line();
         }
-        if(gitRefs?.Merging==true)
+        if(state!=null?state.Operation=="merge":gitRefs?.Merging==true)
         {
             menu.Command("Отменить слияние…",async (root,cancel)=>{
                 if(!GitConfirm("Слияние","Отменить слияние? Правки разрешения конфликтов будут потеряны."))return false;
+                if(state!=null)await state.Verify(root,cancel,"merge");
                 await GitRead(root,cancel,"merge","--abort");return true;
             });
             menu.Line();

@@ -193,6 +193,7 @@ public partial class MainWindow : Window
         }
         if(Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Shift)&&e.Key is Key.E or Key.G)
         {
+            if(e.Key==Key.G&&Graph?.Commits.IsKeyboardFocusWithin==true&&Graph.Commits.SelectedItem is GitCommit)return;
             SelectCategory(e.Key==Key.E?"files":"git",false);e.Handled=true;return;
         }
         if(Keyboard.Modifiers!=ModifierKeys.Control)return;
