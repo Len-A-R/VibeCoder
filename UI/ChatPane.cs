@@ -27,7 +27,8 @@ internal sealed class ChatPane : DockPanel
     bool browsing;
     int fromEnd;
     const int PageSize=40;
-    readonly Button attached=new(){HorizontalAlignment=HorizontalAlignment.Left,Foreground=Paint("Brand"),ToolTip="Убрать изображение из черновика"};
+    readonly StackPanel attached=new(){Orientation=Orientation.Horizontal};
+    internal ChatGallery? Gallery {get;private set;}
     readonly MarkdownView stream=new("",true);
     readonly System.Windows.Threading.DispatcherTimer renderTimer=new(){Interval=TimeSpan.FromMilliseconds(150)};
     readonly MarkdownEditor editor;
@@ -68,7 +69,6 @@ internal sealed class ChatPane : DockPanel
         }
         status.Margin=new Thickness(4,4,0,7);bottom.Children.Add(status);
         var composer=new StackPanel();
-        attached.Click+=(_,_)=>d.Attachment=null;
         composer.Children.Add(attached);
         draft.Padding=new Thickness(5,5,5,8);draft.MinHeight=72;draft.MaxHeight=205;draft.BorderThickness=new Thickness(0);
         draft.FontSize=15;draft.ToolTip="Enter — отправить, Shift+Enter — новая строка";
@@ -124,7 +124,7 @@ internal sealed class ChatPane : DockPanel
         Loaded+=OnLoaded;Unloaded+=OnUnloaded;
     }
     public void FocusInput()=>Dispatcher.InvokeAsync(()=>{
-        if(!browsing&&IsLoaded&&IsVisible&&host.CurrentPage==d&&Window.GetWindow(this) is {IsActive:true} owner&&owner==host)draft.Focus();
+        if(Gallery==null&&!browsing&&IsLoaded&&IsVisible&&host.CurrentPage==d&&Window.GetWindow(this) is {IsActive:true} owner&&owner==host)draft.Focus();
     },System.Windows.Threading.DispatcherPriority.ContextIdle);
     async void OnLoaded(object s,RoutedEventArgs e)
     {
@@ -137,6 +137,7 @@ internal sealed class ChatPane : DockPanel
     }
     void OnUnloaded(object s,RoutedEventArgs e)
     {
+        Gallery?.Close();
         renderTimer.Stop();
         d.PropertyChanged-=Changed;d.History.CollectionChanged-=Append;
     }
@@ -235,15 +236,17 @@ internal sealed class ChatPane : DockPanel
             if(fromEnd>0)pages.Children.Add(Btn("К концу",()=>Page(0)));
             thread.Children.Add(pages);
         }
+        WrapPanel? resultRow=null;
         for(int index=start;index<end;index++)
         {
             var entry=d.History[index];
             if(entry.Role=="Вы")displayed.Clear();
             if(entry.Role=="Результат"&&entry.File is {} result)
             {
-                if(result.Location==""||displayed.Add(result.Location))AddResult(thread,result);
+                if(result.Location==""||displayed.Add(result.Location))AddResult(thread,result,index,ref resultRow);
                 continue;
             }
+            resultRow=null;
             bool me=entry.Role=="Вы";
             var group=new StackPanel{Margin=new Thickness(me?30:0,5,me?0:14,13)};
             var line=new DockPanel();
@@ -256,10 +259,7 @@ internal sealed class ChatPane : DockPanel
             var block=Box(entry.Text,true);block.IsReadOnly=true;block.BorderThickness=new Thickness(0);
             block.Padding=new Thickness(0,7,0,6);block.FontSize=14;block.Background=Brushes.Transparent;
             block.VerticalScrollBarVisibility=ScrollBarVisibility.Disabled;
-            var display=entry.Text;
-            List<ResultFile> files=[];
-            if(entry.Role==d.Agent)(display,files)=Results.Extract(entry.Text,d.Folder);
-            if(me&&entry.File is {} attachment)files.Add(attachment);
+            var (display,files)=ChatPicture.Parts(entry,d.Agent,d.Folder);
             var markdown=entry.Role==d.Agent||me?new MarkdownView(display,true){Margin=new Thickness(0,7,0,0)}:null;
             var content=new Grid();
             content.Children.Add(block);
@@ -275,8 +275,13 @@ internal sealed class ChatPane : DockPanel
             }
             else group.Children.Add(content);
             var outputs=new StackPanel();
-            foreach(var file in files)if(file.Location==""||displayed.Add(file.Location))AddResult(outputs,file);
-            if(files.Count!=0)group.Children.Add(outputs);
+            WrapPanel? strip=null;
+            foreach(var file in files)if(file.Location==""||displayed.Add(file.Location))AddResult(outputs,file,index,ref strip);
+            if(outputs.Children.Count>0)
+            {
+                if(me)group.Children.Insert(1,outputs);
+                else group.Children.Add(outputs);
+            }
             string Selection()=>markdown?.IsVisible==true
                 ?markdown.Selection.IsEmpty?entry.Text:markdown.Selection.Text
                 :block.SelectionLength>0?block.SelectedText:entry.Text;
@@ -324,8 +329,32 @@ internal sealed class ChatPane : DockPanel
         else if(fromEnd==0)scroll.ScrollToEnd();else scroll.ScrollToHome();
     }
 
-    void AddResult(Panel parent,ResultFile file)
+    void OpenImage(ChatPicture picture)
     {
+        if(!IsLoaded)return;
+        Gallery?.Close();
+        Grid? layer=null;
+        for(DependencyObject? element=this;element!=null&&element is not Window;element=VisualTreeHelper.GetParent(element))
+            if(element is Grid grid)layer=grid;
+        if(layer==null)return;
+        Gallery=new ChatGallery(host,d,layer);
+        Gallery.Closed+=()=>Gallery=null;
+        Gallery.Show(picture);
+    }
+
+    void AddResult(Panel parent,ResultFile file,int index,ref WrapPanel? strip)
+    {
+        if(file.Picture)
+        {
+            if(strip==null)
+            {
+                strip=new WrapPanel{Margin=new Thickness(0,7,0,3)};
+                parent.Children.Add(strip);
+            }
+            strip.Children.Add(new ChatThumbnail(new(index,file),OpenImage));
+            return;
+        }
+        strip=null;
         var card=PanelBox(new ResultPane(host,d,file,true),"Paper",6);
         card.Margin=new Thickness(0,6,0,10);
         parent.Children.Add(card);
@@ -335,7 +364,16 @@ internal sealed class ChatPane : DockPanel
     {
         Working.Update(d);
         attached.Visibility=d.Attachment==null?Visibility.Collapsed:Visibility.Visible;
-        attached.Content=d.Attachment?.Name.Short(45)+"   ×";
+        if(!Equals(attached.Tag,d.Attachment))
+        {
+            attached.Tag=d.Attachment;
+            attached.Children.Clear();
+            if(d.Attachment is {} file)
+            {
+                attached.Children.Add(new ChatThumbnail(new(-1,file),OpenImage,60));
+                attached.Children.Add(Btn("×",()=>d.Attachment=null,"","Убрать изображение из черновика"));
+            }
+        }
         model.IsEnabled=effort.IsEnabled=profile.IsEnabled=!loading&&!d.Busy;
         access.Update(loading);
         send.IsEnabled=!loading||d.Busy;

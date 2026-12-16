@@ -75,11 +75,12 @@ internal static partial class SelfTest
         w.Add(origin);w.Arrange([origin],false);
         await Layout();
         var cards=Descendants<ResultPane>(w).Where(x=>x.IsVisible).ToArray();
-        Check(cards.Length==2,"two inline result cards");
+        var photo=Descendants<ChatThumbnail>(w).Single(x=>x.IsVisible);
+        Check(cards.Length==1&&photo.Picture.File.Location==image,"inline HTML plus compact photo thumbnail");
         cards[0].Edit(false);
         var inline=await Wait(cards[0]);
         Check(await WaitScript(inline,"document.querySelector('button')?.click();document.querySelector('output')?.value==='3'",true),"HTML button works inside chat");
-        Check(Descendants<Image>(cards[1]).Any(x=>x.Source is BitmapImage),"image decoded inline");
+        Check(photo.Decoded,"image thumbnail decoded inline");
         Check(!inline.Core!.Settings.IsWebMessageEnabled&&!inline.Core.Settings.AreHostObjectsAllowed&&
             await WaitScript(inline,"document.querySelector('iframe').sandbox.value==='allow-scripts'"),"isolated HTML, no native bridge");
         var tab=w.ResultTab(parsed.Files[0],origin);

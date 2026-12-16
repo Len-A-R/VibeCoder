@@ -104,7 +104,7 @@ internal static partial class Results
     private static partial Regex Visualize();
 
     // Replace only recognised output spans. Copy and source actions always keep the original message.
-    internal static (string Text,List<ResultFile> Files) Extract(string message,string folder)
+    internal static (string Text,List<ResultFile> Files) Extract(string message,string folder,bool picturesOnly=false)
     {
         List<ResultFile> files=[];
         if(message.Length==0||message.Length>1_000_000)return (message,files);
@@ -112,13 +112,14 @@ internal static partial class Results
         var doc=Markdown.Parse(message,Parser);
         void Add(ResultFile? file,SourceSpan span)
         {
-            if(file==null)return;
+            if(file==null||picturesOnly&&!file.Picture)return;
             if(file.Location==""||!files.Any(f=>f.Location.Equals(file.Location,StringComparison.OrdinalIgnoreCase)))files.Add(file);
             remove.Add(span);
         }
         var fenced=doc.Descendants<FencedCodeBlock>().ToArray();
         foreach(var block in fenced)
         {
+            if(picturesOnly)break;
             var tag=block.Info?.ToLowerInvariant();
             var format=tag switch
             {
@@ -140,17 +141,20 @@ internal static partial class Results
         }
         foreach(var link in doc.Descendants<LinkInline>())
         {
+            if(picturesOnly&&!link.IsImage)continue;
             var file=Local(link.Url,folder);
             if(file!=null)Add(file,link.Span);
             else if(link.IsImage&&link.Url?.StartsWith("data:image/")==true)Add(FromDataUri(link.Url),link.Span);
         }
         foreach(var inline in doc.Descendants<CodeInline>())
         {
+            if(picturesOnly)break;
             var file=Local(inline.Content,folder);
             if(file!=null&&!files.Any(f=>f.Location==file.Location))files.Add(file);
         }
         foreach(Match match in Visualize().Matches(message))
         {
+            if(picturesOnly)break;
             if(fenced.Any(b=>match.Index>=b.Span.Start&&match.Index<=b.Span.End))continue;
             try
             {
@@ -168,7 +172,7 @@ internal static partial class Results
                 markup+=extra.Format=="css"?"\n<style>\n"+extra.Source+"\n</style>":"\n<script>\n"+extra.Source+"\n</script>";
             files[index]=files[index] with {Source=markup};
         }
-        if(files.Count==0&&message.Length<1024&&!message.Contains('\n')&&Local(message,folder) is {} single)
+        if(!picturesOnly&&files.Count==0&&message.Length<1024&&!message.Contains('\n')&&Local(message,folder) is {} single)
             return ("",[single]);
         var text=new StringBuilder(message);
         int right=message.Length;

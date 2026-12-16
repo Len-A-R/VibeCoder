@@ -89,7 +89,7 @@ internal static partial class NoteImages
         using var stream=File.OpenRead(path);
         return Decode(stream,1600);
     }
-    static BitmapSource Decode(Stream stream,int edge)
+    internal static BitmapSource Decode(Stream stream,int edge)
     {
         stream.Position=0;
         var header=BitmapFrame.Create(stream,BitmapCreateOptions.IgnoreColorProfile,BitmapCacheOption.None);

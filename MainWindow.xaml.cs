@@ -182,8 +182,18 @@ public partial class MainWindow : Window
     }
     void Library(object s,RoutedEventArgs e)=>Open(ProjectPages.FirstOrDefault(x=>x.Kind==Kind.Library)??
         Add(new PageState{Kind=Kind.Library,Title="Инструкции и шаблоны"}));
+    static ChatGallery? FindGallery(DependencyObject? element)
+    {
+        while(element is Visual v)
+        {
+            if(v is ChatGallery gallery)return gallery;
+            element=VisualTreeHelper.GetParent(v);
+        }
+        return null;
+    }
     void Hotkey(object s,KeyEventArgs e)
     {
+        if(e.OriginalSource is DependencyObject focused&&FindGallery(focused)!=null)return;
         if(Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Shift)&&e.Key==Key.O)
         {PickProject();e.Handled=true;return;}
         if(!HasProject)

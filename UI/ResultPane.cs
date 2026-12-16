@@ -217,12 +217,13 @@ internal sealed class ResultPane : DockPanel
         try{SaveTo(dialog.FileName);host.Info("Сохранено в "+dialog.FileName);}
         catch(Exception ex){host.Info(ex.Message);}
     }
-    internal void Forward(string agent)
+    internal void Forward(string agent)=>Forward(host,page,file,agent,SourceText);
+    internal static void Forward(MainWindow host,PageState page,ResultFile file,string agent,string source)
     {
         try
         {
             var fence=new string((char)96,3);
-            var prompt=file.Editable?$"{file.Name}\n\n{fence}{file.Language}\n{SourceText}\n{fence}":
+            var prompt=file.Editable?$"{file.Name}\n\n{fence}{file.Language}\n{source}\n{fence}":
                 file.CanAttach?"Посмотри приложенное изображение.":"Посмотри локальный файл:\n"+file.Location;
             var draft=host.Chat(agent,prompt,page.Ticket);
             if(file.CanAttach)draft.Attachment=file;

@@ -1,0 +1,85 @@
+<UserControl x:Class="VibeCoder.ChatGallery" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Background="#DB080A0E" Foreground="White" Focusable="True" KeyboardNavigation.TabNavigation="Cycle"
+ UseLayoutRounding="True" AutomationProperties.Name="Просмотр изображений">
+ <UserControl.Resources>
+  <Style TargetType="Button" x:Key="Tool">
+   <Setter Property="Foreground" Value="White"/>
+   <Setter Property="Background" Value="Transparent"/>
+   <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+   <Setter Property="FontSize" Value="15"/>
+   <Setter Property="Width" Value="34"/>
+   <Setter Property="Height" Value="34"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template">
+    <Setter.Value><ControlTemplate TargetType="Button">
+     <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="24">
+      <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+     </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#40FFFFFF"/></Trigger>
+      <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Background" Value="#60FFFFFF"/></Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="White"/><Setter TargetName="Surface" Property="BorderThickness" Value="1"/></Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".35"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value>
+   </Setter>
+  </Style>
+  <Style TargetType="Button" x:Key="Arrow" BasedOn="{StaticResource Tool}">
+   <Setter Property="Width" Value="42"/><Setter Property="Height" Value="42"/>
+   <Setter Property="Background" Value="#ED303236"/><Setter Property="FontSize" Value="17"/>
+   <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style TargetType="Border" x:Key="Group">
+   <Setter Property="CornerRadius" Value="21"/><Setter Property="Background" Value="#F02B2D31"/>
+   <Setter Property="Padding" Value="3"/><Setter Property="Margin" Value="3,0"/>
+  </Style>
+ </UserControl.Resources>
+ <Grid x:Name="Backdrop" Background="Transparent" MouseLeftButtonUp="Dismiss">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <Grid x:Name="Viewport" Grid.Row="1" ClipToBounds="True" Background="Transparent" MouseWheel="Wheel"
+        MouseLeftButtonDown="StartDrag" MouseMove="Drag" MouseLeftButtonUp="EndDrag">
+   <Canvas x:Name="Stage" Background="Transparent" IsHitTestVisible="False">
+    <Image x:Name="Picture" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
+   </Canvas>
+   <TextBlock x:Name="Feedback" Text="Загрузка…" Foreground="#ECEEF2" FontSize="14" TextWrapping="Wrap" MaxWidth="450"
+              TextAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>
+  </Grid>
+  <DockPanel Margin="12,11,12,8">
+   <Border DockPanel.Dock="Right" Style="{StaticResource Group}">
+    <Button x:Name="DismissButton" Style="{StaticResource Tool}" Content="&#xE711;" ToolTip="Закрыть  ·  Esc" AutomationProperties.Name="Закрыть просмотр" Click="DismissClick"/>
+   </Border>
+   <Border DockPanel.Dock="Right" Style="{StaticResource Group}">
+    <StackPanel Orientation="Horizontal">
+     <Button x:Name="CopyButton" Style="{StaticResource Tool}" Content="&#xE8C8;" ToolTip="Копировать изображение  ·  Ctrl+C" Click="CopyClick"/>
+     <Button x:Name="SaveButton" Style="{StaticResource Tool}" Content="&#xE896;" ToolTip="Сохранить оригинал  ·  Ctrl+S" Click="SaveClick"/>
+     <Button x:Name="OpenButton" Style="{StaticResource Tool}" Content="&#xE8A7;" ToolTip="Открыть и передать" Click="OpenClick"/>
+    </StackPanel>
+   </Border>
+   <Border DockPanel.Dock="Right" Style="{StaticResource Group}">
+    <StackPanel Orientation="Horizontal">
+     <Button x:Name="Minus" Style="{StaticResource Tool}" Content="&#xE738;" ToolTip="Уменьшить" Click="ZoomClick"/>
+     <Button x:Name="Percent" Style="{StaticResource Tool}" Width="59" FontSize="12" FontFamily="Segoe UI" ToolTip="Исходный размер  ·  1" Click="ZoomClick"/>
+     <Button x:Name="Plus" Style="{StaticResource Tool}" Content="&#xE710;" ToolTip="Увеличить" Click="ZoomClick"/>
+     <Button x:Name="Fit" Style="{StaticResource Tool}" Content="&#xE9A6;" ToolTip="По размеру окна  ·  0" Click="ZoomClick"/>
+    </StackPanel>
+   </Border>
+   <Grid>
+    <Border Style="{StaticResource Group}" HorizontalAlignment="Left" MaxWidth="580">
+     <DockPanel Margin="12,0">
+      <TextBlock x:Name="Position" DockPanel.Dock="Right" Foreground="#CCFFFFFF" FontSize="12" Margin="12,0,0,0"/>
+      <TextBlock x:Name="Caption" Foreground="White" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="13"/>
+     </DockPanel>
+    </Border>
+   </Grid>
+  </DockPanel>
+  <Button x:Name="Previous" Grid.Row="1" HorizontalAlignment="Left" Margin="14,0" Style="{StaticResource Arrow}" Content="&#xE76B;"
+          Click="StepClick" ToolTip="Предыдущее изображение  ·  ←" AutomationProperties.Name="Предыдущее изображение"/>
+  <Button x:Name="Next" Grid.Row="1" HorizontalAlignment="Right" Margin="14,0" Style="{StaticResource Arrow}" Content="&#xE76C;"
+          Click="StepClick" ToolTip="Следующее изображение  ·  →" AutomationProperties.Name="Следующее изображение"/>
+  <StackPanel Grid.Row="2" Margin="0,6,0,12">
+   <TextBlock x:Name="Dimensions" Foreground="#D9FFFFFF" HorizontalAlignment="Center" FontSize="12" Margin="0,0,0,6"/>
+   <StackPanel Orientation="Horizontal" x:Name="Strip" HorizontalAlignment="Center"/>
+  </StackPanel>
+ </Grid>
+</UserControl>
