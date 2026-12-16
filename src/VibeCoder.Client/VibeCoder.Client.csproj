@@ -11,6 +11,8 @@
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.22" />
     <Compile Include="../../UI/CodeTokens.cs" Link="CodeTokens.cs" />
     <PackageReference Include="TextMateSharp.Grammars" Version="3.0.1" />
+    <EmbeddedResource Include="../../Vendor/chart-*.js;../../Vendor/mermaid-*.js" LogicalName="VibeCoder.Plot.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Vendor/chart-*.txt;../../Vendor/mermaid-*.txt" LogicalName="VibeCoder.Plot.%(Filename)%(Extension)" />
     <AvaloniaResource Include="../../Assets/*.png" Link="Assets/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

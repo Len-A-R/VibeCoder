@@ -15,6 +15,11 @@ public sealed class MainActivity : AvaloniaMainActivity<PortableApp>
     TaskCompletionSource<bool>? permission;
     protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
     {
+        PortableApp.Preview=html=>{
+            PreviewActivity.Page=html;
+            StartActivity(new Intent(this,typeof(PreviewActivity)));
+            return Task.CompletedTask;
+        };
         PortableApp.Notifications=Notifications;
         PortableApp.Alert=Droid.NotificationService.Alert;
         return base.CustomizeAppBuilder(builder).WithInterFont();

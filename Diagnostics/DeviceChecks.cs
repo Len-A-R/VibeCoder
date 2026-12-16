@@ -12,6 +12,10 @@ internal static partial class SelfTest
         w.Switch(folder);
         var page=w.Add(new PageState{Agent="Codex",Kind=Kind.Chat,Title="Проверка с телефона",Access=AgentAccess.Ask});
         page.Add("Вы","Посмотри изменения");
+        var image=Path.Combine(folder,"Пример.png");
+        using(var stream=System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/Assets/vibe.png"))!.Stream)
+        using(var target=File.Create(image))stream.CopyTo(target);
+        page.Add("Codex","**Результаты**\n\n![Пример](Пример.png)\n\n~~~html\n<button style='font-size:30px' onclick=\"this.innerText=42\">6 × 7</button>\n~~~");
         var hidden=w.Add(new PageState{Kind=Kind.Note,Folder=other,Title="Другой проект",Body="Private"});
         w.Note("Проверить клиент","","План тестирования");
         await w.Dispatcher.InvokeAsync(()=>{
@@ -54,6 +58,10 @@ internal static partial class SelfTest
             "desktop bridge scoped to the current folder");
         Check((await remote.Call(new("note",Id:hidden.Id,Text:"bad",Title:"x",Version:hidden.Updated.Ticks.ToString()),cancel)).Error!=""&&
             hidden.Body=="Private","cross-project note update refused");
+        var files=(await watch.Call(new("chat",Id:page.Id),cancel)).Messages!.Last().Files!;
+        Check(files.Length==2&&files.Any(x=>x.Format=="html"),"desktop publishes chat mockups and images");
+        var preview=await watch.Call(new("material",Id:page.Id,Text:files.Single(x=>x.Format=="png").Key),cancel);
+        Check(preview.Data!.SequenceEqual(File.ReadAllBytes(image)),"device can read the referenced image");
         var note=await remote.Call(new("note",Text:"С телефона",Title:"Список"),cancel);
         Check(w.Lookup(note.Id)?.Body=="С телефона","remote note available on Windows");
         page.Draft="Черновик";

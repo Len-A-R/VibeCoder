@@ -105,6 +105,8 @@ public sealed partial class WorkspaceView
         if(!state.Observer)
         {
             string key=selected==""?"new":selected;
+            var draftKey=(service!,key);
+            if(!attachments.TryGetValue(draftKey,out var pictures))attachments[draftKey]=pictures=[];
             var box=message=Multiline("Сообщение…",drafts.GetValueOrDefault(key,""));
             box.MinHeight=67;box.MaxHeight=144;
             box.TextChanged+=(_,_)=>drafts[key]=box.Text??"";
@@ -123,9 +125,10 @@ public sealed partial class WorkspaceView
                 try
                 {
                     var reply=await Call(new("send",Id:id,Agent:agent,Text:box.Text,Model:model?.Text??"",
-                        Effort:effort?.Text??"",Direct:direct,Edit:edit?.IsChecked==true&&!direct));
+                        Effort:effort?.Text??"",Direct:direct,Edit:edit?.IsChecked==true&&!direct,
+                        Images:pictures.Count==0?null:pictures.ToArray()));
                     if(reply==null)return;
-                    drafts.Remove(key);box.Text="";
+                    drafts.Remove(key);attachments.Remove(draftKey);box.Text="";
                     var update=await Call(new("list"));
                     if(update?.State==null)return;
                     state=update.State;version=state.Version;
@@ -138,8 +141,7 @@ public sealed partial class WorkspaceView
                 if(!compact&&e.Key==Key.Enter&&e.KeyModifiers==KeyModifiers.None)
                 {e.Handled=true;if(!wasBusy)_=Run(Send);}
             };
-            var composer=Stack(box,Columns("*,Auto",status,submit));composer.Spacing=7;
-            compose.Child=Box(composer,Panel,9);
+            compose.Child=Attach(pictures,box,status,submit);
         }
         detail.Child=Rows("Auto,*,Auto,Auto",DetailHeading(active?.Title??"Новый диалог"),scroll,approval,compose);
         wasBusy=false;
@@ -160,11 +162,13 @@ public sealed partial class WorkspaceView
         if(reply==null||view!=revision||panel!=chatPanel)return;
         bool end=scroll.Extent.Height-scroll.Viewport.Height-scroll.Offset.Y<64;
         panel.Children.Clear();
+        var all=(reply.Messages??[]).SelectMany(m=>m.Files??[]).ToArray();
         foreach(var m in reply.Messages??[])
         {
             bool me=m.Role=="Вы";
             var caption=Single(m.Role+"    "+m.At.ToLocalTime().ToString("HH:mm"),12,me?Accent:Muted,true);
             var entry=Stack(caption,Formatted(m.Text));entry.Spacing=5;
+            if(m.Files is {Length:>0} files)AddMaterials(entry,current.Id,files,all,view);
             var bubble=Box(entry,me?Tint:Panel,13);
             bubble.Margin=new Thickness(me?22:0,0,me?0:12,0);panel.Children.Add(bubble);
         }

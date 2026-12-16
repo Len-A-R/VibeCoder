@@ -121,6 +121,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
         header.Padding=new Thickness(16,12);list.Padding=new Thickness(12,14);detail.Padding=new Thickness(18,16);
         notice.Margin=new Thickness(14,3);notice.TextTrimming=TextTrimming.CharacterEllipsis;notice.TextWrapping=TextWrapping.NoWrap;
         var body=Rows("Auto,*,Auto",header,layout,notice);body.RowSpacing=0;
+        Grid.SetRowSpan(gallery,3);body.Children.Add(gallery);
         surface=body;
         if(owner==null)InitTabs();
         else {Content=surface;header.IsVisible=false;}
@@ -168,7 +169,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
             var next=new WorkspaceService(data,new Preferences{Folder=root,Jira=settings.Jira,User=settings.User,JiraAuth=settings.JiraAuth},!device,device);
             if(local!=null)
             {
-                ResetTabs();sharing?.Dispose();
+                ForgetFiles(local);ResetTabs();sharing?.Dispose();
                 connections.RemoveAll(x=>x.Service==local);savedDrafts.Remove(local);savedEdits.Remove(local);
                 await local.DisposeAsync();
             }
@@ -385,7 +386,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     }
     void DrawDetail()
     {
-        chatPanel=null;
+        ClearThumbnails();chatPanel=null;
         if(tab==4){Setup();return;}
         if(state==null)return;
         if(tab==0)Chat();
@@ -395,7 +396,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     public void Dispose()
     {
         if(disposed)return;
-        disposed=true;timer.Stop();
+        disposed=true;timer.Stop();ClearThumbnails();attachments.Clear();
         if(host!=this)return;
         ResetTabs();StopAlerts();sharing?.Dispose();
         foreach(var c in connections)_=c.Service.DisposeAsync();

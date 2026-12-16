@@ -52,7 +52,7 @@ public sealed partial class WorkspaceView
             var item=Item(c.Label,c.Service==local?"На этом устройстве":"Служба проекта",()=>_=Run(()=>Use(c.Service)),service==c.Service);
             if(c.Service==local){devices.Children.Add(item);continue;}
             var forget=Click("×",()=>_=Run(async ()=>{
-                connections.Remove(c);
+                ForgetFiles(c.Service);connections.Remove(c);
                 savedDrafts.Remove(c.Service);savedEdits.Remove(c.Service);
                 if(c.Service==service)
                 {
