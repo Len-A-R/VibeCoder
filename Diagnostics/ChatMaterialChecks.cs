@@ -62,8 +62,7 @@ internal static partial class SelfTest
             Check(chatPane.MaterialsButton.IsLoaded&&chatPane.MaterialsButton.IsVisible,"visible materials button");
             Press(chatPane.MaterialsButton);
             for(int i=0;i<80&&chatPane.MaterialsPopup.IsOpen&&chatPane.Materials==null;i++)await Task.Delay(25,cancel);
-            Check(chatPane.MaterialsPopup.IsOpen&&chatPane.Materials!=null,"open chat menu · "+
-                (chatPane.MaterialsPopup.IsOpen?"open":"closed")+" "+chatPane.IsVisible+" "+chatPane.IsLoaded);
+            Check(chatPane.MaterialsPopup.IsOpen&&chatPane.Materials!=null,"open chat menu with populated sections");
             var frame=(FrameworkElement)chatPane.MaterialsPopup.Child;
             frame.UpdateLayout();
             return frame;
@@ -72,6 +71,8 @@ internal static partial class SelfTest
         var popup=await OpenMenu(pane);
         await WaitForRepo(()=>Descendants<ChatThumbnail>(popup).Count(x=>x.Decoded)>=3,"source and output thumbnails",cancel);
         Check(Items(popup).Count==6&&pane.Materials!.Sources.Count==4,"menu previews three rows per section");
+        await w.Dispatcher.InvokeAsync(()=>{},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        popup.UpdateLayout();
         CaptureElement(popup,"chat-materials-dark");
         await Capture(w,"chat-materials-header");
         Press(Descendants<Button>(popup).Single(b=>b.Tag as string=="all-sources"));
@@ -97,13 +98,14 @@ internal static partial class SelfTest
         await WaitForRepo(()=>w.Navigation.Children.OfType<Button>().Any(b=>b.Tag==written),
             "chat results remain searchable",cancel);
         w.SelectCategory("chats",false);chat.SideOpen=false;w.Open(chat);w.UpdateLayout();
-        var savedDraft=chat.Draft;
+        const string savedDraft="Сравни оба варианта";
+        chat.Draft=savedDraft;
         pane.RememberSources([source,source]);
-        Check(chat.ChatSources!.Count==1&&chat.Draft==savedDraft,$"adding a source is idempotent and does not send its contents · {chat.ChatSources.Count}");
+        Check(chat.ChatSources!.Count==1&&chat.Draft==savedDraft,"adding a source is idempotent and keeps draft intact");
         popup=await OpenMenu(pane);
         var sourceItem=Items(popup).Single(button=>((ChatMaterial)button.Tag).File==reference);
         Press(Descendants<Button>((FrameworkElement)sourceItem.Parent).Single(b=>b.ToolTip as string=="Добавить в черновик"));
-        Check(chat.Draft.Contains("Требования к интерфейсу")&&!pane.MaterialsPopup.IsOpen,"insert source explicitly into draft");
+        Check(chat.Draft.StartsWith(savedDraft)&&chat.Draft.Contains("Требования к интерфейсу")&&!pane.MaterialsPopup.IsOpen,"insert source explicitly into draft");
         chat.Draft="";
         popup=await OpenMenu(pane);
         Press(Descendants<Button>(popup).Single(b=>b.ToolTip as string=="Убрать из источников, сохранив файл"));
@@ -121,6 +123,8 @@ internal static partial class SelfTest
         await accept;
         var fresh=w.Pages.Single(p=>p.Title=="Новый документ");
         Check(w.CurrentPage==fresh&&fresh.ParentChat==chat.Id&&fresh.Result!.Editable,"create a new result in this chat");
+        await WaitForRepo(()=>w.Dock.ActiveContent is ResultPane result&&Descendants<TextBox>(result).Any(t=>t.IsVisible&&!t.IsReadOnly),
+            "created result opens in edit mode",cancel);
         w.Open(chat);w.UpdateLayout();
         popup=await OpenMenu(pane);
         Press(Descendants<Button>(popup).Single(x=>x.Tag as string=="all-results"));
