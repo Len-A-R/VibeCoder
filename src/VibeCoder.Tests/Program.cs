@@ -77,11 +77,16 @@ try
         Check(git.Branch=="main"&&git.Revisions!.Single().Subject=="Первый"&&git.Changes!.Length==1,"real Git history and working tree");
         Check((await control.Call(new("diff",Text:"../x",Title:"Working"))).Error!="","diff restricted to project changes");
         Check((await control.Call(new("diff",Text:"Проверка [1].txt",Title:"Working"))).Diff.Contains("+after"),"literal UTF-8 diff");
+        var cursor=(await observer.Call(new("watch"))).Id;
+        var watching=observer.Call(new("watch",Version:cursor));
         string id;
         await using(var transient=new RemoteWorkspace(server.Connection()))
             id=(await transient.Call(new("send",Text:"hello",Edit:true))).Id;
         state=await Until(control,s=>s.Chats.Any(c=>c.Prompt!=null));
         var pending=state.Chats.Single().Prompt!;
+        var initialEvent=await watching.WaitAsync(TimeSpan.FromSeconds(5));
+        Check(initialEvent.Events!.Single() is {Question:true} questionEvent&&questionEvent.Chat==id,
+            "background subscription receives an approval event");
         Check(pending.Details=="test approval"&&(await control.Call(new("chat",Id:id))).Live=="stream","disconnect preserves partial reply and approval");
         Check((await observer.Call(new("list"))).State!.Chats.Single().Prompt==null,"approval details excluded for observer");
         var answer=new Request("answer",Id:id,QuestionId:pending.Id,Accept:true);
@@ -91,6 +96,9 @@ try
         var question=(await Until(control,s=>s.Chats.Single().Prompt?.Questions.Length==1)).Chats.Single().Prompt!;
         Check((await control.Call(new("answer",Id:id,QuestionId:question.Id,Accept:true,Answers:new(){["color"]=["green"]}))).Error=="","answer a structured question");
         await Until(control,s=>!s.Chats.Single().Busy);
+        var replay=await observer.Call(new("watch",Version:initialEvent.Id));
+        Check(replay.Events is [{Question:true},{Question:false}]&&replay.Events.All(e=>e.Chat==id),
+            "request and completion are replayed in order after reconnect");
         Check((await control.Call(new("chat",Id:id))).Messages!.Last().Text=="streamgreen","final answer persisted");
         var next=await control.Call(new("send",Id:id,Text:"again"));
         Check(next.Id==id,"resume existing session");

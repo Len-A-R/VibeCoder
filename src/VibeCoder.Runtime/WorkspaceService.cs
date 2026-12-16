@@ -14,6 +14,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
     readonly bool allowChanges,mobile;
     readonly Dictionary<string,PageState> documents;
     readonly Dictionary<string,Job> jobs=[];
+    readonly AgentEvents events=new();
     readonly CancellationTokenSource shutdown=new();
     readonly Func<string,IAgent?>? overrideAgent;
     string version=NewId();
@@ -111,6 +112,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
                 return request.Action switch
                 {
                     "list"=>List(request.Version,observer),
+                    "watch"=>events.After(request.Version),
                     "chat"=>History(request.Id),
                     "send"=>Send(request),
                     "stop"=>Stop(request.Id),
@@ -212,7 +214,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         Request Wait(string details,Question[] questions)
         {
             var pending=new Pending(new(NewId(),details,questions),new(TaskCreationOptions.RunContinuationsAsynchronously));
-            lock(gate){job.Waiting=pending;Changed();}
+            lock(gate){job.Waiting=pending;Changed();events.Publish(doc,true);}
             try{return pending.Answer.Task.WaitAsync(job.Stop.Token).GetAwaiter().GetResult();}
             finally{lock(gate){job.Waiting=null;Changed();}}
         }
@@ -221,7 +223,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
             questions=>{
                 var answer=Wait("",questions.Select(q=>new Question(q.Key,q.Title,q.Choices.Select(x=>x.Label).ToArray(),q.Multiple,q.Secret)).ToArray());
                 return answer.Accept?answer.Answers:null;
-            },Persist,_=>{},_=>{},()=>{});
+            },Persist,question=>events.Publish(doc,question),_=>{},()=>{});
         void OnChange(object? sender,System.ComponentModel.PropertyChangedEventArgs args)
         {
             if(args.PropertyName is not ("Live" or "Activity"))return;

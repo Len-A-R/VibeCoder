@@ -15,6 +15,11 @@ public partial class MainWindow
         internal int Mode=>edit?2:control?1:0;
         internal ConnectionInfo? Access=>relay.Access;
         internal readonly Dictionary<string,(Prompt Request,Action<Request> Complete)> Prompts=[];
+        readonly AgentEvents events=new();
+        internal void Notify(PageState page,bool question)
+        {
+            if(SameFolder(page.Folder,folder))events.Publish(page,question);
+        }
         internal string Code=>relay.Code;
         internal bool CanAnswer(PageState page)=>control&&SameFolder(folder,page.Folder)&&
             (page.Access==AgentAccess.ReadOnly||edit&&page.Access==AgentAccess.Ask);
@@ -36,6 +41,7 @@ public partial class MainWindow
         {
             if(!Running||!SameFolder(folder,window.Pref.Folder))return new(Error:"Доступ отключён.");
             if(observer&&!Protocol.ReadAction(request.Action))return new(Error:"Доступно только чтение.");
+            if(request.Action=="watch")return events.After(request.Version);
             var chats=window.Conversations.Where(p=>SameFolder(p.Folder,folder)).ToArray();
             var doc=chats.FirstOrDefault(c=>c.Id==request.Id);
             switch(request.Action)

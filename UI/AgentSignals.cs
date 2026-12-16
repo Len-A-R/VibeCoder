@@ -11,6 +11,7 @@ public partial class MainWindow
     internal void Signal(SignalEvent kind,PageState? page,SignalChannels? sample=null)
     {
         if(stopping)return;
+        if(page!=null&&sample==null)link?.Notify(page,kind==SignalEvent.Question);
         var channels=sample??(kind==SignalEvent.Question?Pref.OnQuestion:Pref.OnFinished);
         if(channels==SignalChannels.Off)return;
         SignalSent?.Invoke(kind,channels);

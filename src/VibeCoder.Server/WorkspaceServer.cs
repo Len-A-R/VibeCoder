@@ -14,6 +14,7 @@ public sealed class WorkspaceServer : IAsyncDisposable
     readonly string pin;
     readonly byte[] controller=RandomNumberGenerator.GetBytes(32),observer=RandomNumberGenerator.GetBytes(32);
     readonly SemaphoreSlim capacity=new(12);
+    readonly SemaphoreSlim subscriptions=new(6);
     public string Connection(bool readOnly=false)=>web.Urls.Single()+"|"+pin+"|"+Convert.ToHexString(readOnly?observer:controller);
     public Task Wait(CancellationToken token=default)=>web.WaitForShutdownAsync(token);
 
@@ -52,6 +53,21 @@ public sealed class WorkspaceServer : IAsyncDisposable
                 var request=await context.Request.ReadFromJsonAsync<Request>(context.RequestAborted);
                 if(request==null||request.Id==null||request.Text==null||request.Title==null||
                     request.Answers?.Any(p=>p.Value==null||p.Value.Any(x=>x==null))==true)return Results.BadRequest();
+                if(request.Action=="watch"&&request.Version!="")
+                {
+                    if(!subscriptions.Wait(0))return Results.StatusCode(429);
+                    try
+                    {
+                        // Keep HTTP open on the server, never hold the desktop pipe while waiting.
+                        for(int i=0;i<20;i++)
+                        {
+                            var update=await service.Execute(request,readOnly,context.RequestAborted);
+                            if(update.Events is not {Length:0}||update.Id!=request.Version)return Results.Json(update);
+                            await Task.Delay(1000,context.RequestAborted);
+                        }
+                    }
+                    finally{subscriptions.Release();}
+                }
                 return Results.Json(await service.Execute(request,readOnly,context.RequestAborted));
             }
             catch(JsonException){return Results.BadRequest();}
@@ -65,6 +81,6 @@ public sealed class WorkspaceServer : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await web.DisposeAsync();
-        capacity.Dispose();certificate.Dispose();
+        capacity.Dispose();subscriptions.Dispose();certificate.Dispose();
     }
 }

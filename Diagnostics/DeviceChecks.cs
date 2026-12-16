@@ -76,6 +76,7 @@ internal static partial class SelfTest
                     foreach(var dialog in w.OwnedWindows.OfType<Window>().ToArray())dialog.Close();
             }
         }
+        var cursor=(await watch.Call(new("watch"),cancel)).Id;
         foreach(bool question in new[]{false,true})
         {
             page.Draft="Запрос";bool accepted=false;
@@ -87,6 +88,10 @@ internal static partial class SelfTest
             }));
             await decision;
             Check(accepted&&!page.Busy&&!page.Waiting,"desktop receives device answer");
+            var notifications=await watch.Call(new("watch",Version:cursor),cancel);
+            Check(notifications.Events is [{Question:true},{Question:false}]&&notifications.Events.All(e=>e.Chat==page.Id),
+                "phone receives desktop signals even when the Windows sound is off");
+            cursor=notifications.Id;
         }
         var messages=(await remote.Call(new("chat",Id:page.Id),cancel)).Messages!;
         Check(messages.Last().Text=="Ответ","remote history refreshed after the turn");
