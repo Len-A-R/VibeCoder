@@ -20,6 +20,7 @@ public sealed class RemoteWorkspace : IWorkspace
     public RemoteWorkspace Select(string id)
     {
         if(id==ProjectId)return this;
+        if(id=="")return new RemoteWorkspace(this,id);
         return projects.GetOrAdd(id,key=>new RemoteWorkspace(this,key));
     }
     public RemoteWorkspace(string connection)

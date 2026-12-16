@@ -26,7 +26,7 @@ public sealed record ConflictView(string Token,string Encoding,bool LeftDeleted,
 public sealed record RepoInfo(string Version,string[] Local,string[] Remote,string[] Tags,string[] Stashes,string[] Servers,bool CanWrite,string Tracking,string Operation);
 public sealed record Tool(string Agent,bool Cli,bool Api);
 public sealed record Snapshot(string Project,string Version,Tool[] Tools,Conversation[] Chats,Note[] Notes,
-    bool AllowChanges,bool Jira,bool Mobile,bool Observer);
+    bool AllowChanges,bool Jira,bool Mobile,bool Observer,bool GitWrite=false);
 public sealed record ProjectChoice(string Id,string Name);
 public sealed record Reply(string Id="",string Error="",Snapshot? State=null,Message[]? Messages=null,string Live="",
     string Branch="",Change[]? Changes=null,Revision[]? Revisions=null,Issue[]? Issues=null,string Diff="",ModelInfo[]? Models=null,

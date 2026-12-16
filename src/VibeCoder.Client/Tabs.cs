@@ -15,7 +15,7 @@ public sealed partial class WorkspaceView
     readonly List<Control> pages=[];
     readonly Border chooser=new(){IsVisible=false,Background=Color("#AA080D11"),Padding=new Thickness(15),Focusable=true};
     Button? addTab;
-    void CloseChooser(){chooser.IsVisible=false;chooser.Child=null;}
+    void CloseChooser(){showPicker=false;chooser.IsVisible=false;chooser.Child=null;}
     void Choose(string title,StackPanel choices)
     {
         var close=Click("×",CloseChooser);
@@ -29,6 +29,7 @@ public sealed partial class WorkspaceView
     void ChooseTab()
     {
         if(state==null)return;
+        showPicker=false;
         var choices=new StackPanel{Spacing=5};
         void Option(int index,string title,string hint,Action run)
         {
@@ -186,7 +187,16 @@ public sealed partial class WorkspaceView
             else NewTab(true);
         }));
         if(TerminalAvailable)actions.Children.Add(Small(">_","Терминал проекта",()=>OpenTerminal(wide)));
-        tabBar.Padding=new Thickness(9,6);tabBar.Child=Columns("*,Auto",scroller,actions);
+        tabBar.Padding=new Thickness(9,6);
+        if(service is Runtime.RemoteWorkspace{Projects:not null}||service==local&&!device&&folders.Count>1)
+        {
+            var name=Single(state?.Project??"Проекты",13,Accent,true);
+            name.MaxWidth=compact||Bounds.Width<580?94:210;
+            var button=Small(Row(name,Text("⌄",13,Accent,true)),"Открытые проекты",ChooseProject);
+            button.Background=Tint;
+            tabBar.Child=Columns("Auto,*,Auto",button,scroller,actions);
+        }
+        else tabBar.Child=Columns("*,Auto",scroller,actions);
         if(active!=null)active.Loaded+=(_,_)=>active.BringIntoView();
     }
 }

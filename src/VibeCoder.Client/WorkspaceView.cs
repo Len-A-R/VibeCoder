@@ -160,44 +160,55 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     {
         try
         {
-            root=Path.GetFullPath(root);
-            if(local!=null&&root==settings.Folder){await Use(local);return;}
-            if(local!=null&&(await local.Call(new("list"))).State!.Chats.Any(c=>c.Busy))
+            root=Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+            if(!folders.TryGetValue(root,out var next))
             {
-                Notice("Дождитесь завершения локальных запросов перед сменой папки.",true);return;
+                next=new WorkspaceService(data,new Preferences{Folder=root,Jira=settings.Jira,User=settings.User,JiraAuth=settings.JiraAuth},!device,device);
+                folders.Add(root,next);
+                connections.Add((next,device?"На устройстве":Path.GetFileName(root)));
             }
-            var next=new WorkspaceService(data,new Preferences{Folder=root,Jira=settings.Jira,User=settings.User,JiraAuth=settings.JiraAuth},!device,device);
-            if(local!=null)
-            {
-                ForgetFiles(local);ResetTabs();sharing?.Dispose();
-                connections.RemoveAll(x=>x.Service==local);savedDrafts.Remove(local);savedEdits.Remove(local);
-                await local.DisposeAsync();
-            }
-            project=settings.Folder=root;local=next;
-            if(!device)File.WriteAllText(Path.Combine(data,"last-folder"),root);
-            connections.Add((next,device?"На устройстве":Path.GetFileName(root)));
             await Use(next);
         }
         catch(Exception ex){tab=4;Compose();Notice(ex.Message,true);}
     }
     void Notice(string message,bool error=false){notice.Foreground=error?Warn:Muted;notice.Text=message;}
-    async Task Use(IWorkspace next)
+    async Task Use(IWorkspace next,Reply? cached=null)
     {
-        var initial=await next.Call(new("list"));
-        if(initial.State==null){Notice(initial.Error,true);return;}
-        if(service!=next)
+        int load=++useVersion;
+        var initial=cached??await next.Call(new("list"));
+        if(load!=useVersion||disposed)return;
+        if(initial.Revoked){await RemoveComputer(next,initial.Error);return;}
+        if(initial.State==null)
         {
-            ResetTabs();StopAlerts();
-            sharing?.Dispose();
+            if(next is RemoteWorkspace remote&&initial.Projects!=null)
+            {
+                var key=initial.Projects.FirstOrDefault()?.Id??"";
+                if(key!=remote.ProjectId){await Use(remote.Select(key));return;}
+            }
+            Notice(initial.Error,true);return;
+        }
+        bool change=service!=next;
+        bool resumeAlerts=subscription!=null&&service!=null&&Computer(service)==Computer(next)&&change;
+        if(change)
+        {
+            Park();
+            if(resumeAlerts){subscription!.Dispose();subscription=null;}else StopAlerts();
             if(!savedDrafts.TryGetValue(next,out var text))savedDrafts[next]=text=[];
             if(!savedEdits.TryGetValue(next,out var notes))savedEdits[next]=notes=[];
-            drafts=text;edits=notes;repositoryView=null;
+            drafts=text;edits=notes;repositoryView=null;gitQuery="";
         }
+        if(next is WorkspaceService here)
+        {
+            local=here;project=settings.Folder=folders.First(kv=>kv.Value==here).Key;
+            if(!device)File.WriteAllText(Path.Combine(data,"last-folder"),project);
+        }
+        displayedProjects=initial.Projects??[];
         service=next;state=initial.State;version=state.Version;tab=0;revision++;offline=false;
         direct=state.Mobile;
         selected=filter="";showDetail=false;
         if(!narrow&&state.Chats.Length>0)selected=state.Chats[0].Id;
-        Compose();
+        if(change)Restore();else Compose();
+        if(resumeAlerts)Subscribe(next);
         Notice(service==local?(device?"Локальное хранилище":project):"Подключено · "+state.Project);
     }
     async Task Run(Func<Task> action)
@@ -211,6 +222,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
         if(target==null)return null;
         var reply=await target.Call(request);
         if(disposed||target!=service)return null;
+        if(target is RemoteWorkspace remote&&request.Action=="list"&&!await host.UpdateProjects(remote,reply))return null;
         if(reply.Error!=""){Notice(reply.Error,true);return null;}
         return reply;
     }
@@ -239,6 +251,11 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
             if(output.State is not {} snapshot)return;
             var old=state;
             version=snapshot.Version;state=snapshot;
+            if(old?.Observer!=snapshot.Observer||old?.AllowChanges!=snapshot.AllowChanges||old?.Mobile!=snapshot.Mobile||old?.Project!=snapshot.Project)
+            {
+                revision++;repositoryView=null;Compose();return;
+            }
+            if(tab==2&&old?.GitWrite!=snapshot.GitWrite){repositoryView=null;Compose();return;}
             if(tab==0)
             {
                 if(old?.Chats.Select(c=>(c.Id,c.Title,c.Status)).SequenceEqual(snapshot.Chats.Select(c=>(c.Id,c.Title,c.Status)))!=true)DrawList();
@@ -265,7 +282,9 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     }
     internal async Task PreviewSection(string name)
     {
-        if(name is "tab-menu" or "tab-note")
+        if(name=="device-projects")await CheckProjectSharing();
+        else if(name=="devices"){Navigate(4);Show("share");}
+        else if(name is "tab-menu" or "tab-note")
         {
             addTab!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             if(!chooser.IsVisible)throw new InvalidOperationException("Не открылось меню вкладок.");
@@ -420,6 +439,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
         disposed=true;timer.Stop();ClearThumbnails();attachments.Clear();
         if(host!=this)return;
         ResetTabs();StopAlerts();sharing?.Dispose();
+        foreach(var key in parked.Keys.ToArray())Discard(key);
         foreach(var c in connections)_=c.Service.DisposeAsync();
         secrets.Clear();
     }

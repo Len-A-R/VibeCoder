@@ -32,6 +32,7 @@ internal static partial class SelfTest
         if(Environment.GetCommandLineArgs().Contains("--device-preview"))
         {
             if(!Console.IsOutputRedirected)throw new IOException("Для проверки устройства нужен перенаправленный вывод.");
+            w.Switch(other);w.Switch(folder);
             // The test runner holds one ephemeral capability on loopback, never written to test reports.
             Console.WriteLine(link.Code);
             Console.Out.Flush();
@@ -136,8 +137,13 @@ internal static partial class SelfTest
         devices.Change(phone.Id,0,false);
         Check((await second.Call(new("note",Title:"Blocked"),cancel)).Error!=""&&
             (await second.Call(new("list"),cancel)).State!.Observer,"downgrade applies to every project");
-        devices.Change(phone.Id,1,false);
+        devices.Change(phone.Id,1,true);
         Check((await second.Call(new("note",Title:"Granted"),cancel)).Id!="","restore control without reconnect");
+        var mode=(await second.Call(new("list"),cancel)).State!;
+        Check(mode.GitWrite&&!mode.AllowChanges,"Git permission is independent of agent edits");
+        devices.Change(phone.Id,1,false);
+        Check((await second.Call(new("list",Version:mode.Version),cancel)).State!.GitWrite==false,
+            "revoked Git permission refreshes the client");
         devices.Revoke(viewer.Id);
         Check((await watch.Call(new("list"),cancel)).Revoked&&(await second.Call(new("list"),cancel)).State!=null,
             "revoking one device leaves the other connected");

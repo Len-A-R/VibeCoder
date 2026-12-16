@@ -25,17 +25,21 @@ public sealed partial class WorkspaceView
         {
             if(!await PortableApp.Notifications(true)){Notice("Нет разрешения на уведомления.",true);return;}
             if(target!=service||disposed){await PortableApp.Notifications(false);return;}
-            PortableApp.OpenAlert=id=>Avalonia.Threading.Dispatcher.UIThread.Post(()=>_ = Run(async ()=>{
-                if(target!=service||disposed)return;
-                var reply=await Call(new("list"));
-                if(reply?.State is not {} snapshot||snapshot.Chats.All(c=>c.Id!=id))return;
-                state=snapshot;version=snapshot.Version;
-                Activate(this);Navigate(0);Show(id);
-            }));
-            subscription=new EventSubscription(target,e=>PortableApp.Alert?.Invoke(e),message=>
-                Avalonia.Threading.Dispatcher.UIThread.Post(()=>{if(!disposed&&target==service)Notice(message);}));
+            Subscribe(target);
         }
         if(tab==4)DrawList();
+    }
+    void Subscribe(IWorkspace target)
+    {
+        PortableApp.OpenAlert=id=>Avalonia.Threading.Dispatcher.UIThread.Post(()=>_ = Run(async ()=>{
+            if(target!=service||disposed)return;
+            var reply=await Call(new("list"));
+            if(reply?.State is not {} snapshot||snapshot.Chats.All(c=>c.Id!=id))return;
+            state=snapshot;version=snapshot.Version;
+            Activate(this);Navigate(0);Show(id);
+        }));
+        subscription=new EventSubscription(target,e=>PortableApp.Alert?.Invoke(e),message=>
+            Avalonia.Threading.Dispatcher.UIThread.Post(()=>{if(!disposed&&target==service)Notice(message);}));
     }
     void StopAlerts()
     {
@@ -49,23 +53,20 @@ public sealed partial class WorkspaceView
         var devices=Stack(Text("Подключения",19,Ink,true));
         foreach(var c in connections)
         {
-            var item=Item(c.Label,c.Service==local?"На этом устройстве":"Служба проекта",()=>_=Run(()=>Use(c.Service)),service==c.Service);
-            if(c.Service==local){devices.Children.Add(item);continue;}
+            bool here=c.Service is WorkspaceService;
+            bool active=service!=null&&Computer(service)==c.Service;
+            string label=active&&state!=null?state.Project:c.Label;
+            var item=Item(label,here?"На этом устройстве":"Компьютер",()=>{
+                if(active&&c.Service is RemoteWorkspace {Projects:not null})ChooseProject();
+                else _=Run(()=>Use(c.Service));
+            },active);
+            if(here&&device){devices.Children.Add(item);continue;}
             var forget=Click("×",()=>_=Run(async ()=>{
-                ForgetFiles(c.Service);connections.Remove(c);
-                savedDrafts.Remove(c.Service);savedEdits.Remove(c.Service);
-                if(c.Service==service)
-                {
-                    ResetTabs();StopAlerts();
-                    service=null;state=null;repositoryView=null;offline=false;revision++;
-                    drafts=[];edits=[];
-                }
-                await c.Service.DisposeAsync();
-                if(service==null&&local!=null)await Use(local);
-                else Navigate(4);
-                Notice("Компьютер отключён");
+                if(here&&(await c.Service.Call(new("list"))).State!.Chats.Any(x=>x.Busy))
+                {Notice("Дождитесь завершения активных агентов.",true);return;}
+                await RemoveComputer(c.Service,here?"Проект закрыт":"Компьютер отключён");
             }));
-            ToolTip.SetTip(forget,"Отключить компьютер и забыть ключ сеанса");
+            ToolTip.SetTip(forget,here?"Закрыть проект":"Отключить компьютер и забыть ключ сеанса");
             devices.Children.Add(Columns("*,Auto",item,forget));
         }
         devices.Children.Add(Click("Подключить компьютер",()=>Show("server"),true));
@@ -85,62 +86,14 @@ public sealed partial class WorkspaceView
             devices.Children.Add(Click(subscription==null?"Включить уведомления":"Отключить уведомления",()=>_=Run(ToggleAlerts)));
             devices.Children.Add(Text("Вопросы и завершение задач на выбранном устройстве.",12,Muted));
         }
-        if(!device&&local!=null)devices.Children.Add(Click(sharing==null?"Доступ с телефона":"Устройства · доступ включён",()=>Show("share")));
+        if(!device&&(local!=null||sharing!=null))devices.Children.Add(Click(sharing==null?"Диспетчер устройств":"Устройства · доступ включён",()=>Show("share")));
         devices.Children.Add(Text("Ключи и строки подключения хранятся в памяти до выхода.",12,Muted));
         list.Child=Scroll(devices);
     }
     void Setup()
     {
         var fields=new StackPanel{Spacing=13,MaxWidth=610,HorizontalAlignment=HorizontalAlignment.Stretch};
-        if(selected=="share"&&local!=null&&!device)
-        {
-            fields.Children.Add(DetailHeading("Доступ с телефона"));
-            fields.Children.Add(Text(project,14,Accent,true));
-            fields.Children.Add(Text("Выберите IP-адрес доверенной сети или VPN. Адрес 127.0.0.1 доступен только на этом компьютере.",14,Muted));
-            var address=Select(DesktopRelay.Addresses());
-            var role=Select(["Только просмотр","Управление и подтверждение правок"]);
-            fields.Children.Add(address);fields.Children.Add(role);
-            var git=new CheckBox{Content="Разрешить запись Git и Push",IsChecked=sharing!=null&&local.ShareGit,IsEnabled=false};
-            role.SelectionChanged+=(_,_)=>git.IsEnabled=role.SelectedIndex==1&&sharing==null;
-            fields.Children.Add(git);
-            fields.Children.Add(Text("Строка подключения даёт доступ к переписке, заметкам, Git и задачам Jira. Управление также позволяет запускать агентов от вашего имени. Передайте строку только на своё устройство.",13,Warn));
-            if(sharing is {Running:true} relay)
-            {
-                address.SelectedItem=new Uri(relay.Code.Split('|')[0]).Host;
-                role.SelectedIndex=relay.InitialMode==2?1:0;
-                address.IsEnabled=role.IsEnabled=false;
-                var code=Field("",relay.Code);code.IsReadOnly=true;
-                fields.Children.Add(Columns("*,Auto",code,Click("Копировать",()=>_=Run(async ()=>{
-                    var clipboard=TopLevel.GetTopLevel(this)?.Clipboard;
-                    if(clipboard!=null)await clipboard.SetTextAsync(relay.Code);
-                }))));
-                fields.Children.Add(Click("Отключить устройства",relay.Dispose));
-            }
-            else
-            {
-                var button=Click("Включить доступ",()=>{},true);
-                button.Click+=async (_,_)=>{
-                    if(sharing!=null)return;
-                    button.IsEnabled=false;
-                    try
-                    {
-                        var relay=new DesktopRelay(local,(string)address.SelectedItem!,role.SelectedIndex==1){InitialMode=role.SelectedIndex==1?2:0,InitialGit=git.IsChecked==true};
-                        var shared=local;shared.ShareGit=role.SelectedIndex==1&&git.IsChecked==true;
-                        sharing=relay;
-                        relay.Closed+=()=>{
-                            if(sharing!=relay)return;
-                            sharing=null;shared.ShareGit=false;
-                            if(!disposed&&tab==4&&selected=="share"){DrawList();DrawDetail();}
-                        };
-                        await relay.Start();
-                        if(!disposed&&tab==4&&selected=="share"){DrawList();DrawDetail();}
-                    }
-                    catch(Exception ex){Notice(ex.Message,true);}
-                    finally{button.IsEnabled=true;}
-                };
-                fields.Children.Add(button);
-            }
-        }
+        if(selected=="share"&&(local!=null||sharing!=null)&&!device)DeviceManager(fields);
         else if(selected=="git-setup"&&!device)RepositorySetup(fields);
         else if(selected=="settings")
         {
@@ -166,7 +119,7 @@ public sealed partial class WorkspaceView
                 foreach(var (name,box) in keys)secrets[Api.Key(name)]=box.Text?.Trim()??"";
                 if(local!=null)
                 {
-                    local.SetJira(settings);
+                    foreach(var folder in folders.Values)folder.SetJira(settings);
                     await Use(local);
                 }
                 else Navigate(4);
@@ -176,7 +129,7 @@ public sealed partial class WorkspaceView
         else
         {
             fields.Children.Add(DetailHeading("Подключить компьютер"));
-            fields.Children.Add(Heading("Ваши проекты рядом","Запустите VibeCoder.Server в папке проекта и вставьте выданную строку подключения."));
+            fields.Children.Add(Heading("Ваши проекты рядом","В диспетчере устройств на компьютере скопируйте приглашение и вставьте его сюда."));
             var address=Field("https://адрес:порт | отпечаток | ключ",secret:true);
             fields.Children.Add(address);
             var feedback=Text("",13,Warn);
@@ -190,7 +143,7 @@ public sealed partial class WorkspaceView
                     if(reply.State==null)throw new IOException(reply.Error);
                     connections.Add((remote,reply.State.Project));
                     address.Text="";
-                    await Use(remote);remote=null;
+                    await Use(remote,reply);remote=null;
                 }
                 catch(Exception ex)
                 {

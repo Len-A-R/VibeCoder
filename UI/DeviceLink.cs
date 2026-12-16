@@ -78,7 +78,7 @@ public partial class MainWindow
                     var notes=pages.Where(p=>p.Kind==Kind.Note).OrderByDescending(p=>p.Updated)
                         .Select(p=>new Runtime.Note(p.Id,p.Title,p.Body,p.Updated.Ticks.ToString())).ToArray();
                     return new(State:new Snapshot(Path.GetFileName(folder),version,tools,conversations,notes,
-                        edit,window.Pref.Jira!="",false,observer));
+                        edit,window.Pref.Jira!="",false,observer,rights.Git));
                 case "chat" when doc!=null:
                     return new(doc.Id,Messages:Materials.Messages(doc.History.TakeLast(200).ToArray(),folder),Live:doc.Live);
                 case "material" when doc!=null:

@@ -154,7 +154,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
             .Select(p=>new Note(p.Id,p.Title,p.Body,Stamp(p))).ToArray();
         var tools=Protocol.Agents.Select(name=>new Tool(name,!mobile&&(overrideAgent!=null||AgentProcess.Resolve(name,prefs)!=""),
             Platform.ReadSecret(Api.Key(name))!="")).ToArray();
-        return new(State:new(mobile?"На устройстве":new DirectoryInfo(folder).Name,stamp,tools,chats,notes,allowChanges&&rights?.Edit!=false,prefs.Jira!="",mobile,observer));
+        return new(State:new(mobile?"На устройстве":new DirectoryInfo(folder).Name,stamp,tools,chats,notes,allowChanges&&rights?.Edit!=false,prefs.Jira!="",mobile,observer,rights?.Git==true));
     }
 
     Reply History(Request request)
