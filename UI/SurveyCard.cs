@@ -32,7 +32,7 @@ internal sealed class SurveyCard : Border
         back.Margin=new Thickness(0,0,5,0);
         actions.Place(submit,System.Windows.Controls.Dock.Right);
         actions.Place(back,System.Windows.Controls.Dock.Right);
-        var skip=Btn("Пропустить",()=>respond(null));
+        var skip=Btn("Пропустить",()=>{IsEnabled=false;respond(null);});
         skip.Foreground=Paint("Muted");skip.HorizontalAlignment=HorizontalAlignment.Left;
         actions.Children.Add(skip);
         panel.Place(actions,System.Windows.Controls.Dock.Bottom);
@@ -132,6 +132,6 @@ internal sealed class SurveyCard : Border
         if(Survey.Index+1<questions.Length){Survey.Index++;Draw();return;}
         var values=questions.ToDictionary(q=>q.Key,Read);
         if(!Survey.Valid(values)){error.Visibility=Visibility.Visible;error.Text="Проверьте ответы на вопросы.";return;}
-        respond(values);
+        IsEnabled=false;respond(values);
     }
 }

@@ -148,7 +148,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         var chats=documents.Values.Where(p=>p.Kind==Kind.Chat).OrderByDescending(p=>p.Updated).Select(p=>{
             var job=jobs.GetValueOrDefault(p.Id);
             return new Conversation(p.Id,p.Agent,p.Model,p.Title,job==null?p.Status:job.Waiting!=null?"Нужен ответ":"Работает",
-                job?.Activity??"",job!=null,p.Direct,p.Access==AgentAccess.Ask,p.Updated,observer||rights is {Edit:false}&&p.Access!=AgentAccess.ReadOnly?null:job?.Waiting?.Prompt);
+                job?.Activity??"",job!=null,p.Direct,p.Access==AgentAccess.Ask,p.Updated,observer||rights is {Edit:false}&&p.Access!=AgentAccess.ReadOnly?null:job?.Waiting?.Prompt??Prompt.From(p));
         }).ToArray();
         var notes=documents.Values.Where(p=>p.Kind==Kind.Note).OrderByDescending(p=>p.Updated)
             .Select(p=>new Note(p.Id,p.Title,p.Body,Stamp(p))).ToArray();
@@ -182,7 +182,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         store.Save(doc);documents[doc.Id]=doc;Changed();return new(doc.Id);
     }
 
-    Reply Send(Request request)
+    Reply Send(Request request,bool survey=false)
     {
         if(string.IsNullOrWhiteSpace(request.Text)||request.Text.Length>100_000)return new(Error:"Введите сообщение до 100 000 символов.");
         if(request.Model==null||request.Model.Length>160||request.Effort==null||request.Effort.Length>36||
@@ -211,16 +211,16 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         if(handler==null&&doc.Direct&&Platform.ReadSecret(Api.Key(doc.Agent))=="")return new(Error:"Нет API-ключа для этого агента.");
         if(handler==null&&!doc.Direct&&AgentProcess.Resolve(doc.Agent,prefs)=="")return new(Error:"На компьютере не найден CLI "+doc.Agent+".");
         if(Materials.Import(request.Images) is not {} pictures)return new(Error:"До четырёх изображений PNG, JPEG, GIF, WebP общим размером до 8 МБ.");
-        doc.SetImages(pictures);
-        doc.Draft=request.Text;doc.Updated=DateTime.UtcNow;
+        if(!survey){doc.SetImages(pictures);doc.Draft=request.Text;}
+        doc.Updated=DateTime.UtcNow;
         var job=new Job{Stop=CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token),Entries=Entries(doc)};
         documents[doc.Id]=doc;jobs.Add(doc.Id,job);Changed();
         // Detaching a client must never cancel the job or its pending approval.
-        job.Task=Task.Run(()=>Run(doc,job,handler));
+        job.Task=Task.Run(()=>Run(doc,job,handler,survey?request.Text:null));
         return new(doc.Id);
     }
 
-    async Task Run(PageState doc,Job job,IAgent? agent)
+    async Task Run(PageState doc,Job job,IAgent? agent,string? surveyReply)
     {
         void Persist()
         {
@@ -246,11 +246,11 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
             },Persist,question=>events.Publish(doc,question),_=>{},()=>{});
         void OnChange(object? sender,System.ComponentModel.PropertyChangedEventArgs args)
         {
-            if(args.PropertyName is not ("Live" or "Activity"))return;
+            if(args.PropertyName is not ("Live" or "Activity" or "PendingSurveys"))return;
             lock(gate){job.Live=doc.Live;job.Activity=doc.Activity;Changed();}
         }
         doc.PropertyChanged+=OnChange;
-        try{await AgentExecution.Run(doc,prefs,hooks,job.Stop.Token,agent);}
+        try{await AgentExecution.Run(doc,prefs,hooks,job.Stop.Token,agent,surveyReply);}
         catch(Exception ex){doc.Status="Ошибка";doc.Add("Система",ex.Message.Short());}
         finally
         {
@@ -277,6 +277,15 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
     }
     Reply Answer(Request request)
     {
+        if(documents.TryGetValue(request.Id,out var doc)&&doc.PendingSurvey is {} survey&&survey.Id==request.QuestionId&&
+            jobs.GetValueOrDefault(request.Id)?.Waiting==null)
+        {
+            if(request.Accept&&!survey.Valid(request.Answers))return new(Error:"Заполните все ответы.");
+            if(jobs.ContainsKey(request.Id))return survey.Respond(request.Accept?request.Answers:null)?
+                new(doc.Id):new(Error:"Ответ уже отправлен.");
+            if(!request.Accept){AsyncQuestions.Remove(doc,survey);store.Save(doc);Changed();return new(doc.Id);}
+            return Send(new("send",Id:doc.Id,Text:survey.Format(request.Answers!)),true);
+        }
         if(!jobs.TryGetValue(request.Id,out var job)||job.Waiting is not {} pending||pending.Prompt.Id!=request.QuestionId||
             !pending.Answer.TrySetResult(request))return new(Error:"Запрос уже закрыт или заменён.");
         return new(request.Id);

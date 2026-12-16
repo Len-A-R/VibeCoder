@@ -74,7 +74,7 @@ public partial class MainWindow
                         Credentials.Read(Api.Key(name))!="")).ToArray();
                     var conversations=chats.OrderByDescending(c=>c.Updated).Select(c=>new Conversation(c.Id,c.Agent,c.Model,c.Title,
                         c.Status,c.Activity,c.Busy,c.Direct,c.Access==AgentAccess.Ask,c.Updated,
-                        observer||!Permitted(c)?null:Prompt.From(c)??Prompts.GetValueOrDefault(c.Id).Request)).ToArray();
+                        observer||!Permitted(c)?null:Prompts.GetValueOrDefault(c.Id).Request??Prompt.From(c))).ToArray();
                     var notes=pages.Where(p=>p.Kind==Kind.Note).OrderByDescending(p=>p.Updated)
                         .Select(p=>new Runtime.Note(p.Id,p.Title,p.Body,p.Updated.Ticks.ToString())).ToArray();
                     return new(State:new Snapshot(Path.GetFileName(folder),version,tools,conversations,notes,
@@ -119,6 +119,17 @@ public partial class MainWindow
                     {
                         if(request.Accept&&!survey.Valid(request.Answers))return new(Error:"Заполните все ответы.");
                         return survey.Respond(request.Accept?request.Answers:null)?new(doc.Id):new(Error:"Опрос уже завершён.");
+                    }
+                    if(!Prompts.ContainsKey(doc.Id)&&doc.ActiveSurvey==null&&doc.PendingSurvey is {IsSecret:false} pending&&
+                        pending.Id==request.QuestionId)
+                    {
+                        if(!request.Accept){AsyncQuestions.Remove(doc,pending);window.Flush();return new(doc.Id);}
+                        if(!pending.Valid(request.Answers))return new(Error:"Заполните все ответы.");
+                        if(doc.Busy)return pending.Respond(request.Answers)?new(doc.Id):new(Error:"Ответ уже отправлен.");
+                        if(doc.ReadOnlyHistory||doc.Access!=AgentAccess.ReadOnly&&chats.Any(c=>c.Busy&&c.Access!=AgentAccess.ReadOnly))
+                            return new(Error:"Сейчас нельзя продолжить диалог.");
+                        _=window.Send(doc,surveyReply:pending.Format(request.Answers!));
+                        return new(doc.Id);
                     }
                     if(!Prompts.TryGetValue(doc.Id,out var decision)||decision.Request.Id!=request.QuestionId)
                         return new(Error:"Запрос уже закрыт или заменён.");

@@ -41,6 +41,8 @@ public sealed class Store : IDisposable
             var d = JsonSerializer.Deserialize<PageState>(reader.GetString(0))!;
             if (d.Kind == Kind.Chat && d.Status == "Работает") d.Status = "Прерван";
             d.RestoreSides();
+            AsyncQuestions.Restore(d);
+            foreach(var side in d.SideChats)AsyncQuestions.Restore(side);
             rows.Add(d);
         }
         return rows;

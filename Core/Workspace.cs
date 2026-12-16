@@ -110,6 +110,10 @@ public sealed partial class PageState : ObservableObject
     [ObservableProperty] [property: JsonIgnore] string activity = "";
     [ObservableProperty] [property: JsonIgnore] bool busy;
     [ObservableProperty] [property: JsonIgnore] bool waiting;
+    AgentSurvey[]? pendingSurveys;
+    [JsonInclude,JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    internal AgentSurvey[]? PendingSurveys {get=>pendingSurveys;set=>SetProperty(ref pendingSurveys,value);}
+    [JsonIgnore] internal AgentSurvey? PendingSurvey=>PendingSurveys?.FirstOrDefault();
     AgentSurvey? activeSurvey;
     [JsonIgnore] internal AgentSurvey? ActiveSurvey {get=>activeSurvey;set=>SetProperty(ref activeSurvey,value);}
     [JsonIgnore] public CancellationTokenSource? Stop { get; set; }

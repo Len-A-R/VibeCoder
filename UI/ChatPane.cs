@@ -130,7 +130,7 @@ internal sealed partial class ChatPane : Grid
             Questions.UpdateLive();
             if(fromEnd!=0)return;
             var nearEnd=selected<0&&scroll.VerticalOffset>=scroll.ScrollableHeight-70;
-            stream.ShowMarkdown(d.Live);
+            stream.ShowMarkdown(AsyncQuestions.WithoutCard(d.Live,d.PendingSurvey));
             if(nearEnd)scroll.ScrollToEnd();
         };
         Loaded+=OnLoaded;Unloaded+=OnUnloaded;
@@ -219,9 +219,9 @@ internal sealed partial class ChatPane : Grid
         if(MaterialsPopup.IsOpen&&e.PropertyName is "Attachment" or "ExtraAttachments")ReloadMaterials();
         if(e.PropertyName==nameof(PageState.SideOpen)&&d.MainChat==null)UpdateSide(true);
         if(e.PropertyName==nameof(PageState.ActiveSide)&&d.MainChat==null&&d.SideOpen)Workspace?.RestoreSelection();
-        if(e.PropertyName is "Busy" or "Activity" or "Usage" or "Status" or "Waiting" or "ActiveSurvey" or "Attachment" or "ExtraAttachments")State();
+        if(e.PropertyName is "Busy" or "Activity" or "Usage" or "Status" or "Waiting" or "ActiveSurvey" or "PendingSurveys" or "Attachment" or "ExtraAttachments")State();
         if(e.PropertyName is "Access" or "Direct")access.Update(loading);
-        if(e.PropertyName is "Busy")Render(fromEnd>0?scroll.VerticalOffset:null);
+        if(e.PropertyName is "Busy" or "PendingSurveys")Render(fromEnd>0?scroll.VerticalOffset:null);
         if(e.PropertyName is "Live"&&d.Busy&&!renderTimer.IsEnabled)renderTimer.Start();
     }
     void Render(double? keepOffset=null)
@@ -287,6 +287,11 @@ internal sealed partial class ChatPane : Grid
             block.Padding=new Thickness(0,7,0,6);block.FontSize=14;block.Background=Brushes.Transparent;
             block.VerticalScrollBarVisibility=ScrollBarVisibility.Disabled;
             var (display,files)=ChatPicture.Parts(entry,d.Agent,d.Folder);
+            if(entry.Role==d.Agent&&index==d.History.Count-1&&d.PendingSurvey!=null&&d.ActiveSurvey==null)
+            {
+                display=AsyncQuestions.WithoutCard(display,d.PendingSurvey);
+                if(display==""&&files.Count==0)continue;
+            }
             var markdown=entry.Role==d.Agent||me?new MarkdownView(display,true){Margin=new Thickness(0,7,0,0)}:null;
             var content=new Grid();
             content.Children.Add(block);
@@ -344,7 +349,7 @@ internal sealed partial class ChatPane : Grid
         }
         if(d.Busy&&fromEnd==0)
         {
-            stream.ShowMarkdown(d.Live);
+            stream.ShowMarkdown(AsyncQuestions.WithoutCard(d.Live,d.PendingSurvey));
             thread.Children.Add(stream);
             Working.Update(d);
             thread.Children.Add(Working);
@@ -389,8 +394,8 @@ internal sealed partial class ChatPane : Grid
 
     void UpdateSurvey()
     {
-        var survey=d.ActiveSurvey;
-        if(SurveyView?.Survey==survey)return;
+        var survey=d.ActiveSurvey??(!d.ReadOnlyHistory?d.PendingSurvey:null);
+        if(ReferenceEquals(SurveyView?.Survey,survey))return;
         if(survey==null)
         {
             surveyHost.Child=null;surveyHost.Visibility=Visibility.Collapsed;
@@ -399,7 +404,13 @@ internal sealed partial class ChatPane : Grid
         }
         bottom.Visibility=Visibility.Collapsed;
         surveyHost.Child=new SurveyCard(survey,answers=>{
-            if(d.ActiveSurvey==survey)survey.Respond(answers);
+            if(ReferenceEquals(d.ActiveSurvey,survey))survey.Respond(answers);
+            else if(ReferenceEquals(d.PendingSurvey,survey))
+            {
+                if(answers==null)AsyncQuestions.Remove(d,survey);
+                else if(d.Busy)survey.Respond(answers);
+                else _=host.Send(d,surveyReply:survey.Format(answers));
+            }
         });
         surveyHost.Visibility=Visibility.Visible;
         if(fromEnd==0&&selected<0)scroll.ScrollToEnd();

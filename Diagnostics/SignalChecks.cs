@@ -105,6 +105,7 @@ internal static partial class SelfTest
             var turn=new Turn(page,w.Pref,"",CancellationToken.None,_=>false,_=>{}){Ask=qs=>Task.FromResult<Dictionary<string,string[]>?>(new(){{qs[0].Key,["А","Б"]}})};
             var response=JsonSerializer.SerializeToNode(await Claude.Respond(turn,request));
             Check(response?["updatedInput"]?["answers"].Str("Выбор")=="А, Б","Claude question maps multiple answers");
+            await AsyncSurveyChecks(w,page,pane,signals);
             w.Flush();
             var stored=JsonSerializer.Deserialize<Preferences>(w.Db.Get("settings")!);
             Check(stored?.OnFinished==SignalChannels.Sound&&stored.OnQuestion==SignalChannels.Windows,"notification preferences persist");

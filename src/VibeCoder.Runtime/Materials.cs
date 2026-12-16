@@ -53,10 +53,10 @@ public static class Materials
         if(entry.File!=null)Add(entry.File,true);
         foreach(var item in entry.ExtraImages??[])Add(item,true);
         foreach(var item in entry.ImportedPictures??[])Add(item,true);
-        var text=entry.Text;
+        var text=AsyncQuestions.Display(entry);
         if(entry.Role!="Вы"&&entry.Role!="Система"&&entry.Text.Length>0)
         {
-            var extracted=Results.Extract(entry.Text,folder);
+            var extracted=Results.Extract(text,folder);
             foreach(var file in extracted.Files)Add(file,false);
             if(extracted.Files.All(f=>files.ContainsValue(f)))text=extracted.Text;
         }

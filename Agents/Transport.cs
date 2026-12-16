@@ -131,6 +131,7 @@ public record Turn(PageState Doc, Preferences Settings, string Prompt, Cancellat
     internal ResultFile[]? ExtraImages {get;init;}
     internal SideContext? Context { get; init; }
     internal Func<AgentQuestion[],Task<Dictionary<string,string[]>?>>? Ask { get; init; }
+    internal Action? Offered {get;init;}
     internal bool PendingQuestion { get; set; }
     public object[] Content()
     {

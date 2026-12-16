@@ -152,19 +152,13 @@ public sealed class Codex : IAgent
                     if(item.Str("type")=="agentMessage" && d.Live.Length>0)t.Append("\n\n");
                     break;
                 case "item/completed":
-                    if(item.Str("type")=="agentMessage"&&item.Items("questions").Count>0)
-                    {
-                        t.PendingQuestion=true;
-                        foreach(var question in item.Items("questions").OfType<JsonObject>())
-                            t.Append("\n\n"+question.Str("title")+string.Concat(question.Items("options").Select(x=>"\n- "+x)));
-                    }
+                    if(item.Str("type")=="agentMessage")AsyncQuestions.Received(t,item!,streamed.Contains(item.Str("id")));
                     if(item.Str("type")=="imageGeneration")Results.Block(d,item);
                     if(item.Str("type")=="mcpToolCall"&&item?["result"]!=null)
                     {
                         foreach(var block in item["result"].Items("content"))Results.Block(d,block);
                         if(item["mcpAppUi"]!=null||item.Str("mcpAppResourceUri")!="")apps.Add(item);
                     }
-                    if(item.Str("type")=="agentMessage"&&!streamed.Contains(item.Str("id")))t.Append(item.Str("text"));
                     if(item.Str("type")=="fileChange")
                     {
                         d.Add("Файлы",string.Join("\n",item.Items("changes").Select(x=>x.Str("path")+"\n"+x.Str("diff"))));
@@ -189,8 +183,8 @@ public sealed class Codex : IAgent
         var request=new Dictionary<string,object>{{"threadId",threadId},{"input",t.Content()}};
         if(d.Model.Length>0)request["model"]=d.Model;
         if(d.Effort.Length>0)request["effort"]=d.Effort;
-        await rpc.Call("turn/start",request);
-        while(!done)await rpc.Dispatch(await rpc.Read());
+        var started=await rpc.Call("turn/start",request);
+        await AsyncQuestions.Pump(t,threadId,started["turn"].Str("id"),()=>done,rpc.Read,rpc.Send,rpc.Dispatch);
         if(problem!=null)throw new InvalidOperationException(problem);
         foreach(var app in apps.ToArray())
         {

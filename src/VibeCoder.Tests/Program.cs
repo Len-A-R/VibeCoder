@@ -164,6 +164,15 @@ try
         await control.Call(new("stop",Id:id));
         await Until(control,s=>s.Chats.Single().Status=="Остановлен");
         Check(true,"cancel while awaiting permission");
+        await control.Call(new("send",Id:id,Text:"async survey"));
+        var surveyState=await Until(control,s=>s.Chats.Single() is {Busy:false,Prompt:not null});
+        var poll=surveyState.Chats.Single().Prompt!;
+        Check(poll.Questions.Single().Options.SequenceEqual(["One","Two"]),"completed async survey retains its choices");
+        var selection=new Request("answer",Id:id,QuestionId:poll.Id,Accept:true,Answers:new(){["0"]=["Two"]});
+        Check((await observer.Call(selection)).Error!=""&&(await control.Call(selection)).Error=="","only controller can answer a deferred survey");
+        await Until(control,s=>!s.Chats.Single().Busy);
+        Check((await control.Call(selection)).Error!=""&&(await control.Call(new("chat",Id:id))).Messages!.Last().Text=="received Two",
+            "deferred answer resumes once");
     }
     await using(var host=new WorkspaceService(root,prefs))
     {
@@ -207,6 +216,12 @@ sealed class Probe:IAgent
     public async Task Run(Turn turn)
     {
         turn.SaveSession("mock-session");
+        if(turn.Prompt=="async survey")
+        {
+            AsyncQuestions.Received(turn,System.Text.Json.Nodes.JsonNode.Parse("""{"id":"q1","questions":[{"title":"Choose","options":["One","Two"]}]}""")!,false);
+            turn.Append("\n\nWork complete");return;
+        }
+        if(turn.Prompt.EndsWith("Two")){turn.Append("received Two");return;}
         turn.Append("stream");
         if(turn.Approve("test approval"))
         {

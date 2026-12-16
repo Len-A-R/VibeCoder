@@ -17,7 +17,7 @@ public sealed record Question(string Key,string Title,string[] Options,bool Mult
 }
 public sealed record Prompt(string Id,string Details,Question[] Questions)
 {
-    public static Prompt? From(PageState doc)=>doc.ActiveSurvey is {IsSecret:false} poll?
+    public static Prompt? From(PageState doc)=>(doc.ActiveSurvey??doc.PendingSurvey) is {IsSecret:false} poll?
         new(poll.Id,"",poll.Questions.Select(Question.From).ToArray()):null;
 }
 public sealed record Conversation(string Id,string Agent,string Model,string Title,string Status,string Activity,bool Busy,

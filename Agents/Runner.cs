@@ -25,7 +25,7 @@ public partial class MainWindow
         }
         finally{lookups.Remove(key);}
     }
-    internal Task Send(PageState d,IAgent? testAgent=null)
+    internal Task Send(PageState d,IAgent? testAgent=null,string? surveyReply=null)
     {
         var hooks=new AgentHooks(
             question=>session.For(d).AwaitUser(d,()=>
@@ -47,6 +47,6 @@ public partial class MainWindow
             question=>session.For(d).Signal(question?SignalEvent.Question:SignalEvent.Finished,d),
             message=>session.For(d).Info(message),
             ()=>session.For(d).ShowSettings(apiAgent:d.Agent));
-        return AgentExecution.Run(d,Pref,hooks,session.AgentsLifetime.Token,testAgent);
+        return AgentExecution.Run(d,Pref,hooks,session.AgentsLifetime.Token,testAgent,surveyReply);
     }
 }

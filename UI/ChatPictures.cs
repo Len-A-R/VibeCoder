@@ -10,7 +10,7 @@ internal sealed record ChatPicture(int Index,ResultFile File)
     {
         if(entry.Role=="Результат"&&entry.File is {} result)return ("",[result]);
         bool user=entry.Role=="Вы";
-        var text=entry.Text;
+        var text=AsyncQuestions.Display(entry);
         List<ResultFile> files=[];
         if(entry.Role==agent||user&&text.Contains("!["))
             (text,files)=Results.Extract(text,folder,user);
