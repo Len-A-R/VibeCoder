@@ -99,6 +99,9 @@ public sealed partial class WorkspaceView
             var address=Select(DesktopRelay.Addresses());
             var role=Select(["Только просмотр","Управление и подтверждение правок"]);
             fields.Children.Add(address);fields.Children.Add(role);
+            var git=new CheckBox{Content="Разрешить запись Git и Push",IsChecked=sharing!=null&&local.ShareGit,IsEnabled=false};
+            role.SelectionChanged+=(_,_)=>git.IsEnabled=role.SelectedIndex==1&&sharing==null;
+            fields.Children.Add(git);
             fields.Children.Add(Text("Строка подключения даёт доступ к переписке, заметкам, Git и задачам Jira. Управление также позволяет запускать агентов от вашего имени. Передайте строку только на своё устройство.",13,Warn));
             if(sharing is {Running:true} relay)
             {
@@ -121,10 +124,11 @@ public sealed partial class WorkspaceView
                     try
                     {
                         var relay=new DesktopRelay(local,(string)address.SelectedItem!,role.SelectedIndex==1);
+                        var shared=local;shared.ShareGit=role.SelectedIndex==1&&git.IsChecked==true;
                         sharing=relay;
                         relay.Closed+=()=>{
                             if(sharing!=relay)return;
-                            sharing=null;
+                            sharing=null;shared.ShareGit=false;
                             if(!disposed&&tab==4&&selected=="share"){DrawList();DrawDetail();}
                         };
                         await relay.Start();
@@ -228,34 +232,7 @@ public sealed partial class WorkspaceView
             if(load!=listVersion||service!=target||section!=tab)return;
             rows.Children.Clear();
             if(result==null){rows.Children.Add(Text("Данные недоступны.",13,Muted));return;}
-            if(git)
-            {
-                var files=result.Changes??[];
-                rows.Children.Add(Text(result.Branch,14,Accent,true));
-                rows.Children.Add(Text("Изменения  ·  "+files.Length,13,Muted,true));
-                foreach(var change in files)
-                {
-                    string label=change.Group switch{"Conflict"=>"Конфликт","Untracked"=>"Новый","Staged"=>"В индексе",_=>"Изменён"};
-                    rows.Children.Add(Item(Path.GetFileName(change.Path),label+" · "+change.Path,()=>_=Run(async ()=>{
-                        if(change.Group=="Untracked"){Display(change.Path,Text("Новый файл вне индекса.",14,Muted));return;}
-                        int view=++revision;
-                        var diff=await Call(new("diff",Text:change.Path,Title:change.Group));
-                        if(view!=revision||diff==null)return;
-                        var lines=Stack();lines.Spacing=1;
-                        foreach(var line in diff.Diff.Split('\n').Take(1200))
-                        {
-                            var text=Text(line,13,line.StartsWith('+')?Accent:line.StartsWith('-')?Warn:line.StartsWith("@@")?Muted:Ink);
-                            text.FontFamily=new Avalonia.Media.FontFamily("Cascadia Mono, DejaVu Sans Mono, monospace");lines.Children.Add(text);
-                        }
-                        if(diff.Diff.Count(c=>c=='\n')>1200)lines.Children.Add(Text("Показаны первые 1 200 строк.",13,Warn));
-                        Display(change.Path,lines);
-                    })));
-                }
-                rows.Children.Add(Text("Коммиты",13,Muted,true));
-                foreach(var r in result.Revisions??[])
-                    rows.Children.Add(Item(r.Subject,r.Hash+"  ·  "+r.Author,()=>Display(r.Hash,Stack(Text(r.Subject,18,Ink,true),
-                        Text(r.Author+"   "+r.At.ToLocalTime().ToString("g"),13,Muted),Text(r.Labels,14,Accent)))));
-            }
+            if(git)RenderGit(rows,result);
             else
             {
                 foreach(var i in result.Issues??[])
@@ -272,6 +249,7 @@ public sealed partial class WorkspaceView
     }
     void RepositoryDetail()
     {
+        if(repositoryView?.Parent is ScrollViewer old)old.Content=null;
         detail.Child=repositoryView==null?Heading(tab==2?"Обзор репозитория":"Мои задачи",
             tab==2?"Выберите изменённый файл или коммит.":"Откройте задачу из списка."):
             Rows("Auto,*",DetailHeading(repositoryTitle),Scroll(repositoryView));

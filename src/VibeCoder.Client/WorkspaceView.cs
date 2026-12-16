@@ -239,6 +239,22 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
         connectionLabel.Text=service==null?"Подключить":service==local?"Локально":offline?"Нет связи":state?.Observer==true?"Просмотр":"Подключено";
         connectionLabel.Foreground=offline?Warn:Accent;
     }
+    internal async Task PreviewSection(string name)
+    {
+        if(name is "git" or "diff" or "merge")
+        {
+            Navigate(2);
+            var result=await Call(new("git"));
+            if(result?.Repo!=null&&result.Changes?.FirstOrDefault() is {} file)
+            {
+                if(name=="diff")await ShowPatch(file,result.Repo);
+                if(name=="merge"&&file.Group=="Conflict")await Resolve(file,result.Repo);
+            }
+        }
+        else if(name=="notes")Navigate(1);
+        else if(name=="connections")Navigate(4);
+    }
+
     void Navigate(int index)
     {
         tab=index;filter=selected="";showDetail=false;revision++;repositoryView=null;

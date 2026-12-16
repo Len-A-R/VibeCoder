@@ -36,6 +36,7 @@ public sealed class PortableApp : Application
                 try
                 {
                     await view.Ready.WaitAsync(TimeSpan.FromSeconds(15));
+                    await view.PreviewSection(Arg("--section"));
                     await Task.Delay(450);
                     using var image=new RenderTargetBitmap(new PixelSize((int)view.Bounds.Width,(int)view.Bounds.Height));
                     image.Render(view);image.Save(capture);
