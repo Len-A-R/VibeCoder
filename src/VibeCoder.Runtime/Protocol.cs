@@ -3,7 +3,7 @@ namespace VibeCoder.Runtime;
 // Only these projections go over the wire. The database, process settings, CLI IDs and keys stay on the host.
 public sealed record Request(string Action,string Id="",string Text="",string Title="",string Agent="Codex",
     string Model="",string Effort="",bool Direct=false,bool Edit=false,string Version="",string QuestionId="",
-    bool Accept=false,Dictionary<string,string[]>? Answers=null,GitAction? Git=null,byte[][]? Images=null);
+    bool Accept=false,Dictionary<string,string[]>? Answers=null,GitAction? Git=null,byte[][]? Images=null,string ProjectId="");
 
 public sealed record Material(string Key,string Name,string Format);
 public sealed record Message(string Role,string Text,DateTime At,Material[]? Files=null);
@@ -24,9 +24,10 @@ public sealed record RepoInfo(string Version,string[] Local,string[] Remote,stri
 public sealed record Tool(string Agent,bool Cli,bool Api);
 public sealed record Snapshot(string Project,string Version,Tool[] Tools,Conversation[] Chats,Note[] Notes,
     bool AllowChanges,bool Jira,bool Mobile,bool Observer);
+public sealed record ProjectChoice(string Id,string Name);
 public sealed record Reply(string Id="",string Error="",Snapshot? State=null,Message[]? Messages=null,string Live="",
     string Branch="",Change[]? Changes=null,Revision[]? Revisions=null,Issue[]? Issues=null,string Diff="",ModelInfo[]? Models=null,
-    AgentEvent[]? Events=null,RepoInfo? Repo=null,ConflictView? Conflict=null,byte[]? Data=null);
+    AgentEvent[]? Events=null,RepoInfo? Repo=null,ConflictView? Conflict=null,byte[]? Data=null,ProjectChoice[]? Projects=null,string ProjectId="",bool Revoked=false);
 
 public interface IProjectEndpoint
 {

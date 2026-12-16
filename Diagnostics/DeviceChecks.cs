@@ -53,7 +53,9 @@ internal static partial class SelfTest
         }
         await using var remote=new RemoteWorkspace(link.Code);
         await using var watch=new RemoteWorkspace(link.Access!.View);
-        var list=(await remote.Call(new("list"),cancel)).State!;
+        var first=await remote.Call(new("list"),cancel);
+        var list=first.State!;
+        await watch.Call(new("list"),cancel);
         Check(list.Project=="Подключение"&&list.Chats.Single().Id==page.Id&&list.Notes.Single().Title=="План тестирования",
             "desktop bridge scoped to the current folder");
         Check((await remote.Call(new("note",Id:hidden.Id,Text:"bad",Title:"x",Version:hidden.Updated.Ticks.ToString()),cancel)).Error!=""&&
@@ -106,6 +108,22 @@ internal static partial class SelfTest
         var messages=(await remote.Call(new("chat",Id:page.Id),cancel)).Messages!;
         Check(messages.Last().Text=="Ответ","remote history refreshed after the turn");
         w.Switch(other);
-        Check(w.link==null&&!link.Running,"switching project revokes device access");
+        var updated=await remote.Call(new("list",Version:list.Version),cancel);
+        Check(w.link==link&&link.Running&&updated.Projects!.Any(p=>p.Id==first.ProjectId),"switching project keeps access");
+        var second=remote.Select(updated.Projects!.Single(p=>p.Name=="Другой").Id);
+        var data=(await second.Call(new("list"),cancel)).State!;
+        Check(data.Notes.Single().Title=="Другой проект"&&data.Chats.Length==0,"select a separate project on the phone");
+        Check((await second.Call(new("chat",Id:page.Id),cancel)).Error!="","cross-project chat read refused");
+        var background=await remote.Call(new("note",Title:"Фон",Text:"Запись в фоне"),cancel);
+        Check(w.Pages.Single(p=>p.Id==background.Id).Folder==folder&&w.Pref.Folder==other,"background write does not switch desktop");
+        var detached=w.DetachProject(folder);
+        Check(detached.link==link&&(await remote.Call(new("list"),cancel)).State!.Project=="Подключение","detached project remains reachable");
+        detached.Close();
+        Check(w.link==link&&link.Running,"closing a project window keeps the service alive");
+        w.CloseProject(folder);
+        Check((await remote.Call(new("note",Title:"Stale"),cancel)).Error!=""&&
+            (await second.Call(new("list"),cancel)).Projects!.All(p=>p.Id!=first.ProjectId),"closed project is removed and old requests rejected");
+        w.Switch(folder);
+        Check((await remote.Call(new("chat",Id:page.Id),cancel)).Error!="","reopening a project does not replay old commands");
     }
 }

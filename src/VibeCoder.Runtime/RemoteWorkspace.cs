@@ -8,8 +8,24 @@ namespace VibeCoder.Runtime;
 public sealed class RemoteWorkspace : IWorkspace
 {
     readonly HttpClient http;
+    readonly Dictionary<string,RemoteWorkspace> projects;
+    public RemoteWorkspace Connection {get;}
+    public string ProjectId {get;private set;}="";
+    public ProjectChoice[]? Projects {get;private set;}
+    RemoteWorkspace(RemoteWorkspace parent,string id)
+    {
+        http=parent.http;Connection=parent.Connection;projects=parent.projects;ProjectId=id;
+        Projects=parent.Projects;
+    }
+    public RemoteWorkspace Select(string id)
+    {
+        if(id==ProjectId)return this;
+        if(!projects.TryGetValue(id,out var item))projects[id]=item=new RemoteWorkspace(this,id);
+        return item;
+    }
     public RemoteWorkspace(string connection)
     {
+        Connection=this;projects=[];
         string[] fields=connection.Trim().Split('|',StringSplitOptions.TrimEntries);
         if(fields.Length!=3||!Uri.TryCreate(fields[0],UriKind.Absolute,out var address)||
             address.Scheme!=Uri.UriSchemeHttps||address.UserInfo!=""||address.AbsolutePath!="/"||address.Query!=""||address.Fragment!=""||
@@ -24,10 +40,21 @@ public sealed class RemoteWorkspace : IWorkspace
     }
     public async Task<Reply> Call(Request command,CancellationToken cancel=default)
     {
+        if(command.ProjectId=="")command=command with {ProjectId=ProjectId};
         using var response=await http.PostAsJsonAsync(Protocol.Route,command,cancel).ConfigureAwait(false);
-        if(response.StatusCode==HttpStatusCode.Unauthorized)return new(Error:"Доступ отклонён. Проверьте строку подключения.");
+        if(response.StatusCode==HttpStatusCode.Unauthorized)return new(Error:"Доступ отклонён. Получите новую строку на компьютере.",Revoked:true);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<Reply>(cancel).ConfigureAwait(false)??throw new IOException("Служба вернула пустой ответ.");
+        var result=await response.Content.ReadFromJsonAsync<Reply>(cancel).ConfigureAwait(false)??throw new IOException("Служба вернула пустой ответ.");
+        if(command.Action=="list"&&result.Projects!=null)
+        {
+            Projects=result.Projects;
+            if(ProjectId==""&&result.ProjectId!="")
+            {
+                ProjectId=result.ProjectId;
+                projects.TryAdd(ProjectId,this);
+            }
+        }
+        return result;
     }
 
     public ValueTask DisposeAsync(){http.Dispose();return ValueTask.CompletedTask;}

@@ -14,7 +14,7 @@ public partial class MainWindow
 
     void FinishWindow(bool last)
     {
-        link?.Dispose();
+        if(last)link?.Dispose();
         session.Windows.Remove(this);
         if(last)
         {
@@ -67,6 +67,7 @@ public partial class MainWindow
         ownedProjects.Remove(path);
         if(close)
         {
+            link?.Forget(path);
             Pref.OpenProjects.RemoveAll(p=>SameFolder(p,path));
             Pref.PinnedProjects.RemoveAll(p=>SameFolder(p,path));
         }

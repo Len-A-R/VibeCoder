@@ -11,6 +11,7 @@ public partial class MainWindow
         internal readonly GitDiffSettings DiffSettings;
         internal readonly List<PageState> Pages;
         internal readonly List<MainWindow> Windows=[];
+        internal DeviceLink? Devices;
         internal long DeviceRevision;
         internal readonly Dictionary<string,FrameworkElement> SideViews=[];
         internal ProjectDrag? Drag;

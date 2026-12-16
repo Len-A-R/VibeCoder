@@ -6,8 +6,18 @@ public partial class MainWindow
 {
     internal sealed class DeviceLink : IDisposable,IProjectEndpoint
     {
-        readonly MainWindow window;
-        readonly string folder;
+        readonly ProjectSession session;
+        readonly ProjectDirectory directory;
+        readonly Dictionary<string,AgentEvents> events=new(FolderComparer);
+        internal void Forget(string folder)
+        {
+            events.Remove(folder);directory.Forget(folder);
+        }
+        AgentEvents For(string folder)
+        {
+            if(!events.TryGetValue(folder,out var value))events[folder]=value=new();
+            return value;
+        }
         readonly bool control,edit;
         readonly DesktopRelay relay;
         readonly string epoch=Guid.NewGuid().ToString("N");
@@ -16,33 +26,39 @@ public partial class MainWindow
         internal bool ShareGit {get;init;}
         internal ConnectionInfo? Access=>relay.Access;
         internal readonly Dictionary<string,(Prompt Request,Action<Request> Complete)> Prompts=[];
-        readonly AgentEvents events=new();
         internal void Notify(PageState page,bool question)
         {
-            if(SameFolder(page.Folder,folder))events.Publish(page,question);
+            if(session.OwnerOf(page.Folder)!=null)For(page.Folder).Publish(page,question);
         }
         internal string Code=>relay.Code;
-        internal bool CanAnswer(PageState page)=>control&&SameFolder(folder,page.Folder)&&
+        internal bool CanAnswer(PageState page)=>control&&session.OwnerOf(page.Folder)!=null&&
             (page.Access==AgentAccess.ReadOnly||edit&&page.Access==AgentAccess.Ask);
         internal bool Running=>relay.Running;
         internal DeviceLink(MainWindow owner,string address,bool control,bool edit,int port=58439)
         {
-            window=owner;folder=owner.Pref.Folder;Address=address;this.control=control;this.edit=edit&&control;
+            session=owner.session;Address=address;
+            directory=new ProjectDirectory(()=>session.Main.Pref.OpenProjects.Where(p=>session.OwnerOf(p)!=null).ToArray(),
+                ()=>session.Main.Pref.Folder,Dispatch);
+            this.control=control;this.edit=edit&&control;
             relay=new DesktopRelay(this,address,control,port);
             relay.Closed+=()=>{
                 Prompts.Clear();
-                if(window.link==this)window.link=null;
-                if(!window.stopping)window.QueueNav();
+                if(session.Devices==this)session.Devices=null;
+                foreach(var window in session.Windows)window.QueueNav();
             };
         }
 
         internal Task Start()=>relay.Start();
 
-        public async Task<Reply> Execute(Request request,bool observer,CancellationToken cancel)
+        public Task<Reply> Execute(Request request,bool observer,CancellationToken cancel)=>
+            directory.Execute(request,observer,cancel);
+
+        async Task<Reply> Dispatch(string folder,Request request,bool observer,CancellationToken cancel)
         {
-            if(!Running||!SameFolder(folder,window.Pref.Folder))return new(Error:"Доступ отключён.");
+            if(!Running||session.OwnerOf(folder) is not {} window)return new(Error:"Доступ отключён.");
+            var pages=window.Pages.Where(p=>SameFolder(p.Folder,folder));
             if(observer&&!Protocol.ReadAction(request.Action))return new(Error:"Доступно только чтение.");
-            if(request.Action=="watch")return events.After(request.Version);
+            if(request.Action=="watch")return For(folder).After(request.Version);
             var chats=window.Conversations.Where(p=>SameFolder(p.Folder,folder)).ToArray();
             var doc=chats.FirstOrDefault(c=>c.Id==request.Id);
             switch(request.Action)
@@ -56,7 +72,7 @@ public partial class MainWindow
                     var conversations=chats.OrderByDescending(c=>c.Updated).Select(c=>new Conversation(c.Id,c.Agent,c.Model,c.Title,
                         c.Status,c.Activity,c.Busy,c.Direct,c.Access==AgentAccess.Ask,c.Updated,
                         observer?null:Prompts.GetValueOrDefault(c.Id).Request)).ToArray();
-                    var notes=window.ProjectPages.Where(p=>p.Kind==Kind.Note).OrderByDescending(p=>p.Updated)
+                    var notes=pages.Where(p=>p.Kind==Kind.Note).OrderByDescending(p=>p.Updated)
                         .Select(p=>new Runtime.Note(p.Id,p.Title,p.Body,p.Updated.Ticks.ToString())).ToArray();
                     return new(State:new Snapshot(Path.GetFileName(folder),version,tools,conversations,notes,
                         edit,window.Pref.Jira!="",false,observer));
@@ -66,7 +82,9 @@ public partial class MainWindow
                     var entries=doc.History.TakeLast(200).ToArray();
                     return await Task.Run(()=>Materials.Read(entries,folder,request.Text),cancel);
                 case var action when Repository.Handles(action):
-                    var root=window.CurrentRepository?.Root??folder;
+                    var root=SameFolder(window.Pref.Folder,folder)?window.CurrentRepository?.Root??window.GitScope:
+                        window.Db.Get("git-selected/"+folder.ToUpperInvariant());
+                    if(string.IsNullOrEmpty(root))root=folder;
                     if(!SameFolder(root,folder)&&!Results.InDirectory(root,folder))return new(Error:"Корень Git вне выбранного проекта.");
                     bool write=control&&ShareGit&&!observer;
                     if(action!="change"||!write)return await Repository.Execute(root,request,write,cancel);
@@ -76,19 +94,19 @@ public partial class MainWindow
                     finally
                     {
                         window.GitRunning=false;
-                        if(!window.stopping){window.RefreshGitList();window.LocalChanges?.Reload();}
+                        if(!window.stopping&&SameFolder(window.Pref.Folder,folder)){window.RefreshGitList();window.LocalChanges?.Reload();}
                     }
                 case "jira":
                     // Share only the Jira cache for this project. Network sync remains a local user action.
-                    return new(Issues:window.ProjectPages.Where(p=>p.Kind==Kind.Issue&&p.Site==window.Pref.Jira)
+                    return new(Issues:pages.Where(p=>p.Kind==Kind.Issue&&p.Site==window.Pref.Jira)
                         .Select(p=>new Runtime.Issue(p.Ticket,p.Title,p.Status,p.Body)).ToArray());
                 case "note":
                     if(string.IsNullOrWhiteSpace(request.Title)||request.Title.Length>256||request.Text.Length>500_000)
                         return new(Error:"Проверьте название и размер заметки.");
-                    var note=window.ProjectPages.FirstOrDefault(x=>x.Kind==Kind.Note&&x.Id==request.Id);
+                    var note=pages.FirstOrDefault(x=>x.Kind==Kind.Note&&x.Id==request.Id);
                     if(request.Id!=""&&(note==null||request.Version!=note.Updated.Ticks.ToString()))
                         return new(Error:"Заметка уже изменилась. Откройте свежую версию.");
-                    note??=window.Add(new PageState{Kind=Kind.Note});
+                    note??=window.Add(new PageState{Kind=Kind.Note,Folder=folder});
                     note.Title=request.Title;note.Body=request.Text;window.Flush();
                     return new(note.Id);
                 case "stop" when doc!=null&&doc.Busy:
@@ -110,7 +128,7 @@ public partial class MainWindow
                            request.Model.Any(char.IsControl)||request.Effort.Any(char.IsControl))return new(Error:"Проверьте параметры агента.");
                         if(request.Edit&&(!edit||request.Direct))return new(Error:"Правки отключены.");
                         if(request.Direct&&Credentials.Read(Api.Key(request.Agent))=="")return new(Error:"На компьютере нет ключа API.");
-                        doc=window.Add(new PageState{Kind=Kind.Chat,Title="Новый диалог",Agent=request.Agent,Direct=request.Direct,
+                        doc=window.Add(new PageState{Kind=Kind.Chat,Folder=folder,Title="Новый диалог",Agent=request.Agent,Direct=request.Direct,
                             Model=request.Direct&&request.Model==""?Api.Suggestions(request.Agent)[0]:request.Model,Effort=request.Effort,
                             Access=request.Edit?AgentAccess.Ask:AgentAccess.ReadOnly});
                     }
@@ -130,14 +148,14 @@ public partial class MainWindow
         public void Dispose()=>relay.Dispose();
     }
 
-    internal DeviceLink? link;
+    internal DeviceLink? link {get=>session.Devices;set=>session.Devices=value;}
 
     internal void DeviceDialog()
     {
         var dialog=Dialog(this,"Подключение устройства",565,515);
         var body=new StackPanel{Margin=new Thickness(22,16,22,18)};
         dialog.Content=new ScrollViewer{Content=body,Background=Paint("Paper"),VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
-        body.Children.Add(Text("Доступ к текущему проекту",19,"Ink",true));
+        body.Children.Add(Text("Доступ ко всем открытым проектам",19,"Ink",true));
         body.Children.Add(Text(Pref.Folder,13,"Muted"));
         var addresses=DesktopRelay.Addresses();
         var address=new ComboBox{ItemsSource=addresses,SelectedIndex=0};
@@ -147,7 +165,7 @@ public partial class MainWindow
         var git=new CheckBox{Content="Разрешить операции записи Git, включая Push",IsEnabled=false,Margin=new Thickness(0,8,0,0)};
         body.Children.Add(git);
         mode.SelectionChanged+=(_,_)=>git.IsEnabled=mode.SelectedIndex>0&&link==null;
-        var hint=Text("Выберите адрес доверенной сети или VPN. Владелец строки увидит диалоги, заметки, Git и задачи Jira проекта. Управление также позволяет запускать агентов от вашего имени. Доступ отключится при смене проекта.",13,"Muted");
+        var hint=Text("Выберите адрес доверенной сети или VPN. Владелец строки увидит диалоги, заметки, Git и задачи Jira проекта. Управление также позволяет запускать агентов от вашего имени. Закрытие этого окна и переключение проектов сохраняют доступ.",13,"Muted");
         hint.Margin=new Thickness(0,14,0,8);body.Children.Add(hint);
         var code=Box();code.IsReadOnly=true;
         var copy=Btn("Копировать",()=>{
