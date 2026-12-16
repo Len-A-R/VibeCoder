@@ -30,6 +30,8 @@ internal static partial class SelfTest
             // The test runner holds one ephemeral capability on loopback, never written to test reports.
             Console.WriteLine(link.Code);
             Console.Out.Flush();
+            if(Environment.GetCommandLineArgs().Contains("--wait-for-phone"))
+                await Task.Delay(TimeSpan.FromSeconds(25),cancel);
             using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(110));
             using var abort=timeout.Token.Register(()=>w.Dispatcher.InvokeAsync(()=>{
                 foreach(Window dialog in w.OwnedWindows.Cast<Window>().ToArray())dialog.Close();

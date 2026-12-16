@@ -170,6 +170,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
         if(initial.State==null){Notice(initial.Error,true);return;}
         if(service!=next)
         {
+            StopAlerts();
             sharing?.Dispose();
             if(!savedDrafts.TryGetValue(next,out var text))savedDrafts[next]=text=[];
             if(!savedEdits.TryGetValue(next,out var notes))savedEdits[next]=notes=[];
@@ -341,7 +342,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     public void Dispose()
     {
         if(disposed)return;
-        disposed=true;timer.Stop();sharing?.Dispose();
+        disposed=true;timer.Stop();StopAlerts();sharing?.Dispose();
         foreach(var c in connections)_=c.Service.DisposeAsync();
         secrets.Clear();
     }

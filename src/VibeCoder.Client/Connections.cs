@@ -12,6 +12,38 @@ public sealed partial class WorkspaceView
     string repositoryTitle="";
     int listVersion;
     DesktopRelay? sharing;
+    EventSubscription? subscription;
+    async Task ToggleAlerts()
+    {
+        var target=service;
+        if(target==null||PortableApp.Notifications==null)return;
+        if(subscription!=null)
+        {
+            StopAlerts();Notice("Уведомления отключены");
+        }
+        else
+        {
+            if(!await PortableApp.Notifications(true)){Notice("Нет разрешения на уведомления.",true);return;}
+            if(target!=service||disposed){await PortableApp.Notifications(false);return;}
+            PortableApp.OpenAlert=id=>Avalonia.Threading.Dispatcher.UIThread.Post(()=>_ = Run(async ()=>{
+                if(target!=service||disposed)return;
+                var reply=await Call(new("list"));
+                if(reply?.State is not {} snapshot||snapshot.Chats.All(c=>c.Id!=id))return;
+                state=snapshot;version=snapshot.Version;
+                Navigate(0);Show(id);
+            }));
+            subscription=new EventSubscription(target,e=>PortableApp.Alert?.Invoke(e),message=>
+                Avalonia.Threading.Dispatcher.UIThread.Post(()=>{if(!disposed&&target==service)Notice(message);}));
+        }
+        if(tab==4)DrawList();
+    }
+    void StopAlerts()
+    {
+        if(subscription==null)return;
+        subscription.Dispose();subscription=null;
+        PortableApp.OpenAlert=null;
+        if(PortableApp.Notifications!=null)_=PortableApp.Notifications(false);
+    }
     void Connections()
     {
         var devices=Stack(Text("Подключения",19,Ink,true));
@@ -24,6 +56,7 @@ public sealed partial class WorkspaceView
                 savedDrafts.Remove(c.Service);savedEdits.Remove(c.Service);
                 if(c.Service==service)
                 {
+                    StopAlerts();
                     service=null;state=null;repositoryView=null;offline=false;revision++;
                     drafts=[];edits=[];
                 }
@@ -46,6 +79,11 @@ public sealed partial class WorkspaceView
             })));
         }
         devices.Children.Add(Click("API и Jira",()=>Show("settings")));
+        if(service!=null&&PortableApp.Notifications!=null)
+        {
+            devices.Children.Add(Click(subscription==null?"Включить уведомления":"Отключить уведомления",()=>_=Run(ToggleAlerts)));
+            devices.Children.Add(Text("Вопросы и завершение задач на выбранном устройстве.",12,Muted));
+        }
         if(!device&&local!=null)devices.Children.Add(Click(sharing==null?"Доступ с телефона":"Устройства · доступ включён",()=>Show("share")));
         devices.Children.Add(Text("Ключи и строки подключения хранятся в памяти до выхода.",12,Muted));
         list.Child=Scroll(devices);

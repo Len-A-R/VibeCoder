@@ -11,6 +11,10 @@ namespace VibeCoder.Client;
 public sealed class PortableApp : Application
 {
     public static string[] Arguments {get;set;}=[];
+    public static Func<bool,Task<bool>>? Notifications {get;set;}
+    public static Action<Runtime.AgentEvent>? Alert {get;set;}
+    public static Action<string>? OpenAlert {get;set;}
+    public static Func<string,Task>? Preview {get;set;}
     public override void Initialize()
     {
         Styles.Add(new FluentTheme());
