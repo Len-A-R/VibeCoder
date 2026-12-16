@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
+using Avalonia.Input;
 using Avalonia.Media;
 
 namespace VibeCoder.Client;
@@ -12,6 +13,43 @@ public sealed partial class WorkspaceView
     readonly Grid surface;
     readonly Border tabBar=new(),workArea=new();
     readonly List<Control> pages=[];
+    readonly Border chooser=new(){IsVisible=false,Background=Color("#AA080D11"),Padding=new Thickness(15),Focusable=true};
+    Button? addTab;
+    void CloseChooser(){chooser.IsVisible=false;chooser.Child=null;}
+    void Choose(string title,StackPanel choices)
+    {
+        var close=Click("×",CloseChooser);
+        ToolTip.SetTip(close,"Закрыть");
+        var heading=Columns("*,Auto",Text(title,18,Ink,true),close);
+        var content=Box(Stack(heading,choices),Panel,16,16);
+        content.MaxWidth=410;content.HorizontalAlignment=HorizontalAlignment.Stretch;
+        content.VerticalAlignment=VerticalAlignment.Center;
+        chooser.Child=Scroll(content);chooser.IsVisible=true;chooser.Focus();
+    }
+    void ChooseTab()
+    {
+        if(state==null)return;
+        var choices=new StackPanel{Spacing=5};
+        void Option(int index,string title,string hint,Action run)
+        {
+            var glyph=index<0?(Control)Text(">_",15,Accent,true):Symbol(index,Accent);
+            var text=Stack(Single(title,14,Ink,true),Text(hint,12,Muted));text.Spacing=3;
+            var button=Click(Columns("27,*",glyph,text),()=>{CloseChooser();run();});
+            button.HorizontalAlignment=button.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+            button.Tag=title;button.Padding=new Thickness(13,10);choices.Children.Add(button);
+        }
+        if(!state.Observer)
+        {
+            Option(0,"Новый диалог","Codex, Claude или Kimi",()=>NewTab(false,0,true));
+            Option(1,"Новая заметка","Редактор Markdown",()=>NewTab(false,1,true));
+        }
+        Option(0,"Диалоги","Открыть переписку",()=>NewTab(false));
+        Option(1,"Заметки","Открыть список заметок",()=>NewTab(false,1));
+        Option(2,"Git",state.Mobile?"Требуется подключение к компьютеру":"Изменения и история коммитов",()=>NewTab(false,2));
+        Option(3,"Jira",state.Jira?"Задачи проекта":"Настройте Jira в разделе «Связь»",()=>NewTab(false,3));
+        if(TerminalAvailable)Option(-1,"Терминал","Bash в папке проекта",()=>OpenTerminal(false));
+        Choose("Новая вкладка",choices);
+    }
     Control? primary,secondary;
     bool wide;
     double ratio=0.5;
@@ -20,6 +58,8 @@ public sealed partial class WorkspaceView
     {
         pages.Add(this);primary=this;
         var body=Rows("Auto,*",tabBar,workArea);body.RowSpacing=0;Content=body;
+        Grid.SetRowSpan(chooser,2);body.Children.Add(chooser);
+        chooser.KeyDown+=(_,e)=>{if(e.Key==Key.Escape){CloseChooser();e.Handled=true;}};
         SizeChanged+=(_,e)=>{
             var next=!compact&&e.NewSize.Width>=900;
             if(next!=wide){wide=next;Mount();}
@@ -28,16 +68,18 @@ public sealed partial class WorkspaceView
     }
     void ResetTabs()
     {
+        CloseChooser();
         foreach(var page in pages.Skip(1).ToArray())(page as IDisposable)?.Dispose();
         pages.RemoveRange(1,pages.Count-1);primary=this;secondary=null;
         if(!disposed)Mount();
     }
     void ConnectionsTab(){Activate(this);Navigate(4);}
-    WorkspaceView NewTab(bool split)
+    WorkspaceView NewTab(bool split,int section=0,bool create=false)
     {
         var next=new WorkspaceView(compact,"",data,this);
         pages.Add(next);
-        next.Navigate(0);
+        next.Navigate(section);
+        if(create)next.Show("");
         Activate(next,split);
         return next;
     }
@@ -97,8 +139,8 @@ public sealed partial class WorkspaceView
         workArea.Child=grid;DrawTabs();
     }
     string Caption()=>tab switch {
-        0=>state?.Chats.FirstOrDefault(c=>c.Id==selected)?.Title??Labels[0],
-        1=>state?.Notes.FirstOrDefault(n=>n.Id==selected)?.Title??Labels[1],
+        0=>state?.Chats.FirstOrDefault(c=>c.Id==selected)?.Title??(showDetail?"Новый диалог":Labels[0]),
+        1=>state?.Notes.FirstOrDefault(n=>n.Id==selected)?.Title??(showDetail?"Новая заметка":Labels[1]),
         2 or 3 when repositoryView!=null=>repositoryTitle,
         _=>Labels[tab]
     };
@@ -137,7 +179,7 @@ public sealed partial class WorkspaceView
         scroller.PointerWheelChanged+=(_,e)=>{
             if(e.Delta.Y!=0)scroller.Offset=new Vector(scroller.Offset.X-e.Delta.Y*95,0);
         };
-        var actions=Row(Small("+","Новая вкладка",()=>NewTab(false)));actions.Spacing=5;
+        var actions=Row(addTab=Small("+","Новая вкладка",ChooseTab));actions.Spacing=5;
         if(wide)actions.Children.Add(Small(secondary==null?"◫  Разделить":"Одна панель","Открыть две вкладки рядом",()=>{
             if(secondary!=null){secondary=null;Mount();}
             else if(pages.LastOrDefault(x=>x!=primary) is {} next)Activate(next,true);

@@ -265,7 +265,20 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     }
     internal async Task PreviewSection(string name)
     {
-        if(name=="split")
+        if(name is "tab-menu" or "tab-note")
+        {
+            addTab!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            if(!chooser.IsVisible)throw new InvalidOperationException("Не открылось меню вкладок.");
+            if(name=="tab-note")
+            {
+                await Dispatcher.UIThread.InvokeAsync(()=>chooser.UpdateLayout(),DispatcherPriority.Background);
+                var button=Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(chooser).OfType<Button>()
+                    .Single(b=>b.Tag as string=="Новая заметка");
+                button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                if(primary is not WorkspaceView {tab:1,showDetail:true}||chooser.IsVisible)throw new InvalidOperationException("Не открылась заметка.");
+            }
+        }
+        else if(name=="split")
         {
             Navigate(1);Show("");
             var other=NewTab(true);
