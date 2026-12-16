@@ -4,8 +4,10 @@ internal record GitTarget(string Name,string Revision);
 internal record GitLine(int From,int To,int Color,bool FromCommit);
 internal record GitLabels(string Local,string Remote,string Details,bool IsHead,bool Compact)
 {
+    static readonly GitLabels Empty=new("","","",false,false);
     public static GitLabels Parse(string decorations)
     {
+        if(decorations.Length==0)return Empty;
         List<string> local=[],remote=[],other=[];
         bool head=false;
         // Full ref names distinguish a local branch named origin/x from a remote-tracking ref.
@@ -27,9 +29,17 @@ internal record GitLabels(string Local,string Remote,string Details,bool IsHead,
 
 internal record GitCommit(string Hash,string[] Parents,DateTime Time,string Author,GitLabels Labels,string Subject)
 {
-    public int Position {get;init;}
-    public string ShortHash=>Hash[..8];
-    public string Date=>Time.ToString("dd.MM.yy  HH:mm");
+    public string ShortHash {get;}=Hash[..8];
+    public string Date {get;}=Time.ToString("dd.MM.yy  HH:mm");
+    internal bool Matches(string query)
+    {
+        const StringComparison comparison=StringComparison.OrdinalIgnoreCase;
+        return Subject.Contains(query,comparison)||Author.Contains(query,comparison)||ShortHash.Contains(query,comparison)||
+            (query.Length>ShortHash.Length&&Hash.StartsWith(query,comparison))||
+            Labels.Details.Contains(query,comparison)||Date.Contains(query,comparison)||
+            (query.Contains(' ')&&Date.Replace("  "," ").Contains(query,comparison));
+    }
+    internal GitCommit WithoutLanes()=>new(Hash,Parents,Time,Author,Labels,Subject);
     public string Description=>$"{Subject}\n{Author}  ·  {Time:g}\n{Hash}"+(Labels.Details==""?"":"\n"+Labels.Details);
     public bool IsHead=>Labels.IsHead;
     public bool IsMerge=>Parents.Length>1;
@@ -37,7 +47,7 @@ internal record GitCommit(string Hash,string[] Parents,DateTime Time,string Auth
     public int Color {get;set;}
     public bool FromAbove {get;set;}
     public List<GitLine> Lines {get;}=[];
-    public int Width {get;set;}
+    public int Width {get;set;}=30;
 }
 
 // Each active lane ends at a parent that has not been visited yet.
@@ -76,46 +86,31 @@ internal sealed class GitLanes
 internal static class GitHistory
 {
     public const int Batch=200;
-    // Stream one record per subject, retaining only this page and one look-ahead match.
-    // Position is the offset in the unfiltered log so "More" can check for moved refs.
-    public static async Task<List<GitCommit>> Read(string folder,GitTarget? target,int skip,string filter,CancellationToken cancel)
+    // A normal page includes one overlap and one look-ahead. For a live filter, read
+    // the selected history once, to EOF, even when more than a page matches.
+    internal static async Task<List<GitCommit>> Read(string folder,GitTarget? target,int skip,CancellationToken cancel,bool all=false)
     {
         cancel.ThrowIfCancellationRequested();
-        int position=Math.Max(0,skip-1),limit=Batch+(skip>0?2:1);
         List<string> args=["log","--topo-order","--decorate=full","--no-show-signature","--no-notes",
-            "--format=%H%x00%P%x00%at%x00%an%x00%D%x00%s","--skip="+position];
-        if(filter.Length==0)args.Add("--max-count="+limit);
+            "--format=%H%x00%P%x00%at%x00%an%x00%D%x00%s","--skip="+Math.Max(0,skip-1)];
+        if(!all)args.Add("--max-count="+(Batch+(skip>0?2:1)));
         args.AddRange([target?.Revision??"--all","--"]);
-        var info=MainWindow.GitStartInfo(folder,args.ToArray());
-        var words=filter.Split(' ',StringSplitOptions.RemoveEmptyEntries);
         var result=new List<GitCommit>();
-        using var process=System.Diagnostics.Process.Start(info)!;
-        var stderr=process.StandardError.ReadToEndAsync();
-        try
+        using var process=System.Diagnostics.Process.Start(MainWindow.GitStartInfo(folder,args.ToArray()))!;
+        // On Windows git.exe may launch another process that owns the redirected pipes.
+        using var registration=cancel.Register(()=>{try{if(!process.HasExited)process.Kill(true);}catch(InvalidOperationException){}});
+        var stderr=process.StandardError.ReadToEndAsync(cancel);
+        while(await process.StandardOutput.ReadLineAsync(cancel) is {} line)
         {
-            while(await process.StandardOutput.ReadLineAsync(cancel) is {} line)
-            {
-                cancel.ThrowIfCancellationRequested();
-                int index=position++;
-                var fields=line.Split('\0',6);
-                if(fields.Length!=6)throw new IOException("Некорректная запись в истории Git.");
-                if(words.Length>0&&!words.All(word=>fields[0].Contains(word,StringComparison.OrdinalIgnoreCase)||
-                    fields[3].Contains(word,StringComparison.OrdinalIgnoreCase)||fields[4].Contains(word,StringComparison.OrdinalIgnoreCase)||
-                    fields[5].Contains(word,StringComparison.OrdinalIgnoreCase)))continue;
-                result.Add(new GitCommit(fields[0],fields[1].Split(' ',StringSplitOptions.RemoveEmptyEntries),
-                    DateTimeOffset.FromUnixTimeSeconds(long.Parse(fields[2])).LocalDateTime,fields[3],GitLabels.Parse(fields[4]),fields[5])
-                    {Position=index});
-                if(result.Count==limit)break;
-            }
-        }
-        finally
-        {
-            if(!process.HasExited&&(cancel.IsCancellationRequested||result.Count==limit&&filter.Length>0))
-                try{process.Kill();}catch(InvalidOperationException){}
+            cancel.ThrowIfCancellationRequested();
+            var fields=line.Split('\0',6);
+            if(fields.Length!=6)throw new IOException("Некорректная запись в истории Git.");
+            result.Add(new GitCommit(fields[0],fields[1].Split(' ',StringSplitOptions.RemoveEmptyEntries),
+                DateTimeOffset.FromUnixTimeSeconds(long.Parse(fields[2])).LocalDateTime,fields[3],GitLabels.Parse(fields[4]),fields[5]));
         }
         await process.WaitForExitAsync(cancel);
         var error=await stderr;
-        if(process.ExitCode!=0&&result.Count<limit)throw new IOException(error.Contains("not a git repository")?
+        if(process.ExitCode!=0)throw new IOException(error.Contains("not a git repository")?
             "В выбранной папке нет репозитория Git.":error);
         return result;
     }

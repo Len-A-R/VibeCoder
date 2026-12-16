@@ -40,6 +40,17 @@ internal static partial class SelfTest
         bool TreeLabel(string s)=>Descendants<TextBlock>(w.GitTree).Any(t=>t.Text==s);
         await WaitForRepo(()=>w.RepositoryButton.IsVisible&&w.GitToolbar.IsEnabled&&TreeLabel("9.2.0")&&
             graph.Commits.SelectedItem is GitCommit {Subject:"Добавить заказ"},"first repository loaded in tree and graph",cancel);
+        w.UpdateLayout();
+        var title=graph.Scope.Text;
+        var left=graph.SearchBox.TranslatePoint(new Point(),graph).X;
+        foreach(var prefix in new[]{"з","за","зака","заказ",""})
+        {
+            graph.Filter.Text=prefix;
+            w.UpdateLayout();
+            Check(graph.Commits.Items.Count==1&&title==graph.Scope.Text&&title.Contains("9.2.0")&&
+                Math.Abs(left-graph.SearchBox.TranslatePoint(new Point(),graph).X)<.1,
+                "nested repository: typing preserves title, search position and matching row");
+        }
         var picker=w.CreateRepositoryList();
         await WaitForRepo(()=>picker.Children.OfType<Button>().All(row=>row.ToolTip.ToString()!.Contains("Изменённых файлов: 1")),
             "repository list displays unique change counts",cancel);
@@ -103,6 +114,36 @@ internal static partial class SelfTest
     {
         for(int i=0;i<400&&!ready();i++)await Task.Delay(25,cancel);
         Check(ready(),description);
+    }
+
+    static async Task FilterPreview(MainWindow w,CancellationToken cancel)
+    {
+        w.Pref.Dark=true;w.ApplyTheme();
+        w.Width=1160;
+        w.SelectCategory("git",false);
+        await WaitForRepo(()=>w.GitToolbar.IsEnabled&&w.Repositories.Count>0,"repository list ready",cancel);
+        var name=Environment.GetEnvironmentVariable("VIBECODER_TEST_REPOSITORY");
+        if(name!=null)w.SelectRepository(w.Repositories.Single(r=>r.Name==name));
+        var graph=(GitGraph)w.Dock.ActiveContent;
+        await WaitForRepo(()=>graph.Commits.Items.Count>0&&graph.More.IsEnabled&&graph.Details.Header!=null,"graph ready",cancel);
+        w.UpdateLayout();
+        var query=Environment.GetEnvironmentVariable("VIBECODER_TEST_FILTER")??throw new InvalidOperationException("VIBECODER_TEST_FILTER");
+        var title=graph.Scope.Text;
+        double Left()=>graph.SearchBox.TranslatePoint(new Point(),graph).X;
+        var left=Left();
+        var timer=System.Diagnostics.Stopwatch.StartNew();
+        foreach(char c in query)
+        {
+            graph.Filter.Text+=c;
+            w.UpdateLayout();
+            Check(title==graph.Scope.Text&&Math.Abs(left-Left())<.1,"stationary search box");
+            File.AppendAllText(Path.Combine(Out,"test-output.txt"),$"After {graph.Filter.Text.Length} keys: {graph.Commits.Items.Count} rows, dx={Left()-left}, title stable={title==graph.Scope.Text}\n");
+            await Task.Delay(50,cancel);
+        }
+        await WaitForRepo(()=>!graph.Searching&&graph.Commits.Items.Count>0,"results ready",cancel);
+        Check(graph.Commits.Items.Cast<GitCommit>().All(c=>c.Matches(query)),"all displayed rows match the query");
+        File.AppendAllText(Path.Combine(Out,"test-output.txt"),$"Results: {graph.Commits.Items.Count}, elapsed {timer.ElapsedMilliseconds} ms\n");
+        await Capture(w,"git-live-filter");
     }
 
     static async Task RepositoryPreview(MainWindow w,CancellationToken cancel)

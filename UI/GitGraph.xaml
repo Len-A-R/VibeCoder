@@ -70,7 +70,11 @@
   </Grid.RowDefinitions>
   <DockPanel Margin="6,6,6,9">
    <Button DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" Content="&#xE72C;" FontSize="15" ToolTip="Обновить граф и дерево Git" Click="RefreshClick"/>
-   <Button x:Name="More" DockPanel.Dock="Right" Content="Ещё 200" Click="MoreClick" Visibility="Collapsed" Foreground="{DynamicResource Brand}"/>
+   <Grid DockPanel.Dock="Right">
+    <Button x:Name="More" Content="Ещё 200" Click="MoreClick" Visibility="Collapsed" Foreground="{DynamicResource Brand}"/>
+    <TextBlock x:Name="Matches" HorizontalAlignment="Center" Style="{StaticResource Meta}" Margin="5,0" Visibility="Collapsed"
+               ToolTip="Найдено коммитов"/>
+   </Grid>
    <Border x:Name="SyncBadge" DockPanel.Dock="Right" Background="{DynamicResource Rail}" CornerRadius="7" Padding="9,4"
            Margin="4,2" Visibility="Collapsed" ToolTip="{Binding Hint}" AutomationProperties.Name="{Binding Hint}">
     <DockPanel>
@@ -103,7 +107,7 @@
      <Button x:Name="ClearFilter" DockPanel.Dock="Right" Padding="7,3" Content="×" Visibility="Collapsed" Click="ClearClick" ToolTip="Очистить фильтр"/>
      <Grid>
       <TextBox x:Name="Filter" Background="Transparent" BorderThickness="0" FontSize="13" Padding="6,4"
-               ToolTip="Поиск по заголовку, автору, хешу, ветке или тегу" AutomationProperties.Name="Фильтр коммитов"
+               ToolTip="Поиск по сообщению, автору, хешу, дате, ветке или тегу" AutomationProperties.Name="Фильтр коммитов"
                TextChanged="FilterChanged" PreviewKeyDown="FilterKey"/>
       <TextBlock x:Name="Placeholder" Text="Фильтр коммитов" Style="{StaticResource Meta}" Margin="6,0" IsHitTestVisible="False"/>
      </Grid>

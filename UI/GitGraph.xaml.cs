@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Windows.Input;
 using System.Windows.Media;
 
 namespace VibeCoder;
@@ -55,8 +54,7 @@ internal partial class GitGraph : UserControl
     CancellationTokenSource? loading,details;
     GridLength? originalHistory;
     GridLength? hiddenDetails;
-    string filter="";
-    string? unfilteredSelection;
+
     internal GitTarget? Target {get;private set;}
     internal event Action? RefreshTree;
     internal event Action? TargetChanged;
@@ -78,13 +76,13 @@ internal partial class GitGraph : UserControl
             HashColumn.Visibility=ActualWidth>=410?Visibility.Visible:Visibility.Collapsed;
             Pair.Visibility=ActualWidth>=850?Visibility.Visible:Visibility.Collapsed;
             Pair.MaxWidth=Math.Clamp(ActualWidth-790,100,310);
-            Scope.MaxWidth=Math.Clamp(ActualWidth*.22,70,270);
+            Scope.MaxWidth=Math.Clamp(ActualWidth*.27,70,270);
             SearchBox.Width=Math.Clamp(ActualWidth*.23,104,300);
             Scope.Visibility=ActualWidth>=540?Visibility.Visible:Visibility.Collapsed;
             SyncBadge.MaxWidth=ActualWidth<640?0:450;
         };
         Loaded+=(_,_)=>Reload();
-        Unloaded+=(_,_)=>{Stop(ref loading);Stop(ref details);};
+        Unloaded+=(_,_)=>{Stop(ref loading);Stop(ref details);ResetSearch();};
     }
     static void Stop(ref CancellationTokenSource? source)
     {
@@ -111,7 +109,7 @@ internal partial class GitGraph : UserControl
     {
         Stop(ref loading);Stop(ref details);
         Target=target;
-        filter="";unfilteredSelection=null;Filter.Clear();
+        ResetSearch();filter="";Filter.Clear();
         Commits.SelectedIndex=-1;rows.Clear();
         Reload();
     }
@@ -119,56 +117,33 @@ internal partial class GitGraph : UserControl
     void MoreClick(object sender,RoutedEventArgs e)=>_=LoadHistory(true);
     void RefreshClick(object sender,RoutedEventArgs e){Reload();RefreshTree?.Invoke();}
 
-    void ClearClick(object sender,RoutedEventArgs e){Filter.Clear();Filter.Focus();}
-    void FilterKey(object sender,KeyEventArgs e)
-    {
-        if(e.Key==Key.Escape&&Filter.Text.Length!=0){Filter.Clear();e.Handled=true;}
-    }
-    void FilterChanged(object sender,TextChangedEventArgs e)
-    {
-        ClearFilter.Visibility=Filter.Text.Length>0?Visibility.Visible:Visibility.Collapsed;
-        Placeholder.Visibility=Filter.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
-        string value=Filter.Text.Trim();
-        if(value==filter)return;
-        if(filter.Length==0)unfilteredSelection=(Commits.SelectedItem as GitCommit)?.Hash;
-        filter=value;
-        if(IsLoaded)_=LoadHistory(false,true);
-    }
-
-    async Task LoadHistory(bool more,bool typing=false)
+    async Task LoadHistory(bool more)
     {
         var token=Start(ref loading);
-        var query=filter;
         var target=Target;
-        Scope.Text=Target?.Name??"Все коммиты";
-        Scope.ToolTip=Target?.Revision;
-        All.Visibility=Target==null?Visibility.Collapsed:Visibility.Visible;
         if(!more)
         {
-            if(!typing)
-            {
-                SyncBadge.Visibility=Visibility.Collapsed;
-                SyncBadge.DataContext=null;
-            }
+            ResetSearch();
+            SyncBadge.Visibility=Visibility.Collapsed;
+            SyncBadge.DataContext=null;
             Commits.SelectedIndex=-1;
+            Commits.ItemsSource=rows;
             rows.Clear();lanes=new();
             Enlarge(false);Details.Visibility=Visibility.Hidden;
         }
-        Notice.Text=more?"":query.Length==0?"Чтение истории…":"Поиск коммитов…";More.IsEnabled=false;
+        Notice.Text=more?"":"Чтение истории…";More.IsEnabled=false;
         try
         {
-            if(typing&&query.Length>0)await Task.Delay(180,token);
             var scope=await host.ResolveGitFolder(token);
             if(token.IsCancellationRequested)return;
             folder=scope;
-            if(host.RepositoryLabel!="")
-            {
-                Scope.Text=host.RepositoryLabel+"   /   "+(Target?.Name??"Все коммиты");
-                Scope.ToolTip=folder;
-            }
-            var skip=more&&rows.Count>0?rows[^1].Position+1:0;
-            var history=Task.Run(()=>GitHistory.Read(scope,target,skip,query,token),token);
-            if(!more&&(!typing||SyncBadge.DataContext==null))await Task.WhenAll(history,LoadTracking(token));
+            var prefix=host.RepositoryLabel;
+            Scope.Text=(prefix==""?"":prefix+"   /   ")+(target?.Name??"Все коммиты");
+            Scope.ToolTip=prefix==""?target?.Revision:folder;
+            All.Visibility=target==null?Visibility.Collapsed:Visibility.Visible;
+            var skip=rows.Count;
+            var history=Task.Run(()=>GitHistory.Read(scope,target,skip,token),token);
+            if(!more)await Task.WhenAll(history,LoadTracking(token));
             var page=await history;
             if(token.IsCancellationRequested)return;
             // Repeat one commit across pages to detect refs that moved while browsing.
@@ -177,21 +152,14 @@ internal partial class GitGraph : UserControl
                 if(page.Count==0||page[0].Hash!=rows[^1].Hash){Reload();return;}
                 page.RemoveAt(0);
             }
-            foreach(var row in page.Take(GitHistory.Batch))
+            foreach(var row in page.Take(GitHistory.Batch)){lanes.Add(row);rows.Add(row);}
+            hasMore=page.Count>GitHistory.Batch;
+            if(filter.Length!=0)ApplyFilter();
+            else
             {
-                if(query.Length==0)lanes.Add(row);
-                else row.Width=30; // Filtered neighbours need not have any ancestry in common.
-                rows.Add(row);
-            }
-            More.Visibility=page.Count>GitHistory.Batch?Visibility.Visible:Visibility.Collapsed;
-            Notice.Text=rows.Count!=0?"":query.Length>0?"Коммиты не найдены.":"В репозитории пока нет коммитов.";
-            if(!more&&rows.Count>0)
-            {
-                var previous=query.Length==0?rows.FirstOrDefault(c=>c.Hash==unfilteredSelection):null;
-                if(query.Length==0)unfilteredSelection=null;
-                var first=previous??(Target==null?rows.Take(10).FirstOrDefault(c=>c.IsHead)??rows[0]:rows[0]);
-                Commits.SelectedItem=first;
-                Commits.ScrollIntoView(first);
+                More.Visibility=hasMore?Visibility.Visible:Visibility.Collapsed;
+                Notice.Text=rows.Count==0?"В репозитории пока нет коммитов.":"";
+                if(!more&&rows.Count>0)SelectDefault();
             }
         }
         catch(Exception ex)
@@ -201,6 +169,12 @@ internal partial class GitGraph : UserControl
             if(!more)More.Visibility=Visibility.Collapsed;
         }
         finally{if(!token.IsCancellationRequested){More.IsEnabled=true;Stop(ref loading);}}
+    }
+    void SelectDefault()
+    {
+        var first=Target==null?rows.Take(10).FirstOrDefault(c=>c.IsHead)??rows[0]:rows[0];
+        Commits.SelectedItem=first;
+        Commits.ScrollIntoView(first);
     }
     async Task LoadTracking(CancellationToken token)
     {
@@ -263,7 +237,7 @@ internal partial class GitGraph : UserControl
         UpdateLayoutButtons();
     }
 
-    void CommitSelected(object sender,SelectionChangedEventArgs e)=>ReadSelection();
+    void CommitSelected(object sender,SelectionChangedEventArgs e){if(!switchingResults)ReadSelection();}
     async void ReadSelection()
     {
         Stop(ref details);

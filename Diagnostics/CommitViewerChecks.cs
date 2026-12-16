@@ -67,8 +67,22 @@ internal static partial class SelfTest
         var head=(GitCommit)graph.Commits.Items[0];
         Check(view.IsVisible&&graph.DetailRow.ActualHeight>0,"split graph is the default view");
         graph.Filter.Text="бессмысленный";
+        graph.Filter.Text="РАСЧЁТ ДОСТАВКИ";
+        Check(graph.Commits.Items.Count==1,"immediate case-insensitive phrase in subject");
+        await Expect(()=>view.Header?.Commit.Hash==parent.Hash,"details match the filtered commit");
         graph.Filter.Text="РАСЧЁТ vibecoder";
-        await Expect(()=>graph.Commits.Items.Count==1&&view.Header?.Commit.Hash==parent.Hash,"case insensitive live filtering by author and subject");
+        Check(graph.Commits.Items.Count==0,"do not join separate words from different columns");
+        graph.Filter.Text="VIBECODER test";
+        Check(graph.Commits.Items.Count==2,"author column");
+        graph.Filter.Text=parent.Date;
+        Check(graph.Commits.Items.Contains(graph.Commits.SelectedItem)&&graph.Commits.Items.Cast<GitCommit>().Any(c=>c.Hash==parent.Hash),
+            "displayed date and time");
+        graph.Filter.Text=parent.Date.Replace("  "," ");
+        Check(graph.Commits.Items.Cast<GitCommit>().Any(c=>c.Hash==parent.Hash),"date and time entered with a single space");
+        graph.Filter.Text="main";
+        Check(graph.Commits.Items.Count==1&&graph.Commits.SelectedItem is GitCommit {IsHead:true},"branch label");
+        graph.Filter.Text=head.Hash;
+        Check(graph.Commits.Items.Count==1,"paste a full hash");
         graph.Filter.Text="Ничего-нет-123";
         await Expect(()=>graph.Commits.Items.Count==0&&view.Header==null&&graph.Notice.Text.Contains("не найдены"),"empty result hides stale details");
         graph.Filter.Text=head.ShortHash;
