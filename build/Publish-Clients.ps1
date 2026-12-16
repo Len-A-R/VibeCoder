@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Windows','Linux','Android','iOS','All')][string]$Target='All',
+    [ValidateSet('Windows','Linux','Android','iOS','macOS','All')][string]$Target='All',
     [string]$Output='dist\0.9.0',
     [string]$AndroidSdk=$env:ANDROID_HOME,
     [string]$Jdk=$env:JAVA_HOME
@@ -37,9 +37,17 @@ try {
         $null=New-Item -ItemType Directory -Force -Path $out
         Copy-Item -LiteralPath 'src/VibeCoder.Android/bin/Release/net10.0-android/app.vibecoder.mobile-Signed.apk' -Destination (Join-Path $out 'VibeCoder-Android.apk') -Force
     }
+    if($Target -eq 'macOS' -or ($Target -eq 'All' -and $IsMacOS)){
+        $python=if($IsWindows){'python'}else{'python3'}
+        foreach($arch in 'arm64','x64'){
+            & $python build/apple-desktop.py $arch --out $out
+            if($LASTEXITCODE -ne 0){throw "Ошибка сборки macOS $arch"}
+        }
+    }
     if($Target -eq 'iOS' -or ($Target -eq 'All' -and $IsMacOS)){
         if(!$IsMacOS){throw 'Для нативной сборки iOS запустите этот шаг на Mac с Xcode.'}
-        Invoke-VibeDotNet @('build','src/VibeCoder.iOS','-c','Debug','-r','iossimulator-arm64')
+        & bash build/apple.sh simulator
+        if($LASTEXITCODE -ne 0){throw "Ошибка сборки iOS"}
     }
 }
 finally {Pop-Location}
