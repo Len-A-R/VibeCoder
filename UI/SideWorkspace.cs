@@ -167,7 +167,7 @@ internal sealed class SideWorkspace : DockPanel
     internal void Close(SideTab tab)
     {
         if(!owner.SideTabs.Contains(tab)||tab.Closed)return;
-        if(tab.Kind==SideKind.Terminal&&views.GetValueOrDefault(tab) is TerminalPane {Running:true}&&
+        if(tab.Kind==SideKind.Terminal&&host.TerminalRunning(tab)&&
             MessageBox.Show(Window.GetWindow(this),"Завершить сеанс PowerShell и его работающие команды?",
                 "Закрыть терминал",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         var open=owner.SideTabs.Where(t=>!t.Closed).ToList();
@@ -180,7 +180,7 @@ internal sealed class SideWorkspace : DockPanel
         if(open.Count==0)NewTab();
         else if(tab==Current)Select(open[Math.Min(position,open.Count-1)]);
         else RefreshHeaders();
-        foreach(var blank in views.Keys.Where(t=>t.Kind==SideKind.Start).ToList())
+        foreach(var blank in views.Keys.Where(t=>tab.Closed&&t.Kind==SideKind.Start).ToList())
         {
             if(views[blank] is not SideStart start||start.Query.Text!="")continue;
             DropView(blank);

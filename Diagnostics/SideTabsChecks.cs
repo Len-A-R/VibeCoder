@@ -62,12 +62,18 @@ internal static partial class SelfTest
         {
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancel);
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
-            using var client=await listener.AcceptTcpClientAsync(timeout.Token);
-            var connection=client.GetStream();
-            using var reader=new StreamReader(connection,Encoding.ASCII,leaveOpen:true);
-            while(await reader.ReadLineAsync(timeout.Token) is {Length:>0}){}
-            const string page="<html><title>Local test</title><body>Browser OK</body></html>";
-            await connection.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: "+page.Length+"\r\nConnection: close\r\n\r\n"+page),timeout.Token);
+            while(true)
+            {
+                using var client=await listener.AcceptTcpClientAsync(timeout.Token);
+                var connection=client.GetStream();
+                using var reader=new StreamReader(connection,Encoding.ASCII,leaveOpen:true);
+                if(await reader.ReadLineAsync(timeout.Token) is not {} request)continue;
+                if(!request.StartsWith("GET / "))continue;
+                while(await reader.ReadLineAsync(timeout.Token) is {Length:>0}){}
+                const string page="<html><title>Local test</title><body>Browser OK</body></html>";
+                await connection.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: "+page.Length+"\r\nConnection: close\r\n\r\n"+page),timeout.Token);
+                return;
+            }
         }
         var response=Respond();
         Press(work.AddButton);await Layout();
@@ -75,8 +81,17 @@ internal static partial class SelfTest
         start.Query.Text="http://127.0.0.1:"+port+"/";
         start.Query.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(w),0,Key.Enter)
             {RoutedEvent=Keyboard.PreviewKeyDownEvent});
-        await WaitForRepo(()=>work.ActiveView is SideBrowser browser&&browser.Web?.DocumentTitle=="Local test",
-            "Enter opens local page inside selected tab",cancel);
+        try
+        {
+            await WaitForRepo(()=>work.ActiveView is SideBrowser browser&&browser.Web?.DocumentTitle=="Local test",
+                "Enter opens local page inside selected tab",cancel);
+        }
+        catch
+        {
+            var view=work.ActiveView as SideBrowser;
+            throw new InvalidOperationException($"Browser check {work.ActiveView?.GetType().Name} / {view?.Web?.Source} / {response.Status} / "+
+                (view==null?"":string.Join(" ",Descendants<TextBlock>(view).Select(t=>t.Text))));
+        }
         await response;listener.Stop();
         var web=(SideBrowser)work.ActiveView!;
         Check(web.Web is {} core&&!core.Settings.IsWebMessageEnabled&&!core.Settings.AreHostObjectsAllowed,
@@ -103,6 +118,19 @@ internal static partial class SelfTest
         Check(work.Current==first&&!first.Closed,"reopen a closed chat with draft");
         work.Select(shellTab);Press(work.HideButton);await Layout();Press(pane.SideButton);await Layout();
         Check(work.ActiveView==terminal&&terminal.Running,"hide and reopen preserves running terminal");
+        work.ToggleMaximize();await Layout();
+        Check(work.ActualWidth>=pane.ActualWidth-5&&terminal.Running,"expand active terminal to full tab");
+        work.ToggleMaximize();await Layout();
+        var foreign=Directory.CreateDirectory(Path.Combine(App.DataDir,"Other workspace")).FullName;
+        w.Switch(foreign);await Layout();
+        Check(w.Pref.Folder==foreign&&terminal.Running&&!terminal.IsVisible,"running terminal detached from old layout");
+        w.Switch(folder);w.Open(parent);await Layout();
+        pane=(ChatPane)w.Dock.ActiveContent;work=pane.Workspace!;
+        Check(work.ActiveView==terminal&&terminal.Running&&terminal.IsVisible,"project switch preserves terminal ownership and process");
+        work.Select(urlTab);await Layout();
+        Check(work.ActiveView==web&&web.Web?.DocumentTitle=="Local test","browser returns with the same page after project switch");
+        Check(w.TerminalRunning(shellTab),"inactive running terminal remains protected on tab close");
+        work.Select(shellTab);
         terminal.Send("exit\r");
         await WaitForRepo(()=>!terminal.Running,"shell finished before close",cancel);
         work.Close(shellTab);work.Close(urlTab);work.Close(fileTab);work.Select(second);

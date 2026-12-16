@@ -105,6 +105,7 @@ public partial class MainWindow
         if(view.Parent is Panel old)old.Children.Remove(view);
         return view;
     }
+    internal bool TerminalRunning(SideTab tab)=>session.SideViews.GetValueOrDefault(tab.Id) is TerminalPane {Running:true};
     internal void EndSide(SideTab tab)
     {
         if(session.SideViews.Remove(tab.Id,out var view)&&view is IDisposable disposable)disposable.Dispose();
