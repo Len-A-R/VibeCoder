@@ -143,6 +143,7 @@ public partial class MainWindow
         JiraButton.Visibility=cat=="jira"?Visibility.Visible:Visibility.Collapsed;
         ImportButton.Visibility=cat=="chats"?Visibility.Visible:Visibility.Collapsed;
         LibraryButton.Visibility=cat=="notes"?Visibility.Visible:Visibility.Collapsed;
+        GitOptionsButton.Visibility=cat=="git"?Visibility.Visible:Visibility.Collapsed;
         GitButton.Visibility=cat=="git"?Visibility.Visible:Visibility.Collapsed;
         GitButton.Content="Локальные изменения";
         GitButton.ToolTip="Показать изменения во всём репозитории";

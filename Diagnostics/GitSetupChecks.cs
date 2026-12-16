@@ -66,6 +66,48 @@ internal static partial class SelfTest
             Check((await GitRead(sub,cancel,"config","--get","user.name")).Trim()=="Local Author"&&
                 (await GitRead(copy,cancel,"config","--get","user.name")).Trim()=="Test User"&&
                 !(await Git("config","--local","--list")).Contains("local@example.test"),"per-repository user isolated without writing git config");
+            var project=Directory.CreateDirectory(Path.Combine(App.DataDir,"Git workspace")).FullName;
+            w.Switch(project);w.SelectCategory("git",false);
+            await WaitForRepo(()=>w.GitOptionsButton.IsVisible&&w.GitTree.Items.OfType<Button>().Count()==2,
+                "repository actions visible in empty project",cancel);
+            await Capture(w,"git-create-empty");
+            Check(w.ProjectMenu().Items.OfType<MenuItem>().Any(item=>item.Header.ToString()!.Contains("Клонировать")),
+                "clone is available in projects menu");
+            async Task Create(bool clone,string target)
+            {
+                var dialog=new GitCreateWindow(w,clone){WindowStartupLocation=WindowStartupLocation.Manual,Left=-12000,Top=-12000};
+                var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(12)};
+                timer.Tick+=(_,_)=>dialog.Close();
+                var run=w.Dispatcher.InvokeAsync(async ()=>{
+                    if(clone)
+                    {
+                        dialog.Source.Text=repo;
+                        Check(dialog.Folder.Text==Path.Combine(project,Path.GetFileName(repo)),"clone suggests folder from source");
+                        dialog.Account.SelectedIndex=2;
+                    }
+                    dialog.Folder.Text=target;
+                    await Capture(dialog,clone?"git-clone":"git-init");
+                    dialog.Submit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                },System.Windows.Threading.DispatcherPriority.ApplicationIdle).Task.Unwrap();
+                timer.Start();
+                try
+                {
+                    var completed=dialog.ShowDialog();
+                    await run;
+                    Check(completed==true&&dialog.Destination==target,"repository dialog completed: "+clone);
+                }
+                finally{timer.Stop();}
+                await w.OpenCreatedRepository(target,false);
+                await WaitForRepo(()=>w.CurrentRepository?.Root==target&&w.GitToolbar.IsEnabled&&w.Pref.Folder==project,
+                    "new nested repository selected without changing project",cancel);
+            }
+            await Create(false,Path.Combine(project,"Empty"));
+            await Create(true,Path.Combine(project,"Copy"));
+            Check(w.Repositories.Count==2&&GitConfig.Current.Repositories[GitConfig.RootKey(w.GitScope)].Account==account.Id,
+                "clone remembers profile for the new worktree");
+            await w.OpenCreatedRepository(copy,true);
+            await WaitForRepo(()=>w.Pref.Folder==copy&&w.CurrentRepository?.Root==copy&&w.Dock.ActiveContent is GitGraph,
+                "open cloned repository as a separate project",cancel);
             if(Environment.GetEnvironmentVariable("VIBECODER_TEST_TOOL") is {} python)
             {
                 var probe=Path.Combine(App.DataDir,"probe.py");

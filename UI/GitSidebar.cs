@@ -104,8 +104,16 @@ public partial class MainWindow
 
     void GitHint(string text)
     {
-        var hint=Text(text,13,"Muted");hint.Margin=new Thickness(9,8,7,8);
+        var hint=Text(text,13,"Muted");hint.Margin=new Thickness(4,8,4,8);
+        hint.MaxWidth=Math.Max(132,GitTree.ActualWidth-45);
         GitTree.Items.Add(hint);
+        if(CurrentRepository==null&&catalogTask?.IsCompletedSuccessfully==true&&gitStatus==null&&text!="Поиск репозиториев…")
+        {
+            var init=Btn("Создать репозиторий…",()=>CreateRepository(false),"Tile");
+            init.Margin=new Thickness(0,0,0,5);
+            GitTree.Items.Add(init);
+            GitTree.Items.Add(Btn("Клонировать…",()=>CreateRepository(true),"Tile"));
+        }
     }
 
     TreeViewItem GitNode(ItemCollection items,string name,string icon,object key,Action? action=null,

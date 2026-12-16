@@ -65,6 +65,7 @@ public partial class MainWindow
         if(menu.Items.Count>0)menu.Items.Add(new Separator());
         var add=new MenuItem{Header="Открыть папку…",InputGestureText="Ctrl+Shift+O",Icon=ProjectSymbol("\uE710")};
         add.Click+=AddProject;menu.Items.Add(add);
+        AddRepositoryCommands(menu);
         return menu;
     }
 

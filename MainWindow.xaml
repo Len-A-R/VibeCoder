@@ -210,6 +210,8 @@
    <Border x:Name="SidebarBody" Grid.Column="1" CornerRadius="14" Background="{DynamicResource Top}" Padding="11,11,11,9">
     <DockPanel>
      <DockPanel DockPanel.Dock="Top" Margin="9,1,0,9">
+      <Button x:Name="GitOptionsButton" DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" Content="&#xE712;" FontSize="15" Padding="7,6"
+              Click="GitOptionsClick" Visibility="Collapsed" ToolTip="Репозиторий и настройки Git" AutomationProperties.Name="Меню Git"/>
       <Button x:Name="CategoryAction" DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" FontSize="15" Padding="9,7" Click="CategoryCommand"/>
       <Button x:Name="ChatGroupsButton" DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" FontSize="13" Padding="6,7"
               Click="ToggleChatGroups" Visibility="Collapsed" Foreground="{DynamicResource Muted}"/>
@@ -283,6 +285,10 @@
     <Image Source="Assets/vibe.png" Width="54" Height="54" RenderOptions.BitmapScalingMode="HighQuality"/>
     <TextBlock Text="Выберите проект" HorizontalAlignment="Center" FontSize="22" FontWeight="SemiBold" Margin="0,14"/>
     <Button Style="{StaticResource Solid}" Click="AddProject" Content="Открыть папку…" HorizontalAlignment="Center" Margin="0,0,0,16"/>
+    <WrapPanel HorizontalAlignment="Center" Margin="0,0,0,12">
+     <Button Content="Создать репозиторий…" Click="InitializeGitClick"/>
+     <Button Content="Клонировать…" Click="CloneGitClick"/>
+    </WrapPanel>
     <StackPanel x:Name="RecentProjects"/>
    </StackPanel>
   </Grid>
