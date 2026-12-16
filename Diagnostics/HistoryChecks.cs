@@ -146,10 +146,15 @@ internal static partial class SelfTest
 
         w.SelectCategory("files",false);await Layout();
         TreeViewItem Find(string path)=>w.ExplorerTree.Items.OfType<TreeViewItem>().First(x=>(string)x.Tag==path);
+        Check(w.ExplorerLocation.IsVisible&&w.ExplorerPath.Text==root,"project root visible above explorer");
         var projectSource=Find(src);
         Check(w.ExplorerTree.Items.Count==4&&projectSource.Items.Count==1&&projectSource.Items[0] is string,"lazy project explorer");
         projectSource.IsExpanded=true;await Layout();
         Check(projectSource.Items.Count==2&&(string)((TreeViewItem)projectSource.Items[0]).Tag==nested,"folders precede files");
+        projectSource.IsSelected=true;
+        Check(w.ExplorerPath.Text==src&&w.ExplorerFolder.Text=="src","selected directory shown in explorer");
+        ((TreeViewItem)projectSource.Items[1]).IsSelected=true;
+        Check(w.ExplorerPath.Text==src,"file selection shows parent folder");
         w.OpenFile(code);await Layout(160);
         Check(w.CurrentPage?.FilePath==code&&Descendants<MarkdownView>(w).Where(x=>x.IsVisible).Any(v=>
             new System.Windows.Documents.TextRange(v.Document.ContentStart,v.Document.ContentEnd).Text.Contains("Проверка кодировки")),"open Delphi text in CP1251");
@@ -158,10 +163,12 @@ internal static partial class SelfTest
         Check(w.Pages.Count(x=>x.FilePath==code)==1,"one tab per project file");
         w.Search.Text="editor.cs";await Layout(550);
         Check(w.ExplorerTree.Items.Count==1&&((TreeViewItem)w.ExplorerTree.Items[0]).Tag as string==Path.Combine(nested,"Editor.cs"),"recursive filename search");
+        ((TreeViewItem)w.ExplorerTree.Items[0]).IsSelected=true;
+        Check(w.ExplorerPath.Text==nested,"search result shows its real folder");
         w.Search.Clear();await Layout();
         Check(Find(src).IsExpanded,"restore expanded folders after search");
         w.Switch(other);w.SelectCategory("files",false);await Layout();
-        Check(w.ExplorerTree.Items.OfType<TreeViewItem>().Count()==0,"explorer changes roots with project");
+        Check(w.ExplorerTree.Items.OfType<TreeViewItem>().Count()==0&&w.ExplorerPath.Text==other,"explorer changes roots with project");
         w.Switch(root);await Layout();
         Check(Find(src).IsExpanded,"expanded state per project");
     }

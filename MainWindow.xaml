@@ -227,6 +227,24 @@
               Click="ToggleChatGroups" Visibility="Collapsed" Foreground="{DynamicResource Muted}"/>
       <TextBlock x:Name="ListTitle" FontWeight="SemiBold" FontSize="18" Foreground="{DynamicResource Ink}" TextTrimming="CharacterEllipsis"/>
      </DockPanel>
+     <Border x:Name="ExplorerLocation" DockPanel.Dock="Top" Visibility="Collapsed" Margin="2,0,2,9"
+             Background="{DynamicResource Paper}" CornerRadius="9" Padding="10,7,5,7">
+      <DockPanel>
+       <Button DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" Content="&#xE8C8;" Padding="6,5" Margin="4,0,0,0"
+               VerticalAlignment="Center" Click="CopyExplorerPath" ToolTip="Скопировать путь к папке" AutomationProperties.Name="Скопировать путь к папке"/>
+       <StackPanel>
+        <DockPanel>
+         <Image x:Name="ExplorerFolderIcon" Width="16" Height="16" Margin="0,0,7,0"/>
+         <TextBlock x:Name="ExplorerFolder" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" FontSize="13"
+                    TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+        </DockPanel>
+        <ScrollViewer MaxHeight="68" Margin="0,3,0,0" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+         <TextBlock x:Name="ExplorerPath" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" FontSize="12"
+                    AutomationProperties.Name="Текущая папка"/>
+        </ScrollViewer>
+       </StackPanel>
+      </DockPanel>
+     </Border>
      <Button x:Name="RepositoryButton" DockPanel.Dock="Top" Visibility="Collapsed" Margin="2,0,2,7" Padding="10,8"
              Background="{DynamicResource Paper}" BorderBrush="{DynamicResource Edge}" Click="OpenRepositoryPicker" HorizontalContentAlignment="Stretch">
       <DockPanel>
@@ -280,7 +298,7 @@
      </StackPanel>
      <Grid>
       <ScrollViewer x:Name="ListScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="Navigation"/></ScrollViewer>
-      <TreeView x:Name="ExplorerTree" Visibility="Collapsed" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource Ink}"
+      <TreeView x:Name="ExplorerTree" SelectedItemChanged="ExplorerSelection" Visibility="Collapsed" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource Ink}"
                 ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto" FontSize="13" Padding="0,2"/>
       <TreeView x:Name="GitTree" Visibility="Collapsed" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource Ink}"
                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Дерево Git"/>

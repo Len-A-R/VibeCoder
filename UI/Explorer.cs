@@ -14,6 +14,22 @@ public partial class MainWindow
     readonly HashSet<string> expandedFolders=new(StringComparer.OrdinalIgnoreCase);
     readonly System.Windows.Threading.DispatcherTimer treeDelay=new(){Interval=TimeSpan.FromMilliseconds(500)};
 
+    void ShowLocation(string folder)
+    {
+        ExplorerFolderIcon.Source=TabIcon("directory");
+        ExplorerFolder.Text=FolderLabel(folder);
+        ExplorerLocation.ToolTip=ExplorerPath.Text=folder;
+    }
+    void ExplorerSelection(object sender,RoutedPropertyChangedEventArgs<object> e)
+    {
+        if(treeRoot==null||e.NewValue is not TreeViewItem {Tag:string path} node)return;
+        ShowLocation(node.HasItems?path:Path.GetDirectoryName(path)??treeRoot);
+    }
+    void CopyExplorerPath(object sender,RoutedEventArgs e)
+    {
+        try{Clipboard.SetText(ExplorerPath.Text);Info("Путь к папке скопирован");}
+        catch(System.Runtime.InteropServices.COMException){Info("Буфер обмена занят. Повторите копирование.");}
+    }
     void StopExplorer()
     {
         if(treeRoot==null)return;
@@ -52,6 +68,7 @@ public partial class MainWindow
     internal void RefreshExplorer(){treeSearch=null;ShowExplorer(Search.Text.Trim());}
     void CollapseExplorer(object s,RoutedEventArgs e)
     {
+        ShowLocation(Pref.Folder);
         expandedFolders.Clear();Db.Set(TreeKey,"[]");Search.Clear();RefreshExplorer();
     }
     internal static IEnumerable<FileSystemInfo> ChildrenOf(string path)
@@ -95,6 +112,7 @@ public partial class MainWindow
                 foreach(var path in JsonSerializer.Deserialize<string[]>(saved)??[])expandedFolders.Add(path);
             WatchFolder(folder);
         }
+        if(changed||treeSearch!=null&&term!=treeSearch||!Directory.Exists(ExplorerPath.Text))ShowLocation(folder);
         treeSearch=term;
         treeTask?.Cancel();treeTask?.Dispose();
         treeTask=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
@@ -155,11 +173,13 @@ public partial class MainWindow
             node.Expanded+=(_,e)=>{
                 if(e.OriginalSource!=node)return;
                 icon.Source=TabIcon("directory");FillNodes(node.Items,path);
+                if(node.IsLoaded)ShowLocation(path);
                 if(!match&&expandedFolders.Add(path))Db.Set(TreeKey,JsonSerializer.Serialize(expandedFolders));
             };
             node.Collapsed+=(_,e)=>{
                 if(e.OriginalSource!=node)return;
                 icon.Source=TabIcon("folder");
+                if(node.IsLoaded)ShowLocation(path);
                 if(!match&&expandedFolders.Remove(path))Db.Set(TreeKey,JsonSerializer.Serialize(expandedFolders));
             };
             if(!match&&expandedFolders.Contains(path))node.IsExpanded=true;
@@ -171,6 +191,7 @@ public partial class MainWindow
         }
         row.MouseLeftButtonDown+=(_,e)=>{
             e.Handled=true;node.IsSelected=true;node.Focus();
+            ShowLocation(folder?path:Path.GetDirectoryName(path)??Pref.Folder);
             if(e.ClickCount==1)ActivateNode();
         };
         node.KeyDown+=(_,e)=>{if(e.Key==Key.Enter&&node.IsSelected){e.Handled=true;ActivateNode();}};

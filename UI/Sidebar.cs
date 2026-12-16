@@ -128,7 +128,7 @@ public partial class MainWindow
         JiraBar.Visibility=cat=="jira"?Visibility.Visible:Visibility.Collapsed;
         HistoryBar.Visibility=cat=="chats"?Visibility.Visible:Visibility.Collapsed;
         BackToChats.Visibility=ChatGroupsButton.Visibility=cat=="chats"&&allHistory?Visibility.Visible:Visibility.Collapsed;
-        ExplorerTree.Visibility=cat=="files"?Visibility.Visible:Visibility.Collapsed;
+        ExplorerLocation.Visibility=ExplorerTree.Visibility=cat=="files"?Visibility.Visible:Visibility.Collapsed;
         CollapseFiles.Visibility=cat=="files"?Visibility.Visible:Visibility.Collapsed;
         GitTree.Visibility=cat=="git"?Visibility.Visible:Visibility.Collapsed;
         GitToolbar.Visibility=GitTree.Visibility;
