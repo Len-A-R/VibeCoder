@@ -46,7 +46,12 @@ internal static partial class SelfTest
         object Meta(string id,string source,string cwd)=>new {type="session_meta",payload=new {id,cwd,source}};
         object Turn(int n,string kind,string text)=>new{timestamp=DateTime.UnixEpoch.AddDays(n),type="event_msg",payload=new
             {type="item_completed",item=new{type=kind,id="id"+n,content=new[]{new {type="text",text}}}}};
-        var msg=Turn(1,"UserMessage","Сделай поиск по проекту");
+        var image=Path.Combine(root,"docs","проект.png");
+        File.Copy(Path.Combine(Out,"start.png"),image,true);
+        var encoded=Convert.ToBase64String(File.ReadAllBytes(image));
+        var msg=new{timestamp=DateTime.UnixEpoch.AddDays(1),type="event_msg",payload=new
+            {type="item_completed",item=new{type="UserMessage",id="id1",content=new object[]{
+                new{type="text",text="Сделай поиск по проекту"},new{type="localImage",path=image}}}}};
         Write(".codex/session_index.jsonl",new{id=codex,thread_name="Поиск по проекту"});
         Write(".codex/sessions/2026/12/14/rollout-1.jsonl.zst",Meta(codex,"vscode",root),msg,Turn(2,"AgentMessage","Проверяю проект"));
         Write(".codex/sessions/2026/12/15/rollout-2.jsonl",Meta(codex,"vscode",root),msg,
@@ -55,23 +60,31 @@ internal static partial class SelfTest
         Write(".codex/sessions/rollout-bot.jsonl",Meta("bot","exec",root),msg);
         Write(".codex/archived_sessions/rollout-past.jsonl",Meta("past","cli",Path.Combine(root,"missing")),msg);
         Write($".claude/projects/example/{claude}.jsonl",
-            new{type="user",cwd=other,sessionId=claude,message=new {content="Проверить фильтры"}},
+            new{type="user",cwd=other,sessionId=claude,message=new {content=new object[]{
+                new{type="text",text="Проверить фильтры"},new{type="image",source=new{type="base64",media_type="image/png",data=encoded}}}}},
             new{type="assistant",cwd=other,sessionId=claude,message=new {content=new[]{new {type="thinking",text="private"},new {type="text",text="Проверено"}}}},
             new{type="user",isSidechain=true,message=new {content="private"}},new{type="ai-title",aiTitle="Проверка фильтров"});
         Write(".kimi-code/sessions/wd_code/kimi/state.json",new{id="kimi",cwd=root,title="Проверка экспорта"});
         Write(".kimi-code/sessions/wd_code/kimi/agents/main/wire.jsonl",
-            new{type="turn.prompt",origin=new{kind="user"},input=new[]{new{type="text",text="Проверь экспорт"}}},
+            new{type="turn.prompt",origin=new{kind="user"},input=new object[]{new{type="text",text="Проверь экспорт"},
+                new{type="image_url",image_url=new{url="data:image/png;base64,"+encoded}},new{type="localImage",path=image}}},
             new{type="context.append_loop_event",@event=new{type="content.part",part=new{type="think",think="private"}}},
             new{type="context.append_loop_event",@event=new{type="content.part",part=new{type="text",text="Готово"}}});
         Write(".kimi-code/sessions/wd_code/empty/state.json",new{id="empty",cwd=root});
         var report=LocalHistory.Scan(dir,[],CancellationToken.None);
         Check(report.Chats.Count==4&&report.Empty==1&&report.Errors==0,"three agents, archive, empty and service sessions");
         var imported=report.Chats.Single(x=>x.Session==codex);
+        Check(imported.History.First().ImportedPictures?.Single().Location==image&&
+            report.Chats.Single(x=>x.Session=="kimi").History.First().ImportedPictures?.Length==2&&
+            report.Chats.Single(x=>x.Session==claude).History.First().ImportedPictures?.Single().Picture==true,
+            "import local and embedded image attachments from all agents");
         Check(imported.Title=="Поиск по проекту"&&imported.History.Count==3&&imported.History.Last().Text=="Готово","compressed Codex files merged without repeats");
         Check(report.Chats.Where(x=>x.Agent!="Codex").All(x=>x.History.Count==2)&&report.Chats.All(x=>x.History.All(m=>m.Text!="private")),"only conversational text included");
         Check(report.Chats.Single(x=>x.Session==claude).Folder==other&&report.Chats.Single(x=>x.Archived).ReadOnlyHistory,"folder binding and read-only archives");
         w.Switch(root);
         Check(w.MergeHistory(report.Chats)==4&&w.MergeHistory(report.Chats)==0,"idempotent import");
+        var importedEntry=w.Db.Load().Single(p=>p.Id==imported.Id).History.First();
+        Check(ChatPicture.Parts(importedEntry,"Codex",root).Files.Single().Location==image,"imported picture survives storage");
         var again=LocalHistory.Scan(dir,report.Chats.Select(x=>x.Agent+"/"+x.Session),CancellationToken.None);
         Check(again.Chats.Count==0&&again.Existing==4,"skip known source sessions");
         Check(w.Db.Search("фильтры").Contains(report.Chats.Single(x=>x.Session==claude).Id)&&w.Pref.Projects.Contains(other),"imported text indexed and projects registered");

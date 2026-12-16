@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace VibeCoder;
@@ -59,7 +60,12 @@ public sealed class Codex : IAgent
         foreach(var turn in r["thread"].Items("turns"))
         foreach(var item in turn.Items("items"))
         {
-            if(item.Str("type")=="userMessage")d.Add("Вы",string.Join("\n",item.Items("content").Select(x=>x.Str("text"))));
+            if(item.Str("type")=="userMessage")
+            {
+                var (text,images)=LocalHistory.ParseContent(JsonSerializer.SerializeToElement(item?["content"]),d.Folder);
+                d.History.Add(new Entry("Вы",text==""&&images.Count>0?"[Изображение]":text,DateTime.Now)
+                    {ImportedPictures=images.Count>0?images.ToArray():null});
+            }
             if(item.Str("type")=="agentMessage")d.Add(d.Agent,item.Str("text"));
             if(item.Str("type")=="imageGeneration")Results.Block(d,item);
             if(item.Str("type")=="mcpToolCall")foreach(var block in item?["result"].Items("content")??[])Results.Block(d,block);

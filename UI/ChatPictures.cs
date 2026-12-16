@@ -15,6 +15,11 @@ internal sealed record ChatPicture(int Index,ResultFile File)
         if(entry.Role==agent||user&&text.Contains("!["))
             (text,files)=Results.Extract(text,folder,user);
         if(entry.File is {} file)files.Insert(0,file);
+        if(entry.ImportedPictures is {Length:>0} pictures)
+        {
+            files.InsertRange(0,pictures);
+            if(text=="[Изображение]")text="";
+        }
         return (text,files);
     }
 
@@ -27,7 +32,7 @@ internal sealed record ChatPicture(int Index,ResultFile File)
             cancel.ThrowIfCancellationRequested();
             var entry=history[i];
             if(entry.Role=="Вы")displayed.Clear();
-            if(entry.File==null&&!entry.Text.Contains('.')&&!entry.Text.Contains("data:image/"))continue;
+            if(entry.File==null&&entry.ImportedPictures==null&&!entry.Text.Contains('.')&&!entry.Text.Contains("data:image/"))continue;
             foreach(var file in Parts(entry,agent,folder).Files)
                 if(file.Picture&&displayed.Add(file.Location))images.Add(new(i,file));
         }

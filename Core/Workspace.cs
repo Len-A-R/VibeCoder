@@ -7,7 +7,11 @@ namespace VibeCoder;
 public enum Kind { Chat, Note, Issue, Monitor, Guide, Library, Git, Result, ProjectFile, GitGraph }
 public enum AgentAccess { ReadOnly, Ask, AutoReview, Full }
 [Flags] public enum SignalChannels { Off=0, Sound=1, Windows=2 }
-public sealed record Entry(string Role, string Text, DateTime At, bool ExcludeFromApi=false,ResultFile? File=null);
+public sealed record Entry(string Role, string Text, DateTime At, bool ExcludeFromApi=false,ResultFile? File=null)
+{
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public ResultFile[]? ImportedPictures {get;init;}
+}
 public sealed record ModelInfo(string Id, string Name, string[] Efforts, string Default)
 {
     public override string ToString() => Name;

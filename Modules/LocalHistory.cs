@@ -21,10 +21,16 @@ public static class LocalHistory
         public bool Archived;
         public List<(Entry Line,string Id)> Entries=[];
         public int BadLines;
-        public void Add(string role,string text,DateTime at,string id="")
+        public void Add(string role,string text,DateTime at,string id="",List<ResultFile>? pictures=null)
         {
+            if(pictures?.Count>0&&string.IsNullOrWhiteSpace(text))text="[Изображение]";
             if(string.IsNullOrWhiteSpace(text))return;
-            Entries.Add((new Entry(role,text,at),id));
+            Entries.Add((new Entry(role,text,at){ImportedPictures=pictures?.Count>0?pictures.ToArray():null},id));
+        }
+        public void AddContent(string role,JsonElement content,DateTime at,string id)
+        {
+            var message=ParseContent(content,Folder);
+            Add(role,message.Text,at,id,message.Images);
         }
     }
 
@@ -41,18 +47,40 @@ public static class LocalHistory
             DateTimeStyles.AssumeUniversal,out var stamp))return stamp.LocalDateTime;
         return fallback;
     }
-    static string TextOnly(JsonElement content)
+    static bool ImagePart(JsonElement part,string folder,List<ResultFile> pictures)
     {
-        if(content.ValueKind==JsonValueKind.String)return content.GetString()??"";
-        if(content.ValueKind!=JsonValueKind.Array)return "";
+        var source=part.Child("source");
+        if(source.ValueKind!=JsonValueKind.Object)source=part;
+        var data=source.Field("data");
+        var mime=source.Field("media_type");
+        if(mime=="")mime=source.Field("mimeType");
+        var path=part.ValueKind==JsonValueKind.String?part.GetString()??"":source.Field("path");
+        if(path=="")path=source.Field("url");
+        if(path=="")path=source.Field("image_url");
+        if(path=="")path=source.Child("image_url").Field("url");
+        ResultFile? file=null;
+        if(data!=""&&mime.StartsWith("image/",StringComparison.OrdinalIgnoreCase))file=Results.Binary(mime,data);
+        else if(path.StartsWith("data:image/",StringComparison.OrdinalIgnoreCase))file=Results.FromDataUri(path);
+        else if(path.Length is >0 and <32768&&Path.IsPathFullyQualified(folder))file=Results.Local(path,folder);
+        if(file?.Picture!=true)return false;
+        if(!pictures.Any(p=>p.Location.Equals(file.Location,StringComparison.OrdinalIgnoreCase)))pictures.Add(file);
+        return true;
+    }
+
+    internal static (string Text,List<ResultFile> Images) ParseContent(JsonElement content,string folder)
+    {
+        if(content.ValueKind==JsonValueKind.String)return (content.GetString()??"",[]);
+        if(content.ValueKind!=JsonValueKind.Array)return ("",[]);
+        List<ResultFile> pictures=[];
         var text=new StringBuilder();
         foreach(var part in content.EnumerateArray())
         {
             var kind=part.Field("type");
             if(kind is "text" or "Text" or "input_text" or "output_text")text.Append(part.Field("text"));
-            else if(kind is "image" or "input_image" or "localImage" or "image_url")text.Append("[Изображение]");
+            else if(kind is "image" or "input_image" or "localImage" or "image_url" or "local_image" or "Image")
+                if(!ImagePart(part,folder,pictures))text.Append("[Изображение]");
         }
-        return text.ToString();
+        return (text.ToString(),pictures);
     }
 
     public static string Normalize(string folder)
@@ -173,9 +201,17 @@ public static class LocalHistory
                     var item=p.Child("item");
                     var user=item.Field("type")=="UserMessage";
                     if(user||item.Field("type")=="AgentMessage"&&item.Field("phase")!="analysis")
-                        data.Add(user?"Вы":"Codex",TextOnly(item.Child("content")),at,item.Field("id"));
+                        data.AddContent(user?"Вы":"Codex",item.Child("content"),at,item.Field("id"));
                     break;
-                case "user_message":data.Add("Вы",p.Field("message"),at);break;
+                case "user_message":
+                    List<ResultFile> pictures=[];
+                    foreach(var name in new[]{"images","local_images"})
+                    {
+                        var array=p.Child(name);
+                        if(array.ValueKind==JsonValueKind.Array)
+                            foreach(var picture in array.EnumerateArray())ImagePart(picture,data.Folder,pictures);
+                    }
+                    data.Add("Вы",p.Field("message"),at,pictures:pictures);break;
                 case "agent_message":data.Add("Codex",p.Field("message"),at);break;
                 case "thread_rolled_back":
                     if(p.Child("num_turns").ValueKind==JsonValueKind.Number&&p.Child("num_turns").TryGetInt32(out int count))
@@ -205,11 +241,11 @@ public static class LocalHistory
             if(type=="ai-title")data.Title=r.Field("aiTitle");
             if(type is not ("user" or "assistant"))return true;
             if(data.Folder==""&&r.Field("cwd")!="")data.Folder=Normalize(r.Field("cwd"));
-            var body=TextOnly(r.Child("message").Child("content"));
+            var (body,images)=ParseContent(r.Child("message").Child("content"),data.Folder);
             if(body.StartsWith("<local-command-")||body.StartsWith("<system-reminder>")||body.StartsWith("<task-notification>"))return true;
             if(type=="user"&&body.StartsWith("<command-name>")&&body.IndexOf("</command-name>",StringComparison.Ordinal) is var end&&end>14)
                 body=body[14..end];
-            data.Add(type=="user"?"Вы":"Claude",body,Time(r.Child("timestamp"),modified),r.Field("uuid"));
+            data.Add(type=="user"?"Вы":"Claude",body,Time(r.Child("timestamp"),modified),r.Field("uuid"),images);
             return true;
         },cancel);
         if(custom!="")data.Title=custom;
@@ -231,9 +267,9 @@ public static class LocalHistory
             switch(r.Field("type"))
             {
                 case "turn.prompt" when r.Child("origin").Field("kind")=="user":
-                    data.Add("Вы",TextOnly(r.Child("input")),at,r.Field("promptId"));break;
+                    data.AddContent("Вы",r.Child("input"),at,r.Field("promptId"));break;
                 case "prompt.steered":
-                    data.Add("Вы",TextOnly(r.Child("content")),at,r.Field("messageId"));break;
+                    data.AddContent("Вы",r.Child("content"),at,r.Field("messageId"));break;
                 case "context.append_loop_event":
                     var ev=r.Child("event");
                     var part=ev.Child("part");
