@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="VibeCoder.Android/VibeCoder.Android.csproj" />
+  <Project Path="VibeCoder.iOS/VibeCoder.iOS.csproj" />
+</Solution>

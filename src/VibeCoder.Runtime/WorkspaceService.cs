@@ -61,6 +61,16 @@ public sealed class WorkspaceService : IWorkspace
         catch{lease.Dispose();throw;}
     }
 
+    public void SetJira(Preferences settings)
+    {
+        lock(gate)
+        {
+            prefs.Jira=settings.Jira;prefs.JiraAuth=settings.JiraAuth;
+            prefs.User=settings.User;prefs.Jql=settings.Jql;
+            Changed();
+        }
+    }
+
     public Task<Reply> Call(Request command,CancellationToken cancel=default)=>Execute(command,false,cancel);
     public async Task<Reply> Execute(Request request,bool observer,CancellationToken cancel)
     {

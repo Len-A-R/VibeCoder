@@ -2,6 +2,8 @@
   <Project Path="VibeCoder.csproj" />
   <Project Path="src/VibeCoder.Core/VibeCoder.Core.csproj" />
   <Project Path="src/VibeCoder.Runtime/VibeCoder.Runtime.csproj" />
+  <Project Path="src/VibeCoder.Client/VibeCoder.Client.csproj" />
+  <Project Path="src/VibeCoder.Desktop/VibeCoder.Desktop.csproj" />
   <Project Path="src/VibeCoder.Server/VibeCoder.Server.csproj" />
   <Project Path="src/VibeCoder.Tests/VibeCoder.Tests.csproj" />
 </Solution>

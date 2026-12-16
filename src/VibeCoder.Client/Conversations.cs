@@ -1,0 +1,210 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using VibeCoder.Runtime;
+
+namespace VibeCoder.Client;
+
+public sealed partial class WorkspaceView
+{
+    StackPanel? chatPanel;
+    ScrollViewer? scroll;
+    Border? compose,approval;
+    string promptId="";
+    bool wasBusy;
+    string agent="Codex";
+    bool direct;
+    bool sending;
+    TextBox? message;
+    TextBlock? activity;
+    Button? submit;
+    Dictionary<string,(string Title,string Text,string Version)> edits=[];
+
+    static Control Paragraph(string text)=>new SelectableTextBlock{Text=text,Foreground=Ink,
+        FontSize=14,TextWrapping=TextWrapping.Wrap,LineHeight=21};
+    void Chat()
+    {
+        if(state==null)return;
+        var active=state.Chats.FirstOrDefault(x=>x.Id==selected);
+        if(active!=null){agent=active.Agent;direct=active.Direct;}
+        else if(state.Mobile)direct=true;
+        var choices=new UniformGrid{Columns=3};
+        var options=Stack();
+        TextBox? model=null,effort=null;
+        CheckBox? edit=null;
+        if(active==null)
+        {
+            foreach(var tool in state.Tools)
+            {
+                var group=Stack(Logo(tool.Agent.ToLowerInvariant(),26),Single(tool.Agent,13,tool.Agent==agent?Accent:Ink,true));
+                group.HorizontalAlignment=HorizontalAlignment.Center;group.Spacing=6;
+                var pick=Click(group,()=>{agent=tool.Agent;direct=!tool.Cli&&tool.Api||state.Mobile;Chat();});
+                pick.HorizontalAlignment=HorizontalAlignment.Stretch;pick.Background=agent==tool.Agent?Tint:Raised;
+                pick.Margin=new Thickness(3);pick.Padding=new Thickness(4,13);choices.Children.Add(pick);
+            }
+            var current=state.Tools.First(t=>t.Agent==agent);
+            if(!current.Cli&&current.Api)direct=true;
+            var mode=Select(state.Mobile?["Прямой API"]:["Локальный CLI","Прямой API"],state.Mobile?0:direct?1:0);
+            mode.SelectionChanged+=(_,_)=>{direct=mode.SelectedIndex==1||state.Mobile;Chat();};
+            model=Field("Модель · автоматически",direct?Api.Suggestions(agent)[0]:"");
+            effort=Field("Рассуждение");
+            edit=new CheckBox{Content="Разрешить правки с подтверждением",IsVisible=!direct&&state.AllowChanges};
+            options.Children.Add(choices);
+            options.Children.Add(mode);
+            options.Children.Add(Columns("3*,2*",model,effort));
+            options.Children.Add(edit);
+            if(direct?!current.Api:!current.Cli)
+            {
+                var settings=Click(direct?"Указать API-ключ":"Подключить компьютер",()=>Navigate(4));
+                options.Children.Add(Text(direct?"Для выбранного API нужен ключ.":"CLI не найден. Установите его на компьютере или выберите API.",13,Warn));
+                options.Children.Add(settings);
+            }
+            else options.Children.Add(Text(direct?"Прямой API · оплачивается отдельно":"По умолчанию агент работает в режиме чтения.",13,Muted));
+        }
+        var body=chatPanel=new StackPanel{Spacing=15};
+        if(active==null)body.Children.Add(options);
+        scroll=Scroll(body);approval=new Border();promptId="";
+        compose=new Border();
+        if(!state.Observer)
+        {
+            string key=selected==""?"new":selected;
+            var box=message=Multiline("Сообщение…",drafts.GetValueOrDefault(key,""));
+            box.MinHeight=67;box.MaxHeight=144;
+            box.TextChanged+=(_,_)=>drafts[key]=box.Text??"";
+            var status=activity=Single("",12,Muted);
+            async Task Send()
+            {
+                if(sending)return;
+                int view=revision;
+                var id=selected;
+                if(state.Chats.Any(c=>c.Id==id&&c.Busy))
+                {
+                    await Call(new("stop",Id:id));return;
+                }
+                if(string.IsNullOrWhiteSpace(box.Text))return;
+                sending=true;
+                try
+                {
+                    var reply=await Call(new("send",Id:id,Agent:agent,Text:box.Text,Model:model?.Text??"",
+                        Effort:effort?.Text??"",Direct:direct,Edit:edit?.IsChecked==true&&!direct));
+                    if(reply==null)return;
+                    drafts.Remove(key);box.Text="";
+                    var update=await Call(new("list"));
+                    if(update?.State==null)return;
+                    state=update.State;version=state.Version;
+                    if(view==revision)Show(reply.Id);
+                }
+                finally{sending=false;}
+            }
+            submit=Click("Отправить",()=>_=Run(Send),true);
+            box.KeyDown+=(_,e)=>{
+                if(!compact&&e.Key==Key.Enter&&e.KeyModifiers==KeyModifiers.None)
+                {e.Handled=true;if(!wasBusy)_=Run(Send);}
+            };
+            var composer=Stack(box,Columns("*,Auto",status,submit));composer.Spacing=7;
+            compose.Child=Box(composer,Panel,9);
+        }
+        detail.Child=Rows("Auto,*,Auto,Auto",DetailHeading(active?.Title??"Новый диалог"),scroll,approval,compose);
+        wasBusy=false;
+        if(active!=null)_=Run(UpdateChat);
+        else if(activity!=null)
+        {
+            activity.Text=direct?"API":agent+" · CLI";
+            submit!.IsEnabled=direct?state.Tools.First(t=>t.Agent==agent).Api:state.Tools.First(t=>t.Agent==agent).Cli;
+        }
+    }
+    async Task UpdateChat()
+    {
+        var current=state?.Chats.FirstOrDefault(c=>c.Id==selected);
+        if(current==null||chatPanel==null||scroll==null||approval==null)return;
+        int view=revision;
+        var panel=chatPanel;
+        var reply=await Call(new("chat",Id:current.Id));
+        if(reply==null||view!=revision||panel!=chatPanel)return;
+        bool end=scroll.Extent.Height-scroll.Viewport.Height-scroll.Offset.Y<64;
+        panel.Children.Clear();
+        foreach(var m in reply.Messages??[])
+        {
+            bool me=m.Role=="Вы";
+            var caption=Single(m.Role+"    "+m.At.ToLocalTime().ToString("HH:mm"),12,me?Accent:Muted,true);
+            var entry=Stack(caption,Paragraph(m.Text));entry.Spacing=5;
+            var bubble=Box(entry,me?Tint:Panel,13);
+            bubble.Margin=new Thickness(me?22:0,0,me?0:12,0);panel.Children.Add(bubble);
+        }
+        if(reply.Live!="")panel.Children.Add(Box(Paragraph(reply.Live)));
+        if(current.Busy)panel.Children.Add(Text(current.Prompt!=null?"Нужен ваш ответ":"●   "+current.Agent+" работает…",13,Accent));
+        if(end)Dispatcher.UIThread.Post(()=>scroll?.ScrollToEnd(),DispatcherPriority.Background);
+        wasBusy=current.Busy;
+        if(submit!=null)submit.Content=current.Busy?"Остановить":"Отправить";
+        if(activity!=null)activity.Text=current.Busy?current.Activity:current.Agent+" · "+current.Status;
+        if(message!=null)message.IsEnabled=!current.Busy;
+        if(promptId==(current.Prompt?.Id??""))return;
+        promptId=current.Prompt?.Id??"";
+        approval.Child=null;
+        if(current.Prompt is not {} pending)return;
+        var prompts=Stack(Text("Нужен ответ",15,Warn,true));
+        var responses=new Dictionary<string,Func<string[]>>();
+        if(pending.Details!="")prompts.Children.Add(Paragraph(pending.Details));
+        foreach(var q in pending.Questions)
+        {
+            prompts.Children.Add(Text(q.Title,14,Ink,true));
+            var field=Field("Ответ",secret:q.Secret);
+            if(q.Options.Length>0)
+            {
+                var options=q.Options.Select(o=>new CheckBox{Content=o}).ToArray();
+                foreach(var option in options)
+                {
+                    if(!q.Multiple)option.IsCheckedChanged+=(_,_)=>{
+                        if(option.IsChecked==true)foreach(var other in options.Where(x=>x!=option))other.IsChecked=false;
+                    };
+                    prompts.Children.Add(option);
+                }
+                responses[q.Key]=()=>options.Where(x=>x.IsChecked==true).Select(x=>x.Content!.ToString()!).Concat(
+                    string.IsNullOrWhiteSpace(field.Text)?Array.Empty<string>():[field.Text]).ToArray();
+            }
+            else responses[q.Key]=()=>[field.Text??""];
+            prompts.Children.Add(field);
+        }
+        async Task Answer(bool ok)
+        {
+            if(promptId!=pending.Id)return;
+            var input=responses.ToDictionary(x=>x.Key,x=>x.Value());
+            if(ok&&input.Values.Any(a=>a.Length==0||a.All(string.IsNullOrWhiteSpace))){Notice("Заполните ответы.",true);return;}
+            await Call(new("answer",Id:current.Id,QuestionId:pending.Id,Accept:ok,Answers:ok?input:null));
+        }
+        prompts.Children.Add(Row(Click("Отклонить",()=>_=Run(()=>Answer(false))),
+            Click(responses.Count>0?"Ответить":"Разрешить",()=>_=Run(()=>Answer(true)),true)));
+        var questions=Scroll(prompts);questions.MaxHeight=240;
+        approval.Child=Box(questions,Raised);
+    }
+
+    void NoteEditor()
+    {
+        if(state==null)return;
+        var note=state.Notes.FirstOrDefault(n=>n.Id==selected);
+        var key=selected==""?"note-new":selected;
+        var dirty=edits.GetValueOrDefault(key,(note?.Title??"",note?.Body??"",note?.Version??""));
+        var title=Field("Название заметки",dirty.Item1);
+        var text=Multiline("Текст заметки · Markdown",dirty.Item2);
+        title.IsReadOnly=text.IsReadOnly=state.Observer;
+        void Remember()=>edits[key]=(title.Text??"",text.Text??"",dirty.Item3);
+        title.TextChanged+=(_,_)=>Remember();text.TextChanged+=(_,_)=>Remember();
+        var save=Click("Сохранить",()=>_=Run(async ()=>{
+            var request=new Request("note",Id:note?.Id??"",Title:title.Text??"",Text:text.Text??"",Version:dirty.Item3);
+            int view=revision;
+            var reply=await Call(request);
+            if(reply==null)return;
+            edits.Remove(key);
+            var update=await Call(new("list"));
+            if(update?.State==null)return;
+            state=update.State;version=state.Version;
+            if(revision==view){Show(reply.Id);Notice("Заметка сохранена");}
+        }),true);
+        save.IsVisible=!state.Observer;
+        detail.Child=Rows("Auto,Auto,*",DetailHeading(note==null?"Новая заметка":"Заметка",save),title,text);
+    }
+}

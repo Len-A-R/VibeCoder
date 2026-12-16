@@ -1,0 +1,176 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Platform.Storage;
+using VibeCoder.Runtime;
+
+namespace VibeCoder.Client;
+
+public sealed partial class WorkspaceView
+{
+    Control? repositoryView;
+    string repositoryTitle="";
+    int listVersion;
+    void Connections()
+    {
+        var devices=Stack(Text("Подключения",19,Ink,true));
+        foreach(var c in connections)
+            devices.Children.Add(Item(c.Label,c.Service==local?"На этом устройстве":"Служба проекта",()=>_=Run(()=>Use(c.Service)),service==c.Service));
+        devices.Children.Add(Click("Подключить компьютер",()=>Show("server"),true));
+        if(!device)
+        {
+            devices.Children.Add(Click("Открыть папку",()=>_=Run(async ()=>{
+                var top=TopLevel.GetTopLevel(this);
+                if(top==null)return;
+                var folders=await top.StorageProvider.OpenFolderPickerAsync(new(){Title="Выберите папку проекта"});
+                if(folders.FirstOrDefault()?.TryGetLocalPath() is {} dir)await Local(dir);
+            })));
+        }
+        devices.Children.Add(Click("API и Jira",()=>Show("settings")));
+        devices.Children.Add(Text("Ключи и строки подключения хранятся в памяти до выхода.",12,Muted));
+        list.Child=Scroll(devices);
+    }
+    void Setup()
+    {
+        var fields=new StackPanel{Spacing=13,MaxWidth=610,HorizontalAlignment=HorizontalAlignment.Stretch};
+        if(selected=="settings")
+        {
+            fields.Children.Add(DetailHeading("Локальные настройки"));
+            var keys=new Dictionary<string,TextBox>();
+            foreach(string a in Protocol.Agents)
+            {
+                fields.Children.Add(Text(a+" · API",13,Muted,true));
+                var field=Field("Ключ для текущего запуска",secrets.GetValueOrDefault(Api.Key(a),""),true);
+                keys[a]=field;fields.Children.Add(field);
+            }
+            fields.Children.Add(Text("Jira",15,Ink,true));
+            var site=Field("https://jira.example.org",settings.Jira);
+            var user=Field("Логин для Basic, пусто для Bearer",settings.User);
+            var password=Field("Ключ или пароль",secret:true);
+            fields.Children.Add(site);fields.Children.Add(user);fields.Children.Add(password);
+            fields.Children.Add(Click("Применить",()=>_=Run(async ()=>{
+                var url=site.Text?.Trim()??"";
+                if(url!="")url=Jira.Site(url).AbsoluteUri.TrimEnd('/');
+                settings.Jira=url;settings.User=user.Text?.Trim()??"";
+                settings.JiraAuth=settings.User==""?"Bearer":"Basic";
+                if(url!="")secrets[Platform.JiraKey(settings)]=password.Text??"";
+                foreach(var (name,box) in keys)secrets[Api.Key(name)]=box.Text?.Trim()??"";
+                if(local!=null)
+                {
+                    local.SetJira(settings);
+                    await Use(local);
+                }
+                else Navigate(4);
+                Notice("Локальные настройки обновлены");
+            }),true));
+        }
+        else
+        {
+            fields.Children.Add(DetailHeading("Подключить компьютер"));
+            fields.Children.Add(Heading("Ваши проекты рядом","Запустите VibeCoder.Server в папке проекта и вставьте выданную строку подключения."));
+            var address=Field("https://адрес:порт | отпечаток | ключ",secret:true);
+            fields.Children.Add(address);
+            var feedback=Text("",13,Warn);
+            fields.Children.Add(Click("Подключиться",()=>_=Run(async ()=>{
+                RemoteWorkspace? remote=null;
+                try
+                {
+                    feedback.Text="Проверяю подключение…";
+                    remote=new RemoteWorkspace(address.Text??"");
+                    var reply=await remote.Call(new("list"));
+                    if(reply.State==null)throw new IOException(reply.Error);
+                    connections.Add((remote,reply.State.Project));
+                    address.Text="";
+                    await Use(remote);remote=null;
+                }
+                catch(Exception ex)
+                {
+                    if(remote!=null)
+                    {
+                        connections.RemoveAll(x=>x.Service==remote);
+                        await remote.DisposeAsync();
+                    }
+                    feedback.Text=ex.Message;
+                }
+            }),true));
+            fields.Children.Add(feedback);
+            fields.Children.Add(Box(Stack(Text("Что останется на компьютере",15,Accent,true),
+                Text("Агенты, репозиторий и ключи подключений. При обрыве связи выполнение продолжится. Повторно подключитесь, чтобы увидеть результат.",14,Muted)),Panel,17));
+            if(!device)fields.Children.Add(Click("Открыть папку на этом устройстве",()=>_=Run(async ()=>{
+                var path=await TopLevel.GetTopLevel(this)!.StorageProvider.OpenFolderPickerAsync(new(){Title="Папка проекта"});
+                if(path.FirstOrDefault()?.TryGetLocalPath() is {} dir)await Local(dir);
+            })));
+        }
+        detail.Child=Scroll(fields);
+    }
+    void DrawRepositoryList()
+    {
+        var target=service;int section=tab;
+        int load=++listVersion;
+        bool git=section==2;
+        var rows=Stack(Text("Загрузка…",13,Muted));rows.Spacing=3;
+        var refresh=Click("Обновить",DrawRepositoryList);
+        list.Child=Rows("Auto,*",Columns("*,Auto",Text(git?"Git":"Jira",19,Ink,true),refresh),Scroll(rows));
+        if(state==null)return;
+        if(git&&state.Mobile||!git&&!state.Jira)
+        {
+            rows.Children.Clear();
+            rows.Children.Add(Text(git?"Для просмотра репозитория подключите компьютер.":"Jira не настроена.",14,Muted));
+            rows.Children.Add(Click("Подключения",()=>Navigate(4)));
+            return;
+        }
+        async Task Load()
+        {
+            var result=await Call(new(git?"git":"jira"));
+            if(load!=listVersion||service!=target||section!=tab)return;
+            rows.Children.Clear();
+            if(result==null){rows.Children.Add(Text("Данные недоступны.",13,Muted));return;}
+            if(git)
+            {
+                var files=result.Changes??[];
+                rows.Children.Add(Text(result.Branch,14,Accent,true));
+                rows.Children.Add(Text("Изменения  ·  "+files.Length,13,Muted,true));
+                foreach(var change in files)
+                {
+                    string label=change.Group switch{"Conflict"=>"Конфликт","Untracked"=>"Новый","Staged"=>"В индексе",_=>"Изменён"};
+                    rows.Children.Add(Item(Path.GetFileName(change.Path),label+" · "+change.Path,()=>_=Run(async ()=>{
+                        if(change.Group=="Untracked"){Display(change.Path,Text("Новый файл вне индекса.",14,Muted));return;}
+                        int view=++revision;
+                        var diff=await Call(new("diff",Text:change.Path,Title:change.Group));
+                        if(view!=revision||diff==null)return;
+                        var lines=Stack();lines.Spacing=1;
+                        foreach(var line in diff.Diff.Split('\n').Take(1200))
+                        {
+                            var text=Text(line,13,line.StartsWith('+')?Accent:line.StartsWith('-')?Warn:line.StartsWith("@@")?Muted:Ink);
+                            text.FontFamily=new Avalonia.Media.FontFamily("Cascadia Mono, DejaVu Sans Mono, monospace");lines.Children.Add(text);
+                        }
+                        if(diff.Diff.Count(c=>c=='\n')>1200)lines.Children.Add(Text("Показаны первые 1 200 строк.",13,Warn));
+                        Display(change.Path,lines);
+                    })));
+                }
+                rows.Children.Add(Text("Коммиты",13,Muted,true));
+                foreach(var r in result.Revisions??[])
+                    rows.Children.Add(Item(r.Subject,r.Hash+"  ·  "+r.Author,()=>Display(r.Hash,Stack(Text(r.Subject,18,Ink,true),
+                        Text(r.Author+"   "+r.At.ToLocalTime().ToString("g"),13,Muted),Text(r.Labels,14,Accent)))));
+            }
+            else
+            {
+                foreach(var i in result.Issues??[])
+                    rows.Children.Add(Item(i.Key+"   "+i.Title,i.Status,()=>Display(i.Key,Stack(Text(i.Title,18,Ink,true),Text(i.Status,14,Accent),Paragraph(i.Body)))));
+                if(rows.Children.Count==0)rows.Children.Add(Text("Задач не найдено.",13,Muted));
+            }
+        }
+        _=Run(Load);
+    }
+    void Display(string title,Control view)
+    {
+        repositoryTitle=title;repositoryView=view;showDetail=true;
+        RepositoryDetail();Visibility();
+    }
+    void RepositoryDetail()
+    {
+        detail.Child=repositoryView==null?Heading(tab==2?"Обзор репозитория":"Мои задачи",
+            tab==2?"Выберите изменённый файл или коммит.":"Откройте задачу из списка."):
+            Rows("Auto,*",DetailHeading(repositoryTitle),Scroll(repositoryView));
+    }
+}
