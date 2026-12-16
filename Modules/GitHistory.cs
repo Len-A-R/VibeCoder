@@ -27,6 +27,7 @@ internal record GitLabels(string Local,string Remote,string Details,bool IsHead,
 
 internal record GitCommit(string Hash,string[] Parents,DateTime Time,string Author,GitLabels Labels,string Subject)
 {
+    public int Position {get;init;}
     public string ShortHash=>Hash[..8];
     public string Date=>Time.ToString("dd.MM.yy  HH:mm");
     public string Description=>$"{Subject}\n{Author}  ·  {Time:g}\n{Hash}"+(Labels.Details==""?"":"\n"+Labels.Details);
@@ -75,19 +76,47 @@ internal sealed class GitLanes
 internal static class GitHistory
 {
     public const int Batch=200;
-    public static async Task<List<GitCommit>> Read(string folder,GitTarget? target,int skip,CancellationToken cancel)
+    // Stream one record per subject, retaining only this page and one look-ahead match.
+    // Position is the offset in the unfiltered log so "More" can check for moved refs.
+    public static async Task<List<GitCommit>> Read(string folder,GitTarget? target,int skip,string filter,CancellationToken cancel)
     {
-        var raw=await MainWindow.GitRead(folder,cancel,"log","--topo-order","--decorate=full","--no-show-signature",
-            "--format=%H%x00%P%x00%at%x00%an%x00%D%x00%s","-z","--skip="+Math.Max(0,skip-1),"--max-count="+(Batch+(skip>0?2:1)),
-            target?.Revision??"--all","--");
-        var fields=raw.Split('\0');
+        cancel.ThrowIfCancellationRequested();
+        int position=Math.Max(0,skip-1),limit=Batch+(skip>0?2:1);
+        List<string> args=["log","--topo-order","--decorate=full","--no-show-signature","--no-notes",
+            "--format=%H%x00%P%x00%at%x00%an%x00%D%x00%s","--skip="+position];
+        if(filter.Length==0)args.Add("--max-count="+limit);
+        args.AddRange([target?.Revision??"--all","--"]);
+        var info=MainWindow.GitStartInfo(folder,args.ToArray());
+        var words=filter.Split(' ',StringSplitOptions.RemoveEmptyEntries);
         var result=new List<GitCommit>();
-        for(int i=0;i+6<fields.Length;i+=6)
+        using var process=System.Diagnostics.Process.Start(info)!;
+        var stderr=process.StandardError.ReadToEndAsync();
+        try
         {
-            result.Add(new(fields[i],fields[i+1].Split(' ',StringSplitOptions.RemoveEmptyEntries),
-                DateTimeOffset.FromUnixTimeSeconds(long.Parse(fields[i+2])).LocalDateTime,fields[i+3],GitLabels.Parse(fields[i+4]),fields[i+5]));
+            while(await process.StandardOutput.ReadLineAsync(cancel) is {} line)
+            {
+                cancel.ThrowIfCancellationRequested();
+                int index=position++;
+                var fields=line.Split('\0',6);
+                if(fields.Length!=6)throw new IOException("Некорректная запись в истории Git.");
+                if(words.Length>0&&!words.All(word=>fields[0].Contains(word,StringComparison.OrdinalIgnoreCase)||
+                    fields[3].Contains(word,StringComparison.OrdinalIgnoreCase)||fields[4].Contains(word,StringComparison.OrdinalIgnoreCase)||
+                    fields[5].Contains(word,StringComparison.OrdinalIgnoreCase)))continue;
+                result.Add(new GitCommit(fields[0],fields[1].Split(' ',StringSplitOptions.RemoveEmptyEntries),
+                    DateTimeOffset.FromUnixTimeSeconds(long.Parse(fields[2])).LocalDateTime,fields[3],GitLabels.Parse(fields[4]),fields[5])
+                    {Position=index});
+                if(result.Count==limit)break;
+            }
         }
-        if(fields[^1]!="")throw new IOException("Слишком большой объём данных в истории Git.");
+        finally
+        {
+            if(!process.HasExited&&(cancel.IsCancellationRequested||result.Count==limit&&filter.Length>0))
+                try{process.Kill();}catch(InvalidOperationException){}
+        }
+        await process.WaitForExitAsync(cancel);
+        var error=await stderr;
+        if(process.ExitCode!=0&&result.Count<limit)throw new IOException(error.Contains("not a git repository")?
+            "В выбранной папке нет репозитория Git.":error);
         return result;
     }
 

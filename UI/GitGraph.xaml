@@ -96,7 +96,19 @@
     </StackPanel>
    </Border>
    <Button x:Name="All" DockPanel.Dock="Left" Content="Все коммиты  /" Foreground="{DynamicResource Brand}" Visibility="Collapsed" Click="AllClick"/>
-   <TextBlock x:Name="Scope" FontSize="16" FontWeight="SemiBold" Margin="6,0" TextTrimming="CharacterEllipsis"/>
+   <TextBlock x:Name="Scope" DockPanel.Dock="Left" FontSize="16" FontWeight="SemiBold" Margin="6,0,14,0" TextTrimming="CharacterEllipsis"/>
+   <Border Background="{DynamicResource Rail}" HorizontalAlignment="Left" CornerRadius="7" Width="248" x:Name="SearchBox">
+    <DockPanel>
+     <TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE721;" Margin="10,0,2,0" FontSize="14" Foreground="{DynamicResource Muted}"/>
+     <Button x:Name="ClearFilter" DockPanel.Dock="Right" Padding="7,3" Content="×" Visibility="Collapsed" Click="ClearClick" ToolTip="Очистить фильтр"/>
+     <Grid>
+      <TextBox x:Name="Filter" Background="Transparent" BorderThickness="0" FontSize="13" Padding="6,4"
+               ToolTip="Поиск по заголовку, автору, хешу, ветке или тегу" AutomationProperties.Name="Фильтр коммитов"
+               TextChanged="FilterChanged" PreviewKeyDown="FilterKey"/>
+      <TextBlock x:Name="Placeholder" Text="Фильтр коммитов" Style="{StaticResource Meta}" Margin="6,0" IsHitTestVisible="False"/>
+     </Grid>
+    </DockPanel>
+   </Border>
   </DockPanel>
   <Grid Grid.Row="1" ClipToBounds="True">
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>

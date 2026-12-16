@@ -63,6 +63,16 @@ internal static partial class SelfTest
         var parent=(GitCommit)graph.Commits.Items[1];
         var head=(GitCommit)graph.Commits.Items[0];
         Check(view.IsVisible&&graph.DetailRow.ActualHeight>0,"split graph is the default view");
+        graph.Filter.Text="бессмысленный";
+        graph.Filter.Text="РАСЧЁТ vibecoder";
+        await Expect(()=>graph.Commits.Items.Count==1&&view.Header?.Commit.Hash==parent.Hash,"case insensitive live filtering by author and subject");
+        graph.Filter.Text="Ничего-нет-123";
+        await Expect(()=>graph.Commits.Items.Count==0&&view.Header==null&&graph.Notice.Text.Contains("не найдены"),"empty result hides stale details");
+        graph.Filter.Text=head.ShortHash;
+        await Expect(()=>graph.Commits.Items.Count==1&&view.Header?.Commit.Hash==head.Hash,"filter by abbreviated hash");
+        Press(graph.ClearFilter);
+        await Expect(()=>graph.Commits.Items.Count==2&&view.Header?.Commit.Hash==head.Hash,"reset filter restores graph and selection");
+        parent=(GitCommit)graph.Commits.Items[1];head=(GitCommit)graph.Commits.Items[0];
         var savedSize=graph.DetailRow.Height;
         Press(graph.ListOnly);
         graph.Commits.SelectedItem=parent;

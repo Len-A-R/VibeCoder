@@ -76,10 +76,8 @@ public partial class MainWindow
     internal static Task<string> GitRun(string folder,CancellationToken cancel,string? input,bool diffExit,params string[] command)=>
         GitProcess(folder,cancel,input,diffExit,null,command);
 
-    internal static async Task<string> GitProcess(string folder,CancellationToken cancel,string? input,bool diffExit,
-        Action<ProcessStartInfo>? configure,params string[] command)
+    internal static ProcessStartInfo GitStartInfo(string folder,params string[] command)
     {
-        cancel.ThrowIfCancellationRequested();
         var info=new ProcessStartInfo("git.exe")
         {
             WorkingDirectory=folder,CreateNoWindow=true,UseShellExecute=false,
@@ -88,6 +86,14 @@ public partial class MainWindow
         };
         foreach(var arg in new[]{"--no-pager","--no-optional-locks","-c","core.quotepath=false","-c","color.ui=false"}.Concat(command))
             info.ArgumentList.Add(arg);
+        return info;
+    }
+
+    internal static async Task<string> GitProcess(string folder,CancellationToken cancel,string? input,bool diffExit,
+        Action<ProcessStartInfo>? configure,params string[] command)
+    {
+        cancel.ThrowIfCancellationRequested();
+        var info=GitStartInfo(folder,command);
         if(input!=null){info.RedirectStandardInput=true;info.StandardInputEncoding=new UTF8Encoding(false);}
         configure?.Invoke(info);
         using var process=Process.Start(info)!;

@@ -146,6 +146,16 @@ internal static partial class SelfTest
         await LongGitHistory(root,cancel);
         Press(w.CategoryAction);
         await Expect(()=>graph.Commits.Items.Count==GitHistory.Batch&&graph.More.IsVisible,"first page of a long history");
+        graph.Filter.Text="Revision 000";
+        await Expect(()=>graph.Commits.Items.Count==1&&graph.Commits.SelectedItem is GitCommit {Subject:"Revision 000"},
+            "filter finds a commit outside the first page");
+        graph.Filter.Text="Demo";
+        await Expect(()=>graph.Commits.Items.Count==GitHistory.Batch&&graph.More.IsEnabled&&graph.More.IsVisible,"filtered first page");
+        Press(graph.More);
+        await Expect(()=>graph.Commits.Items.Count==210&&graph.Commits.Items.Cast<GitCommit>().Select(x=>x.Hash).Distinct().Count()==210,
+            "filtered pagination without gaps or duplicates");
+        graph.Filter.Clear();
+        await Expect(()=>graph.Commits.Items.Count==GitHistory.Batch&&graph.More.IsEnabled,"clearing search restores normal pagination");
         Press(graph.More);
         await Expect(()=>graph.Commits.Items.Count==commits.Count+210,"next page appends older commits");
         var all=graph.Commits.Items.Cast<GitCommit>().ToArray();
