@@ -1,5 +1,5 @@
 using System.Text.RegularExpressions;
-using static VibeCoder.MainWindow;
+using static VibeCoder.GitClient;
 
 namespace VibeCoder;
 

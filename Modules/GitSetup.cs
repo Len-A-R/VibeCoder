@@ -1,5 +1,5 @@
 using System.Text.RegularExpressions;
-using static VibeCoder.MainWindow;
+using static VibeCoder.GitClient;
 
 namespace VibeCoder;
 
@@ -42,7 +42,7 @@ internal static class GitSetup
     internal static async Task CheckBranch(GitConfig config,string branch,CancellationToken cancel)
     {
         if(branch==""||branch=="HEAD"||branch.StartsWith('-'))throw new IOException("Проверьте имя ветки.");
-        try{await GitWith(config,App.DataDir,cancel,"check-ref-format","refs/heads/"+branch);}
+        try{await GitWith(config,Platform.DataDirectory,cancel,"check-ref-format","refs/heads/"+branch);}
         catch(IOException){throw new IOException("Проверьте имя ветки.");}
     }
 
@@ -50,7 +50,7 @@ internal static class GitSetup
     {
         path=Target(path,false);
         await CheckBranch(config,branch,cancel);
-        await GitWith(config,App.DataDir,cancel,"init","--quiet","--initial-branch="+branch,"--",path);
+        await GitWith(config,Platform.DataDirectory,cancel,"init","--quiet","--initial-branch="+branch,"--",path);
     }
 
     internal static async Task Clone(GitConfig config,string input,string path,string branch,bool shallow,bool modules,CancellationToken cancel)
@@ -66,7 +66,7 @@ internal static class GitSetup
         if(shallow)args.AddRange(["--depth","1","--no-local"]);
         if(modules)args.Add("--recurse-submodules");
         args.AddRange(["--",source,path]);
-        await GitWith(config,App.DataDir,cancel,args.ToArray());
+        await GitWith(config,Platform.DataDirectory,cancel,args.ToArray());
     }
 
     internal static async Task<string> Author(GitConfig config,string folder,CancellationToken cancel)
@@ -78,6 +78,6 @@ internal static class GitSetup
 
     internal static async Task TestConnection(GitConfig config,string input,CancellationToken cancel)
     {
-        await GitWith(config,App.DataDir,cancel,"ls-remote","--symref","--",Source(input),"HEAD");
+        await GitWith(config,Platform.DataDirectory,cancel,"ls-remote","--symref","--",Source(input),"HEAD");
     }
 }

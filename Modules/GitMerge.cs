@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Text;
-using static VibeCoder.MainWindow;
+using static VibeCoder.GitClient;
 
 namespace VibeCoder;
 
