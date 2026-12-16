@@ -6,7 +6,7 @@ internal static partial class SelfTest
 {
     static async Task RebaseChecks(MainWindow w,string repo,CancellationToken cancel)
     {
-        Task<string> Git(params string[] args)=>MainWindow.GitRead(repo,cancel,args);
+        Task<string> Git(params string[] args)=>GitClient.GitRead(repo,cancel,args);
         await Git("config","--local","user.name","Test");
         await Git("config","--local","user.email","test@example.test");
         await Git("config","--local","commit.gpgSign","false");

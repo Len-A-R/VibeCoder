@@ -333,9 +333,9 @@ internal static partial class SelfTest
         Check(w.Db.Load().Single(x=>x.Id==apiChat.Id).Draft=="API draft","draft recovery");
         var fixture=Path.Combine(App.DataDir,"fixture");
         Directory.CreateDirectory(fixture);
-        await MainWindow.GitRead(fixture,cancel,"init","--quiet");
+        await GitClient.GitRead(fixture,cancel,"init","--quiet");
         File.WriteAllText(Path.Combine(fixture,"новый.txt"),"пример");
-        Check((await MainWindow.GitRead(fixture,cancel,"status","--short")).Contains("новый.txt"),"Git UTF-8 filenames");
+        Check((await GitClient.GitRead(fixture,cancel,"status","--short")).Contains("новый.txt"),"Git UTF-8 filenames");
         w.Switch(fixture);
         w.Note("Второй проект");
         w.Switch(chat.Folder);

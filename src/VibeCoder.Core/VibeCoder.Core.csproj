@@ -10,6 +10,7 @@
     <Compile Include="../../Core/Workspace.cs;../../Core/Store.cs" Link="Core/%(Filename)%(Extension)" />
     <Compile Include="../../Agents/*.cs" Exclude="../../Agents/Runner.cs" Link="Agents/%(Filename)%(Extension)" />
     <Compile Include="../../Modules/Jira*.cs;../../Modules/Results.cs;../../Modules/LocalHistory.cs;../../Modules/MergeDocument.cs" Link="Modules/%(Filename)%(Extension)" />
+    <Compile Include="../../Modules/GitConfiguration.cs;../../Modules/GitHistory.cs;../../Modules/GitTool.cs" Link="Modules/%(Filename)%(Extension)" />
     <PackageReference Include="Markdig" Version="1.3.2" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />

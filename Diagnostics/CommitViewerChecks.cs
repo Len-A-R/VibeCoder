@@ -7,7 +7,7 @@ internal static partial class SelfTest
     static async Task CommitViewerChecks(MainWindow w,CancellationToken cancel)
     {
         var repo=Directory.CreateDirectory(Path.Combine(App.DataDir,"Checkout")).FullName;
-        Task<string> Git(params string[] args)=>MainWindow.GitRead(repo,cancel,
+        Task<string> Git(params string[] args)=>GitClient.GitRead(repo,cancel,
             ["-c","user.name=VibeCoder Test","-c","user.email=test@example.test","-c","commit.gpgSign=false",
              "-c","core.hooksPath="+Path.Combine(repo,"no-hooks"),..args]);
         await Git("init","-q","-b","main");

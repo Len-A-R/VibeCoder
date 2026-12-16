@@ -9,7 +9,7 @@ internal static partial class SelfTest
     {
         var root=Path.Combine(App.DataDir,"git-check");
         var project=Directory.CreateDirectory(Path.Combine(root,"Проект")).FullName;
-        Task<string> Git(params string[] args)=>MainWindow.GitRead(root,cancel,
+        Task<string> Git(params string[] args)=>GitClient.GitRead(root,cancel,
             ["-c","user.name=VibeCoder Test","-c","user.email=test@example.test","-c","commit.gpgSign=false",
              "-c","core.hooksPath="+Path.Combine(root,"no-hooks"),..args]);
         await Git("init","--quiet","-b","test-sidebar");
@@ -73,7 +73,7 @@ internal static partial class SelfTest
         await Expect(()=>w.Dock.ActiveContent is GitPanel p&&p.Staged.HasItems&&p.Working.HasItems&&p.Comparison!=null,"Git full overview");
         var changes=(GitPanel)w.Dock.ActiveContent;
         await Expect(()=>changes.Stage.IsEnabled||changes.Unstage.IsEnabled,"local changes actions ready");
-        if(changes.Selection?.Group==MainWindow.GitGroup.Staged)
+        if(changes.Selection?.Group==GitClient.GitGroup.Staged)
             Activate(Rows("тест [1].txt").Last());
         changes.Filter.Text="тест [1]";
         await Expect(()=>changes.Stage.IsEnabled&&Diff().Contains("+working"),"path filter keeps separate working selection");

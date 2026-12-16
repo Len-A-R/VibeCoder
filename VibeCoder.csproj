@@ -15,6 +15,7 @@
   <ItemGroup>
     <ProjectReference Include="src/VibeCoder.Core/VibeCoder.Core.csproj" />
     <Compile Remove="Core/Workspace.cs;Core/Store.cs;Modules/Jira*.cs;Modules/Results.cs;Modules/LocalHistory.cs;Modules/MergeDocument.cs" />
+    <Compile Remove="Modules/GitConfiguration.cs;Modules/GitHistory.cs;Modules/GitTool.cs" />
     <Compile Remove="Agents/*.cs" />
     <Compile Include="Agents/Runner.cs" />
     <Using Remove="System.Windows.Forms" />

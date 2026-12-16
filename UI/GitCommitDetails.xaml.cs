@@ -93,7 +93,7 @@ internal partial class GitCommitDetails : UserControl
         foreach(var file in changed)
         {
             var source=new DiffSource(repository,file.Path,commit.ShortHash,"Рабочая папка",
-                Local:file.Code=="?"?new MainWindow.GitChange(MainWindow.GitGroup.Untracked,'?',file.Path):null,
+                Local:file.Code=="?"?new GitClient.GitChange(GitClient.GitGroup.Untracked,'?',file.Path):null,
                 WorktreeBase:commit.Hash);
             var icon=host.TabIcon(MainWindow.Syntax(file.Path)==""?"document":"code");
             localFiles.Add(new CommitChange(file,icon,new InlineDiff(host,source,token)));

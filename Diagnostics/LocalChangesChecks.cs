@@ -8,7 +8,7 @@ internal static partial class SelfTest
     static async Task LocalChangesChecks(MainWindow w,CancellationToken cancel)
     {
         var repo=Directory.CreateDirectory(Path.Combine(App.DataDir,"Shop")).FullName;
-        Task<string> Git(params string[] args)=>MainWindow.GitRead(repo,cancel,args);
+        Task<string> Git(params string[] args)=>GitClient.GitRead(repo,cancel,args);
         await Git("init","-q","-b","feature/discounts");
         await Git("config","--local","user.name","Test");
         await Git("config","--local","user.email","test@example.test");

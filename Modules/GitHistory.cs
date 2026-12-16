@@ -96,7 +96,7 @@ internal static class GitHistory
         if(!all)args.Add("--max-count="+(Batch+(skip>0?2:1)));
         args.AddRange([target?.Revision??"--all","--"]);
         var result=new List<GitCommit>();
-        using var process=System.Diagnostics.Process.Start(MainWindow.GitStartInfo(folder,args.ToArray()))!;
+        using var process=System.Diagnostics.Process.Start(GitClient.GitStartInfo(folder,args.ToArray()))!;
         // On Windows git.exe may launch another process that owns the redirected pipes.
         using var registration=cancel.Register(()=>{try{if(!process.HasExited)process.Kill(true);}catch(InvalidOperationException){}});
         var stderr=process.StandardError.ReadToEndAsync(cancel);
@@ -117,7 +117,7 @@ internal static class GitHistory
 
     internal static async Task<List<GitEntry>> Entries(string folder,string id,string prefix,CancellationToken cancel)
     {
-        var records=(await MainWindow.GitRead(folder,cancel,"ls-tree","--full-tree","-z",id)).Split('\0');
+        var records=(await GitClient.GitRead(folder,cancel,"ls-tree","--full-tree","-z",id)).Split('\0');
         if(records[^1]!="")throw new IOException("Слишком много объектов в этом каталоге.");
         var result=new List<GitEntry>();
         foreach(var record in records)
@@ -134,10 +134,10 @@ internal static class GitHistory
     internal static async Task<string> Snapshot(string folder,GitEntry entry,GitEncoding encoding,CancellationToken cancel)
     {
         if(entry.Kind!="blob")throw new IOException("Подмодуль Git  ·  "+entry.Hash);
-        var size=await MainWindow.GitRead(folder,cancel,"cat-file","-s",entry.Hash);
+        var size=await GitClient.GitRead(folder,cancel,"cat-file","-s",entry.Hash);
         if(!long.TryParse(size.Trim(),out var length)||length>=1_000_000)
             throw new IOException("Просмотр доступен для файлов размером меньше 1 МБ.");
-        var text=await MainWindow.GitProcess(folder,cancel,null,false,
+        var text=await GitClient.GitProcess(folder,cancel,null,false,
             info=>info.StandardOutputEncoding=encoding.Charset,"cat-file","blob",entry.Hash);
         if(text.Contains('\0'))throw new IOException("Двоичный файл. Просмотр текста недоступен.");
         return text;
@@ -145,9 +145,9 @@ internal static class GitHistory
 
     internal static async Task<List<GitFile>> Worktree(string root,string hash,CancellationToken cancel)
     {
-        var tracked=await MainWindow.GitRead(root,cancel,"diff","--name-status","--no-renames","--no-relative",
+        var tracked=await GitClient.GitRead(root,cancel,"diff","--name-status","--no-renames","--no-relative",
             "--no-ext-diff","--no-textconv","-z",hash,"--");
-        var others=await MainWindow.GitRead(root,cancel,"ls-files","--others","--exclude-standard","-z");
+        var others=await GitClient.GitRead(root,cancel,"ls-files","--others","--exclude-standard","-z");
         if(tracked.Length>=1_000_000||others.Length>=1_000_000)throw new IOException("Слишком много файлов для сравнения.");
         var fields=tracked.Split('\0');
         var result=new List<GitFile>();
@@ -160,7 +160,7 @@ internal static class GitHistory
 
     public static async Task<(string Message,List<GitFile> Files)> Details(string folder,string hash,CancellationToken cancel)
     {
-        var raw=await MainWindow.GitRead(folder,cancel,"show","--no-ext-diff","--no-textconv","--no-show-signature",
+        var raw=await GitClient.GitRead(folder,cancel,"show","--no-ext-diff","--no-textconv","--no-show-signature",
             "--format=%B%x00","--root","--no-relative","--diff-merges=first-parent","--name-status","--no-renames","-z",hash,"--");
         var parts=raw.Split('\0');
         List<GitFile> files=[];

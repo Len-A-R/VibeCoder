@@ -10,7 +10,7 @@ internal sealed record GitRepository(string Folder,string Root,string Name)
         static bool Marker(string path)=>Path.Exists(Path.Combine(path,".git"));
         static async Task<string> RootOf(string path,CancellationToken token)
         {
-            var top=await MainWindow.GitRead(path,token,"rev-parse","--show-toplevel");
+            var top=await GitClient.GitRead(path,token,"rev-parse","--show-toplevel");
             return Path.TrimEndingDirectorySeparator(Path.GetFullPath(top.TrimEnd('\r','\n')));
         }
 
@@ -52,6 +52,6 @@ internal sealed record GitRepository(string Folder,string Root,string Name)
         return found.OrderBy(r=>r.Name,StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    internal static int ChangedFiles(MainWindow.GitStatus status)=>
+    internal static int ChangedFiles(GitClient.GitStatus status)=>
         status.Changes.Select(f=>f.Path).Distinct(StringComparer.Ordinal).Count();
 }

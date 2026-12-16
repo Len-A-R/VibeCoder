@@ -33,7 +33,7 @@ internal static partial class SelfTest
         var dir=Path.Combine(App.DataDir,"workspaces");
         string Project(string path)=>Directory.CreateDirectory(Path.Combine(dir,path)).FullName;
         var a=Project("VibeCoder.UI");var b=Project("OKP/9.2.0");var c=Project("TaskMan");
-        await MainWindow.GitRead(b,cancel,"init","-q","-b","develop");
+        await GitClient.GitRead(b,cancel,"init","-q","-b","develop");
         w.Switch(a);await Layout();
         var note=w.Note("Сохранить порядок вкладок","", "План интерфейса");
         var chat=w.Chat("Codex","Проверить вкладки проектов","",true);

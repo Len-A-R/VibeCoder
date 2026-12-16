@@ -5,7 +5,7 @@ internal static partial class SelfTest
     static async Task CommitActionChecks(MainWindow w,CancellationToken cancel)
     {
         var root=Directory.CreateDirectory(Path.Combine(App.DataDir,"CommitActions")).FullName;
-        Task<string> Git(params string[] args)=>MainWindow.GitRead(root,cancel,args);
+        Task<string> Git(params string[] args)=>GitClient.GitRead(root,cancel,args);
         await Git("init","-q","-b","main");
         await Git("config","--local","user.name","Test Author");
         await Git("config","--local","user.email","test@example.test");

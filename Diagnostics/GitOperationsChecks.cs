@@ -7,7 +7,7 @@ internal static partial class SelfTest
         var repo=Directory.CreateDirectory(Path.Combine(App.DataDir,"Git toolbar")).FullName;
         var remote=Path.Combine(App.DataDir,"local.git");
         var peer=Path.Combine(App.DataDir,"second");
-        Task<string> Git(string dir,params string[] args)=>MainWindow.GitRead(dir,cancel,
+        Task<string> Git(string dir,params string[] args)=>GitClient.GitRead(dir,cancel,
             ["-c","user.name=Test","-c","user.email=test@example.test","-c","commit.gpgSign=false",
              "-c","core.hooksPath="+Path.Combine(App.DataDir,"no-hooks"),..args]);
         async Task Commit(string dir,string message)
