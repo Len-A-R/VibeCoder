@@ -10,7 +10,8 @@ internal sealed partial class ChatPane
     readonly GridSplitter splitter=new(){ResizeDirection=GridResizeDirection.Columns,ResizeBehavior=GridResizeBehavior.PreviousAndNext,
         HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch,Background=Brushes.Transparent,Visibility=Visibility.Collapsed};
     internal Button SideButton {get;private set;}=null!;
-    internal ChatPane? SidePane {get;private set;}
+    internal SideWorkspace? Workspace {get;private set;}
+    internal ChatPane? SidePane=>Workspace?.ActiveView as ChatPane;
 
     void InitializeSide(WrapPanel top)
     {
@@ -21,34 +22,30 @@ internal sealed partial class ChatPane
         var header=new Grid();
         header.Children.Add(top);
         if(d.Imported)header.Children.Add(historyBar);
-        if(d.MainChat==null)
+        if(d.MainChat!=null)
         {
-            ColumnDefinitions.Add(divider);ColumnDefinitions.Add(right);
-            SetColumn(splitter,1);Children.Add(splitter);
-            splitter.DragCompleted+=(_,_)=>{
-                d.SideFraction=Math.Clamp(right.ActualWidth/Math.Max(1,ActualWidth-divider.ActualWidth),.2,.8);
-                host.Changed(d);
-            };
-            SizeChanged+=(_,e)=>{if(e.WidthChanged)ArrangeSide();};
-            SideButton=Btn("",ToggleSide,"","Боковой чат  ·  Ctrl+Alt+S");
-            SideButton.Content=new System.Windows.Shapes.Path{
-                Data=Geometry.Parse("M4,2 H18 Q21,2 21,5 V15 Q21,18 18,18 H4 Q1,18 1,15 V5 Q1,2 4,2 Z M13,2 V18 M16,6 H18 M16,9 H18"),
-                Stroke=Paint("Ink"),StrokeThickness=1.5,StrokeLineJoin=PenLineJoin.Round,
-                StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round};
-            SideButton.IsEnabled=!d.ReadOnlyHistory;
-            AutomationProperties.SetName(SideButton,"Боковой чат");
-            PreviewKeyDown+=(_,e)=>{
-                if((e.Key==Key.System?e.SystemKey:e.Key)==Key.S&&Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Alt)&&!e.IsRepeat)
-                {ToggleSide();e.Handled=true;}
-            };
-        }
-        else
-        {
-            SideButton=Btn("\uE711",()=>d.MainChat!.SideOpen=false,"","Закрыть боковой чат");
-            SideButton.FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
-            AutomationProperties.SetName(SideButton,"Закрыть боковой чат");
             Background=Paint("Rail");
+            main.Place(header);
+            return;
         }
+        ColumnDefinitions.Add(divider);ColumnDefinitions.Add(right);
+        SetColumn(splitter,1);Children.Add(splitter);
+        splitter.DragCompleted+=(_,_)=>{
+            d.SideFraction=Math.Clamp(right.ActualWidth/Math.Max(1,ActualWidth-divider.ActualWidth),.2,.8);
+            host.Changed(d);
+        };
+        SizeChanged+=(_,e)=>{if(e.WidthChanged)ArrangeSide();};
+        SideButton=Btn("",ToggleSide,"","Боковая панель  ·  Ctrl+Alt+S");
+        SideButton.Content=new System.Windows.Shapes.Path{
+            Data=Geometry.Parse("M4,2 H18 Q21,2 21,5 V15 Q21,18 18,18 H4 Q1,18 1,15 V5 Q1,2 4,2 Z M13,2 V18 M16,6 H18 M16,9 H18"),
+            Stroke=Paint("Ink"),StrokeThickness=1.5,StrokeLineJoin=PenLineJoin.Round,
+            StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round};
+
+        AutomationProperties.SetName(SideButton,"Боковая панель");
+        PreviewKeyDown+=(_,e)=>{
+            if((e.Key==Key.System?e.SystemKey:e.Key)==Key.S&&Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Alt)&&!e.IsRepeat)
+            {ToggleSide();e.Handled=true;}
+        };
         SideButton.Padding=new Thickness(8,6,8,6);
         SideButton.Margin=new Thickness(4,4,10,4);
         SideButton.VerticalAlignment=VerticalAlignment.Center;
@@ -60,34 +57,36 @@ internal sealed partial class ChatPane
     internal void ToggleSide()
     {
         var parent=d.MainChat??d;
-        if(!parent.ReadOnlyHistory)parent.SideOpen=!parent.SideOpen;
+        parent.SideOpen=!parent.SideOpen;
     }
 
     void UpdateSide(bool focus)
     {
-        if(d.SideOpen&&!d.ReadOnlyHistory)
+        if(d.SideOpen)
         {
-            if(SidePane==null)
+            if(Workspace==null)
             {
-                var branch=host.GetSideChat(d);
-                SidePane=new ChatPane(host,branch){DataContext=branch};
-                SetColumn(SidePane,2);Children.Add(SidePane);
+                Workspace=new SideWorkspace(host,d,_=>ArrangeSide());
+                SetColumn(Workspace,2);Children.Add(Workspace);
             }
-            if(focus)SidePane.FocusInput();
+            Workspace.Visibility=Visibility.Visible;
+            Workspace.RestoreSelection();
+            if(focus)Workspace.FocusCurrent();
         }
-        else if(SidePane!=null)
+        else if(Workspace!=null)
         {
-            Children.Remove(SidePane);SidePane=null;
+            Workspace.Visibility=Visibility.Collapsed;
+            if(Workspace.Expanded)Workspace.ToggleMaximize();
             if(focus)FocusInput();
         }
-        SideButton.Background=SidePane==null?Brushes.Transparent:Paint("Tint");
+        SideButton.Background=d.SideOpen?Paint("Tint"):Brushes.Transparent;
         ArrangeSide();
     }
 
     void ArrangeSide()
     {
-        bool open=SidePane!=null;
-        bool split=open&&ActualWidth>=680;
+        bool open=d.SideOpen&&Workspace!=null;
+        bool split=open&&Workspace?.Expanded!=true&&ActualWidth>=680;
         main.Visibility=!open||split?Visibility.Visible:Visibility.Collapsed;
         splitter.Visibility=split?Visibility.Visible:Visibility.Collapsed;
         center.MinWidth=split?335:0;right.MinWidth=split?300:0;

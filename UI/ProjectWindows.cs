@@ -18,6 +18,8 @@ public partial class MainWindow
         if(last)
         {
             session.AgentsLifetime.Cancel();
+            foreach(var view in session.SideViews.Values.OfType<IDisposable>())view.Dispose();
+            session.SideViews.Clear();
             Db.Dispose();
             return;
         }

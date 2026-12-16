@@ -11,6 +11,7 @@ public partial class MainWindow
         internal readonly GitDiffSettings DiffSettings;
         internal readonly List<PageState> Pages;
         internal readonly List<MainWindow> Windows=[];
+        internal readonly Dictionary<string,FrameworkElement> SideViews=[];
         internal ProjectDrag? Drag;
         internal readonly HashSet<PageState> Dirty=[];
         internal readonly CancellationTokenSource AgentsLifetime=new();
@@ -27,17 +28,19 @@ public partial class MainWindow
         }
         internal void Observe(PageState page)
         {
-            if(page.SideChat is {} side){side.MainChat=page;Observe(side);}
+            foreach(var side in page.SideChats){side.MainChat=page;Observe(side);}
             page.PropertyChanged+=(_,args)=>{
                 if(args.PropertyName is "Busy" or "Waiting")
                 {
                     foreach(var window in Windows)window.QueueNav();
+                    RefreshSide(page);
                     return;
                 }
                 if(args.PropertyName is not ("Live" or "Activity" or "Subtitle" or "Caption"))Changed(page);
             };
             page.History.CollectionChanged+=(_,_)=>{
                 if(page.Imported)page.Updated=DateTime.Now;
+                RefreshSide(page);
                 Changed(page);
             };
         }
@@ -55,6 +58,12 @@ public partial class MainWindow
                 window.QueueNav();
             }
             Main.timer.Start();
+        }
+        void RefreshSide(PageState page)
+        {
+            if(page.MainChat is {} parent)
+                foreach(var window in Windows)
+                    if(window.open.GetValueOrDefault(parent.Id)?.Content is ChatPane pane)pane.Workspace?.RefreshHeaders();
         }
         internal void Flush()
         {
@@ -74,21 +83,31 @@ public partial class MainWindow
             {
                 if(page.Kind!=Kind.Chat)continue;
                 yield return page;
-                if(page.SideChat is {} side)yield return side;
+                foreach(var side in page.SideChats)yield return side;
             }
         }
     }
 
-    internal PageState GetSideChat(PageState parent)
+    internal PageState CreateSideChat(PageState parent,SideTab tab)
     {
-        if(parent.SideChat is {} existing)return existing;
+        if(tab.Chat is {} existing)return existing;
         var side=new PageState{Kind=Kind.Chat,ParentChat=parent.Id,MainChat=parent,Folder=parent.Folder,
             Agent=parent.Agent,Direct=parent.Direct,Model=parent.Model,Effort=parent.Effort,Ticket=parent.Ticket,
             Title="Боковой чат · "+parent.Title.Short(48),Access=AgentAccess.ReadOnly};
-        parent.SideChat=side;
+        tab.Kind=SideKind.Chat;tab.Chat=side;
         Observe(side);
         Changed(side);
         return side;
+    }
+    internal FrameworkElement LiveSide(SideTab tab,Func<FrameworkElement> create)
+    {
+        if(!session.SideViews.TryGetValue(tab.Id,out var view))session.SideViews[tab.Id]=view=create();
+        if(view.Parent is Panel old)old.Children.Remove(view);
+        return view;
+    }
+    internal void EndSide(SideTab tab)
+    {
+        if(session.SideViews.Remove(tab.Id,out var view)&&view is IDisposable disposable)disposable.Dispose();
     }
     internal GitDiffSettings DiffSettings=>session.DiffSettings;
     readonly HashSet<string> ownedProjects=new(FolderComparer);

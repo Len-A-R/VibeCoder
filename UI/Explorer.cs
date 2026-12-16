@@ -61,7 +61,7 @@ public partial class MainWindow
         return list.OrderByDescending(x=>x is DirectoryInfo).ThenBy(x=>x.Name,VersionOrder);
     }
     static bool IsLink(FileSystemInfo file)=>file.Attributes.HasFlag(FileAttributes.ReparsePoint);
-    static List<FileSystemInfo> FindProjectFiles(string root,string term,CancellationToken cancel)
+    internal static List<FileSystemInfo> FindProjectFiles(string root,string term,CancellationToken cancel)
     {
         var dirs=new Queue<string>();dirs.Enqueue(root);
         var results=new List<FileSystemInfo>();
@@ -212,7 +212,7 @@ public partial class MainWindow
         ".css"=>"css",".cpp" or ".h"=>"cpp",".java"=>"java",".rs"=>"rust",".go"=>"go",".sh"=>"bash",_=>""
     };
 
-    static string ReadTextFile(string path)
+    internal static string ReadTextFile(string path)
     {
         using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
         if(stream.Length>8*1024*1024)throw new IOException("Файл больше 8 МБ. Используйте внешний редактор.");

@@ -40,11 +40,7 @@ public sealed class Store : IDisposable
         {
             var d = JsonSerializer.Deserialize<PageState>(reader.GetString(0))!;
             if (d.Kind == Kind.Chat && d.Status == "Работает") d.Status = "Прерван";
-            if(d.SideChat is {} side)
-            {
-                side.MainChat=d;
-                if(side.Status=="Работает")side.Status="Прерван";
-            }
+            d.RestoreSides();
             rows.Add(d);
         }
         return rows;

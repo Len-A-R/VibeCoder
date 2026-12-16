@@ -46,7 +46,7 @@ internal sealed partial class ChatPane : Grid
         if(d.MainChat==null)top.Children.Add(host.TicketPicker(d));
         else
         {
-            name.Text="Боковой чат";name.FontSize=14;
+            name.Text=d.Agent;name.FontSize=14;
             name.ToolTip=d.MainChat.Title;
             profile.Visibility=Visibility.Collapsed;
             model.Visibility=effort.Visibility=Visibility.Collapsed;
@@ -130,7 +130,7 @@ internal sealed partial class ChatPane : Grid
         Loaded+=OnLoaded;Unloaded+=OnUnloaded;
     }
     public void FocusInput()=>Dispatcher.InvokeAsync(()=>{
-        if(Gallery==null&&!browsing&&IsLoaded&&IsVisible&&host.CurrentPage==(d.MainChat??d)&&Window.GetWindow(this) is {IsActive:true} owner&&owner==host)draft.Focus();
+        if(Gallery==null&&!browsing&&main.IsVisible&&IsLoaded&&IsVisible&&host.CurrentPage==(d.MainChat??d)&&Window.GetWindow(this) is {IsActive:true} owner&&owner==host)draft.Focus();
     },System.Windows.Threading.DispatcherPriority.ContextIdle);
     async void OnLoaded(object s,RoutedEventArgs e)
     {
@@ -210,6 +210,7 @@ internal sealed partial class ChatPane : Grid
     void Changed(object? s,PropertyChangedEventArgs e)
     {
         if(e.PropertyName==nameof(PageState.SideOpen)&&d.MainChat==null)UpdateSide(true);
+        if(e.PropertyName==nameof(PageState.ActiveSide)&&d.MainChat==null&&d.SideOpen)Workspace?.RestoreSelection();
         if(e.PropertyName is "Busy" or "Activity" or "Usage" or "Status" or "Waiting" or "Attachment" or "ExtraAttachments")State();
         if(e.PropertyName is "Access" or "Direct")access.Update(loading);
         if(e.PropertyName is "Busy")Render(fromEnd>0?scroll.VerticalOffset:null);
@@ -393,7 +394,7 @@ internal sealed partial class ChatPane : Grid
     {
         if(setting)return;
         var direct=profile.SelectedIndex==1;
-        if(d.History.Count>0||d.SideChat is {History.Count:>0}||d.Session!=""&&d.Agent!="Kimi")
+        if(d.History.Count>0||d.SideChats.Any(x=>x.Busy||x.History.Count>0)||d.Session!=""&&d.Agent!="Kimi")
         {
             setting=true;profile.SelectedIndex=d.Direct?1:0;setting=false;
             host.Chat(d.Agent,d.Draft,d.Ticket,direct).SetImages(d.DraftImages);

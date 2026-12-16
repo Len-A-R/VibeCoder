@@ -39,7 +39,10 @@ internal static partial class SelfTest
             await release.Task.WaitAsync(cancel);
         }));
         Press(pane.SideButton);await Layout();
-        var side=parent.SideChat!;
+        var workspace=pane.Workspace!;
+        Check(workspace.ActiveView is SideStart,"empty launcher before starting a side chat");
+        Press(((SideStart)workspace.ActiveView!).Chat);await Layout();
+        var side=workspace.Current!.Chat!;
         Check(pane.SidePane is {IsVisible:true,ActualWidth:>300}&&parent.SideOpen&&side.MainChat==parent&&
             side.Folder==parent.Folder&&side.Access==AgentAccess.ReadOnly&&side.Session==""&&!w.Pages.Contains(side),
             "side pane belongs to its original conversation and has independent access");
@@ -59,8 +62,8 @@ internal static partial class SelfTest
         await WaitForRepo(()=>side.Live.Contains("Esc"),"side agent streams in parallel",cancel);
         Check(parent.Busy&&side.Busy&&side.Stop!=parent.Stop&&w.Conversations.Count(x=>x.Busy)>=2,
             "separate live requests and cancellation sources");
-        Press(pane.SidePane!.SideButton);await Layout();
-        Check(pane.SidePane==null&&side.Busy&&!parent.SideOpen,"hiding side panel does not cancel its agent");
+        Press(workspace.HideButton);await Layout();
+        Check(!workspace.IsVisible&&side.Busy&&!parent.SideOpen,"hiding side panel does not cancel its agent");
         w.Open(side);await Layout();
         Check(w.Dock.ActiveContent==pane&&pane.SidePane?.DataContext==side,"opening side agent returns to correct tab");
         finish.SetResult();await request;
@@ -77,18 +80,18 @@ internal static partial class SelfTest
         }));
         side.Draft="Черновик справа";w.Flush();
         var reloaded=w.Db.Load().Single(p=>p.Id==parent.Id);
-        Check(reloaded.SideOpen&&reloaded.SideChat?.Draft=="Черновик справа"&&reloaded.SideChat.History.Count==4&&
-            reloaded.SideChat.MainChat==reloaded&&reloaded.Draft==parent.Draft,"side conversation round trip");
+        Check(reloaded.SideOpen&&reloaded.SideChats.Single() is {} restored&&restored.Draft=="Черновик справа"&&restored.History.Count==4&&
+            restored.MainChat==reloaded&&reloaded.Draft==parent.Draft,"side conversation round trip");
         w.Width=w.MinWidth;await Layout();
-        Check(pane.SidePane!.SideButton.IsVisible&&pane.SidePane.ActualWidth>270,"narrow pane can close a side chat");
-        Press(pane.SidePane.SideButton);await Layout();
+        Check(workspace.HideButton.IsVisible&&pane.SidePane!.ActualWidth>270,"narrow pane can close a side chat");
+        Press(workspace.HideButton);await Layout();
         Check(pane.SideButton.IsVisible,"main chat restored in narrow window");
         w.Width=width;
         foreach(var agent in MainWindow.Agents)
         {
             var local=w.Add(new PageState{Agent=agent,Kind=Kind.Chat,Session="main-"+agent,Title="Основной чат "+agent});
             local.Add("Вы","Исходный вопрос");local.Add(agent,"Ответ основной сессии");
-            var branch=w.GetSideChat(local);branch.Draft="Уточнение";
+            var tab=new SideTab();local.SideTabs.Add(tab);var branch=w.CreateSideChat(local,tab);branch.Draft="Уточнение";
             await w.Send(branch,new SideProbe(turn=>{
                 Check(turn.Doc.Session==""&&turn.Prompt.Contains("Ответ основной сессии")&&turn.Prompt.EndsWith("Уточнение")&&
                     turn.Doc.History.Single().Text=="Уточнение",agent+" independent CLI with shared context");

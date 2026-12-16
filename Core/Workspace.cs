@@ -21,6 +21,20 @@ public sealed record ModelInfo(string Id, string Name, string[] Efforts, string 
     public override string ToString() => Name;
 }
 
+public enum SideKind { Start, Chat, Browser, Files, Terminal }
+
+public sealed class SideTab
+{
+    public string Id {get;init;}=Guid.NewGuid().ToString("N");
+    public SideKind Kind {get;set;}
+    public PageState? Chat {get;set;}
+    public bool Closed {get;set;}
+    public string RelativeFile {get;set;}="";
+    // Keep web addresses and live processes out of serialized chat history.
+    [JsonIgnore] internal string Address="";
+    [JsonIgnore] internal string Caption="";
+}
+
 public sealed partial class PageState : ObservableObject
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
@@ -31,6 +45,27 @@ public sealed partial class PageState : ObservableObject
     public ResultFile? Result { get; set; }
     public string ParentChat { get; set; } = "";
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public PageState? SideChat {get;set;}
+    public List<SideTab> SideTabs {get;set;}=[];
+    [ObservableProperty] string activeSide="";
+    [JsonIgnore] internal IEnumerable<PageState> SideChats=>SideTabs.Select(t=>t.Chat).OfType<PageState>();
+    internal void RestoreSides()
+    {
+        if(SideChat is {} previous)
+        {
+            var tab=new SideTab{Kind=SideKind.Chat,Chat=previous};
+            SideTabs.Insert(0,tab);ActiveSide=tab.Id;SideChat=null;
+        }
+        foreach(var tab in SideTabs)
+        {
+            if(tab.Chat is {} chat)
+            {
+                chat.MainChat=this;
+                chat.Folder=Folder;
+                if(chat.Status=="Работает")chat.Status="Прерван";
+            }
+            if(tab.Kind==SideKind.Browser)tab.Kind=SideKind.Start;
+        }
+    }
     [JsonIgnore] internal PageState? MainChat {get;set;}
     [ObservableProperty] bool sideOpen;
     public double SideFraction {get;set;}=.44;

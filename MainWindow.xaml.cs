@@ -199,6 +199,11 @@ public partial class MainWindow : Window
             if(!e.IsRepeat)pane.ToggleSide();
             e.Handled=true;return;
         }
+        if(Keyboard.Modifiers==ModifierKeys.Control&&Dock.ActiveContent is ChatPane {Workspace:{IsKeyboardFocusWithin:true} workspace})
+        {
+            if(e.Key==Key.W&&workspace.Current is {} tab){workspace.Close(tab);e.Handled=true;return;}
+            if(e.Key==Key.T){workspace.NewTab();e.Handled=true;return;}
+        }
         if(Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Shift)&&e.Key==Key.O)
         {PickProject();e.Handled=true;return;}
         if(!HasProject)
