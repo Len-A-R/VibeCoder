@@ -9,13 +9,6 @@ internal sealed record DiffLine(int? Number,string Text,string Kind)
     internal List<CodeHighlight.Token>? Tokens;
 }
 
-internal readonly record struct DiffContext(int Before,int After)
-{
-    public const int Limit=999;
-    public static readonly DiffContext Default=new(12,12);
-    public bool Valid=>Before is >=0 and <=Limit&&After is >=0 and <=Limit;
-}
-
 internal sealed record DiffSource(string Root,string Path,string Before,string After,GitChange? Local=null,string? Commit=null);
 
 internal sealed class GitComparison
@@ -26,10 +19,10 @@ internal sealed class GitComparison
     internal string Notice {get;private set;}="";
     internal int Added,Deleted;
 
-    internal static async Task<GitComparison> Read(DiffSource source,DiffContext? context,CancellationToken cancel)
+    internal static async Task<GitComparison> Read(DiffSource source,int? context,CancellationToken cancel)
     {
         bool untracked=source.Local?.Group==GitGroup.Untracked;
-        var extent=context is {} lines?Math.Max(lines.Before,lines.After):1_000_000;
+        var extent=context??1_000_000;
         List<string> args=[source.Commit==null?"diff":"show","--no-ext-diff","--no-textconv","--no-color","--no-relative",
             "--output-indicator-old=-","--output-indicator-new=+","--output-indicator-context= ","--inter-hunk-context=0","-U"+extent];
         if(source.Commit!=null)
@@ -46,7 +39,7 @@ internal sealed class GitComparison
         }
         else throw new ArgumentException("Не задан источник сравнения.");
         var patch=await GitRun(source.Root,cancel,null,untracked,args.ToArray());
-        var diff=Parse(patch,context);
+        var diff=Parse(patch);
         var language=Syntax(source.Path);
         if(language!="")
             await Task.WhenAll(Colorize(diff.Left,language,cancel),Colorize(diff.Right,language,cancel));
@@ -76,7 +69,7 @@ internal sealed class GitComparison
         }
     }
 
-    internal static GitComparison Parse(string patch,DiffContext? context=null)
+    internal static GitComparison Parse(string patch)
     {
         var result=new GitComparison{Patch=patch};
         var removed=new List<DiffLine>();var added=new List<DiffLine>();
@@ -123,59 +116,6 @@ internal sealed class GitComparison
         if(result.Left.Count==0)
             result.Notice=patch.Contains("Binary files ")?"Двоичный файл. Построчное сравнение недоступно.":
                 patch==""?"Нет текстовых изменений.":patch.Trim();
-        return context is {} c&&c.Before!=c.After?result.TrimContext(c):result;
-    }
-
-    // Git's -U is symmetric. Keep the union of the requested windows in each hunk
-    // and recompute line ranges, including empty sides of insertions and deletions.
-    GitComparison TrimContext(DiffContext context)
-    {
-        var result=new GitComparison{Patch=Patch,Notice=Notice,Added=Added,Deleted=Deleted};
-        for(int header=0;header<Left.Count;)
-        {
-            int begin=header+1,end=begin;
-            while(end<Left.Count&&Left[end].Kind!="hunk")end++;
-            var m=Regex.Match(Left[header].Text,@"^@@ -(\d+)(,0)?(?:,\d+)? \+(\d+)(,0)?");
-            int old=int.Parse(m.Groups[1].Value)+(m.Groups[2].Success?1:0);
-            int next=int.Parse(m.Groups[3].Value)+(m.Groups[4].Success?1:0);
-            int position=begin;
-            while(position<end)
-            {
-                int change=position;
-                while(change<end&&Left[change].Kind=="context")change++;
-                if(change==end)break;
-                int start=Math.Max(position,change-context.Before);
-                old+=start-position;next+=start-position;
-                int finish=change;
-                while(finish<end)
-                {
-                    while(finish<end&&Left[finish].Kind!="context")finish++;
-                    int gap=finish;
-                    while(gap<end&&Left[gap].Kind=="context")gap++;
-                    if(gap==end||gap-finish>context.Before+context.After)
-                    {
-                        finish=Math.Min(end,finish+context.After);break;
-                    }
-                    finish=gap;
-                }
-                int leftCount=0,rightCount=0;
-                for(int i=start;i<finish;i++)
-                {
-                    if(Left[i].Number!=null)leftCount++;
-                    if(Right[i].Number!=null)rightCount++;
-                }
-                static string Range(int line,int count)=>count switch{0=>$"{line-1},0",1=>line.ToString(),_=>$"{line},{count}"};
-                var heading=new DiffLine(null,$"@@ -{Range(old,leftCount)} +{Range(next,rightCount)} @@","hunk");
-                result.Left.Add(heading);result.Right.Add(heading);
-                for(int i=start;i<finish;i++)
-                {
-                    if(Left[i].Kind!="context"&&(i==start||Left[i-1].Kind=="context"))result.Blocks.Add(result.Left.Count);
-                    result.Left.Add(Left[i]);result.Right.Add(Right[i]);
-                }
-                position=finish;old+=leftCount;next+=rightCount;
-            }
-            header=end;
-        }
         return result;
     }
 }

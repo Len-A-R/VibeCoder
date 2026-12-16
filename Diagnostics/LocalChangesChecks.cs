@@ -95,21 +95,16 @@ internal static partial class SelfTest
         Check(diff.Left.Count==diff.Right.Count&&diff.Left.Any(l=>l.Kind=="gap")&&diff.Blocks.Count>=3,"aligned replacements, spacers and change blocks");
         Check(diff.Left.Any(l=>l.Tokens?.Count>0)&&diff.Right.Any(l=>l.Tokens?.Count>0),"syntax highlighted on both sides");
         var saved=w.DiffSettings.Lines;
-        p.Diff.BeforeLines.Text="1";p.Diff.AfterLines.Text="2";p.Diff.ApplyContext();
-        await Expect(()=>p.Comparison is { Left.Count:>5 } view&&view.Left[1].Number==7&&view.Left[5].Number==11,
-            "independent context before and after a change");
-        Check(new GitDiffSettings(w.Db).Lines==new DiffContext(1,2),"context settings persist");
-        p.Diff.BeforeLines.Text="0";p.Diff.AfterLines.Text="0";p.Diff.ApplyContext();
+        w.DiffSettings.Set(2);
+        Press(p.Diff.Less);
+        await Expect(()=>p.Comparison is { Left.Count:>5 } view&&view.Left[1].Number==7&&p.Diff.LineCount.Text=="1",
+            "decrease context equally on both sides");
+        Check(new GitDiffSettings(w.Db).Lines==1,"context settings persist");
+        Press(p.Diff.Less);
+        Check(!p.Diff.Less.IsEnabled&&p.Diff.More.IsEnabled,"context stops at zero");
         await Expect(()=>p.Comparison is {} only&&only.Left.Count>0&&only.Left.All(l=>l.Kind!="context"),"zero context shows only changed lines");
         w.DiffSettings.Set(saved);
         await Expect(()=>p.Comparison?.Left.Count==diff.Left.Count,"restore saved context");
-        const string example="@@ -10,7 +10,8 @@\n a\n b\n+add\n c\n d\n e\n-old\n+new\n f\n";
-        var divided=GitComparison.Parse(example,new(0,2));
-        Check(divided.Blocks.Count==2&&divided.Left.Select(l=>l.Number).SequenceEqual(new int?[]{null,null,12,13,null,15,16})&&
-            divided.Right[1].Number==12&&divided.Right[5].Number==16,"separate nearby changes without drifting line numbers");
-        var merged=GitComparison.Parse(example,new(2,1));
-        Check(merged.Blocks.Count==2&&merged.Left.Count(l=>l.Kind=="hunk")==1&&merged.Left.Count(l=>l.Kind=="context")==6,
-            "adjacent context ranges coalesce without duplicates");
         p.Subject.Text="Обновить правила расчёта скидок";
         p.Description.Text="Учитывать сумму заказа при выборе скидки.";
         var width=w.Width;

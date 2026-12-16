@@ -26,14 +26,13 @@ internal sealed record InlineDiff(MainWindow Host,DiffSource Source,Cancellation
 internal partial class GitDiffViewer : UserControl
 {
     static readonly SemaphoreSlim readers=new(3);
-    readonly System.Windows.Threading.DispatcherTimer debounce=new(){Interval=TimeSpan.FromMilliseconds(350)};
     MainWindow host=null!;
     CancellationToken lifetime;
     CancellationTokenSource? loading;
     DiffSource? source;
-    DiffContext? displayedContext;
+    int? displayedContext;
     int block=-1;
-    bool updating,whole;
+    bool whole;
     internal GitComparison? Comparison {get;private set;}
     internal bool Inline {get;set;}
     internal bool Whole
@@ -44,7 +43,7 @@ internal partial class GitDiffViewer : UserControl
             whole=value;
             Context.ToolTip=whole?"Показать только области изменений":"Показать весь файл";
             Context.Background=whole?Paint("Tint"):Brushes.Transparent;
-            BeforeLines.IsEnabled=AfterLines.IsEnabled=!whole;
+            if(host!=null)SyncInputs();
         }
     }
 
@@ -64,7 +63,6 @@ internal partial class GitDiffViewer : UserControl
             FileTitle.Visibility=Visibility.Collapsed;
             Display(request.Source);
         };
-        debounce.Tick+=(_,_)=>ApplyContext();
         Loaded+=(_,_)=>{
             if(host==null)return;
             host.DiffSettings.Changed-=ContextChanged;
@@ -78,7 +76,7 @@ internal partial class GitDiffViewer : UserControl
         };
         Unloaded+=(_,_)=>{
             if(host!=null)host.DiffSettings.Changed-=ContextChanged;
-            debounce.Stop();Cancel();
+            Cancel();
         };
     }
     internal void Initialize(MainWindow owner,CancellationToken cancel)
@@ -90,50 +88,21 @@ internal partial class GitDiffViewer : UserControl
     }
     void SyncInputs()
     {
-        updating=true;
-        var lines=host.DiffSettings.Lines;
-        if(BeforeLines.Text!=lines.Before.ToString())BeforeLines.Text=lines.Before.ToString();
-        if(AfterLines.Text!=lines.After.ToString())AfterLines.Text=lines.After.ToString();
-        updating=false;
+        int lines=host.DiffSettings.Lines;
+        LineCount.Text=whole?"Все":lines.ToString();
+        Less.IsEnabled=!whole&&lines>0;
+        More.IsEnabled=!whole&&lines<GitDiffSettings.Limit;
     }
     void ContextChanged()
     {
-        debounce.Stop();
         SyncInputs();
         if(!whole&&source!=null)Display(source);
     }
-    DiffContext? CurrentContext=>whole?null:host.DiffSettings.Lines;
-    void LineEdited(object sender,TextChangedEventArgs e)
+    int? CurrentContext=>whole?null:host.DiffSettings.Lines;
+    void AdjustContext(object sender,RoutedEventArgs e)
     {
-        if(updating||!IsLoaded)return;
-        debounce.Stop();debounce.Start();
-    }
-    void LineBlur(object sender,KeyboardFocusChangedEventArgs e)
-    {
-        if(!updating&&IsLoaded)ApplyContext();
-    }
-    void LineKey(object sender,KeyEventArgs e)
-    {
-        var box=(TextBox)sender;
-        switch(e.Key)
-        {
-            case Key.Escape:debounce.Stop();SyncInputs();break;
-            case Key.Enter:ApplyContext();box.SelectAll();break;
-            case Key.Up:case Key.Down:
-                if(int.TryParse(box.Text,out var count))
-                    box.Text=Math.Clamp(count+(e.Key==Key.Up?1:-1),0,DiffContext.Limit).ToString();
-                ApplyContext();box.SelectAll();break;
-            default:return;
-        }
-        e.Handled=true;
-    }
-    internal void ApplyContext()
-    {
-        debounce.Stop();
-        if(lifetime.IsCancellationRequested)return;
-        if(int.TryParse(BeforeLines.Text,out var before)&&int.TryParse(AfterLines.Text,out var after))
-            host.DiffSettings.Set(new(before,after));
-        SyncInputs();
+        if(!whole&&!lifetime.IsCancellationRequested)
+            host.DiffSettings.Set(host.DiffSettings.Lines+(sender==More?1:-1));
     }
     void ContextClick(object sender,RoutedEventArgs e)
     {

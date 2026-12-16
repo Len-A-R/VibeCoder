@@ -58,14 +58,6 @@
     </Style></Setter.Value>
    </Setter>
   </Style>
-  <Style x:Key="Lines" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
-   <Setter Property="Width" Value="39"/><Setter Property="Padding" Value="4,3"/>
-   <Setter Property="TextAlignment" Value="Center"/><Setter Property="MaxLength" Value="3"/>
-   <Setter Property="FontSize" Value="12"/>
-   <EventSetter Event="PreviewKeyDown" Handler="LineKey"/>
-   <EventSetter Event="LostKeyboardFocus" Handler="LineBlur"/>
-   <EventSetter Event="TextChanged" Handler="LineEdited"/>
-  </Style>
  </UserControl.Resources>
  <Grid>
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -82,12 +74,16 @@
      <Button x:Name="Previous" Style="{StaticResource ToolButton}" Content="&#xE70E;" Click="Jump" ToolTip="Предыдущее изменение"/>
      <Button x:Name="Next" Style="{StaticResource ToolButton}" Content="&#xE70D;" Click="Jump" ToolTip="Следующее изменение"/>
     </StackPanel>
-    <StackPanel Orientation="Horizontal" Margin="4,0">
-     <TextBlock Text="До" Foreground="{DynamicResource Muted}" FontSize="12" Margin="4,0"/>
-     <TextBox x:Name="BeforeLines" Style="{StaticResource Lines}" ToolTip="Строк до изменения · 0–999" AutomationProperties.Name="Строк до изменения"/>
-     <TextBlock Text="После" Foreground="{DynamicResource Muted}" FontSize="12" Margin="9,0,4,0"/>
-     <TextBox x:Name="AfterLines" Style="{StaticResource Lines}" ToolTip="Строк после изменения · 0–999" AutomationProperties.Name="Строк после изменения"/>
-    </StackPanel>
+    <Border CornerRadius="6" Background="{DynamicResource Rail}" Margin="5,0">
+     <StackPanel Orientation="Horizontal">
+      <Button x:Name="Less" Content="−" Click="AdjustContext" FontSize="15" Padding="7,2"
+              ToolTip="Убрать по строке до и после изменения" AutomationProperties.Name="Меньше контекста"/>
+      <TextBlock x:Name="LineCount" FontSize="12" MinWidth="22" TextAlignment="Center" Foreground="{DynamicResource Ink}"
+                 ToolTip="Столько строк видно до и после каждого изменения"/>
+      <Button x:Name="More" Content="+" Click="AdjustContext" FontSize="15" Padding="7,2"
+              ToolTip="Добавить по строке до и после изменения" AutomationProperties.Name="Больше контекста"/>
+     </StackPanel>
+    </Border>
     <Button x:Name="Context" Style="{StaticResource ToolButton}" Content="&#xE8A5;" Click="ContextClick" ToolTip="Показать весь файл"/>
     <Button x:Name="Agent" Content="В чат  ⌄" Padding="7,5" ToolTip="Передать изменения в новый диалог" Click="SendClick"/>
    </WrapPanel>

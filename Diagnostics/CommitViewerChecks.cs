@@ -52,7 +52,7 @@ internal static partial class SelfTest
             Check(ready(),description);
         }
         var original=w.DiffSettings.Lines;
-        w.DiffSettings.Set(new(3,3));
+        w.DiffSettings.Set(3);
         w.Pref.Dark=true;w.ApplyTheme();
         w.Switch(repo);
         w.Open(w.Lookup("git-graph")!);
@@ -75,15 +75,15 @@ internal static partial class SelfTest
         var other=Inline("Rules.txt")!;
         w.UpdateLayout();
         Check(Descendants<ScrollViewer>(other.NewLines).First().ScrollableHeight<1,"short inline diff fits all lines");
-        other.BeforeLines.Text="1";other.AfterLines.Text="3";other.ApplyContext();
-        await Expect(()=>Inline("Delivery.cs")?.Comparison?.Left[1].Number==6&&other.Comparison?.Left.Count==6,
+        Press(other.Less);Press(other.Less);Press(other.More);
+        await Expect(()=>Inline("Delivery.cs")?.Comparison?.Left[1].Number==5&&other.Comparison?.Left.Count==6,
             "context is shared by expanded files");
         Press(view.ChangesTab);
-        await Expect(()=>view.Diff.Comparison?.Left[1].Number==6,"changes tab follows the expanded code file");
-        view.Diff.BeforeLines.Text="0";view.Diff.AfterLines.Text="0";view.Diff.ApplyContext();
+        await Expect(()=>view.Diff.Comparison?.Left[1].Number==5,"changes tab follows the expanded code file");
+        Press(view.Diff.Less);Press(view.Diff.Less);
         await Expect(()=>view.Diff.Comparison?.Right.Count==7,"changes with no context");
         Press(view.Diff.Context);
-        await Expect(()=>view.Diff.Comparison?.Left[1].Number==1&&!view.Diff.BeforeLines.IsEnabled,"whole committed file");
+        await Expect(()=>view.Diff.Comparison?.Left[1].Number==1&&!view.Diff.More.IsEnabled,"whole committed file");
         Press(view.Diff.Context);
         Press(view.CommitTab);
         await Expect(()=>Inline("Rules.txt")?.Comparison?.Left.Count==2,"hidden comparisons refresh to latest context");
