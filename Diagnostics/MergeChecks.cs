@@ -110,6 +110,14 @@ internal static partial class SelfTest
         try{await merge.Save(doc,cancel);}catch(IOException ex){stale=ex.Message.Contains("диске");}
         Check(stale&&File.ReadAllText(PathOf(name)).EndsWith("// external\n"),"do not overwrite concurrent disk edits");
         Write(name,previous);
+        bool refused=false;
+        using(var blocker=new FileStream(PathOf(".git/index.lock"),FileMode.CreateNew,FileAccess.Write,FileShare.None,
+            4096,FileOptions.DeleteOnClose))
+        {
+            try{await merge.Save(doc,cancel);}catch(IOException){refused=true;}
+        }
+        Check(refused&&File.ReadAllText(PathOf(name))==previous&&(await Git("ls-files","-u","--",":(literal)"+name))!="",
+            "restore initial file and conflict stages when Git cannot lock the index");
         var legacy=await GitMerge.Open(root,"legacy.txt",cancel);
         var encoded=legacy.Decode(windows);encoded.Choose(0,MergeChoice.Theirs);
         await legacy.Save(encoded,cancel);

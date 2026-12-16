@@ -108,17 +108,17 @@ internal sealed class GitMerge
             cancel.ThrowIfCancellationRequested();
             if(bytes==null)File.Move(FullPath,backup);
             else File.Replace(temp,FullPath,backup);
+            bool Unchanged()=>bytes==null?!File.Exists(FullPath):File.Exists(FullPath)&&File.ReadAllBytes(FullPath).AsSpan().SequenceEqual(bytes);
             try
             {
-                if(!File.ReadAllBytes(backup).AsSpan().SequenceEqual(work)||await Index(Root,FileName,cancel)!=stages)
+                if(!File.ReadAllBytes(backup).AsSpan().SequenceEqual(work)||await Index(Root,FileName,cancel)!=stages||!Unchanged())
                     throw new IOException("Файл или индекс изменились во время сохранения.");
                 await GitRead(Root,CancellationToken.None,"--literal-pathspecs","add","-A","--",FileName);
             }
             catch(Exception ex)
             {
                 // Roll back our write only if no third party has touched the new file.
-                if(bytes==null?!File.Exists(FullPath):File.Exists(FullPath)&&File.ReadAllBytes(FullPath).AsSpan().SequenceEqual(bytes))
-                    File.Move(backup,FullPath,true);
+                if(Unchanged())File.Move(backup,FullPath,true);
                 else throw new IOException($"Проверьте изменения на диске. Исходная копия сохранена в {backup}\n{ex.Message}",ex);
                 throw;
             }
