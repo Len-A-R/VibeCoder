@@ -21,6 +21,8 @@ internal sealed class DiffCode : TextBlock
     };
 }
 
+internal sealed record InlineDiff(MainWindow Host,DiffSource Source,CancellationToken Lifetime);
+
 internal partial class GitDiffViewer : UserControl
 {
     static readonly SemaphoreSlim readers=new(3);
@@ -29,10 +31,11 @@ internal partial class GitDiffViewer : UserControl
     CancellationToken lifetime;
     CancellationTokenSource? loading;
     DiffSource? source;
+    DiffContext? displayedContext;
     int block=-1;
     bool updating,whole;
     internal GitComparison? Comparison {get;private set;}
-    internal event Action? Rendered;
+    internal bool Inline {get;set;}
     internal bool Whole
     {
         get=>whole;
@@ -48,20 +51,41 @@ internal partial class GitDiffViewer : UserControl
     public GitDiffViewer()
     {
         InitializeComponent();
+        DataContextChanged+=(_,e)=>{
+            if(e.NewValue is not InlineDiff request)
+            {
+                if(Inline)Message("");
+                return;
+            }
+            Inline=true;
+            Whole=false;
+            Initialize(request.Host,request.Lifetime);
+            MinHeight=114;MaxHeight=560;
+            FileTitle.Visibility=Visibility.Collapsed;
+            Display(request.Source);
+        };
         debounce.Tick+=(_,_)=>ApplyContext();
         Loaded+=(_,_)=>{
+            if(host==null)return;
+            host.DiffSettings.Changed-=ContextChanged;
             host.DiffSettings.Changed+=ContextChanged;
             SyncInputs();
             if(source!=null&&loading==null)Display(source,true);
         };
+        IsVisibleChanged+=(_,_)=>{
+            if(IsVisible&&IsLoaded&&source?.Commit!=null&&loading==null&&
+                (Comparison==null||displayedContext!=CurrentContext))Display(source);
+        };
         Unloaded+=(_,_)=>{
-            host.DiffSettings.Changed-=ContextChanged;
+            if(host!=null)host.DiffSettings.Changed-=ContextChanged;
             debounce.Stop();Cancel();
         };
     }
     internal void Initialize(MainWindow owner,CancellationToken cancel)
     {
+        if(host!=null)host.DiffSettings.Changed-=ContextChanged;
         host=owner;lifetime=cancel;
+        if(IsLoaded)host.DiffSettings.Changed+=ContextChanged;
         SyncInputs();
     }
     void SyncInputs()
@@ -74,9 +98,11 @@ internal partial class GitDiffViewer : UserControl
     }
     void ContextChanged()
     {
+        debounce.Stop();
         SyncInputs();
         if(!whole&&source!=null)Display(source);
     }
+    DiffContext? CurrentContext=>whole?null:host.DiffSettings.Lines;
     void LineEdited(object sender,TextChangedEventArgs e)
     {
         if(updating||!IsLoaded)return;
@@ -131,15 +157,15 @@ internal partial class GitDiffViewer : UserControl
 
     internal async void Display(DiffSource file,bool preserve=false)
     {
-        preserve=preserve&&source==file&&Comparison!=null;
+        var context=CurrentContext;
+        preserve=preserve&&source==file&&Comparison!=null&&displayedContext==context;
         if(!preserve)Message("Чтение изменений…");
         else Cancel();
         source=file;
         FileTitle.Text=file.Path;FileTitle.ToolTip=file.Path;
-        if(!IsLoaded)return;
+        if(!IsLoaded||lifetime.IsCancellationRequested||file.Commit!=null&&!IsVisible)return;
         loading=CancellationTokenSource.CreateLinkedTokenSource(lifetime);
         var token=loading.Token;
-        DiffContext? context=whole?null:host.DiffSettings.Lines;
         try
         {
             await readers.WaitAsync(token);
@@ -152,7 +178,7 @@ internal partial class GitDiffViewer : UserControl
             var left=preserve?OldScroll?.HorizontalOffset??0:0;
             var right=preserve?NewScroll?.HorizontalOffset??0:0;
             block=-1;
-            Comparison=diff;
+            Comparison=diff;displayedContext=context;
             Agent.IsEnabled=diff.Patch.Length>0;
             if(diff.Notice!="")
             {
@@ -183,7 +209,6 @@ internal partial class GitDiffViewer : UserControl
             if(!token.IsCancellationRequested)
             {
                 loading?.Dispose();loading=null;
-                Rendered?.Invoke();
             }
         }
     }
@@ -212,6 +237,19 @@ internal partial class GitDiffViewer : UserControl
         var other=sender==OldLines?NewScroll:OldScroll;
         if(other!=null&&Math.Abs(other.VerticalOffset-e.VerticalOffset)>.1)
             other.ScrollToVerticalOffset(e.VerticalOffset);
+    }
+    protected override void OnPreviewMouseWheel(MouseWheelEventArgs e)
+    {
+        base.OnPreviewMouseWheel(e);
+        if(!Inline||NewScroll is not {} scroll)return;
+        if(e.Delta>0?scroll.VerticalOffset>0:scroll.VerticalOffset<scroll.ScrollableHeight)return;
+        // Keep scrolling down the commit when the inner comparison reaches its edge.
+        if(VisualTreeHelper.GetParent(this) is UIElement parent)
+        {
+            e.Handled=true;
+            parent.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice,e.Timestamp,e.Delta)
+                {RoutedEvent=MouseWheelEvent,Source=parent});
+        }
     }
     void Jump(object sender,RoutedEventArgs e)
     {

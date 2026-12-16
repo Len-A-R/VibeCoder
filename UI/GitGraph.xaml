@@ -55,8 +55,8 @@
  </UserControl.Resources>
  <Grid Margin="6,2">
   <Grid.RowDefinitions>
-   <RowDefinition Height="Auto"/><RowDefinition Height="3*" MinHeight="52"/>
-   <RowDefinition Height="5"/><RowDefinition Height="2*" MinHeight="55"/>
+   <RowDefinition Height="Auto"/><RowDefinition x:Name="HistoryRow" Height="9*" MinHeight="52"/>
+   <RowDefinition x:Name="DividerRow" Height="5"/><RowDefinition x:Name="DetailRow" Height="11*" MinHeight="110"/>
   </Grid.RowDefinitions>
   <DockPanel Margin="6,6,6,9">
    <Button DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" Content="&#xE72C;" FontSize="15" ToolTip="Обновить граф и дерево Git" Click="RefreshClick"/>
@@ -76,7 +76,7 @@
    <Button x:Name="All" DockPanel.Dock="Left" Content="Все коммиты  /" Foreground="{DynamicResource Brand}" Visibility="Collapsed" Click="AllClick"/>
    <TextBlock x:Name="Scope" FontSize="16" FontWeight="SemiBold" Margin="6,0" TextTrimming="CharacterEllipsis"/>
   </DockPanel>
-  <Grid Grid.Row="1">
+  <Grid Grid.Row="1" ClipToBounds="True">
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
    <Border Background="{DynamicResource Rail}" CornerRadius="6" Padding="0,6" Margin="0,0,0,2">
     <DockPanel Margin="12,0,12,0">
@@ -127,34 +127,6 @@
    <TextBlock Grid.Row="1" x:Name="Notice" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Margin="12" HorizontalAlignment="Center" IsHitTestVisible="False"/>
   </Grid>
   <GridSplitter Grid.Row="2" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="{DynamicResource Edge}" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"/>
-  <Grid Grid.Row="3" Margin="5,6,5,0" x:Name="Details">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
-   <DockPanel Margin="0,0,10,0">
-    <TextBlock x:Name="FilesLabel" FontSize="13" FontWeight="SemiBold" Margin="5,8,2,8" DockPanel.Dock="Top"/>
-    <ListBox x:Name="Files" SelectionChanged="FileSelected" AutomationProperties.Name="Файлы коммита">
-     <ListBox.ItemTemplate>
-      <DataTemplate>
-       <DockPanel Margin="5,4" ToolTip="{Binding Path}">
-        <TextBlock x:Name="Code" Text="{Binding Code}" Width="21" Foreground="{DynamicResource Warning}" FontSize="12" FontWeight="SemiBold"/>
-        <TextBlock Text="{Binding Path}" TextTrimming="CharacterEllipsis" FontSize="12.5"/>
-       </DockPanel>
-       <DataTemplate.Triggers>
-        <DataTrigger Binding="{Binding Code}" Value="A"><Setter TargetName="Code" Property="Foreground" Value="{DynamicResource Green}"/></DataTrigger>
-        <DataTrigger Binding="{Binding Code}" Value="D"><Setter TargetName="Code" Property="Foreground" Value="{DynamicResource Error}"/></DataTrigger>
-       </DataTemplate.Triggers>
-      </DataTemplate>
-     </ListBox.ItemTemplate>
-    </ListBox>
-   </DockPanel>
-   <Border Grid.Column="1" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource Edge}" Padding="10,0,0,0">
-    <DockPanel>
-     <DockPanel DockPanel.Dock="Top">
-      <Button x:Name="Summary" DockPanel.Dock="Right" Click="SummaryClick" Foreground="{DynamicResource Brand}" Content="К описанию" Visibility="Collapsed"/>
-      <TextBlock x:Name="Identity" FontSize="13" FontWeight="SemiBold" Margin="6,8" TextTrimming="CharacterEllipsis"/>
-     </DockPanel>
-     <TextBox x:Name="Body" IsReadOnly="True" TextWrapping="Wrap" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" BorderThickness="0" FontSize="13"/>
-    </DockPanel>
-   </Border>
-  </Grid>
+  <local:GitCommitDetails x:Name="Details" Grid.Row="3" Margin="3,0"/>
  </Grid>
 </UserControl>

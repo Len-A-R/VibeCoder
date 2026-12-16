@@ -94,7 +94,7 @@ internal static class GitHistory
     public static async Task<(string Message,List<GitFile> Files)> Details(string folder,string hash,CancellationToken cancel)
     {
         var raw=await MainWindow.GitRead(folder,cancel,"show","--no-ext-diff","--no-textconv","--no-show-signature",
-            "--format=%B%x00","--diff-merges=first-parent","--name-status","--no-renames","-z",hash,"--");
+            "--format=%B%x00","--root","--no-relative","--diff-merges=first-parent","--name-status","--no-renames","-z",hash,"--");
         var parts=raw.Split('\0');
         List<GitFile> files=[];
         for(int i=2;i+2<parts.Length;i+=2)

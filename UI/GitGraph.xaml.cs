@@ -51,8 +51,8 @@ internal partial class GitGraph : UserControl
     readonly CancellationToken lifetime;
     readonly ObservableCollection<GitCommit> rows=[];
     GitLanes lanes=new();
-    CancellationTokenSource? loading,details,patch;
-    string description="";
+    CancellationTokenSource? loading,details;
+    GridLength? originalHistory;
     internal GitTarget? Target {get;private set;}
     internal event Action? RefreshTree;
     internal event Action? TargetChanged;
@@ -64,6 +64,8 @@ internal partial class GitGraph : UserControl
     {
         this.host=host;this.lifetime=lifetime;
         InitializeComponent();
+        Details.Initialize(host,lifetime);
+        Details.ToggleSize+=()=>Enlarge(originalHistory==null);
         Commits.ItemsSource=rows;
         SizeChanged+=(_,_)=>{
             DateColumn.Visibility=ActualWidth>=520?Visibility.Visible:Visibility.Collapsed;
@@ -73,7 +75,7 @@ internal partial class GitGraph : UserControl
             Pair.MaxWidth=Math.Clamp(ActualWidth-515,110,310);
         };
         Loaded+=(_,_)=>Reload();
-        Unloaded+=(_,_)=>{Stop(ref loading);Stop(ref details);Stop(ref patch);};
+        Unloaded+=(_,_)=>{Stop(ref loading);Stop(ref details);};
     }
     static void Stop(ref CancellationTokenSource? source)
     {
@@ -98,7 +100,7 @@ internal partial class GitGraph : UserControl
     }
     internal void ChangeRepository(GitTarget? target)
     {
-        Stop(ref loading);Stop(ref details);Stop(ref patch);
+        Stop(ref loading);Stop(ref details);
         Target=target;
         Commits.SelectedIndex=-1;rows.Clear();
         Reload();
@@ -119,7 +121,7 @@ internal partial class GitGraph : UserControl
             SyncBadge.DataContext=null;
             Commits.SelectedIndex=-1;
             rows.Clear();lanes=new();
-            Details.Visibility=Visibility.Hidden;
+            Enlarge(false);Details.Visibility=Visibility.Hidden;
         }
         Notice.Text=more?"":"Чтение истории…";More.IsEnabled=false;
         try
@@ -174,52 +176,36 @@ internal partial class GitGraph : UserControl
         catch(IOException){/* A missing upstream must not hide the commit history. */}
     }
 
+    void Enlarge(bool expand)
+    {
+        if(expand==originalHistory.HasValue)return;
+        if(expand)
+        {
+            originalHistory=HistoryRow.Height;
+            HistoryRow.MinHeight=0;HistoryRow.Height=new GridLength(0);DividerRow.Height=new GridLength(0);
+        }
+        else
+        {
+            HistoryRow.Height=originalHistory!.Value;HistoryRow.MinHeight=52;DividerRow.Height=new GridLength(5);
+            originalHistory=null;
+        }
+        Details.Enlarge.Content=expand?"\uE73F":"\uE740";
+        Details.Enlarge.ToolTip=expand?"Вернуть граф":"Развернуть сведения о коммите";
+    }
+
     async void CommitSelected(object sender,SelectionChangedEventArgs e)
     {
-        Stop(ref details);Stop(ref patch);
-        Files.ItemsSource=null;
+        Stop(ref details);
+        Details.Clear("Чтение коммита…");
         if(Commits.SelectedItem is not GitCommit commit)return;
         var token=Start(ref details);
         Details.Visibility=Visibility.Visible;
-        FilesLabel.Text="Файлы коммита";
-        Identity.Text=$"{commit.ShortHash}   ·   {commit.Author}   ·   {commit.Time:g}";
-        Identity.ToolTip=commit.Description;
-        description="Загрузка…";
-        ShowBody(description,false);
+        var repository=folder;
         try
         {
-            var result=await GitHistory.Details(folder,commit.Hash,token);
-            if(token.IsCancellationRequested)return;
-            FilesLabel.Text="Файлы  ·  "+result.Files.Count;
-            description=result.Message+"\n\n"+(commit.Labels.Details==""?"":commit.Labels.Details+"\n")+commit.Hash;
-            if(commit.Parents.Length>0)description+="\nРодители   "+string.Join("   ",commit.Parents.Select(p=>p[..8]));
-            ShowBody(description,false);
-            Files.ItemsSource=result.Files;
+            var result=await GitHistory.Details(repository,commit.Hash,token);
+            if(!token.IsCancellationRequested)Details.Show(repository,commit,result.Message,result.Files,token);
         }
-        catch(Exception ex){if(!token.IsCancellationRequested)ShowBody(ex.Message,false);}
-    }
-    void SummaryClick(object sender,RoutedEventArgs e)=>Files.SelectedIndex=-1;
-    void ShowBody(string text,bool diff)
-    {
-        Summary.Visibility=diff?Visibility.Visible:Visibility.Collapsed;
-        Body.FontFamily=diff?new FontFamily("Consolas"):FontFamily;
-        Body.TextWrapping=diff?TextWrapping.NoWrap:TextWrapping.Wrap;
-        Body.HorizontalScrollBarVisibility=diff?ScrollBarVisibility.Auto:ScrollBarVisibility.Disabled;
-        Body.Text=text;Body.ScrollToHome();
-    }
-    async void FileSelected(object sender,SelectionChangedEventArgs e)
-    {
-        Stop(ref patch);
-        if(Files.SelectedItem is not GitFile file||Commits.SelectedItem is not GitCommit commit)
-        {ShowBody(description,false);return;}
-        var token=Start(ref patch);
-        ShowBody("Загрузка…",true);
-        try
-        {
-            var diff=await MainWindow.GitRead(folder,token,"show","--format=","--diff-merges=first-parent","--no-show-signature",
-                "--no-ext-diff","--no-textconv","--no-renames",commit.Hash,"--",":(top,literal)"+file.Path);
-            if(!token.IsCancellationRequested)ShowBody(diff,true);
-        }
-        catch(Exception ex){if(!token.IsCancellationRequested)ShowBody(ex.Message,true);}
+        catch(Exception ex){if(!token.IsCancellationRequested)Details.Clear(ex.Message);}
     }
 }

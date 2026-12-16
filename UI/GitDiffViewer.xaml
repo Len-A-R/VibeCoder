@@ -26,7 +26,7 @@
    <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
    <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel"/>
    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Visible"/>
-   <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Visible"/>
+   <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
    <Setter Property="ItemContainerStyle">
     <Setter.Value><Style TargetType="ListBoxItem">
      <Setter Property="Template">
@@ -69,7 +69,13 @@
  </UserControl.Resources>
  <Grid>
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-  <TextBlock x:Name="Warning" Grid.Row="2" Foreground="{DynamicResource Warning}" TextWrapping="Wrap" FontSize="12"/>
+  <TextBlock x:Name="Warning" Grid.Row="2" Foreground="{DynamicResource Warning}" TextWrapping="Wrap" FontSize="12">
+   <TextBlock.Style>
+    <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+     <Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers>
+    </Style>
+   </TextBlock.Style>
+  </TextBlock>
   <DockPanel Margin="1,2,1,5">
    <WrapPanel x:Name="Tools" DockPanel.Dock="Right" VerticalAlignment="Center">
     <StackPanel Orientation="Horizontal">

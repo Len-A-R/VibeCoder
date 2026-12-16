@@ -110,10 +110,16 @@ internal static partial class SelfTest
         var merge=commits.Single(c=>c.Hash==head.Trim());
         Check(merge.IsMerge&&merge.Lines.Count(s=>s.FromCommit)==2&&commits.Any(c=>c.Lane>0),"graph contains a real merge and parallel lanes");
         graph.Commits.SelectedItem=merge;
-        await Expect(()=>graph.Files.Items.Count==1&&graph.Body.Text.Contains("Объединить"),"merge details compare against first parent");
-        graph.Files.SelectedIndex=0;
-        await Expect(()=>graph.Body.Text.Contains("+feature"),"graph file diff from nested project");
-        Press(graph.Summary);
+        var details=graph.Details;
+        await Expect(()=>details.Files.Count==1&&details.Header?.Subject.Contains("Объединить")==true,"merge details compare against first parent");
+        details.Files[0].Expanded=true;
+        GitDiffViewer? Inline()=>Descendants<GitDiffViewer>(details.Overview).FirstOrDefault(d=>d.IsVisible&&d.Inline);
+        await Expect(()=>Inline()?.Comparison?.Right.Any(l=>l.Text=="feature"&&l.Kind=="new")==true,"inline merge diff from nested project");
+        Check(Inline()!.Before.Text.Contains(merge.Parents[0][..8]),"left side identifies first parent");
+        await Capture(w,"git-inline");
+        Press(details.ChangesTab);
+        await Expect(()=>details.Diff.Comparison?.Patch.Contains("+feature")==true,"changes tab reuses the same comparison");
+        Press(details.CommitTab);Press(details.ToggleAll);
         Node("heads/feature")!.IsExpanded=true;
         Node("heads/feature/ui")!.IsExpanded=true;
         Node("remote/origin")!.IsExpanded=true;
@@ -152,6 +158,7 @@ internal static partial class SelfTest
         await Capture(w,"git-graph-dark");
         await GitOperationsChecks(w,cancel);
         await LocalChangesChecks(w,cancel);
+        await CommitViewerChecks(w,cancel);
         Press(w.CategoryAction);
         w.Switch(Directory.CreateDirectory(Path.Combine(App.DataDir,"empty-project")).FullName);
         w.SelectCategory("git",false);
