@@ -122,6 +122,7 @@ internal static partial class SelfTest
         if(Environment.GetCommandLineArgs().Contains("--filter-preview")){await FilterPreview(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--repository-preview")){await RepositoryPreview(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--git-actions-only")){await GitOperationsChecks(w,cancel);return;}
+        if(Environment.GetCommandLineArgs().Contains("--commit-actions-only")){await CommitActionChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--commit-view-only")){await CommitViewerChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--changes-only")){await LocalChangesChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--models-only")){await ModelChecks(w,cancel);return;}

@@ -9,7 +9,7 @@ internal sealed record DiffLine(int? Number,string Text,string Kind)
     internal List<CodeHighlight.Token>? Tokens;
 }
 
-internal sealed record DiffSource(string Root,string Path,string Before,string After,GitChange? Local=null,string? Commit=null)
+internal sealed record DiffSource(string Root,string Path,string Before,string After,GitChange? Local=null,string? Commit=null,string? WorktreeBase=null)
 {
     internal string EncodingKey=>GitEncoding.Key(Root,Path);
 }
@@ -51,6 +51,7 @@ internal sealed class GitComparison
             args.AddRange(["--format=","--root","--diff-merges=first-parent","--no-show-signature","--no-renames",
                 source.Commit,"--",":(top,literal)"+source.Path]);
         else if(untracked)args.AddRange(["--no-index","--","/dev/null",source.Path]);
+        else if(source.WorktreeBase!=null)args.AddRange(["--no-renames",source.WorktreeBase,"--",":(top,literal)"+source.Path]);
         else if(source.Local is {} file)
         {
             if(file.Group==GitGroup.Staged)args.Add("--cached");

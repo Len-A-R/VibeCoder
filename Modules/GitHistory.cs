@@ -143,6 +143,21 @@ internal static class GitHistory
         return text;
     }
 
+    internal static async Task<List<GitFile>> Worktree(string root,string hash,CancellationToken cancel)
+    {
+        var tracked=await MainWindow.GitRead(root,cancel,"diff","--name-status","--no-renames","--no-relative",
+            "--no-ext-diff","--no-textconv","-z",hash,"--");
+        var others=await MainWindow.GitRead(root,cancel,"ls-files","--others","--exclude-standard","-z");
+        if(tracked.Length>=1_000_000||others.Length>=1_000_000)throw new IOException("Слишком много файлов для сравнения.");
+        var fields=tracked.Split('\0');
+        var result=new List<GitFile>();
+        for(int i=0;i+2<fields.Length;i+=2)result.Add(new(fields[i],fields[i+1]));
+        var existing=result.Select(x=>x.Path).ToHashSet(StringComparer.Ordinal);
+        foreach(var path in others.Split('\0',StringSplitOptions.RemoveEmptyEntries))
+            if(!existing.Contains(path))result.Add(new("?",path));
+        return result.OrderBy(x=>x.Path,StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
     public static async Task<(string Message,List<GitFile> Files)> Details(string folder,string hash,CancellationToken cancel)
     {
         var raw=await MainWindow.GitRead(folder,cancel,"show","--no-ext-diff","--no-textconv","--no-show-signature",

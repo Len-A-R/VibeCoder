@@ -175,6 +175,7 @@ internal static partial class SelfTest
         await GitOperationsChecks(w,cancel);
         await LocalChangesChecks(w,cancel);
         await CommitViewerChecks(w,cancel);
+        await CommitActionChecks(w,cancel);
         Press(w.CategoryAction);
         w.Switch(Directory.CreateDirectory(Path.Combine(App.DataDir,"empty-project")).FullName);
         w.SelectCategory("git",false);
