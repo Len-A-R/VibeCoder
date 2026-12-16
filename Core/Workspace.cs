@@ -22,6 +22,11 @@ public sealed partial class PageState : ObservableObject
     public string Site { get; set; } = "";
     public ResultFile? Result { get; set; }
     public string ParentChat { get; set; } = "";
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public PageState? SideChat {get;set;}
+    [JsonIgnore] internal PageState? MainChat {get;set;}
+    [ObservableProperty] bool sideOpen;
+    public double SideFraction {get;set;}=.44;
+    public int SharedEntries {get;set;}
     public string Session { get; set; } = "";
     public string FilePath { get; set; } = "";
     public bool Imported { get; set; }

@@ -4,7 +4,7 @@ public partial class MainWindow
 {
     internal Window PromptWindow(PageState page,string title,int height)
     {
-        var window=Dialog(this,page.Agent+"  ·  "+title,710,height);
+        var window=Dialog(this,page.Agent+(page.MainChat==null?"  ·  ":"  ·  Боковой чат  ·  ")+title,710,height);
         if(!IsVisible||WindowState==WindowState.Minimized)
         {
             window.ShowInTaskbar=true;

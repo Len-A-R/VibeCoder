@@ -8,7 +8,7 @@ public partial class MainWindow
 {
     internal PageState ResultTab(ResultFile file,PageState? related=null,bool source=false)
     {
-        var parent=related?.Kind==Kind.Chat?related.Id:related?.ParentChat??"";
+        var parent=related?.Kind==Kind.Chat?related.MainChat?.Id??related.Id:related?.ParentChat??"";
         var existing=ProjectPages.FirstOrDefault(x=>x.Kind==Kind.Result&&x.ParentChat==parent&&x.Result==file);
         if(existing==null)
         {

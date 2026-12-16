@@ -37,7 +37,7 @@ public partial class MainWindow
 
     internal void ExitSession()
     {
-        if(Pages.Any(d=>d.Busy)&&!ConfirmAgentShutdown())return;
+        if(Conversations.Any(d=>d.Busy)&&!ConfirmAgentShutdown())return;
         foreach(var window in session.Windows.Skip(1).ToArray())
         {
             window.Close();

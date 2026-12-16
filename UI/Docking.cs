@@ -77,7 +77,7 @@ public partial class MainWindow
         RefreshHeader(tab,page);
         tab.Closed+=(_,_)=>{
             if(open.GetValueOrDefault(page.Id)==tab)open.Remove(page.Id);
-            if(page.Busy)Info(page.Agent+" продолжает работать. Диалог доступен слева.");
+            if(page.Busy||page.SideChat?.Busy==true)Info(page.Agent+" продолжает работать. Диалог доступен слева.");
         };
         open[page.Id]=tab;
     }
@@ -88,6 +88,13 @@ public partial class MainWindow
     }
     internal void Open(PageState page)
     {
+        if(page.MainChat is {} ownerChat)
+        {
+            ownerChat.SideOpen=true;
+            Open(ownerChat);
+            if(open.GetValueOrDefault(ownerChat.Id)?.Content is ChatPane parent)parent.SidePane?.FocusInput();
+            return;
+        }
         openRequest++;
         if(page.Folder!=""&&!SameFolder(page.Folder,Pref.Folder))
         {

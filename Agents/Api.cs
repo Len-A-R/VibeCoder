@@ -33,7 +33,8 @@ public sealed class Api : IAgent
             if(entry.File is not {CanAttach:true} attachment||entry.Role!="Вы")return entry.Text;
             return new object[]{new {type=d.Agent=="Codex"?"input_text":"text",text=entry.Text},attachment.ImageInput(d.Agent,true)};
         }
-        var messages=d.History.Where(e=>!e.ExcludeFromApi&&(e.Role=="Вы"||e.Role==d.Agent))
+        var main=t.Context?.Entries.Select(e=>e.File!=null&&!File.Exists(e.File.Location)?e with {File=null}:e)??[];
+        var messages=main.Concat(d.History).Where(e=>!e.ExcludeFromApi&&(e.Role=="Вы"||e.Role==d.Agent))
             .Select(e=>new {role=e.Role=="Вы"?"user":"assistant",content=MessageContent(e)}).ToArray();
         var body=new Dictionary<string,object>{{"model",d.Model},{"stream",true}};
         body[d.Agent=="Codex"?"input":"messages"]=messages;

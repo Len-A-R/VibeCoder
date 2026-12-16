@@ -5,7 +5,7 @@ using Microsoft.Win32;
 
 namespace VibeCoder;
 
-internal sealed class ChatPane : DockPanel
+internal sealed partial class ChatPane : Grid
 {
     readonly MainWindow host;
     readonly PageState d;
@@ -43,10 +43,17 @@ internal sealed class ChatPane : DockPanel
         var name=Text(d.Agent,16,"Ink",true);name.Margin=new Thickness(0,0,14,0);top.Children.Add(name);
         profile.ItemsSource=new[]{"Локальный агент",(d.Agent=="Codex"?"OpenAI":d.Agent=="Claude"?"Anthropic":"Moonshot")+" API · по ключу"};
         profile.SelectedIndex=d.Direct?1:0;profile.SelectionChanged+=ProfileChanged;top.Children.Add(profile);
-        top.Children.Add(host.TicketPicker(d));
-
-        this.Place(top);
-        this.Place(new Border{Height=1,Background=Paint("Edge")});
+        if(d.MainChat==null)top.Children.Add(host.TicketPicker(d));
+        else
+        {
+            name.Text="Боковой чат";name.FontSize=14;
+            name.ToolTip=d.MainChat.Title;
+            profile.Visibility=Visibility.Collapsed;
+            model.Visibility=effort.Visibility=Visibility.Collapsed;
+            bottom.Margin=new Thickness(10,4,10,12);
+        }
+        InitializeSide(top);
+        main.Place(new Border{Height=1,Background=Paint("Edge")});
 
         browsing=d.Imported;
         if(browsing)
@@ -65,7 +72,6 @@ internal sealed class ChatPane : DockPanel
             }
             var mode=d.Archived?"Архив":d.ReadOnlyHistory?"Папка недоступна · только чтение":"История";
             historyBar.Children.Add(Text(mode+"  ·  "+d.Agent+"  ·  "+d.Folder,12,"Muted"));
-            this.Place(historyBar);
         }
         status.Margin=new Thickness(4,4,0,7);bottom.Children.Add(status);
         var composer=new StackPanel();
@@ -99,7 +105,7 @@ internal sealed class ChatPane : DockPanel
         commands.Place(send,System.Windows.Controls.Dock.Right);
         commands.Children.Add(controls);composer.Children.Add(commands);
         bottom.Children.Add(PanelBox(composer,"Paper",10));
-        this.Place(bottom,System.Windows.Controls.Dock.Bottom);
+        main.Place(bottom,System.Windows.Controls.Dock.Bottom);
         scroll.Content=thread;
         Questions=new QuestionRail(d,host.Db,host.Pref.Dark,JumpToQuestion);
         var blur=new System.Windows.Media.Effects.BlurEffect{Radius=3.2};
@@ -107,7 +113,7 @@ internal sealed class ChatPane : DockPanel
         Questions.Card.IsVisibleChanged+=(_,_)=>scroll.Effect=Questions.Card.IsVisible?blur:null;
         var conversation=new Grid();
         conversation.Children.Add(scroll);conversation.Children.Add(Questions);
-        Children.Add(conversation);
+        main.Children.Add(conversation);
         scroll.ScrollChanged+=TrackQuestion;
         Questions.MouseWheel+=(_,e)=>{
             if(!e.Handled){scroll.ScrollToVerticalOffset(scroll.VerticalOffset-e.Delta);e.Handled=true;}
@@ -124,7 +130,7 @@ internal sealed class ChatPane : DockPanel
         Loaded+=OnLoaded;Unloaded+=OnUnloaded;
     }
     public void FocusInput()=>Dispatcher.InvokeAsync(()=>{
-        if(Gallery==null&&!browsing&&IsLoaded&&IsVisible&&host.CurrentPage==d&&Window.GetWindow(this) is {IsActive:true} owner&&owner==host)draft.Focus();
+        if(Gallery==null&&!browsing&&IsLoaded&&IsVisible&&host.CurrentPage==(d.MainChat??d)&&Window.GetWindow(this) is {IsActive:true} owner&&owner==host)draft.Focus();
     },System.Windows.Threading.DispatcherPriority.ContextIdle);
     async void OnLoaded(object s,RoutedEventArgs e)
     {
@@ -133,7 +139,11 @@ internal sealed class ChatPane : DockPanel
         Questions.Rebuild();
         if(selected>=0)fromEnd=Math.Max(0,d.History.Count-selected-PageSize);
         Render();State();
-        if(!started&&!browsing){started=true;await Populate();}
+        if(d.MainChat==null)
+        {
+            UpdateSide(false);
+            if(!started&&!browsing){started=true;await Populate();}
+        }
     }
     void OnUnloaded(object s,RoutedEventArgs e)
     {
@@ -199,6 +209,7 @@ internal sealed class ChatPane : DockPanel
     }
     void Changed(object? s,PropertyChangedEventArgs e)
     {
+        if(e.PropertyName==nameof(PageState.SideOpen)&&d.MainChat==null)UpdateSide(true);
         if(e.PropertyName is "Busy" or "Activity" or "Usage" or "Status" or "Waiting" or "Attachment")State();
         if(e.PropertyName is "Access" or "Direct")access.Update(loading);
         if(e.PropertyName is "Busy")Render(fromEnd>0?scroll.VerticalOffset:null);
@@ -209,7 +220,14 @@ internal sealed class ChatPane : DockPanel
         thread.Children.Clear();
         prompts.Clear();
         thread.Margin=new Thickness(Questions.Count>0?39:22,14,22,10);
-        if(d.History.Count==0)
+        if(d.History.Count==0&&d.MainChat!=null)
+        {
+            var hint=new StackPanel{Margin=new Thickness(0,20,0,8)};
+            hint.Children.Add(Text("Уточните по ходу работы",16,"Ink",true));
+            hint.Children.Add(Text("При каждом вопросе "+d.Agent+" получает контекст основного диалога. Боковая переписка остаётся здесь.",13,"Muted"));
+            thread.Children.Add(hint);
+        }
+        else if(d.History.Count==0)
         {
             var empty=new StackPanel{Margin=new Thickness(8,38,8,24),MaxWidth=550};
             empty.Children.Add(Logo(d.Agent,44));
@@ -385,7 +403,7 @@ internal sealed class ChatPane : DockPanel
     {
         if(setting)return;
         var direct=profile.SelectedIndex==1;
-        if(d.History.Count>0||d.Session!=""&&d.Agent!="Kimi")
+        if(d.History.Count>0||d.SideChat is {History.Count:>0}||d.Session!=""&&d.Agent!="Kimi")
         {
             setting=true;profile.SelectedIndex=d.Direct?1:0;setting=false;
             host.Chat(d.Agent,d.Draft,d.Ticket,direct).Attachment=d.Attachment;

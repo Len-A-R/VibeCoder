@@ -22,7 +22,7 @@ public partial class MainWindow
                 (question?SystemSounds.Exclamation:SystemSounds.Asterisk).Play();
             if(channels.HasFlag(SignalChannels.Windows))
             {
-                var title=(page?.Agent??"VibeCoder")+" · "+(question?"Нужен ваш ответ":"Работа завершена");
+                var title=(page?.Agent??"VibeCoder")+(page?.MainChat==null?"":" · Боковой чат")+" · "+(question?"Нужен ваш ответ":"Работа завершена");
                 // Do not display prompt text, command details or model responses on the lock screen.
                 var info=page==null?"Проверка уведомления":FolderLabel(page.Folder)+(page.Ticket==""?"":" · "+page.Ticket);
                 session.Main.TrayIcon?.Notify(title,info,()=> {

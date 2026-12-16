@@ -154,7 +154,7 @@ public partial class MainWindow : Window
     void Home(object s,RoutedEventArgs e)=>Open(guide);
     void Monitor(object s,RoutedEventArgs e)
     {
-        if(!HasProject&&Pages.FirstOrDefault(d=>d.Busy&&Directory.Exists(d.Folder)) is {} running)Switch(running.Folder);
+        if(!HasProject&&Conversations.FirstOrDefault(d=>d.Busy&&Directory.Exists(d.Folder)) is {} running)Switch(running.Folder);
         if(HasProject)Open(monitor);else Info("Нет работающих агентов");
     }
     void NewNote(object s,RoutedEventArgs e)=>Note();
@@ -194,6 +194,11 @@ public partial class MainWindow : Window
     void Hotkey(object s,KeyEventArgs e)
     {
         if(e.OriginalSource is DependencyObject focused&&FindGallery(focused)!=null)return;
+        if(Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Alt)&&(e.Key==Key.System?e.SystemKey:e.Key)==Key.S&&Dock.ActiveContent is ChatPane pane)
+        {
+            if(!e.IsRepeat)pane.ToggleSide();
+            e.Handled=true;return;
+        }
         if(Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Shift)&&e.Key==Key.O)
         {PickProject();e.Handled=true;return;}
         if(!HasProject)
@@ -227,7 +232,7 @@ public partial class MainWindow : Window
     {
         if(stopping)return;
         bool last=session.Windows.Count==1;
-        if(last&&!exitConfirmed&&Pages.Any(d=>d.Busy)&&!ConfirmAgentShutdown())
+        if(last&&!exitConfirmed&&Conversations.Any(d=>d.Busy)&&!ConfirmAgentShutdown())
         {e.Cancel=true;return;}
         try
         {
@@ -236,7 +241,7 @@ public partial class MainWindow : Window
             Pref.Width=RestoreBounds.Width;Pref.Height=RestoreBounds.Height;
             if(!double.IsFinite(Pref.Width)||Pref.Width<940)Pref.Width=1320;
             if(!double.IsFinite(Pref.Height)||Pref.Height<620)Pref.Height=840;
-            if(last)foreach(var d in Pages.Where(d=>d.Busy))
+            if(last)foreach(var d in Conversations.Where(d=>d.Busy))
             {
                 d.Status="Прерван"; if(d.Live!="")d.Add(d.Agent,d.Live); d.Stop?.Cancel();
             }

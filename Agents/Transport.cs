@@ -125,6 +125,7 @@ public record Turn(PageState Doc, Preferences Settings, string Prompt, Cancellat
 {
     public void Append(string text) => Doc.Live+=text;
     public ResultFile? Image { get; init; }
+    internal SideContext? Context { get; init; }
     internal Func<AgentQuestion[],Dictionary<string,string[]>?>? Ask { get; init; }
     internal bool PendingQuestion { get; set; }
     public object[] Content()=>Image==null?[new {type="text",text=Prompt}]:

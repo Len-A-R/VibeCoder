@@ -143,7 +143,7 @@ public partial class MainWindow
     void PopulateMonitor(StackPanel p)
     {
         p.Children.Clear();p.Children.Add(Text("Диспетчер агентов",22,"Ink",true));
-        var chats=Pages.Where(x=>x.Kind==Kind.Chat).OrderByDescending(x=>x.Busy).ThenByDescending(x=>x.Updated).ToList();
+        var chats=Conversations.OrderByDescending(x=>x.Busy).ThenByDescending(x=>x.Updated).ToList();
         if(chats.Count==0)p.Children.Add(Text("Здесь появятся диалоги всех проектов.",14,"Muted"));
         foreach(var d in chats)
         {

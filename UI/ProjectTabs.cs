@@ -143,7 +143,7 @@ public partial class MainWindow
     (string Mark,string Suffix) ProjectStatus(string path)
     {
         int running=0,waiting=0;
-        foreach(var page in Pages)
+        foreach(var page in Conversations)
         {
             if(page.Kind!=Kind.Chat||(!page.Busy&&!page.Waiting&&page.Status!="Нужен ответ")||!SameFolder(page.Folder,path))continue;
             if(page.Waiting||page.Status=="Нужен ответ")waiting++;
@@ -284,7 +284,7 @@ public partial class MainWindow
         ReleaseProject(path,true);
         Flush();
         if(!HasProject&&this!=session.Main){Close();return;}
-        if(Pages.Any(d=>d.Busy&&SameFolder(d.Folder,path)))Info("Агент продолжает работу. Открыть диспетчер · Ctrl+M");
+        if(Conversations.Any(d=>d.Busy&&SameFolder(d.Folder,path)))Info("Агент продолжает работу. Открыть диспетчер · Ctrl+M");
     }
 
     void ScrollProjects(object sender,MouseWheelEventArgs e)

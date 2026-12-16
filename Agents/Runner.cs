@@ -30,12 +30,20 @@ public partial class MainWindow
     internal async Task Send(PageState d,IAgent? testAgent=null)
     {
         if(d.Busy||string.IsNullOrWhiteSpace(d.Draft))return;
+        if(d.MainChat is {} parent)
+        {
+            if(parent.ReadOnlyHistory){Info("История открыта только для чтения.");return;}
+            if(parent.Session!=""&&parent.Session==d.Session){Info("Сессии основного и бокового чата должны различаться.");return;}
+            d.Direct=parent.Direct;d.Model=parent.Model;d.Effort=parent.Effort;d.Ticket=parent.Ticket;
+        }
         if(d.ReadOnlyHistory){Info("История открыта только для чтения.");return;}
         if(d.Direct&&testAgent==null&&Credentials.Read(Api.Key(d.Agent))=="")
         {
             Info("Для прямого API требуется ключ.");ShowSettings(apiAgent:d.Agent);return;
         }
         var prompt=d.Draft.Trim();
+        var context=d.MainChat!=null?SideContext.Capture(d):null;
+        var input=context!=null&&!d.Direct?context.WithPrompt(prompt):prompt;
         if(d.Title=="Новый диалог")d.Title=prompt.ReplaceLineEndings(" ").Short(64);
         d.Draft="";d.Live="";d.Busy=true;d.Activity="Подключение…";d.Status="Работает";
         var image=d.Attachment;d.Attachment=null;
@@ -44,7 +52,7 @@ public partial class MainWindow
         try
         {
             var handler=testAgent??runners[d.Direct?"API":d.Agent];
-            var turn=new Turn(d,Pref.ForFolder(d.Folder),prompt,cancel.Token,question=>session.For(d).AwaitUser(d,()=>
+            var turn=new Turn(d,Pref.ForFolder(d.Folder),input,cancel.Token,question=>session.For(d).AwaitUser(d,()=>
                 {
                     var w=session.For(d).PromptWindow(d,"Требуется подтверждение",475);
                     var panel=new DockPanel{Margin=new Thickness(22)};
@@ -58,10 +66,11 @@ public partial class MainWindow
                     return w.ShowDialog()==true;
                 }),id=>{if(!session.AgentsLifetime.IsCancellationRequested){d.Session=id;Flush();}})
             {
-                Image=image,Ask=questions=>session.For(d).AwaitUser(d,()=>session.For(d).AskQuestions(d,questions))
+                Image=image,Context=context,Ask=questions=>session.For(d).AwaitUser(d,()=>session.For(d).AskQuestions(d,questions))
             };
             await handler.Run(turn);
             cancel.Token.ThrowIfCancellationRequested();
+            if(context!=null&&!d.Direct&&d.Session!="")d.SharedEntries=context.End;
             // Text-only clients can ask for input in the final reply instead of emitting a tool request.
             if(d.Live.TrimEnd().EndsWith('?'))turn.PendingQuestion=true;
             d.Status=turn.PendingQuestion?"Нужен ответ":"Ответ готов";

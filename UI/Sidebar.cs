@@ -108,7 +108,7 @@ public partial class MainWindow
 
     void UpdateNav()
     {
-        var active=Pages.Count(x=>x.Busy);
+        var active=Conversations.Count(x=>x.Busy);
         var waiting=Pages.Count(x=>x.Waiting);
         TrayIcon?.Update(active,waiting);
         Count.Text=active==0?"  Агенты":$"  Агенты  ·  {active}";
@@ -169,7 +169,7 @@ public partial class MainWindow
                 "notes"=>ProjectPages.Where(x=>x.Kind==Kind.Note),
                 "results"=>ProjectPages.Where(x=>x.Kind==Kind.Result),
                 "star"=>ProjectPages.Where(x=>x.Pinned),
-                "busy"=>Pages.Where(x=>x.Busy||x.Waiting),
+                "busy"=>Conversations.Where(x=>x.Busy||x.Waiting),
                 _=>term.Length==0?[]:Pages
             };
             if(term.Length>0)

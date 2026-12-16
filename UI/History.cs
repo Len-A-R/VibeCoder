@@ -40,7 +40,7 @@ public partial class MainWindow
         ImportButton.Content="Чтение истории…";
         try
         {
-            var known=Pages.Where(p=>p.Kind==Kind.Chat&&p.Session!="").Select(p=>p.Agent+"/"+p.Session).ToArray();
+            var known=Conversations.Where(p=>p.Session!="").Select(p=>p.Agent+"/"+p.Session).ToArray();
             var progress=new Progress<string>(text=>{if(importing&&!stopping)Info(text);});
             var home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             var report=await Task.Run(()=>LocalHistory.Scan(home,known,lifetime.Token,progress),lifetime.Token);
@@ -68,7 +68,7 @@ public partial class MainWindow
 
     internal int MergeHistory(IEnumerable<PageState> source)
     {
-        var ids=Pages.Where(d=>d.Kind==Kind.Chat&&d.Session!="")
+        var ids=Conversations.Where(d=>d.Session!="")
             .Select(d=>d.Agent+"/"+d.Session).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var added=source.Where(d=>d.Imported&&d.Kind==Kind.Chat&&d.Session!=""&&d.History.Count!=0&&
             ids.Add(d.Agent+"/"+d.Session)).ToList();

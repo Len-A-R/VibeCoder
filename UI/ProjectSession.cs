@@ -27,6 +27,7 @@ public partial class MainWindow
         }
         internal void Observe(PageState page)
         {
+            if(page.SideChat is {} side){side.MainChat=page;Observe(side);}
             page.PropertyChanged+=(_,args)=>{
                 if(args.PropertyName is "Busy" or "Waiting")
                 {
@@ -47,7 +48,7 @@ public partial class MainWindow
             if(!page.Imported)page.Updated=DateTime.Now;
             page.Refresh();
             if(page.Kind is Kind.Chat or Kind.Note or Kind.Issue or Kind.Library or Kind.Result or Kind.ProjectFile)
-                Dirty.Add(page);
+                Dirty.Add(page.MainChat??page);
             foreach(var window in Windows)
             {
                 if(window.open.TryGetValue(page.Id,out var doc))window.RefreshHeader(doc,page);
@@ -65,6 +66,30 @@ public partial class MainWindow
     }
 
     readonly ProjectSession session;
+    internal IEnumerable<PageState> Conversations
+    {
+        get
+        {
+            foreach(var page in Pages)
+            {
+                if(page.Kind!=Kind.Chat)continue;
+                yield return page;
+                if(page.SideChat is {} side)yield return side;
+            }
+        }
+    }
+
+    internal PageState GetSideChat(PageState parent)
+    {
+        if(parent.SideChat is {} existing)return existing;
+        var side=new PageState{Kind=Kind.Chat,ParentChat=parent.Id,MainChat=parent,Folder=parent.Folder,
+            Agent=parent.Agent,Direct=parent.Direct,Model=parent.Model,Effort=parent.Effort,Ticket=parent.Ticket,
+            Title="Боковой чат · "+parent.Title.Short(48),Access=AgentAccess.ReadOnly};
+        parent.SideChat=side;
+        Observe(side);
+        Changed(side);
+        return side;
+    }
     internal GitDiffSettings DiffSettings=>session.DiffSettings;
     readonly HashSet<string> ownedProjects=new(FolderComparer);
     HashSet<PageState> dirty=>session.Dirty;
