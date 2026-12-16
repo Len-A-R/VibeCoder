@@ -279,6 +279,12 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
                 if(name=="merge"&&file.Group=="Conflict")await Resolve(file,result.Repo);
             }
         }
+        else if(name=="markdown")
+        {
+            Navigate(1);
+            edits["note-new"]=("Пример","# План работы\n\n- **Проверить** подсветку\n- Открыть `README.md`\n\n~~~cs\nvar text = \"Привет\";\nConsole.WriteLine(text);\n~~~","");
+            Show("");
+        }
         else if(name=="notes")Navigate(1);
         else if(name=="connections")Navigate(4);
     }

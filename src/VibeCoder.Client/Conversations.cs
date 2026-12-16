@@ -164,7 +164,7 @@ public sealed partial class WorkspaceView
         {
             bool me=m.Role=="Вы";
             var caption=Single(m.Role+"    "+m.At.ToLocalTime().ToString("HH:mm"),12,me?Accent:Muted,true);
-            var entry=Stack(caption,Paragraph(m.Text));entry.Spacing=5;
+            var entry=Stack(caption,Formatted(m.Text));entry.Spacing=5;
             var bubble=Box(entry,me?Tint:Panel,13);
             bubble.Margin=new Thickness(me?22:0,0,me?0:12,0);panel.Children.Add(bubble);
         }
@@ -239,6 +239,6 @@ public sealed partial class WorkspaceView
             if(revision==view){Show(reply.Id);Notice("Заметка сохранена");}
         }),true);
         save.IsVisible=!state.Observer;
-        detail.Child=Rows("Auto,Auto,*",DetailHeading(note==null?"Новая заметка":"Заметка",save),title,text);
+        detail.Child=Rows("Auto,Auto,*",DetailHeading(note==null?"Новая заметка":"Заметка",save),title,NoteBody(text));
     }
 }

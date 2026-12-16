@@ -9,6 +9,8 @@
     <PackageReference Include="Avalonia" Version="11.3.22" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.22" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.22" />
+    <Compile Include="../../UI/CodeTokens.cs" Link="CodeTokens.cs" />
+    <PackageReference Include="TextMateSharp.Grammars" Version="3.0.1" />
     <AvaloniaResource Include="../../Assets/*.png" Link="Assets/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
