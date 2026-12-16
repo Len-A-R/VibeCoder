@@ -35,6 +35,8 @@ public partial class MainWindow
         if(importing||stopping)return;
         importing=true;
         ImportButton.IsEnabled=false;
+        var label=ImportButton.Content;
+        ImportButton.ContentTemplate=null;
         ImportButton.Content="Чтение истории…";
         try
         {
@@ -55,7 +57,13 @@ public partial class MainWindow
         }
         catch(OperationCanceledException) when(lifetime.IsCancellationRequested){}
         catch(Exception ex){if(!stopping)Info("Импорт истории: "+ex.GetBaseException().Message.Short());}
-        finally{importing=false;ImportButton.IsEnabled=true;ImportButton.Content="История агентов  ⌄";}
+        finally
+        {
+            importing=false;
+            ImportButton.Content=label;
+            ImportButton.ContentTemplate=MenuButtonLabel;
+            ImportButton.IsEnabled=true;
+        }
     }
 
     internal int MergeHistory(IEnumerable<PageState> source)

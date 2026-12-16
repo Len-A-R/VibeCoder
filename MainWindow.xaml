@@ -136,7 +136,7 @@
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ac:LayoutDocumentPaneControl">
     <Grid Background="{DynamicResource Rail}">
      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
-     <DockPanel x:Name="Strip" Margin="0,2,4,0">
+     <DockPanel x:Name="Strip" Margin="0,0,4,0">
       <Button DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" Content="&#xE70D;" FontSize="12" Click="ListTabs" ToolTip="Все вкладки" Foreground="{DynamicResource Muted}"/>
       <ac:DocumentPaneTabPanel IsItemsHost="True" VerticalAlignment="Bottom"/>
      </DockPanel>
@@ -151,7 +151,17 @@
   </Style>
   <DataTemplate x:Key="ProjectDock">
    <ad:DockingManager Background="{DynamicResource Rail}" DocumentPaneControlStyle="{StaticResource Pane}"
-                      DocumentTitleTemplate="{StaticResource TabLabel}" AllowMixedOrientation="True"/>
+                      DocumentTitleTemplate="{StaticResource TabLabel}" AllowMixedOrientation="True">
+    <ad:DockingManager.Resources>
+     <Style TargetType="ac:LayoutAnchorSideControl">
+      <Style.Triggers>
+       <DataTrigger Binding="{Binding Children.Count, RelativeSource={RelativeSource Self}}" Value="0">
+        <Setter Property="Height" Value="0"/>
+       </DataTrigger>
+      </Style.Triggers>
+     </Style>
+    </ad:DockingManager.Resources>
+   </ad:DockingManager>
   </DataTemplate>
  </Window.Resources>
  <Grid Background="{DynamicResource Rail}">
@@ -264,7 +274,7 @@
      <StackPanel DockPanel.Dock="Bottom" Margin="0,7,0,0">
       <Button x:Name="CollapseFiles" Content="Свернуть дерево" Click="CollapseExplorer" Visibility="Collapsed" Foreground="{DynamicResource Muted}"/>
       <Button x:Name="JiraButton" Content="Обновить задачи Jira" Click="SyncJira" Foreground="{DynamicResource Brand}"/>
-      <Button x:Name="ImportButton" Content="История агентов  ⌄" Click="HistoryMenu" Foreground="{DynamicResource Muted}"/>
+      <Button x:Name="ImportButton" Content="История агентов" ContentTemplate="{StaticResource MenuButtonLabel}" Click="HistoryMenu" Foreground="{DynamicResource Muted}"/>
       <Button x:Name="LibraryButton" Content="Инструкции и шаблоны" Click="Library" Foreground="{DynamicResource Muted}"/>
       <Button x:Name="GitButton" Content="Локальные изменения" Click="ShowGit" Foreground="{DynamicResource Muted}"/>
      </StackPanel>

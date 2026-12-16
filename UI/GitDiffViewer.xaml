@@ -91,7 +91,7 @@
     <Button x:Name="Context" Style="{StaticResource ToolButton}" Content="&#xE8A5;" Click="ContextClick" ToolTip="Показать весь файл"/>
     <ComboBox x:Name="Charset" Width="108" MinHeight="26" FontSize="12" Margin="4,0"
               ToolTip="Кодировка файла при просмотре" AutomationProperties.Name="Кодировка файла" SelectionChanged="EncodingSelected"/>
-    <Button x:Name="Agent" Content="В чат  ⌄" Padding="7,5" ToolTip="Передать изменения в новый диалог" Click="SendClick"/>
+    <Button x:Name="Agent" Content="В чат" ContentTemplate="{StaticResource MenuButtonLabel}" Padding="7,5" ToolTip="Передать изменения в новый диалог" Click="SendClick"/>
    </WrapPanel>
    <TextBlock x:Name="FileTitle" Margin="7,0" Style="{StaticResource Section}"/>
   </DockPanel>

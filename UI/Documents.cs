@@ -61,7 +61,11 @@ public partial class MainWindow
     internal Button TicketPicker(PageState page)
     {
         var b=new Button();
-        void Label()=>b.Content=page.Ticket==""?"＋  Задача Jira":page.Ticket+"   ⌄";
+        void Label()
+        {
+            b.Content=page.Ticket==""?"＋  Задача Jira":page.Ticket;
+            b.ContentTemplate=page.Ticket==""?null:MenuButtonLabel;
+        }
         Label();
         b.Foreground=Paint("Brand");
         LinkMenu(b,()=>{
@@ -91,7 +95,7 @@ public partial class MainWindow
         title.LostKeyboardFocus+=(_,_)=>{if(string.IsNullOrWhiteSpace(page.Title))page.Title="Без названия";};
         bar.Children.Add(title);root.Place(bar);
         var actions=new WrapPanel{Margin=new Thickness(21,8,21,10)};
-        actions.Children.Add(MenuButton("Передать агенту  ⌄",()=>Agents.Select(a=>(a,(Action)(()=>Chat(a,page.Body,page.Ticket))))));
+        actions.Children.Add(MenuButton("Передать агенту",()=>Agents.Select(a=>(a,(Action)(()=>Chat(a,page.Body,page.Ticket))))));
         actions.Children.Add(Btn("Копировать",()=>Clipboard.SetText(page.Body)));
         foreach(Button b in actions.Children)b.Foreground=Paint("Muted");
         actions.Children.Add(Btn("Экспорт…",()=>{

@@ -61,7 +61,7 @@ internal sealed partial class MarkdownEditor : DockPanel
             {
                 var group=new StackPanel{Orientation=Orientation.Horizontal};
                 b.FontFamily=new FontFamily("Cascadia Mono, Consolas");
-                var dropdown=MenuButton("\uE70D",CodeMenu);
+                var dropdown=MenuButton("\uE70D",CodeMenu,iconOnly:true);
                 dropdown.FontFamily=new FontFamily("Segoe Fluent Icons");dropdown.FontSize=10;
                 dropdown.Foreground=Paint("Muted");dropdown.Padding=new Thickness(4,5,4,5);
                 dropdown.ToolTip="Вставить блок кода с выбором языка";

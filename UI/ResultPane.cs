@@ -88,7 +88,7 @@ internal sealed class ResultPane : DockPanel
             }
         }
         controls.Children.Add(Btn("Сохранить…",Save));
-        controls.Children.Add(MenuButton("Передать ⌄",()=>MainWindow.Agents.Select(a=>(a,(Action)(()=>Forward(a))))));
+        controls.Children.Add(MenuButton("Передать",()=>MainWindow.Agents.Select(a=>(a,(Action)(()=>Forward(a))))));
         if(!inline&&file.Editable&&file.Location!="")controls.Children.Add(Btn("Перечитать",Reload));
         if(!inline||file.Picture)
         {

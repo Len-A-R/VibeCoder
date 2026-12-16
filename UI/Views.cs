@@ -13,6 +13,7 @@ internal static class Views
 {
     internal static Brush Paint(string name)=>(Brush)Application.Current.FindResource(name);
     internal static DataTemplate MenuLabel=>(DataTemplate)Application.Current.FindResource("MenuLabel");
+    internal static DataTemplate MenuButtonLabel=>(DataTemplate)Application.Current.FindResource("MenuButtonLabel");
 
     internal static TextBlock Text(string text,double size=14,string color="Ink",bool bold=false)
     {
@@ -82,9 +83,9 @@ internal static class Views
         var title=Text(label,13,"Muted",true);title.Margin=new Thickness(1,14,0,6);
         stack.Children.Add(title);stack.Children.Add(child);
     }
-    internal static Button MenuButton(string label,Func<IEnumerable<(string,Action)>> source)
+    internal static Button MenuButton(string label,Func<IEnumerable<(string,Action)>> source,bool iconOnly=false)
     {
-        var b=new Button{Content=label};
+        var b=new Button{Content=label,ContentTemplate=iconOnly?null:MenuButtonLabel};
         LinkMenu(b,source);return b;
     }
     internal static Border PanelBox(UIElement child,string bg="Paper",double padding=14)=>new()

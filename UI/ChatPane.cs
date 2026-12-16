@@ -79,7 +79,7 @@ internal sealed class ChatPane : DockPanel
         composer.Children.Add(editor);
         var controls=new WrapPanel();
         controls.Children.Add(editor.FormatButton);
-        var insert=MenuButton("＋",InsertMenu);insert.ToolTip="Вставить файл, заметку, задачу или инструкции";
+        var insert=MenuButton("＋",InsertMenu,iconOnly:true);insert.ToolTip="Вставить файл, заметку, задачу или инструкции";
         insert.Padding=new Thickness(5,5,5,5);controls.Children.Add(insert);
         model.Margin=effort.Margin=new Thickness(3,2,4,2);
         model.SelectionChanged+=(_,_)=>{
@@ -281,13 +281,13 @@ internal sealed class ChatPane : DockPanel
                 :block.SelectionLength>0?block.SelectedText:entry.Text;
             var actions=new WrapPanel();
             actions.Children.Add(Btn("Копировать",()=>Clipboard.SetText(Selection())));
-            actions.Children.Add(MenuButton("В заметку ⌄",()=>{
+            actions.Children.Add(MenuButton("В заметку",()=>{
                 var options=new List<(string,Action)>{("Создать заметку",()=>host.Note(Selection(),d.Ticket,d.Title.Short(48)))};
                 foreach(var note in host.Pages.Where(x=>x.Kind==Kind.Note&&x.Folder==d.Folder).OrderByDescending(x=>x.Updated))
                     options.Add((note.Title.Short(55),()=>{note.Body+="\n\n"+d.Agent+"  ·  "+d.Title+"\n"+Selection();host.Open(note);}));
                 return options;
             }));
-            actions.Children.Add(MenuButton("Передать ⌄",()=>MainWindow.Agents.Select(a=>(a,(Action)(()=>host.Chat(a,Selection(),d.Ticket))))));
+            actions.Children.Add(MenuButton("Передать",()=>MainWindow.Agents.Select(a=>(a,(Action)(()=>host.Chat(a,Selection(),d.Ticket))))));
             if(markdown!=null)
             {
                 var raw=new Button{Content="Исходник"};

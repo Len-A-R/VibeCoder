@@ -31,6 +31,14 @@
   <DataTemplate x:Key="MenuLabel">
     <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" MaxWidth="495"/>
   </DataTemplate>
+  <DataTemplate x:Key="MenuButtonLabel">
+    <DockPanel IsHitTestVisible="False">
+      <Path DockPanel.Dock="Right" Width="9" Height="6" Margin="6,1,0,0" VerticalAlignment="Center"
+            Fill="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}"
+            Data="M1,0.5 H8 Q9,0.5 8.4,1.3 L5.1,5.1 Q4.5,5.8 3.9,5.1 L0.6,1.3 Q0,0.5 1,0.5 Z"/>
+      <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+    </DockPanel>
+  </DataTemplate>
   <ControlTemplate x:Key="MenuRow" TargetType="MenuItem">
     <Grid>
       <Border x:Name="Row" Background="Transparent" Padding="6,5,11,5" CornerRadius="5" MinHeight="28">
