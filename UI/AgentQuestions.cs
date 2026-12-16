@@ -13,6 +13,26 @@ public partial class MainWindow
         return window;
     }
 
+    internal IDisposable? RemoteQuestion(PageState page,Window dialog,string message,AgentQuestion[] questions,
+        Action<Dictionary<string,string[]>> apply)
+    {
+        if(link is not {Running:true} device||!device.CanAnswer(page)||questions.Any(q=>q.Secret))return null;
+        var prompt=new Runtime.Prompt(Guid.NewGuid().ToString("N"),message,questions.Select(q=>
+            new Runtime.Question(q.Key,q.Title,q.Choices.Select(c=>c.Label).ToArray(),q.Multiple,false)).ToArray());
+        device.Prompts[page.Id]=(prompt,reply=>{
+            if(!dialog.IsVisible)return;
+            if(reply.Accept&&reply.Answers!=null)apply(reply.Answers);
+            dialog.DialogResult=reply.Accept;
+        });
+        session.DeviceRevision++;
+        return new EndQuestion(()=>{device.Prompts.Remove(page.Id);session.DeviceRevision++;});
+    }
+
+    sealed class EndQuestion(Action finish):IDisposable
+    {
+        public void Dispose()=>finish();
+    }
+
     Dictionary<string,string[]>? AskQuestions(PageState page,AgentQuestion[] questions)
     {
         var dialog=PromptWindow(page,"Нужен ваш ответ",545);
@@ -70,6 +90,7 @@ public partial class MainWindow
         }
         panel.Children.Add(new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
         dialog.Content=panel;
+        using var pending=RemoteQuestion(page,dialog,"",questions,value=>answers=value);
         return dialog.ShowDialog()==true?answers:null;
     }
 }

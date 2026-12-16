@@ -26,6 +26,7 @@ public partial class MainWindow
 
     void LoadProject(bool startup=false)
     {
+        link?.Dispose();
         StopExplorer();StopGitList();
         ResetRepositories();
         CreateDock();

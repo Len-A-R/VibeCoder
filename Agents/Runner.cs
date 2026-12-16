@@ -39,6 +39,7 @@ public partial class MainWindow
                     panel.Place(Text(d.Title+"\n"+d.Folder,15,"Brand",true));
                     var details=Box(question,true);details.IsReadOnly=true;details.Margin=new Thickness(0,14,0,0);
                     panel.Children.Add(details);w.Content=panel;
+                    using var pending=session.For(d).RemoteQuestion(d,w,question,[],_=>{});
                     return w.ShowDialog()==true;
                 }),
             questions=>session.For(d).AwaitUser(d,()=>session.For(d).AskQuestions(d,questions)),

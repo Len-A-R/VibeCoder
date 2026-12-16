@@ -20,6 +20,14 @@ public sealed record Snapshot(string Project,string Version,Tool[] Tools,Convers
 public sealed record Reply(string Id="",string Error="",Snapshot? State=null,Message[]? Messages=null,string Live="",
     string Branch="",Change[]? Changes=null,Revision[]? Revisions=null,Issue[]? Issues=null,string Diff="");
 
+public interface IProjectEndpoint
+{
+    Task<Reply> Execute(Request request,bool observer,CancellationToken cancel);
+}
+
+public sealed record LocalCommand(Request Command,bool Observer);
+public sealed record ConnectionInfo(string Control,string View);
+
 public interface IWorkspace : IAsyncDisposable
 {
     Task<Reply> Call(Request command,CancellationToken cancel=default);

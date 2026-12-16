@@ -17,7 +17,7 @@ public sealed class WorkspaceServer : IAsyncDisposable
     public string Connection(bool readOnly=false)=>web.Urls.Single()+"|"+pin+"|"+Convert.ToHexString(readOnly?observer:controller);
     public Task Wait(CancellationToken token=default)=>web.WaitForShutdownAsync(token);
 
-    public WorkspaceServer(WorkspaceService service,IPAddress bind,int port)
+    public WorkspaceServer(IProjectEndpoint service,IPAddress bind,int port)
     {
         using var rsa=RSA.Create(2048);
         var cert=new CertificateRequest("CN=VibeCoder",rsa,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);

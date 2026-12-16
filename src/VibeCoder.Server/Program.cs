@@ -15,6 +15,15 @@ string Option(string flag,string fallback)
 }
 try
 {
+    if(args[0]=="--desktop")
+    {
+        if(!Console.IsInputRedirected||!Console.IsOutputRedirected||args.Length!=3)return 2;
+        var endpoint=new DesktopEndpoint();
+        await using var relay=new WorkspaceServer(endpoint,IPAddress.Parse(args[1]),int.Parse(args[2]));
+        await relay.Start();
+        await endpoint.Pump(new(relay.Connection(),relay.Connection(true)));
+        return 0;
+    }
     var ip=IPAddress.Parse(Option("--listen","127.0.0.1"));
     if(ip.Equals(IPAddress.Any)||ip.Equals(IPAddress.IPv6Any))throw new ArgumentException("Выберите один IP-адрес сетевого интерфейса.");
     var port=int.Parse(Option("--port","58439"));

@@ -4,7 +4,7 @@ using static VibeCoder.GitClient;
 
 namespace VibeCoder.Runtime;
 
-public sealed class WorkspaceService : IWorkspace
+public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
 {
     readonly object gate=new();
     readonly Store store;
@@ -78,7 +78,7 @@ public sealed class WorkspaceService : IWorkspace
         {
             cancel.ThrowIfCancellationRequested();
             if(observer&&!Protocol.ReadAction(request.Action))return new(Error:"Подключение доступно только для просмотра.");
-            if(!mobile&&request.Action is "git" or "diff")return await Git(request,cancel);
+            if(!mobile&&request.Action is "git" or "diff")return await Git(folder,request,cancel);
             if(request.Action=="jira")
             {
                 if(prefs.Jira=="")return new(Error:"Jira не настроена для этого проекта.");
@@ -240,7 +240,7 @@ public sealed class WorkspaceService : IWorkspace
         return new(request.Id);
     }
 
-    async Task<Reply> Git(Request request,CancellationToken cancel)
+    public static async Task<Reply> Git(string folder,Request request,CancellationToken cancel)
     {
         if(!Path.Exists(Path.Combine(folder,".git")))return new(Error:"Откройте корневую папку репозитория Git.");
         var status=await ReadGitStatus(folder,cancel);

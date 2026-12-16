@@ -142,7 +142,10 @@ public partial class MainWindow
     }
     void PopulateMonitor(StackPanel p)
     {
-        p.Children.Clear();p.Children.Add(Text("Диспетчер агентов",22,"Ink",true));
+        p.Children.Clear();
+        var header=new DockPanel();
+        header.Place(Btn(link==null?"Подключить устройство…":"Устройства · доступ включён",DeviceDialog,"Tile"),System.Windows.Controls.Dock.Right);
+        header.Children.Add(Text("Диспетчер агентов",22,"Ink",true));p.Children.Add(header);
         var chats=Conversations.OrderByDescending(x=>x.Busy).ThenByDescending(x=>x.Updated).ToList();
         if(chats.Count==0)p.Children.Add(Text("Здесь появятся диалоги всех проектов.",14,"Muted"));
         foreach(var d in chats)

@@ -1,0 +1,75 @@
+using VibeCoder.Runtime;
+using System.Windows.Threading;
+
+namespace VibeCoder;
+
+internal static partial class SelfTest
+{
+    static async Task DeviceChecks(MainWindow w,CancellationToken cancel)
+    {
+        var folder=Directory.CreateDirectory(Path.Combine(App.DataDir,"Подключение")).FullName;
+        var other=Directory.CreateDirectory(Path.Combine(App.DataDir,"Другой")).FullName;
+        w.Switch(folder);
+        var page=w.Add(new PageState{Agent="Codex",Kind=Kind.Chat,Title="Проверка с телефона",Access=AgentAccess.Ask});
+        page.Add("Вы","Посмотри изменения");
+        var hidden=w.Add(new PageState{Kind=Kind.Note,Folder=other,Title="Другой проект",Body="Private"});
+        w.Note("Проверить клиент","","План тестирования");
+        await w.Dispatcher.InvokeAsync(()=>{
+            var close=w.Dispatcher.InvokeAsync(async ()=>{
+                var dialog=w.OwnedWindows.Cast<Window>().First(x=>x.Title=="Подключение устройства");
+                try{await Capture(dialog,"devices");}finally{dialog.Close();}
+            },DispatcherPriority.ApplicationIdle);
+            w.DeviceDialog();
+        });
+        Check(w.link==null,"dialog stays offline until explicitly enabled");
+        using var link=w.link=new MainWindow.DeviceLink(w,"127.0.0.1",true,true,0);
+        await link.Start();
+        await using var remote=new RemoteWorkspace(link.Code);
+        await using var watch=new RemoteWorkspace(link.Access!.View);
+        var list=(await remote.Call(new("list"),cancel)).State!;
+        Check(list.Project=="Подключение"&&list.Chats.Single().Id==page.Id&&list.Notes.Single().Title=="План тестирования",
+            "desktop bridge scoped to the current folder");
+        Check((await remote.Call(new("note",Id:hidden.Id,Text:"bad",Title:"x",Version:hidden.Updated.Ticks.ToString()),cancel)).Error!=""&&
+            hidden.Body=="Private","cross-project note update refused");
+        var note=await remote.Call(new("note",Text:"С телефона",Title:"Список"),cancel);
+        Check(w.Lookup(note.Id)?.Body=="С телефона","remote note available on Windows");
+        page.Draft="Черновик";
+        Check((await remote.Call(new("send",Id:page.Id,Text:"test"),cancel)).Error!=""&&page.Draft=="Черновик","do not overwrite local drafts");
+        async Task Decide(bool question)
+        {
+            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            timeout.CancelAfter(TimeSpan.FromSeconds(7));
+            try
+            {
+                var snapshot=(await remote.Call(new("list"),timeout.Token)).State!;
+                var pending=snapshot.Chats.Single().Prompt!;
+                var answer=new Request("answer",Id:page.Id,QuestionId:pending.Id,Accept:true,
+                    Answers:question?new(){["key"]=["Вариант"]}:null);
+                Check((await watch.Call(answer,timeout.Token)).Error!="","view key cannot grant permission");
+                Check((await remote.Call(answer,timeout.Token)).Error=="","linked device can answer active request");
+                Check((await remote.Call(answer,timeout.Token)).Error!="","a used prompt cannot be answered twice");
+            }
+            finally
+            {
+                if(link.Prompts.Count!=0)
+                    foreach(var dialog in w.OwnedWindows.OfType<Window>().ToArray())dialog.Close();
+            }
+        }
+        foreach(bool question in new[]{false,true})
+        {
+            page.Draft="Запрос";bool accepted=false;
+            var decision=w.Dispatcher.InvokeAsync(()=>Decide(question),DispatcherPriority.ApplicationIdle).Task.Unwrap();
+            await w.Send(page,new SignallingAgent(turn=>{
+                turn.Append("Ответ");
+                accepted=question?turn.Ask!([new AgentQuestion("key","","Выбор",[],false,false)])?["key"][0]=="Вариант":
+                    turn.Approve("Проверить доступ");
+            }));
+            await decision;
+            Check(accepted&&!page.Busy&&!page.Waiting,"desktop receives device answer");
+        }
+        var messages=(await remote.Call(new("chat",Id:page.Id),cancel)).Messages!;
+        Check(messages.Last().Text=="Ответ","remote history refreshed after the turn");
+        w.Switch(other);
+        Check(w.link==null&&!link.Running,"switching project revokes device access");
+    }
+}

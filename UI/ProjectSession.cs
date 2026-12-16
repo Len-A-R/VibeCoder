@@ -11,6 +11,7 @@ public partial class MainWindow
         internal readonly GitDiffSettings DiffSettings;
         internal readonly List<PageState> Pages;
         internal readonly List<MainWindow> Windows=[];
+        internal long DeviceRevision;
         internal readonly Dictionary<string,FrameworkElement> SideViews=[];
         internal ProjectDrag? Drag;
         internal readonly HashSet<PageState> Dirty=[];
@@ -30,6 +31,7 @@ public partial class MainWindow
         {
             foreach(var side in page.SideChats){side.MainChat=page;Observe(side);}
             page.PropertyChanged+=(_,args)=>{
+                DeviceRevision++;
                 if(args.PropertyName is "Busy" or "Waiting")
                 {
                     foreach(var window in Windows)window.QueueNav();
@@ -47,6 +49,7 @@ public partial class MainWindow
 
         internal void Changed(PageState page)
         {
+            DeviceRevision++;
             if(Windows.Count==0)return;
             if(!page.Imported)page.Updated=DateTime.Now;
             page.Refresh();
