@@ -35,6 +35,8 @@ internal static partial class SelfTest
             }
             Select(d,d.GitTab);
             for(int i=1;i<4;i++){d.GitPage.Open(i);d.UpdateLayout();CaptureElement((FrameworkElement)d.Content,"settings-git-"+i);}
+            d.GitPage.Open(1);d.UpdateLayout();
+            Check(d.GitScroll.ScrollableHeight<1,"Git author preview fits the standard dialog");
             var profile=new GitAccountWindow(d,gitBefore,new GitAccount("test","Рабочий","https://git.example.test","test",Tls:GitTls.Pem))
                 {WindowStartupLocation=WindowStartupLocation.Manual,Left=-12000,Top=-12000};
             profile.Show();await Capture(profile,"git-account");profile.Close();

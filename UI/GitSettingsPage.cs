@@ -103,7 +103,11 @@ internal sealed class GitSettingsPage : StackPanel
         Scope.SelectedIndex=local?1:0;
         Scope.SelectionChanged+=(_,_)=>{Remember();local=Scope.SelectedIndex==1;ReadIdentity();};
         Field(panel,"Область действия",Scope);
-        Field(panel,"Имя",Author);Field(panel,"Электронная почта",Email);
+        var columns=new UniformGrid{Columns=2};
+        var name=new StackPanel{Margin=new Thickness(0,0,8,0)};
+        var mail=new StackPanel{Margin=new Thickness(8,0,0,0)};
+        Field(name,"Имя",Author);Field(mail,"Электронная почта",Email);
+        columns.Children.Add(name);columns.Children.Add(mail);panel.Children.Add(columns);
         var row=new DockPanel();row.Place(Btn("Управление…",()=>Open(2)),Dock.Right);row.Children.Add(Account);
         Field(panel,"Профиль подключения",row);
         var preview=new DockPanel{Margin=new Thickness(0,12,0,0)};
