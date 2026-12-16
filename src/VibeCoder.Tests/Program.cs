@@ -102,6 +102,17 @@ try
         var state=(await host.Call(new("list"))).State!;
         Check(state.Notes.Single().Id==noteId&&state.Chats.Count(c=>!c.Busy)==1,"restart restores notes and history");
         Check((await host.Call(new("send",Text:"edit",Edit:true))).Error!="","write access disabled by default");
+        var executable=Path.Combine(AppContext.BaseDirectory,"Server",OperatingSystem.IsWindows()?"VibeCoder.Server.exe":"VibeCoder.Server");
+        if(File.Exists(executable))
+        {
+            using var relay=new DesktopRelay(host,"127.0.0.1",false,0);
+            await relay.Start();
+            await using var remote=new RemoteWorkspace(relay.Code);
+            Check((await remote.Call(new("list"))).State!.Notes.Single().Id==noteId,"desktop shares the live store");
+            Check((await remote.Call(new("note",Title:"x",Text:"bad"))).Error!="","read-only companion rejects note changes");
+            relay.Dispose();
+            Check(!relay.Running,"desktop relay stops");
+        }
     }
     Console.WriteLine($"PASS {count} · {System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier}");
 }

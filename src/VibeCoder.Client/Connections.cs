@@ -11,6 +11,7 @@ public sealed partial class WorkspaceView
     Control? repositoryView;
     string repositoryTitle="";
     int listVersion;
+    DesktopRelay? sharing;
     void Connections()
     {
         var devices=Stack(Text("Подключения",19,Ink,true));
@@ -27,13 +28,59 @@ public sealed partial class WorkspaceView
             })));
         }
         devices.Children.Add(Click("API и Jira",()=>Show("settings")));
+        if(!device&&local!=null)devices.Children.Add(Click(sharing==null?"Доступ с телефона":"Устройства · доступ включён",()=>Show("share")));
         devices.Children.Add(Text("Ключи и строки подключения хранятся в памяти до выхода.",12,Muted));
         list.Child=Scroll(devices);
     }
     void Setup()
     {
         var fields=new StackPanel{Spacing=13,MaxWidth=610,HorizontalAlignment=HorizontalAlignment.Stretch};
-        if(selected=="settings")
+        if(selected=="share"&&local!=null&&!device)
+        {
+            fields.Children.Add(DetailHeading("Доступ с телефона"));
+            fields.Children.Add(Text(project,14,Accent,true));
+            fields.Children.Add(Text("Выберите IP-адрес доверенной сети или VPN. Адрес 127.0.0.1 доступен только на этом компьютере.",14,Muted));
+            var address=Select(DesktopRelay.Addresses());
+            var role=Select(["Только просмотр","Управление и подтверждение правок"]);
+            fields.Children.Add(address);fields.Children.Add(role);
+            fields.Children.Add(Text("Строка подключения даёт доступ к переписке, заметкам, Git и задачам Jira. Управление также позволяет запускать агентов от вашего имени. Передайте строку только на своё устройство.",13,Warn));
+            if(sharing is {Running:true} relay)
+            {
+                address.SelectedItem=new Uri(relay.Code.Split('|')[0]).Host;
+                role.SelectedIndex=relay.Code==relay.Access!.Control?1:0;
+                address.IsEnabled=role.IsEnabled=false;
+                var code=Field("",relay.Code);code.IsReadOnly=true;
+                fields.Children.Add(Columns("*,Auto",code,Click("Копировать",()=>_=Run(async ()=>{
+                    var clipboard=TopLevel.GetTopLevel(this)?.Clipboard;
+                    if(clipboard!=null)await clipboard.SetTextAsync(relay.Code);
+                }))));
+                fields.Children.Add(Click("Отключить устройства",relay.Dispose));
+            }
+            else
+            {
+                var button=Click("Включить доступ",()=>{},true);
+                button.Click+=async (_,_)=>{
+                    if(sharing!=null)return;
+                    button.IsEnabled=false;
+                    try
+                    {
+                        var relay=new DesktopRelay(local,(string)address.SelectedItem!,role.SelectedIndex==1);
+                        sharing=relay;
+                        relay.Closed+=()=>{
+                            if(sharing!=relay)return;
+                            sharing=null;
+                            if(!disposed&&tab==4&&selected=="share"){DrawList();DrawDetail();}
+                        };
+                        await relay.Start();
+                        if(!disposed&&tab==4&&selected=="share"){DrawList();DrawDetail();}
+                    }
+                    catch(Exception ex){Notice(ex.Message,true);}
+                    finally{button.IsEnabled=true;}
+                };
+                fields.Children.Add(button);
+            }
+        }
+        else if(selected=="settings")
         {
             fields.Children.Add(DetailHeading("Локальные настройки"));
             var keys=new Dictionary<string,TextBox>();

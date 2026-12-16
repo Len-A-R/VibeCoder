@@ -150,6 +150,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
             var next=new WorkspaceService(data,new Preferences{Folder=root,Jira=settings.Jira,User=settings.User,JiraAuth=settings.JiraAuth},!device,device);
             if(local!=null)
             {
+                sharing?.Dispose();
                 connections.RemoveAll(x=>x.Service==local);savedDrafts.Remove(local);savedEdits.Remove(local);
                 await local.DisposeAsync();
             }
@@ -167,6 +168,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
         if(initial.State==null){Notice(initial.Error,true);return;}
         if(service!=next)
         {
+            sharing?.Dispose();
             if(!savedDrafts.TryGetValue(next,out var text))savedDrafts[next]=text=[];
             if(!savedEdits.TryGetValue(next,out var notes))savedEdits[next]=notes=[];
             drafts=text;edits=notes;repositoryView=null;
@@ -316,7 +318,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     public void Dispose()
     {
         if(disposed)return;
-        disposed=true;timer.Stop();
+        disposed=true;timer.Stop();sharing?.Dispose();
         foreach(var c in connections)_=c.Service.DisposeAsync();
         secrets.Clear();
     }

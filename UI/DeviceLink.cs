@@ -1,80 +1,40 @@
-using System.Diagnostics;
-using System.Net;
-using System.Net.NetworkInformation;
-using System.Net.Sockets;
-using System.Text;
-using System.Text.Json;
 using VibeCoder.Runtime;
 
 namespace VibeCoder;
 
 public partial class MainWindow
 {
-    internal sealed class DeviceLink : IDisposable
+    internal sealed class DeviceLink : IDisposable,IProjectEndpoint
     {
         readonly MainWindow window;
         readonly string folder;
         readonly bool control,edit;
-        readonly Process server;
-        readonly CancellationTokenSource stop=new();
+        readonly DesktopRelay relay;
         readonly string epoch=Guid.NewGuid().ToString("N");
         internal string Address {get;}
         internal int Mode=>edit?2:control?1:0;
-        internal ConnectionInfo? Access {get;private set;}
+        internal ConnectionInfo? Access=>relay.Access;
         internal readonly Dictionary<string,(Prompt Request,Action<Request> Complete)> Prompts=[];
-        internal string Code=>control?Access?.Control??"":Access?.View??"";
+        internal string Code=>relay.Code;
         internal bool CanAnswer(PageState page)=>control&&SameFolder(folder,page.Folder)&&
             (page.Access==AgentAccess.ReadOnly||edit&&page.Access==AgentAccess.Ask);
-        internal bool Running=>!stop.IsCancellationRequested&&!server.HasExited;
+        internal bool Running=>relay.Running;
         internal DeviceLink(MainWindow owner,string address,bool control,bool edit,int port=58439)
         {
             window=owner;folder=owner.Pref.Folder;Address=address;this.control=control;this.edit=edit&&control;
-            var executable=Path.Combine(AppContext.BaseDirectory,"Server","VibeCoder.Server.exe");
-            if(!File.Exists(executable))throw new IOException("Служба не установлена. Нужна папка Server рядом с VibeCoder.exe.");
-            var info=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Path.GetDirectoryName(executable)!,
-                RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardInputEncoding=new UTF8Encoding(false),
-                StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};
-            info.ArgumentList.Add("--desktop");info.ArgumentList.Add(IPAddress.Parse(address).ToString());info.ArgumentList.Add(port.ToString());
-            server=Process.Start(info)??throw new IOException("Не удалось запустить службу.");
-            server.ErrorDataReceived+=(_,_)=>{};server.BeginErrorReadLine();
+            relay=new DesktopRelay(this,address,control,port);
+            relay.Closed+=()=>{
+                Prompts.Clear();
+                if(window.link==this)window.link=null;
+                if(!window.stopping)window.QueueNav();
+            };
         }
 
-        internal async Task Start()
-        {
-            try
-            {
-                var response=await server.StandardOutput.ReadLineAsync(stop.Token).AsTask().WaitAsync(TimeSpan.FromSeconds(15));
-                if(response==null)throw new IOException("Служба не запустилась. Проверьте адрес и порт 58439.");
-                Access=JsonSerializer.Deserialize<ConnectionInfo>(response)??throw new IOException("Нет данных подключения.");
-                _=Pump();
-            }
-            catch{Dispose();throw;}
-        }
+        internal Task Start()=>relay.Start();
 
-        async Task Pump()
+        public async Task<Reply> Execute(Request request,bool observer,CancellationToken cancel)
         {
-            try
-            {
-                while(await server.StandardOutput.ReadLineAsync(stop.Token) is {} line)
-                {
-                    if(stop.IsCancellationRequested||!SameFolder(folder,window.Pref.Folder))break;
-                    Reply reply;
-                    try
-                    {
-                        var command=JsonSerializer.Deserialize<LocalCommand>(line)!;
-                        reply=await Execute(command.Command,command.Observer||!control);
-                    }
-                    catch(Exception){reply=new(Error:"Действие недоступно. Проверьте состояние проекта на компьютере.");}
-                    if(!stop.IsCancellationRequested)await server.StandardInput.WriteLineAsync(JsonSerializer.Serialize(reply));
-                }
-            }
-            catch(Exception) when(stop.IsCancellationRequested||server.HasExited){}
-            catch(Exception ex){if(!window.stopping)window.Info("Подключение закрыто · "+ex.Message.Short());}
-            finally{Dispose();}
-        }
-
-        async Task<Reply> Execute(Request request,bool observer)
-        {
+            if(!Running||!SameFolder(folder,window.Pref.Folder))return new(Error:"Доступ отключён.");
             if(observer&&!Protocol.ReadAction(request.Action))return new(Error:"Доступно только чтение.");
             var chats=window.Conversations.Where(p=>SameFolder(p.Folder,folder)).ToArray();
             var doc=chats.FirstOrDefault(c=>c.Id==request.Id);
@@ -98,7 +58,7 @@ public partial class MainWindow
                 case "diff":
                     var root=window.CurrentRepository?.Root??folder;
                     if(!SameFolder(root,folder)&&!Results.InDirectory(root,folder))return new(Error:"Корень Git вне выбранного проекта.");
-                    return await WorkspaceService.Git(root,request,stop.Token);
+                    return await WorkspaceService.Git(root,request,cancel);
                 case "jira":
                     // Share only the Jira cache for this project. Network sync remains a local user action.
                     return new(Issues:window.ProjectPages.Where(p=>p.Kind==Kind.Issue&&p.Site==window.Pref.Jira)
@@ -146,23 +106,7 @@ public partial class MainWindow
             }
         }
 
-        public void Dispose()
-        {
-            if(stop.IsCancellationRequested)return;
-            stop.Cancel();Access=null;Prompts.Clear();
-            if(window.link==this)window.link=null;
-            try{server.StandardInput.Close();}catch(IOException){}
-            _=Task.Run(async ()=>{
-                try
-                {
-                    using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(4));
-                    await server.WaitForExitAsync(timeout.Token);
-                }
-                catch(OperationCanceledException){try{if(!server.HasExited)server.Kill();}catch(InvalidOperationException){}}
-                finally{server.Dispose();}
-            });
-            if(!window.stopping)window.QueueNav();
-        }
+        public void Dispose()=>relay.Dispose();
     }
 
     internal DeviceLink? link;
@@ -174,10 +118,7 @@ public partial class MainWindow
         dialog.Content=new ScrollViewer{Content=body,Background=Paint("Paper"),VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         body.Children.Add(Text("Доступ к текущему проекту",19,"Ink",true));
         body.Children.Add(Text(Pref.Folder,13,"Muted"));
-        var addresses=NetworkInterface.GetAllNetworkInterfaces().Where(n=>n.OperationalStatus==OperationalStatus.Up)
-            .SelectMany(n=>n.GetIPProperties().UnicastAddresses).Select(a=>a.Address)
-            .Where(a=>a.AddressFamily==AddressFamily.InterNetwork&&!IPAddress.IsLoopback(a))
-            .Select(a=>a.ToString()).Distinct().Prepend("127.0.0.1").ToArray();
+        var addresses=DesktopRelay.Addresses();
         var address=new ComboBox{ItemsSource=addresses,SelectedIndex=0};
         Field(body,"IP-адрес этого компьютера  ·  127.0.0.1 доступен только локально",address);
         var mode=new ComboBox{ItemsSource=new[]{"Только просмотр","Управление и ответы","Управление с правками по подтверждению"},SelectedIndex=0};
