@@ -108,22 +108,38 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     static ComboBox Select(IEnumerable<string> options,int index=0)=>new(){ItemsSource=options.ToArray(),SelectedIndex=index,HorizontalAlignment=HorizontalAlignment.Stretch,MinHeight=40};
     static Control Heading(string title,string subtitle)=>Stack(Text(title,21,Ink,true),Text(subtitle,13,Muted));
 
-    public WorkspaceView(bool compact,string initial,string directory)
+    public WorkspaceView(bool compact,string initial,string directory):this(compact,initial,directory,null){}
+    WorkspaceView(bool compact,string initial,string directory,WorkspaceView? owner)
     {
         this.compact=compact;
+        host=owner??this;
         data=directory==""?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VibeCoder","Portable"):Path.GetFullPath(directory);
         Platform.DataDirectory=data;Directory.CreateDirectory(data);
-        Platform.ReadSecret=key=>secrets.GetValueOrDefault(key,"");
+        if(owner==null)Platform.ReadSecret=key=>secrets.GetValueOrDefault(key,"");
         Background=BackgroundColor;Foreground=Ink;FontSize=14;
         header.Background=Panel;list.Background=Panel;detail.Background=BackgroundColor;nav.Background=BackgroundColor;
         header.Padding=new Thickness(16,12);list.Padding=new Thickness(12,14);detail.Padding=new Thickness(18,16);
         notice.Margin=new Thickness(14,3);notice.TextTrimming=TextTrimming.CharacterEllipsis;notice.TextWrapping=TextWrapping.NoWrap;
-        var body=Rows("Auto,*,Auto",header,layout,notice);body.RowSpacing=0;Content=body;
-        SizeChanged+=(_,e)=>{var small=compact||e.NewSize.Width<790;if(small!=narrow){narrow=small;Compose();}};
-        timer.Tick+=async (_,_)=>await Refresh();
+        var body=Rows("Auto,*,Auto",header,layout,notice);body.RowSpacing=0;
+        surface=body;
+        if(owner==null)InitTabs();
+        else {Content=surface;header.IsVisible=false;}
+        surface.SizeChanged+=(_,e)=>{
+            var small=compact||e.NewSize.Width<815;
+            if(small==narrow)return;
+            narrow=small;
+            if(small&&(selected!=""||repositoryView!=null||tab==0&&message?.Text?.Length>0))showDetail=true;
+            Compose();
+        };
+        timer.Tick+=async (_,_)=>{if(surface.IsEffectivelyVisible)await Refresh();};
+        if(owner!=null)
+        {
+            service=owner.service;state=owner.state;version=owner.version;project=owner.project;
+            local=owner.local;direct=state?.Mobile==true;narrow=true;ready.TrySetResult();timer.Start();return;
+        }
         AttachedToVisualTree+=async (_,_)=>{
             if(ready.Task.IsCompleted)return;
-            narrow=compact||Bounds.Width<790;
+            narrow=compact||surface.Bounds.Width<815;
             if(device)
             {
                 var app=Path.Combine(data,"Device");Directory.CreateDirectory(app);initial=app;
@@ -152,7 +168,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
             var next=new WorkspaceService(data,new Preferences{Folder=root,Jira=settings.Jira,User=settings.User,JiraAuth=settings.JiraAuth},!device,device);
             if(local!=null)
             {
-                sharing?.Dispose();
+                ResetTabs();sharing?.Dispose();
                 connections.RemoveAll(x=>x.Service==local);savedDrafts.Remove(local);savedEdits.Remove(local);
                 await local.DisposeAsync();
             }
@@ -170,7 +186,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
         if(initial.State==null){Notice(initial.Error,true);return;}
         if(service!=next)
         {
-            StopAlerts();
+            ResetTabs();StopAlerts();
             sharing?.Dispose();
             if(!savedDrafts.TryGetValue(next,out var text))savedDrafts[next]=text=[];
             if(!savedEdits.TryGetValue(next,out var notes))savedEdits[next]=notes=[];
@@ -241,7 +257,19 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     }
     internal async Task PreviewSection(string name)
     {
-        if(name is "git" or "diff" or "merge")
+        if(name=="split")
+        {
+            Navigate(1);Show("");
+            var other=NewTab(true);
+            other.Navigate(2);
+        }
+        else if(name=="terminal")
+        {
+            Show("");
+            var terminal=OpenTerminal(true);
+            if(terminal!=null)await terminal.Check();
+        }
+        else if(name is "git" or "diff" or "merge")
         {
             Navigate(2);
             var result=await Call(new("git"));
@@ -257,11 +285,13 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
 
     void Navigate(int index)
     {
+        if(index==4&&host!=this){host.ConnectionsTab();return;}
         tab=index;filter=selected="";showDetail=false;revision++;repositoryView=null;
         Compose();
     }
     void Compose()
     {
+        host.DrawTabs();
         layout.Children.Clear();
         var name=state?.Project??"Рабочее пространство";
         var mark=Row(Logo("vibe",29),Text("VibeCoder",17,Ink,true));
@@ -297,6 +327,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     }
     void Visibility()
     {
+        host.DrawTabs();
         list.IsVisible=!narrow||!showDetail;
         detail.IsVisible=!narrow||showDetail;
     }
@@ -358,7 +389,9 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     public void Dispose()
     {
         if(disposed)return;
-        disposed=true;timer.Stop();StopAlerts();sharing?.Dispose();
+        disposed=true;timer.Stop();
+        if(host!=this)return;
+        ResetTabs();StopAlerts();sharing?.Dispose();
         foreach(var c in connections)_=c.Service.DisposeAsync();
         secrets.Clear();
     }

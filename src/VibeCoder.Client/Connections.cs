@@ -30,7 +30,7 @@ public sealed partial class WorkspaceView
                 var reply=await Call(new("list"));
                 if(reply?.State is not {} snapshot||snapshot.Chats.All(c=>c.Id!=id))return;
                 state=snapshot;version=snapshot.Version;
-                Navigate(0);Show(id);
+                Activate(this);Navigate(0);Show(id);
             }));
             subscription=new EventSubscription(target,e=>PortableApp.Alert?.Invoke(e),message=>
                 Avalonia.Threading.Dispatcher.UIThread.Post(()=>{if(!disposed&&target==service)Notice(message);}));
@@ -56,7 +56,7 @@ public sealed partial class WorkspaceView
                 savedDrafts.Remove(c.Service);savedEdits.Remove(c.Service);
                 if(c.Service==service)
                 {
-                    StopAlerts();
+                    ResetTabs();StopAlerts();
                     service=null;state=null;repositoryView=null;offline=false;revision++;
                     drafts=[];edits=[];
                 }
