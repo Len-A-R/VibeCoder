@@ -117,6 +117,7 @@ internal static partial class SelfTest
         if(Environment.GetCommandLineArgs().Contains("--chrome-only"))return;
         if(Environment.GetCommandLineArgs().Contains("--signals-only")){await SignalChecks(w);return;}
         if(Environment.GetCommandLineArgs().Contains("--access-only")){await AccessChecks(w,cancel);return;}
+        if(Environment.GetCommandLineArgs().Contains("--git-setup-only")){await GitSetupChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--git-only")){await GitChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--repositories-only")){await RepositoryChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--filter-preview")){await FilterPreview(w,cancel);return;}
@@ -338,6 +339,7 @@ internal static partial class SelfTest
         await NoteImageChecks(w);
         await TabIconChecks(w);
         await GitChecks(w,cancel);
+        await GitSetupChecks(w,cancel);
         await RepositoryChecks(w,cancel);
         await HistoryChecks(w);
         await QuestionRailChecks(w);

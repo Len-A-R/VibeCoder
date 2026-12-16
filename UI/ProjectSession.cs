@@ -20,6 +20,7 @@ public partial class MainWindow
 
         internal ProjectSession()
         {
+            GitConfig.Current=GitConfig.Load(Db);
             DiffSettings=new GitDiffSettings(Db);
             Pages=Db.Load();
             foreach(var page in Pages)Observe(page);
