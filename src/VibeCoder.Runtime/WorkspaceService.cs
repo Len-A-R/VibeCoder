@@ -12,6 +12,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
     readonly Preferences prefs;
     readonly string folder;
     readonly bool allowChanges,mobile;
+    public bool ShareGit {get;set;}
     readonly Dictionary<string,PageState> documents;
     readonly Dictionary<string,Job> jobs=[];
     readonly AgentEvents events=new();
@@ -72,7 +73,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         }
     }
 
-    public Task<Reply> Call(Request command,CancellationToken cancel=default)=>Execute(command,false,cancel);
+    public Task<Reply> Call(Request command,CancellationToken cancel=default)=>Dispatch(command,false,true,cancel);
     public static async Task<Reply> Models(Request request,Preferences settings,CancellationToken cancel)
     {
         if(!Protocol.Agents.Contains(request.Agent))return new(Error:"Неизвестный агент.");
@@ -92,14 +93,21 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         catch(OperationCanceledException) when(!cancel.IsCancellationRequested){return new(Error:"Агент не ответил за 25 секунд.");}
     }
 
-    public async Task<Reply> Execute(Request request,bool observer,CancellationToken cancel)
+    public Task<Reply> Execute(Request request,bool observer,CancellationToken cancel)=>Dispatch(request,observer,ShareGit,cancel);
+
+    async Task<Reply> Dispatch(Request request,bool observer,bool writeGit,CancellationToken cancel)
     {
         try
         {
             cancel.ThrowIfCancellationRequested();
             if(observer&&!Protocol.ReadAction(request.Action))return new(Error:"Подключение доступно только для просмотра.");
             if(request.Action=="models"&&(!mobile||request.Direct))return await Models(request,prefs,cancel);
-            if(!mobile&&request.Action is "git" or "diff")return await Git(folder,request,cancel);
+            if(!mobile&&Repository.Handles(request.Action))
+            {
+                lock(gate)
+                    if(request.Action=="change"&&jobs.Count!=0)return new(Error:"Дождитесь завершения активных агентов.");
+                return await Repository.Execute(folder,request,writeGit&&!observer,cancel);
+            }
             if(request.Action=="jira")
             {
                 if(prefs.Jira=="")return new(Error:"Jira не настроена для этого проекта.");
@@ -260,25 +268,6 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         if(!jobs.TryGetValue(request.Id,out var job)||job.Waiting is not {} pending||pending.Prompt.Id!=request.QuestionId||
             !pending.Answer.TrySetResult(request))return new(Error:"Запрос уже закрыт или заменён.");
         return new(request.Id);
-    }
-
-    public static async Task<Reply> Git(string folder,Request request,CancellationToken cancel)
-    {
-        if(!Path.Exists(Path.Combine(folder,".git")))return new(Error:"Откройте корневую папку репозитория Git.");
-        var status=await ReadGitStatus(folder,cancel);
-        if(request.Action=="diff")
-        {
-            var file=status.Changes.FirstOrDefault(c=>c.Path==request.Text&&c.Group.ToString()==request.Title);
-            if(file==null||file.Group==GitGroup.Untracked)return new(Error:"Сравнение доступно для отслеживаемого файла из списка.");
-            List<string> args=["diff","--no-textconv","--no-ext-diff","--no-color","-U4"];
-            if(file.Group==GitGroup.Staged)args.Add("--cached");
-            if(file.Group==GitGroup.Conflict)args.Add("--ours");
-            args.AddRange(["--",":(top,literal)"+file.Path]);
-            return new(Diff:await GitRead(folder,cancel,args.ToArray()));
-        }
-        var revisions=status.Head==""?[]:await GitHistory.Read(folder,null,0,cancel);
-        return new(Branch:status.Branch,Changes:status.Changes.Select(f=>new Change(f.Group.ToString(),f.Path)).ToArray(),
-            Revisions:revisions.Take(200).Select(c=>new Revision(c.ShortHash,c.Author,c.Subject,c.Labels.Details,c.Time)).ToArray());
     }
 
     public async ValueTask DisposeAsync()

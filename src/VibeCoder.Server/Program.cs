@@ -5,7 +5,7 @@ using VibeCoder.Server;
 
 if(args.Length==0||args.Contains("--help"))
 {
-    Console.WriteLine("VibeCoder.Server <folder> [--listen <IP>] [--port <port>] [--allow-changes] [--data <folder>]");
+    Console.WriteLine("VibeCoder.Server <folder> [--listen <IP>] [--port <port>] [--allow-changes] [--allow-git] [--data <folder>]");
     return 0;
 }
 string Option(string flag,string fallback)
@@ -42,7 +42,8 @@ try
     settings.JiraAuth=settings.User==""?"Bearer":"Basic";
     secrets[Platform.JiraKey(settings)]=Take("VIBECODER_JIRA_TOKEN");
     Platform.ReadSecret=name=>secrets.GetValueOrDefault(name,"");
-    await using var service=new WorkspaceService(Platform.DataDirectory,settings,args.Contains("--allow-changes"));
+    await using var service=new WorkspaceService(Platform.DataDirectory,settings,args.Contains("--allow-changes"))
+        {ShareGit=args.Contains("--allow-git")};
     await using var server=new WorkspaceServer(service,ip,port);
     await server.Start();
     Console.WriteLine("VibeCoder · "+settings.Folder);

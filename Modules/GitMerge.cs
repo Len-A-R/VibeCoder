@@ -17,6 +17,8 @@ internal sealed class GitMerge
     readonly byte[]? ours,theirs;
     readonly byte[] work;
     readonly string stages;
+    internal string Fingerprint=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+        [..Encoding.UTF8.GetBytes(stages),..work]));
 
     GitMerge(string root,string name,string path,string stages,byte[] work,byte[]? ours,byte[]? theirs,int size)
     {

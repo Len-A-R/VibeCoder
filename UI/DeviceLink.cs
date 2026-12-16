@@ -13,6 +13,7 @@ public partial class MainWindow
         readonly string epoch=Guid.NewGuid().ToString("N");
         internal string Address {get;}
         internal int Mode=>edit?2:control?1:0;
+        internal bool ShareGit {get;init;}
         internal ConnectionInfo? Access=>relay.Access;
         internal readonly Dictionary<string,(Prompt Request,Action<Request> Complete)> Prompts=[];
         readonly AgentEvents events=new();
@@ -61,11 +62,19 @@ public partial class MainWindow
                         edit,window.Pref.Jira!="",false,observer));
                 case "chat" when doc!=null:
                     return new(doc.Id,Messages:doc.History.TakeLast(200).Select(e=>new Message(e.Role,e.Text,e.At)).ToArray(),Live:doc.Live);
-                case "git":
-                case "diff":
+                case var action when Repository.Handles(action):
                     var root=window.CurrentRepository?.Root??folder;
                     if(!SameFolder(root,folder)&&!Results.InDirectory(root,folder))return new(Error:"Корень Git вне выбранного проекта.");
-                    return await WorkspaceService.Git(root,request,cancel);
+                    bool write=control&&ShareGit&&!observer;
+                    if(action!="change"||!write)return await Repository.Execute(root,request,write,cancel);
+                    if(!window.CanChangeGit||chats.Any(c=>c.Busy))return new(Error:"Дождитесь завершения активных операций.");
+                    window.GitRunning=true;window.UpdateNav();
+                    try{return await Repository.Execute(root,request,true,cancel);}
+                    finally
+                    {
+                        window.GitRunning=false;
+                        if(!window.stopping){window.RefreshGitList();window.LocalChanges?.Reload();}
+                    }
                 case "jira":
                     // Share only the Jira cache for this project. Network sync remains a local user action.
                     return new(Issues:window.ProjectPages.Where(p=>p.Kind==Kind.Issue&&p.Site==window.Pref.Jira)
@@ -130,6 +139,9 @@ public partial class MainWindow
         Field(body,"IP-адрес этого компьютера  ·  127.0.0.1 доступен только локально",address);
         var mode=new ComboBox{ItemsSource=new[]{"Только просмотр","Управление и ответы","Управление с правками по подтверждению"},SelectedIndex=0};
         Field(body,"Права устройства",mode);
+        var git=new CheckBox{Content="Разрешить операции записи Git, включая Push",IsEnabled=false,Margin=new Thickness(0,8,0,0)};
+        body.Children.Add(git);
+        mode.SelectionChanged+=(_,_)=>git.IsEnabled=mode.SelectedIndex>0&&link==null;
         var hint=Text("Выберите адрес доверенной сети или VPN. Владелец строки увидит диалоги, заметки, Git и задачи Jira проекта. Управление также позволяет запускать агентов от вашего имени. Доступ отключится при смене проекта.",13,"Muted");
         hint.Margin=new Thickness(0,14,0,8);body.Children.Add(hint);
         var code=Box();code.IsReadOnly=true;
@@ -152,7 +164,9 @@ public partial class MainWindow
             {
                 address.SelectedItem=link!.Address;
                 mode.SelectedIndex=link.Mode;
+                git.IsChecked=link.ShareGit;
             }
+            git.IsEnabled=!active&&mode.SelectedIndex>0;
             address.IsEnabled=mode.IsEnabled=!active;
             action.Content=active?"Отключить устройства":"Включить доступ";
         }
@@ -161,7 +175,8 @@ public partial class MainWindow
             action.IsEnabled=address.IsEnabled=mode.IsEnabled=false;
             try
             {
-                var item=new DeviceLink(this,(string)address.SelectedItem,mode.SelectedIndex>0,mode.SelectedIndex==2);
+                var item=new DeviceLink(this,(string)address.SelectedItem,mode.SelectedIndex>0,mode.SelectedIndex==2)
+                    {ShareGit=mode.SelectedIndex>0&&git.IsChecked==true};
                 link=item;
                 await item.Start();
                 if(link==item){QueueNav();error.Text="";}

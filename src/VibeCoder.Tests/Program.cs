@@ -77,6 +77,42 @@ try
         Check(git.Branch=="main"&&git.Revisions!.Single().Subject=="Первый"&&git.Changes!.Length==1,"real Git history and working tree");
         Check((await control.Call(new("diff",Text:"../x",Title:"Working"))).Error!="","diff restricted to project changes");
         Check((await control.Call(new("diff",Text:"Проверка [1].txt",Title:"Working"))).Diff.Contains("+after"),"literal UTF-8 diff");
+        var path=Path.GetFileName(name);
+        var stage=new Request("change",Accept:true,Git:new("stage",git.Repo!.Version,path,"Working"));
+        Check((await control.Call(stage)).Error!="","remote write requires extra Git permission");
+        host.ShareGit=true;
+        Check((await observer.Call(stage)).Error!="","view key cannot stage changes");
+        Check((await control.Call(stage with {Accept=false})).Error!="","Git operation requires explicit acceptance");
+        Check((await control.Call(stage)).Error=="","stage a literal UTF-8 path");
+        Check((await control.Call(stage)).Error!="","reject obsolete repository version");
+        async Task<Reply> Mutate(string verb,string value="",string file="",string group="")
+        {
+            var snapshot=await control.Call(new("git"));
+            return await control.Call(new("change",Accept:true,Git:new(verb,snapshot.Repo!.Version,file,group,value)));
+        }
+        Check((await Mutate("unstage",file:path,group:"Staged")).Error==""&&(await Git("diff","--cached","--name-only"))=="","unstage keeps working copy");
+        await Mutate("stage",file:path,group:"Working");
+        Check((await Mutate("commit","Второй")).Error==""&&(await Git("log","-1","--format=%s")).Trim()=="Второй","commit index on host");
+        var after=(await control.Call(new("git"))).Revisions![0];
+        var details=await control.Call(new("commit-files",Id:after.Full));
+        Check(details.Changes!.Single().Path==path&&(await control.Call(new("commit-diff",Id:after.Full,Text:path))).Diff.Contains("+after"),
+            "inspect committed patch on remote device");
+        Check((await Mutate("branch","topic")).Error==""&&(await Mutate("tag","portable")).Error=="","new branch and tag from HEAD");
+        await Mutate("switch","topic");
+        File.WriteAllText(name,"incoming\n");await Git("commit","-qam","Other");
+        await Mutate("switch","main");
+        File.WriteAllText(name,"ours\n");await Git("commit","-qam","Local");
+        Check((await Mutate("merge","topic")).Error!="","merge reports conflicts");
+        var snapshot=(await control.Call(new("git"))).Repo!;
+        var conflict=(await control.Call(new("resolve",Text:path,Title:"Conflict"))).Conflict!;
+        Check(conflict.Parts.Single().Left.Contains("ours")&&conflict.Parts[0].Right.Contains("incoming"),"sides available to merge editor");
+        var choice=new Request("change",Accept:true,Git:new("resolve",snapshot.Version,path,"Conflict",Hash:conflict.Token,Decisions:["text:joined\n"]));
+        var original=File.ReadAllText(name);File.AppendAllText(name,"external\n");
+        Check((await control.Call(choice)).Error!=""&&File.ReadAllText(name).EndsWith("external\n"),"concurrent resolution protected");
+        File.WriteAllText(name,original);
+        Check((await control.Call(choice)).Error==""&&File.ReadAllText(name).Trim()=="joined"&&(await Git("ls-files","-u"))=="","save only resolved file");
+        Check((await Mutate("commit","Merge topic")).Error=="","complete merge commit");
+        host.ShareGit=false;
         var cursor=(await observer.Call(new("watch"))).Id;
         var watching=observer.Call(new("watch",Version:cursor));
         string id;
