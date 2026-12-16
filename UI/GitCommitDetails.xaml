@@ -103,6 +103,7 @@
     <WrapPanel>
      <Button x:Name="CommitTab" Style="{StaticResource Tab}" Content="Коммит" Click="TabClick"/>
      <Button x:Name="ChangesTab" Style="{StaticResource Tab}" Content="Изменения" Click="TabClick"/>
+     <Button x:Name="TreeTab" Style="{StaticResource Tab}" Content="Дерево файлов" Click="TabClick"/>
      <TextBlock x:Name="Count" Style="{StaticResource Small}" Margin="10,0,4,0"/>
     </WrapPanel>
    </DockPanel>
@@ -124,6 +125,22 @@
     <ListBox x:Name="FileList" ItemTemplate="{StaticResource FileLabel}" SelectionChanged="FileSelected" AutomationProperties.Name="Файлы коммита"/>
     <GridSplitter Grid.Column="1" Background="{DynamicResource Edge}" HorizontalAlignment="Stretch" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"/>
     <local:GitDiffViewer x:Name="Diff" Margin="5,0,0,0" Grid.Column="2"/>
+   </Grid>
+   <Grid x:Name="Snapshot" Visibility="Collapsed">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="26*" MinWidth="100"/><ColumnDefinition Width="4"/><ColumnDefinition Width="74*"/></Grid.ColumnDefinitions>
+    <TreeView x:Name="FilesTree" Background="Transparent" BorderThickness="0" SelectedItemChanged="TreeSelected"
+              ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Файлы на момент коммита"/>
+    <GridSplitter Grid.Column="1" Background="{DynamicResource Edge}" HorizontalAlignment="Stretch" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"/>
+    <DockPanel Grid.Column="2" Margin="6,0,0,0">
+     <DockPanel DockPanel.Dock="Top" Margin="4">
+      <Button x:Name="CompareFile" DockPanel.Dock="Right" Content="Сравнить" Foreground="{DynamicResource Brand}"
+              Click="CompareFileClick" ToolTip="Показать изменения файла в этом коммите" Visibility="Collapsed"/>
+      <ComboBox x:Name="TreeEncoding" DockPanel.Dock="Right" Width="108" MinHeight="26" FontSize="12"
+                SelectionChanged="TreeEncodingSelected" Visibility="Collapsed" ToolTip="Кодировка файла"/>
+      <TextBlock x:Name="TreePath" Style="{StaticResource Small}" Margin="6,0" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+     </DockPanel>
+     <ContentControl x:Name="Preview" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Focusable="False"/>
+    </DockPanel>
    </Grid>
    <TextBlock x:Name="State" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Margin="12" HorizontalAlignment="Center" IsHitTestVisible="False"/>
   </Grid>

@@ -228,6 +228,19 @@ public partial class MainWindow
         }
     }
 
+    internal static FrameworkElement SourcePreview(string file,string text)
+    {
+        var language=Syntax(file);
+        if(language!=""&&text.Length is >0 and <100000)
+        {
+            var fence="~~~";while(text.Contains(fence))fence+="~";
+            return new MarkdownView(fence+language+"\n"+text+"\n"+fence){Margin=new Thickness(10)};
+        }
+        var src=Box(text,true);src.IsReadOnly=true;src.FontFamily=new FontFamily("Consolas");
+        src.TextWrapping=TextWrapping.NoWrap;src.HorizontalScrollBarVisibility=ScrollBarVisibility.Auto;src.BorderThickness=new Thickness(0);
+        return src;
+    }
+
     FrameworkElement ProjectFileView(PageState page)
     {
         var panel=new DockPanel{Background=Paint("Paper")};
@@ -245,20 +258,9 @@ public partial class MainWindow
                 var text=await Task.Run(()=>ReadTextFile(file),lifetime.Token);
                 if(id!=sequence||!panel.IsLoaded)return;
                 view.Children.Clear();
-                var language=Syntax(file);
                 if(Path.GetExtension(file).Equals(".md",StringComparison.OrdinalIgnoreCase))
                     view.Children.Add(new MarkdownView(text){Margin=new Thickness(16)});
-                else if(language!=""&&text.Length is >0 and <100000)
-                {
-                    var fence="~~~";while(text.Contains(fence))fence+="~";
-                    view.Children.Add(new MarkdownView(fence+language+"\n"+text+"\n"+fence){Margin=new Thickness(10)});
-                }
-                else
-                {
-                    var src=Box(text,true);src.IsReadOnly=true;src.FontFamily=new FontFamily("Consolas");
-                    src.TextWrapping=TextWrapping.NoWrap;src.HorizontalScrollBarVisibility=ScrollBarVisibility.Auto;src.BorderThickness=new Thickness(0);
-                    view.Children.Add(src);
-                }
+                else view.Children.Add(SourcePreview(file,text));
             }
             catch(Exception ex){if(id==sequence){view.Children.Clear();view.Children.Add(Text(ex.Message.Short(),13,"Muted"));}}
         }

@@ -36,6 +36,8 @@ internal static partial class SelfTest
         File.WriteAllText(path,initial);
         File.WriteAllText(rules,"one\ntwo\nthree\nчетыре\nfive\nsix\nseven\n",windows.Charset);
         File.WriteAllText(obsolete,"old\n");
+        var untouched=Path.Combine(repo,"info.txt");
+        File.WriteAllText(untouched,"File at HEAD\n");
         await Git("add","-A");
         await Git("commit","-qm","Добавить расчёт доставки");
         File.WriteAllText(path,initial.Replace("5000m","3000m").Replace("350m","250m")
@@ -46,6 +48,7 @@ internal static partial class SelfTest
         await Git("add","-A");
         await Git("commit","-qm","Изменить тарифы и проверить сумму заказа");
         File.WriteAllText(path,"// not committed");
+        File.WriteAllText(untouched,"outside the commit\n");
         static void Press(Button b)=>b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         async Task Expect(Func<bool> ready,string description)
         {
@@ -115,8 +118,22 @@ internal static partial class SelfTest
         await Expect(()=>Inline("Правила.txt")?.Comparison?.Left.Count==2,"hidden comparisons refresh to latest context");
         Press(view.ToggleAll);
         Check(view.Files.All(f=>!f.Expanded),"collapse all");
-        Press(view.ChangesTab);
-        view.FileList.SelectedItem=view.Files.Single(f=>f.File.Path.EndsWith("Правила.txt"));
+        Press(view.TreeTab);
+        TreeViewItem? Node(ItemsControl control,string path)=>control.Items.OfType<TreeViewItem>()
+            .FirstOrDefault(n=>n.Tag is GitEntry entry&&entry.Path==path);
+        await Expect(()=>Node(view.FilesTree,"Services")!=null&&Node(view.FilesTree,"info.txt")!=null,"commit tree includes unchanged files");
+        Check(Node(view.FilesTree,"old.txt")==null,"snapshot omits deleted file");
+        Node(view.FilesTree,"info.txt")!.IsSelected=true;
+        await Expect(()=>view.Preview.Content is TextBox t&&t.Text.Trim()=="File at HEAD"&&!view.CompareFile.IsVisible,
+            "snapshot reads the stored blob instead of the working copy");
+        var directory=Node(view.FilesTree,"Services")!;
+        directory.IsExpanded=true;
+        await Expect(()=>Node(directory,"Services/Правила.txt")!=null,"load snapshot subdirectory on demand");
+        Node(directory,"Services/Правила.txt")!.IsSelected=true;
+        await Expect(()=>view.Preview.Content is TextBox t&&t.Text.Contains("ЧЕТЫРЕ")&&view.CompareFile.IsVisible,
+            "snapshot reuses the saved encoding");
+        await Capture(w,"git-revision-tree");
+        Press(view.CompareFile);
         await Expect(()=>windows.Equals(view.Diff.Charset.SelectedItem)&&view.Diff.Comparison?.Right[1].Text=="ЧЕТЫРЕ",
             "selected encoding persists between comparison modes");
         view.FileList.SelectedItem=view.Files.Single(f=>f.File.Code=="D");
@@ -128,7 +145,7 @@ internal static partial class SelfTest
         graph.Commits.SelectedItem=parent;
         graph.Commits.SelectedItem=head;
         graph.Commits.SelectedItem=parent;
-        await Expect(()=>view.Header?.Commit==parent&&view.Files.Count==3&&view.Diff.Comparison is {Added:>0,Deleted:0},
+        await Expect(()=>view.Header?.Commit==parent&&view.Files.Count==4&&view.Diff.Comparison is {Added:>0,Deleted:0}&&!view.FilesTree.HasItems,
             "root commit and rapid selection discard stale previews");
         w.DiffSettings.Set(original);
     }

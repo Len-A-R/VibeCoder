@@ -120,6 +120,34 @@ internal static class GitHistory
         return result;
     }
 
+    internal static async Task<List<GitEntry>> Entries(string folder,string id,string prefix,CancellationToken cancel)
+    {
+        var records=(await MainWindow.GitRead(folder,cancel,"ls-tree","--full-tree","-z",id)).Split('\0');
+        if(records[^1]!="")throw new IOException("Слишком много объектов в этом каталоге.");
+        var result=new List<GitEntry>();
+        foreach(var record in records)
+        {
+            if(record.Length==0)continue;
+            var tab=record.IndexOf('\t');
+            var metadata=record[..tab].Split(' ');
+            var name=record[(tab+1)..];
+            result.Add(new GitEntry(metadata[1],metadata[2],name,prefix+name));
+        }
+        return result.OrderByDescending(x=>x.Kind=="tree").ThenBy(x=>x.Name,StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    internal static async Task<string> Snapshot(string folder,GitEntry entry,GitEncoding encoding,CancellationToken cancel)
+    {
+        if(entry.Kind!="blob")throw new IOException("Подмодуль Git  ·  "+entry.Hash);
+        var size=await MainWindow.GitRead(folder,cancel,"cat-file","-s",entry.Hash);
+        if(!long.TryParse(size.Trim(),out var length)||length>=1_000_000)
+            throw new IOException("Просмотр доступен для файлов размером меньше 1 МБ.");
+        var text=await MainWindow.GitProcess(folder,cancel,null,false,
+            info=>info.StandardOutputEncoding=encoding.Charset,"cat-file","blob",entry.Hash);
+        if(text.Contains('\0'))throw new IOException("Двоичный файл. Просмотр текста недоступен.");
+        return text;
+    }
+
     public static async Task<(string Message,List<GitFile> Files)> Details(string folder,string hash,CancellationToken cancel)
     {
         var raw=await MainWindow.GitRead(folder,cancel,"show","--no-ext-diff","--no-textconv","--no-show-signature",
@@ -132,3 +160,4 @@ internal static class GitHistory
     }
 }
 internal record GitFile(string Code,string Path);
+internal sealed record GitEntry(string Kind,string Hash,string Name,string Path);

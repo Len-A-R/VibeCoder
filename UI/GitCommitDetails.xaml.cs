@@ -33,8 +33,9 @@ internal partial class GitCommitDetails : UserControl
     public GitCommitDetails()
     {
         InitializeComponent();
+        TreeEncoding.ItemsSource=GitEncoding.All;
         SelectTab(CommitTab);
-        SizeChanged+=(_,_)=>Count.Visibility=ActualWidth<492?Visibility.Collapsed:Visibility.Visible;
+        SizeChanged+=(_,_)=>Count.Visibility=ActualWidth<548?Visibility.Collapsed:Visibility.Visible;
     }
     internal void Initialize(MainWindow owner,CancellationToken cancel)
     {
@@ -45,6 +46,7 @@ internal partial class GitCommitDetails : UserControl
     internal void Clear(string message)
     {
         Header=null;
+        ResetTree();
         Overview.ItemsSource=null;
         FileList.ItemsSource=null;
         files.Clear();expandedCount=0;Count.Text="";
@@ -56,6 +58,7 @@ internal partial class GitCommitDetails : UserControl
     {
         var parts=message.Split('\n',2);
         Header=new CommitHeader(commit,parts[0].TrimEnd(),parts.Length==2?parts[1].Trim():"");
+        repository=folder;commitToken=cancel;
         string left=commit.Parents.Length==0?"До первого коммита":commit.Parents[0][..8]+(commit.IsMerge?" · первый родитель":"");
         foreach(var file in changed)
         {
@@ -75,6 +78,7 @@ internal partial class GitCommitDetails : UserControl
         FileList.ItemsSource=files;
         UpdateAction();
         if(Changes.Visibility==Visibility.Visible)SelectFirst();
+        if(Snapshot.Visibility==Visibility.Visible)OpenTree();
     }
     void UpdateAction()
     {
@@ -105,14 +109,16 @@ internal partial class GitCommitDetails : UserControl
     void TabClick(object sender,RoutedEventArgs e)=>SelectTab((Button)sender);
     void SelectTab(Button tab)
     {
-        foreach(var b in new[]{CommitTab,ChangesTab})
+        foreach(var b in new[]{CommitTab,ChangesTab,TreeTab})
         {
             b.Foreground=Paint(b==tab?"Brand":"Muted");
             b.Background=b==tab?Paint("Tint"):Brushes.Transparent;
         }
         Overview.Visibility=ToggleAll.Visibility=tab==CommitTab?Visibility.Visible:Visibility.Collapsed;
         Changes.Visibility=tab==ChangesTab?Visibility.Visible:Visibility.Collapsed;
+        Snapshot.Visibility=tab==TreeTab?Visibility.Visible:Visibility.Collapsed;
         if(tab==ChangesTab&&Header!=null)SelectFirst();
+        if(tab==TreeTab&&Header!=null)OpenTree();
     }
     void FileSelected(object sender,SelectionChangedEventArgs e)
     {

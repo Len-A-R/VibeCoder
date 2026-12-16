@@ -11,7 +11,7 @@ internal sealed record DiffLine(int? Number,string Text,string Kind)
 
 internal sealed record DiffSource(string Root,string Path,string Before,string After,GitChange? Local=null,string? Commit=null)
 {
-    internal string EncodingKey=>"git/codepage/"+Root.ToUpperInvariant()+"/"+Path;
+    internal string EncodingKey=>GitEncoding.Key(Root,Path);
 }
 
 internal sealed record GitEncoding(string Label,int CodePage)
@@ -19,6 +19,7 @@ internal sealed record GitEncoding(string Label,int CodePage)
     internal static readonly GitEncoding[] All=[new("UTF-8",65001),new("WIN-1251",1251),new("DOS-866",866),
         new("KOI8-R",20866),new("WIN-1252",1252),new("ISO-8859-1",28591)];
     static GitEncoding()=>Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+    internal static string Key(string folder,string path)=>"git/codepage/"+folder.ToUpperInvariant()+"/"+path;
     public override string ToString()=>Label;
     internal Encoding Charset=>Encoding.GetEncoding(CodePage);
 
