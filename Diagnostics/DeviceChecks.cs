@@ -24,6 +24,27 @@ internal static partial class SelfTest
         Check(w.link==null,"dialog stays offline until explicitly enabled");
         using var link=w.link=new MainWindow.DeviceLink(w,"127.0.0.1",true,true,0);
         await link.Start();
+        if(Environment.GetCommandLineArgs().Contains("--device-preview"))
+        {
+            if(!Console.IsOutputRedirected)throw new IOException("Для проверки устройства нужен перенаправленный вывод.");
+            // The test runner holds one ephemeral capability on loopback, never written to test reports.
+            Console.WriteLine(link.Code);
+            Console.Out.Flush();
+            using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(110));
+            using var abort=timeout.Token.Register(()=>w.Dispatcher.InvokeAsync(()=>{
+                foreach(Window dialog in w.OwnedWindows.Cast<Window>().ToArray())dialog.Close();
+            }));
+            page.Draft="Проверь, как работает мобильный клиент.";
+            bool approved=false;
+            await w.Send(page,new SignallingAgent(turn=>{
+                turn.Append("Мобильный клиент подключён. Жду подтверждения на телефоне.");
+                approved=turn.Approve("Завершить проверку подключения? Файлы проекта останутся без изменений.");
+                if(approved)turn.Append("\n\nПодтверждение получено. Проверка завершена.");
+            }));
+            await Task.Delay(4000,cancel);
+            Check(approved,"Android device completed a Windows approval");
+            return;
+        }
         await using var remote=new RemoteWorkspace(link.Code);
         await using var watch=new RemoteWorkspace(link.Access!.View);
         var list=(await remote.Call(new("list"),cancel)).State!;
