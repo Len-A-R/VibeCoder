@@ -90,10 +90,26 @@ internal static partial class SelfTest
         await Expect(()=>p.Unstage.IsEnabled&&p.Selection?.Code=='R'&&!p.Working.HasItems,"restage rename with removed source");
         p.Filter.Clear();
         p.Select(new(GitGroup.Working,'M',src));
-        await Expect(()=>p.Comparison is {Added:>4,Deleted:>0}&&p.FileTitle.Text==src,"two-sided diff for selected file");
+        await Expect(()=>p.Comparison is {Added:>4,Deleted:>0}&&p.Diff.FileTitle.Text==src,"two-sided diff for selected file");
         var diff=p.Comparison!;
         Check(diff.Left.Count==diff.Right.Count&&diff.Left.Any(l=>l.Kind=="gap")&&diff.Blocks.Count>=3,"aligned replacements, spacers and change blocks");
         Check(diff.Left.Any(l=>l.Tokens?.Count>0)&&diff.Right.Any(l=>l.Tokens?.Count>0),"syntax highlighted on both sides");
+        var saved=w.DiffSettings.Lines;
+        p.Diff.BeforeLines.Text="1";p.Diff.AfterLines.Text="2";p.Diff.ApplyContext();
+        await Expect(()=>p.Comparison is { Left.Count:>5 } view&&view.Left[1].Number==7&&view.Left[5].Number==11,
+            "independent context before and after a change");
+        Check(new GitDiffSettings(w.Db).Lines==new DiffContext(1,2),"context settings persist");
+        p.Diff.BeforeLines.Text="0";p.Diff.AfterLines.Text="0";p.Diff.ApplyContext();
+        await Expect(()=>p.Comparison is {} only&&only.Left.Count>0&&only.Left.All(l=>l.Kind!="context"),"zero context shows only changed lines");
+        w.DiffSettings.Set(saved);
+        await Expect(()=>p.Comparison?.Left.Count==diff.Left.Count,"restore saved context");
+        const string example="@@ -10,7 +10,8 @@\n a\n b\n+add\n c\n d\n e\n-old\n+new\n f\n";
+        var divided=GitComparison.Parse(example,new(0,2));
+        Check(divided.Blocks.Count==2&&divided.Left.Select(l=>l.Number).SequenceEqual(new int?[]{null,null,12,13,null,15,16})&&
+            divided.Right[1].Number==12&&divided.Right[5].Number==16,"separate nearby changes without drifting line numbers");
+        var merged=GitComparison.Parse(example,new(2,1));
+        Check(merged.Blocks.Count==2&&merged.Left.Count(l=>l.Kind=="hunk")==1&&merged.Left.Count(l=>l.Kind=="context")==6,
+            "adjacent context ranges coalesce without duplicates");
         p.Subject.Text="Обновить правила расчёта скидок";
         p.Description.Text="Учитывать сумму заказа при выборе скидки.";
         var width=w.Width;
@@ -102,12 +118,12 @@ internal static partial class SelfTest
         w.Open(w.Lookup("git")!);
         await Expect(()=>p.Comparison!=null&&p.Selection?.Path==src&&p.Stage.IsEnabled,"restore selection after tab switch");
         await Capture(w,"git-local");
-        Press(p.Context);
+        Press(p.Diff.Context);
         await Expect(()=>p.Comparison!=null&&p.Comparison!=diff&&p.Selection?.Path==src,"whole-file view");
-        Press(p.Next);Press(p.Next);
-        await Expect(()=>p.OldLines.SelectedIndex==diff.Blocks[1]&&p.NewLines.SelectedIndex==diff.Blocks[1],"navigate between hunks");
-        var left=Descendants<ScrollViewer>(p.OldLines).First();
-        var right=Descendants<ScrollViewer>(p.NewLines).First();
+        Press(p.Diff.Next);Press(p.Diff.Next);
+        await Expect(()=>p.Diff.OldLines.SelectedIndex==diff.Blocks[1]&&p.Diff.NewLines.SelectedIndex==diff.Blocks[1],"navigate between hunks");
+        var left=Descendants<ScrollViewer>(p.Diff.OldLines).First();
+        var right=Descendants<ScrollViewer>(p.Diff.NewLines).First();
         await w.Dispatcher.InvokeAsync(()=>{},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         right.ScrollToVerticalOffset(180);
         await Task.Delay(150,cancel);

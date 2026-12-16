@@ -16,21 +16,22 @@ internal partial class GitPanel : UserControl
     internal event Action? SelectionChanged,Changed;
     readonly Dictionary<GitChange,TreeViewItem> nodes=[];
     readonly HashSet<string> folded=[];
-    CancellationTokenSource? loading,preview;
-    bool building,busy,whole,retaining;
+    CancellationTokenSource? loading;
+    bool building,busy,retaining;
     internal bool IsBusy=>busy;
     internal void UpdateAvailability()=>UpdateButtons();
     internal GitPanel(MainWindow owner,CancellationToken cancel)
     {
         host=owner;lifetime=cancel;
         InitializeComponent();
+        Diff.Initialize(owner,cancel);
         pulse.Tick+=AutoCheck;
         Loaded+=(_,_)=>{if(loading==null)Reload();};
         IsVisibleChanged+=(_,_)=>{
             if(!IsVisible)StopWatching();
             else if(IsLoaded&&loading==null&&!pulse.IsEnabled)Reload();
         };
-        Unloaded+=(_,_)=>{StopWatching();Stop(ref loading);Stop(ref preview);};
+        Unloaded+=(_,_)=>{StopWatching();Stop(ref loading);Diff.Cancel();};
         Message("Чтение изменений…");
         UpdateButtons();
     }
@@ -58,7 +59,7 @@ internal partial class GitPanel : UserControl
     }
     internal void ChangeRepository(DraftState? saved)
     {
-        StopWatching();Stop(ref loading);Stop(ref preview);
+        StopWatching();Stop(ref loading);Diff.Cancel();
         root="";status=null;Selection=null;requested=null;
         folded.Clear();
         if(Amend.IsChecked==true)RestoreDraft();
@@ -71,7 +72,7 @@ internal partial class GitPanel : UserControl
         if(busy||!IsLoaded)return;
         StopWatching();
         var token=Begin(ref loading);
-        Stop(ref preview);
+        Diff.Cancel();
         UpdateButtons();
         try
         {

@@ -10,14 +10,12 @@ internal partial class GitPanel
     internal DraftState CaptureDraft()
     {
         var text=Amend.IsChecked==true?draft:(Subject.Text,Description.Text);
-        return new(text.Item1,text.Item2,Filter.Text,requested??Selection,whole);
+        return new(text.Item1,text.Item2,Filter.Text,requested??Selection,Diff.Whole);
     }
     internal void RestoreDraftState(DraftState saved)
     {
         Subject.Text=saved.Subject;Description.Text=saved.Description;Filter.Text=saved.Filter;
-        whole=saved.Whole;
-        Context.ToolTip=whole?"Показать только области изменений":"Показать весь файл";
-        Context.Background=whole?Paint("Tint"):Brushes.Transparent;
+        Diff.Whole=saved.Whole;
         requested=saved.File;
         if(IsLoaded&&loading==null)Reload();
     }

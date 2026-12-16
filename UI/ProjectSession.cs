@@ -8,6 +8,7 @@ public partial class MainWindow
     sealed class ProjectSession
     {
         internal readonly Store Db=new(App.DataDir);
+        internal readonly GitDiffSettings DiffSettings;
         internal readonly List<PageState> Pages;
         internal readonly List<MainWindow> Windows=[];
         internal ProjectDrag? Drag;
@@ -19,6 +20,7 @@ public partial class MainWindow
 
         internal ProjectSession()
         {
+            DiffSettings=new GitDiffSettings(Db);
             Pages=Db.Load();
             foreach(var page in Pages)Observe(page);
         }
@@ -62,6 +64,7 @@ public partial class MainWindow
     }
 
     readonly ProjectSession session;
+    internal GitDiffSettings DiffSettings=>session.DiffSettings;
     readonly HashSet<string> ownedProjects=new(FolderComparer);
     HashSet<PageState> dirty=>session.Dirty;
     void Observe(PageState page)=>session.Observe(page);
