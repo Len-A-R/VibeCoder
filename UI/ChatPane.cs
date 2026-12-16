@@ -16,6 +16,7 @@ internal sealed partial class ChatPane : Grid
     readonly StackPanel thread=new();
     readonly ScrollViewer scroll=new(){VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
     internal readonly QuestionRail Questions;
+    internal ScrollViewer ConversationScroll=>scroll;
     internal readonly ChatActivity Working=new();
     readonly Dictionary<int,Border> prompts=[];
     int startIndex,endIndex,selected=-1;

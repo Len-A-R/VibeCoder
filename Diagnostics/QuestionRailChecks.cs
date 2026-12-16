@@ -32,7 +32,7 @@ internal static partial class SelfTest
         await Layout();
         var pane=(ChatPane)w.Dock.ActiveContent;
         var rail=pane.Questions;
-        ScrollViewer Viewer()=>Descendants<ScrollViewer>(pane).First(v=>v.Content is StackPanel);
+        ScrollViewer Viewer()=>pane.ConversationScroll;
         void KeyPress(Key key)=>rail.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(w),0,key)
             {RoutedEvent=Keyboard.KeyDownEvent});
         bool HasQuestion(string text)=>Descendants<MarkdownView>(pane).Any(v=>

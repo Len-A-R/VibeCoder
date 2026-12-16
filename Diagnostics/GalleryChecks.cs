@@ -34,7 +34,7 @@ internal static partial class SelfTest
         await WaitForRepo(()=>Photos().Count(t=>t.Decoded)==2,"thumbnail decoding and deduplication",cancel);
         Check(Photos().Length==3&&Photos().All(t=>t.ActualWidth<=106),"compact chat thumbnails with missing-file placeholder");
         await Capture(w,"chat-thumbnails");
-        var scroll=Descendants<ScrollViewer>(pane).First(v=>v.Content is StackPanel);
+        var scroll=pane.ConversationScroll;
         var offset=scroll.VerticalOffset;
         Press(Photos()[0]);
         await WaitForRepo(()=>pane.Gallery is {LoadedImage:true,Count:4},"gallery spans older chat pages",cancel);
