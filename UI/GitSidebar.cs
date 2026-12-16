@@ -334,6 +334,7 @@ public partial class MainWindow
         },tip:GitGroupTitle(file.Group)+" · "+path,mark:file.Code.ToString(),color:color);
         GitMenu(node,m=>{
             m.Entry("Сравнить изменения",()=>OpenGit(file));
+            if(CurrentRepository is {} repo)ExternalToolsMenu(m,repo.Root,file);
             m.Entry("Открыть файл",()=>OpenUntracked(file.Path),file.Code!='D');
             m.Entry("Копировать путь",()=>Clipboard.SetText(file.Path),shortcut:"Ctrl+C");
         });

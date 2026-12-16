@@ -5,9 +5,11 @@ public partial class MainWindow
     internal void Configure(object s,RoutedEventArgs e)=>ShowSettings(jira:s==JiraButton);
 
     internal bool CanChangeGit=>session.Windows.All(w=>!w.GitRunning&&w.LocalChanges?.IsBusy!=true);
-    internal void ShowSettings(bool jira=false,string? apiAgent=null,bool git=false)
+    internal void ShowSettings(bool jira=false,string? apiAgent=null,bool git=false,bool tools=false)
     {
-        if(new SettingsWindow(this,jira,apiAgent,git).ShowDialog()!=true)return;
+        var dialog=new SettingsWindow(this,jira,apiAgent,git);
+        if(tools)dialog.GitPage.Open(3);
+        if(dialog.ShowDialog()!=true)return;
         foreach(var window in session.Windows.ToArray())
         {
             window.Pref.UseSettings(Pref);

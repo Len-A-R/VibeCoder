@@ -74,6 +74,10 @@
      <Button x:Name="Previous" Style="{StaticResource ToolButton}" Content="&#xE70E;" Click="Jump" ToolTip="Предыдущее изменение"/>
      <Button x:Name="Next" Style="{StaticResource ToolButton}" Content="&#xE70D;" Click="Jump" ToolTip="Следующее изменение"/>
     </StackPanel>
+    <Button x:Name="External" Style="{StaticResource ToolButton}" Content="&#xE8A7;" Visibility="Collapsed"
+            Click="ExternalClick" ToolTip="Сравнить во внешней программе" AutomationProperties.Name="Внешнее сравнение"/>
+    <Button x:Name="Resolve" Content="Слияние…" Padding="7,5" Foreground="{DynamicResource Brand}"
+            Visibility="Collapsed" Click="ResolveClick" ToolTip="Разрешить конфликт во внешней программе"/>
     <Border CornerRadius="6" Background="{DynamicResource Rail}" Margin="5,0">
      <StackPanel Orientation="Horizontal">
       <Button x:Name="Less" Content="−" Click="AdjustContext" FontSize="15" Padding="7,2"

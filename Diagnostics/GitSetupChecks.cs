@@ -112,7 +112,8 @@ internal static partial class SelfTest
             {
                 var probe=Path.Combine(App.DataDir,"probe.py");
                 File.WriteAllText(probe,"import sys,pathlib\np=pathlib.Path\nv=[p(x) for x in sys.argv[1:]]\n"+
-                    "p(__file__).with_suffix('.out').write_text(v[0].read_text().strip()+'|'+v[1].read_text().strip())\n"+
+                    "read=lambda x:x.read_text().strip() if x.is_file() else ''\n"+
+                    "p(__file__).with_suffix('.out').write_text(read(v[0])+'|'+read(v[1]))\n"+
                     "if len(v)>2: v[-1].write_text('merged')\n");
                 var output=Path.ChangeExtension(probe,".out");
                 var diff=new GitTool(python,probe+" $LOCAL $REMOTE");
@@ -122,11 +123,34 @@ internal static partial class SelfTest
                 var source=new DiffSource(repo,Path.GetFileName(file),"","",Local:new GitChange(GitGroup.Working,'M',Path.GetFileName(file)));
                 await diff.Compare(source,cancel);
                 Check(File.ReadAllText(output)=="one|working","external diff receives both file versions");
+                var revision=(await Git("rev-parse","HEAD")).Trim();
+                await diff.Compare(new(repo,source.Path,"","",Commit:revision),cancel);
+                Check(File.ReadAllText(output)=="|one","external comparison of a root commit");
+                File.WriteAllText(Path.Combine(repo,"fresh.txt"),"fresh\n");
+                await diff.Compare(new(repo,"fresh.txt","","",Local:new GitChange(GitGroup.Untracked,'?',"fresh.txt")),cancel);
+                Check(File.ReadAllText(output)=="|fresh","untracked file in external comparison");
+                File.Delete(Path.Combine(repo,"fresh.txt"));
+                GitConfig.Current=GitConfig.Current with {Diff=diff,Merge=merge};
+                await w.OpenCreatedRepository(repo,true);
+                w.Open(w.Lookup("git")!);
+                var panel=(GitPanel)w.Dock.ActiveContent;
+                await WaitForRepo(()=>panel.Diff.External.IsVisible&&panel.Comparison!=null,"external diff button in local changes",cancel);
+                File.Delete(output);
+                panel.Diff.External.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await WaitForRepo(()=>File.Exists(output)&&new FileInfo(output).Length>0,"external program launched by diff toolbar",cancel);
+                Check(File.ReadAllText(output)=="one|working","diff toolbar passes the selected path");
                 await Git("switch","-c","side");await Git("commit","-qam","Side");
                 await Git("switch","trunk");File.WriteAllText(file,"trunk\n");await Git("commit","-qam","Trunk");
                 try{await Git("merge","--no-edit","side");}catch(IOException){}
+                panel.Reload();
+                await WaitForRepo(()=>panel.Diff.Resolve.IsVisible&&panel.Selection?.Group==GitGroup.Conflict,
+                    "merge action available on conflicted files",cancel);
+                Check(TreeCommands((TreeViewItem)panel.Working.SelectedItem).Any(x=>x.Header.ToString()!.Contains("конфликт")),
+                    "merge command in the file menu");
+                await Capture(w,"git-external-tools");
                 await merge.Resolve(repo,Path.GetFileName(file),cancel);
-                Check(File.ReadAllText(file)=="merged"&&(await Git("ls-files","-u"))=="","external merge receives three stages and writes result");
+                Check(File.ReadAllText(file)=="merged"&&(await Git("ls-files","-u"))==""&&File.Exists(file+".orig"),
+                    "external merge receives three stages and writes result with backup");
             }
         }
         finally{original.Save(w.Db);}

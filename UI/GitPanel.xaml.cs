@@ -170,6 +170,7 @@ internal partial class GitPanel : UserControl
             else
             {
                 node.Tag=file;nodes[file]=node;
+                host.LocalFileMenu(node,root,file);
                 var (code,color)=file.Code switch
                 {
                     '?' or 'A'=>("+","Green"),'D'=>("−","Error"),'U'=>("!","Error"),

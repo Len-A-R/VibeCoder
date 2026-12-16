@@ -127,10 +127,19 @@ internal partial class GitDiffViewer : UserControl
     {
         loading?.Cancel();loading?.Dispose();loading=null;
     }
+    void ExternalClick(object sender,RoutedEventArgs e)
+    {
+        if(source!=null)host.ExternalComparison(source);
+    }
+    void ResolveClick(object sender,RoutedEventArgs e)
+    {
+        if(source?.Local?.Group==GitGroup.Conflict)host.ExternalMerge(source.Root,source.Path);
+    }
     internal void Message(string text,bool clean=false)
     {
         Cancel();
         source=null;Comparison=null;block=-1;
+        External.Visibility=Resolve.Visibility=Visibility.Collapsed;
         Charset.IsEnabled=false;
         OldLines.ItemsSource=NewLines.ItemsSource=null;
         EmptyIcon.Text=clean?"\uE73E":"\uE8A5";
@@ -147,6 +156,8 @@ internal partial class GitDiffViewer : UserControl
         if(!preserve)Message("Чтение изменений…");
         else Cancel();
         source=file;
+        External.Visibility=GitConfig.Current.Diff.Path!=""?Visibility.Visible:Visibility.Collapsed;
+        Resolve.Visibility=file.Local?.Group==GitGroup.Conflict?Visibility.Visible:Visibility.Collapsed;
         selectingEncoding=true;
         Charset.SelectedItem=encoding;
         Charset.IsEnabled=true;
