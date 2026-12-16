@@ -1,6 +1,6 @@
 param(
     [ValidateSet('Windows','Linux','Android','iOS','macOS','All')][string]$Target='All',
-    [string]$Output='dist\0.9.2',
+    [string]$Output='dist\0.9.3',
     [string]$AndroidSdk=$env:ANDROID_HOME,
     [string]$Jdk=$env:JAVA_HOME
 )
