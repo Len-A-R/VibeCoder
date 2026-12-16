@@ -227,11 +227,6 @@
               Click="ToggleChatGroups" Visibility="Collapsed" Foreground="{DynamicResource Muted}"/>
       <TextBlock x:Name="ListTitle" FontWeight="SemiBold" FontSize="18" Foreground="{DynamicResource Ink}" TextTrimming="CharacterEllipsis"/>
      </DockPanel>
-     <DockPanel x:Name="ExplorerLocation" DockPanel.Dock="Top" Visibility="Collapsed" Margin="9,0,6,9" Background="Transparent">
-      <Image x:Name="ExplorerFolderIcon" Width="16" Height="16" Margin="0,0,7,0"/>
-      <TextBlock x:Name="ExplorerFolder" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" FontSize="13"
-                 TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
-     </DockPanel>
      <Button x:Name="RepositoryButton" DockPanel.Dock="Top" Visibility="Collapsed" Margin="2,0,2,7" Padding="10,8"
              Background="{DynamicResource Paper}" BorderBrush="{DynamicResource Edge}" Click="OpenRepositoryPicker" HorizontalContentAlignment="Stretch">
       <DockPanel>
@@ -261,6 +256,11 @@
            <TextBlock x:Name="Placeholder" IsHitTestVisible="False" Margin="10,0,0,0" Foreground="{DynamicResource Muted}" FontSize="13"/></Grid>
        </DockPanel>
      </Border>
+     <DockPanel x:Name="ExplorerLocation" DockPanel.Dock="Top" Visibility="Collapsed" Margin="9,0,6,9" Background="Transparent">
+      <Image x:Name="ExplorerFolderIcon" Width="16" Height="16" Margin="0,0,7,0"/>
+      <TextBlock x:Name="ExplorerFolder" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" FontSize="13"
+                 TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+     </DockPanel>
      <WrapPanel x:Name="HistoryBar" DockPanel.Dock="Top" Visibility="Collapsed" Margin="4,0,0,10">
       <Button x:Name="BackToChats" Content="‹  К проекту" Click="ProjectChats" Foreground="{DynamicResource Brand}" Visibility="Collapsed" Padding="7,5"/>
       <ComboBox x:Name="ChatAgent" Width="108" ToolTip="Агент" SelectionChanged="HistoryScopeChanged" Margin="0,2,0,2"/>

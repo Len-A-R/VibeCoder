@@ -147,6 +147,7 @@ internal static partial class SelfTest
         w.SelectCategory("files",false);await Layout();
         TreeViewItem Find(string path)=>w.ExplorerTree.Items.OfType<TreeViewItem>().First(x=>(string)x.Tag==path);
         Check(w.ExplorerLocation.IsVisible&&w.ExplorerFolder.Text=="Workspace"&&w.ExplorerLocation.ToolTip as string==root,"root name with full path only in tooltip");
+        Check(w.Search.TranslatePoint(new Point(),w).Y<w.ExplorerLocation.TranslatePoint(new Point(),w).Y,"search above project root");
         var projectSource=Find(src);
         Check(w.ExplorerTree.Items.Count==4&&projectSource.Items.Count==1&&projectSource.Items[0] is string,"lazy project explorer");
         projectSource.IsExpanded=true;await Layout();
