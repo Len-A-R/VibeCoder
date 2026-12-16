@@ -69,6 +69,13 @@ internal static class GitSetup
         await GitWith(config,App.DataDir,cancel,args.ToArray());
     }
 
+    internal static async Task<string> Author(GitConfig config,string folder,CancellationToken cancel)
+    {
+        var value=await GitWith(config,folder,cancel,"var","GIT_AUTHOR_IDENT");
+        var end=value.LastIndexOf('>');
+        return end<0?value.Trim():value[..(end+1)];
+    }
+
     internal static async Task TestConnection(GitConfig config,string input,CancellationToken cancel)
     {
         await GitWith(config,App.DataDir,cancel,"ls-remote","--symref","--",Source(input),"HEAD");

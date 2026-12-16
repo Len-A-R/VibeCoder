@@ -18,6 +18,8 @@ internal sealed class GitSettingsPage : StackPanel
     internal readonly ComboBox Scope=new(),Account=new();
     readonly StackPanel cards=new();
     readonly TextBlock detected=Text("",12,"Muted");
+    readonly TextBlock identityPreview=Text("",13,"Muted");
+    int identityRevision;
     readonly ToolFields diff=new(false),merge=new(true);
     bool local;
     int page;
@@ -104,7 +106,31 @@ internal sealed class GitSettingsPage : StackPanel
         Field(panel,"Имя",Author);Field(panel,"Электронная почта",Email);
         var row=new DockPanel();row.Place(Btn("Управление…",()=>Open(2)),Dock.Right);row.Children.Add(Account);
         Field(panel,"Профиль подключения",row);
+        var preview=new DockPanel{Margin=new Thickness(0,12,0,0)};
+        preview.Place(Btn("Проверить автора",PreviewIdentity,"Tile"),Dock.Left);
+        identityPreview.Margin=new Thickness(10,0,0,0);
+        preview.Children.Add(identityPreview);panel.Children.Add(preview);
+        Author.TextChanged+=(_,_)=>ClearPreview();
+        Email.TextChanged+=(_,_)=>ClearPreview();
+        Exe.TextChanged+=(_,_)=>ClearPreview();
         ReadIdentity();
+    }
+    void ClearPreview(){identityRevision++;identityPreview.Text="";}
+    async void PreviewIdentity()
+    {
+        int revision=++identityRevision;
+        try
+        {
+            Remember();
+            var config=Candidate();
+            var folder=local?owner.GitRoot!:App.DataDir;
+            config.For(folder).Validate();
+            using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await config.WithAccount("-").Verify(timeout.Token);
+            var author=await GitSetup.Author(config,folder,timeout.Token);
+            if(revision==identityRevision)identityPreview.Text=author;
+        }
+        catch(Exception ex){if(revision==identityRevision)identityPreview.Text=GitOperations.Error(ex).Short();}
     }
     void Remember()
     {
@@ -116,6 +142,7 @@ internal sealed class GitSettingsPage : StackPanel
     }
     void ReadIdentity()
     {
+        ClearPreview();
         var identity=local?identities.GetValueOrDefault(root!)??new():defaults;
         Author.Text=identity.Name;Email.Text=identity.Email;
         Account.Items.Clear();

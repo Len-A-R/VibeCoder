@@ -39,6 +39,8 @@ internal static partial class SelfTest
             var ca=Path.Combine(App.DataDir,"test ca.pem");
             using var rsa=RSA.Create(2048);
             var request=new CertificateRequest("CN=Test",rsa,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
+            var names=new SubjectAlternativeNameBuilder();names.AddIpAddress(System.Net.IPAddress.Loopback);
+            request.CertificateExtensions.Add(names.Build());
             using var certificate=request.CreateSelfSigned(DateTimeOffset.Now.AddMinutes(-1),DateTimeOffset.Now.AddDays(1));
             File.WriteAllText(ca,certificate.ExportCertificatePem());
             var pem=account with {Tls=GitTls.Pem,Ca=ca};
@@ -46,6 +48,7 @@ internal static partial class SelfTest
             var pemConfig=config with {Accounts=[pem]};
             Check((await GitWith(pemConfig,repo,cancel,"config","--get-urlmatch","http.sslCAInfo","https://git.example.test/repo")).Trim()==ca,
                 "custom CA applies to selected HTTPS origin");
+            await VerifyGitTls(pemConfig,certificate,cancel);
             var ssh=account with {Server="git.example.test",Ssh=true,Login="git"};
             ssh.Validate();
             GitConfig.Current=config with {Accounts=[ssh]};
@@ -62,6 +65,7 @@ internal static partial class SelfTest
                 "clone local repository and select branch");
             var scoped=config with {Repositories=new(){[GitConfig.RootKey(repo)]=new("Local Author","local@example.test","-")}};
             scoped.Save(w.Db);
+            Check(await GitSetup.Author(scoped,repo,cancel)=="Local Author <local@example.test>","preview effective author before commit");
             var sub=Directory.CreateDirectory(Path.Combine(repo,"sub")).FullName;
             Check((await GitRead(sub,cancel,"config","--get","user.name")).Trim()=="Local Author"&&
                 (await GitRead(copy,cancel,"config","--get","user.name")).Trim()=="Test User"&&
