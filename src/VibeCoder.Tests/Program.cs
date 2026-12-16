@@ -113,13 +113,27 @@ try
         Check((await control.Call(choice)).Error==""&&File.ReadAllText(name).Trim()=="joined"&&(await Git("ls-files","-u"))=="","save only resolved file");
         Check((await Mutate("commit","Merge topic")).Error=="","complete merge commit");
         host.ShareGit=false;
+        byte[] image=Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=");
+        Check((await control.Call(new("send",Text:"bad",Images:[[1,2]]))).Error!="","reject invalid attachment");
+        Check(Materials.Import([image,image,image,image,image])==null,"reject too many pictures");
+        var html=new Entry("Codex","```html\n<button>Click</button>\n```",DateTime.Now);
+        var material=Materials.Messages([html],folder).Single().Files!.Single();
+        Check(material.Format=="html"&&System.Text.Encoding.UTF8.GetString(Materials.Read([html],folder,material.Key).Data!).Contains("<button>"),"HTML from a fenced message");
+        Check(Materials.Read([],folder,material.Key).Error!="","material is bound to chat history");
+        var privatePath=Path.Combine(root,"private.png");File.WriteAllBytes(privatePath,image);
+        Check(Materials.Messages([new Entry("Codex","",DateTime.Now,File:new("private.png","png",privatePath))],folder)[0].Files==null,
+            "exclude attachments outside shared project");
         var cursor=(await observer.Call(new("watch"))).Id;
         var watching=observer.Call(new("watch",Version:cursor));
         string id;
         await using(var transient=new RemoteWorkspace(server.Connection()))
-            id=(await transient.Call(new("send",Text:"hello",Edit:true))).Id;
+            id=(await transient.Call(new("send",Text:"hello",Edit:true,Images:[image]))).Id;
         state=await Until(control,s=>s.Chats.Any(c=>c.Prompt!=null));
         var pending=state.Chats.Single().Prompt!;
+        var attached=(await observer.Call(new("chat",Id:id))).Messages!.First().Files!.Single();
+        Check(attached.Format=="png"&&(await observer.Call(new("material",Id:id,Text:attached.Key))).Data!.SequenceEqual(image),
+            "image round trip via shared chat");
+        Check((await observer.Call(new("material",Id:id,Text:privatePath))).Error!="","material endpoint never accepts paths");
         var initialEvent=await watching.WaitAsync(TimeSpan.FromSeconds(5));
         Check(initialEvent.Events!.Single() is {Question:true} questionEvent&&questionEvent.Chat==id,
             "background subscription receives an approval event");

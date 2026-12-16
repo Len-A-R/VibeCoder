@@ -61,7 +61,10 @@ public partial class MainWindow
                     return new(State:new Snapshot(Path.GetFileName(folder),version,tools,conversations,notes,
                         edit,window.Pref.Jira!="",false,observer));
                 case "chat" when doc!=null:
-                    return new(doc.Id,Messages:doc.History.TakeLast(200).Select(e=>new Message(e.Role,e.Text,e.At)).ToArray(),Live:doc.Live);
+                    return new(doc.Id,Messages:Materials.Messages(doc.History.TakeLast(200).ToArray(),folder),Live:doc.Live);
+                case "material" when doc!=null:
+                    var entries=doc.History.TakeLast(200).ToArray();
+                    return await Task.Run(()=>Materials.Read(entries,folder,request.Text),cancel);
                 case var action when Repository.Handles(action):
                     var root=window.CurrentRepository?.Root??folder;
                     if(!SameFolder(root,folder)&&!Results.InDirectory(root,folder))return new(Error:"Корень Git вне выбранного проекта.");
@@ -99,6 +102,7 @@ public partial class MainWindow
                     Prompts.Remove(doc.Id);decision.Complete(request);return new(doc.Id);
                 case "send":
                     if(string.IsNullOrWhiteSpace(request.Text)||request.Text.Length>100_000)return new(Error:"Проверьте длину сообщения.");
+                    if(Materials.Import(request.Images) is not {} pictures)return new(Error:"Допускается до четырёх изображений общим размером до 8 МБ.");
                     if(doc==null)
                     {
                         if(request.Id!=""||!Agents.Contains(request.Agent)||request.Model==null||request.Effort==null||
@@ -115,6 +119,7 @@ public partial class MainWindow
                     if(doc.Direct&&Credentials.Read(Api.Key(doc.Agent))=="")return new(Error:"На компьютере нет ключа API.");
                     if(doc.Access!=AgentAccess.ReadOnly&&chats.Any(c=>c.Busy&&c.Access!=AgentAccess.ReadOnly))
                         return new(Error:"С проектом уже работает агент с правом изменений.");
+                    doc.SetImages(pictures);
                     doc.Draft=request.Text;
                     _=window.Send(doc);
                     return new(doc.Id);

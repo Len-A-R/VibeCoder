@@ -27,12 +27,12 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         public Pending? Waiting;
         public Task Task=Task.CompletedTask;
         public string Live="",Activity="";
-        public Message[] Messages=[];
+        public Entry[] Entries=[];
     }
 
     static string NewId()=>Guid.NewGuid().ToString("N");
     void Changed()=>version=NewId();
-    static Message[] Messages(PageState doc)=>doc.History.TakeLast(200).Select(e=>new Message(e.Role,e.Text,e.At)).ToArray();
+    static Entry[] Entries(PageState doc)=>doc.History.TakeLast(200).ToArray();
     static string Stamp(PageState page)=>page.Updated.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
     public static string Storage(string directory,string root)
     {
@@ -121,7 +121,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
                 {
                     "list"=>List(request.Version,observer),
                     "watch"=>events.After(request.Version),
-                    "chat"=>History(request.Id),
+                    "chat" or "material"=>History(request),
                     "send"=>Send(request),
                     "stop"=>Stop(request.Id),
                     "answer"=>Answer(request),
@@ -150,10 +150,13 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         return new(State:new(mobile?"На устройстве":new DirectoryInfo(folder).Name,version,tools,chats,notes,allowChanges,prefs.Jira!="",mobile,observer));
     }
 
-    Reply History(string id)
+    Reply History(Request request)
     {
+        var id=request.Id;
         if(!documents.TryGetValue(id,out var doc)||doc.Kind!=Kind.Chat)return new(Error:"Диалог не найден.");
-        return jobs.TryGetValue(id,out var job)?new(id,Messages:job.Messages,Live:job.Live):new(id,Messages:Messages(doc));
+        var history=jobs.TryGetValue(id,out var job)?job.Entries:Entries(doc);
+        return request.Action=="material"?Materials.Read(history,folder,request.Text):
+            new(id,Messages:Materials.Messages(history,folder),Live:job?.Live??"");
     }
 
     Reply SaveNote(Request request)
@@ -200,8 +203,10 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         if(doc.Direct&&doc.Model=="")doc.Model=Api.Suggestions(doc.Agent)[0];
         if(handler==null&&doc.Direct&&Platform.ReadSecret(Api.Key(doc.Agent))=="")return new(Error:"Нет API-ключа для этого агента.");
         if(handler==null&&!doc.Direct&&AgentProcess.Resolve(doc.Agent,prefs)=="")return new(Error:"На компьютере не найден CLI "+doc.Agent+".");
+        if(Materials.Import(request.Images) is not {} pictures)return new(Error:"До четырёх изображений PNG, JPEG, GIF, WebP общим размером до 8 МБ.");
+        doc.SetImages(pictures);
         doc.Draft=request.Text;doc.Updated=DateTime.UtcNow;
-        var job=new Job{Stop=CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token),Messages=Messages(doc)};
+        var job=new Job{Stop=CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token),Entries=Entries(doc)};
         documents[doc.Id]=doc;jobs.Add(doc.Id,job);Changed();
         // Detaching a client must never cancel the job or its pending approval.
         job.Task=Task.Run(()=>Run(doc,job,handler));
@@ -214,7 +219,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         {
             lock(gate)
             {
-                job.Messages=Messages(doc);
+                job.Entries=Entries(doc);
                 doc.Updated=DateTime.UtcNow;
                 store.Save(doc);Changed();
             }

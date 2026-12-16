@@ -32,7 +32,7 @@ public sealed class WorkspaceServer : IAsyncDisposable
         builder.Logging.ClearProviders();
         builder.WebHost.UseKestrel(k=>{
             k.AddServerHeader=false;
-            k.Limits.MaxRequestBodySize=2_000_000;
+            k.Limits.MaxRequestBodySize=13_000_000;
             k.Limits.MaxConcurrentConnections=48;
             k.Listen(bind,port,l=>l.UseHttps(certificate));
         });
@@ -53,6 +53,7 @@ public sealed class WorkspaceServer : IAsyncDisposable
                 var request=await context.Request.ReadFromJsonAsync<Request>(context.RequestAborted);
                 if(request==null||request.Id==null||request.Text==null||request.Title==null||
                     request.Answers?.Any(p=>p.Value==null||p.Value.Any(x=>x==null))==true)return Results.BadRequest();
+                if(request.Images!=null&&(request.Action!="send"||request.Images.Length>4||request.Images.Any(x=>x==null)))return Results.BadRequest();
                 if(request.Action=="watch"&&request.Version!="")
                 {
                     if(!subscriptions.Wait(0))return Results.StatusCode(429);
