@@ -180,7 +180,9 @@ internal partial class GitPanel : UserControl
                 row.Place(new Border{Child=badge,Background=Paint(color),Width=15,Height=15,CornerRadius=new CornerRadius(3),Margin=new Thickness(0,0,4,0)},Dock.Left);
                 node.MouseDoubleClick+=(_,e)=>{
                     if(e.ChangedButton!=MouseButton.Left)return;
-                    e.Handled=true;ChangeIndex([file],file.Group==GitGroup.Staged);
+                    e.Handled=true;
+                    if(file.Group==GitGroup.Conflict)host.ResolveConflict(root,file.Path);
+                    else ChangeIndex([file],file.Group==GitGroup.Staged);
                 };
             }
             row.Place(new Image{Source=host.TabIcon(dir?"folder":Syntax(file.Path)!=""?"code":"document"),Width=14,Height=14,Margin=new Thickness(0,0,5,0)},Dock.Left);

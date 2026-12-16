@@ -1,0 +1,97 @@
+<Window x:Class="VibeCoder.GitMergeWindow" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:VibeCoder" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+ Title="Разрешение конфликтов" MinWidth="870" MinHeight="460" Width="1400" Height="810"
+ Background="{DynamicResource Paper}" Foreground="{DynamicResource Ink}" UseLayoutRounding="True"
+ PreviewKeyDown="KeyPressed" Closing="ClosingEditor">
+ <Window.Resources>
+  <Style TargetType="Button" x:Key="Small" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="Padding" Value="9,5"/><Setter Property="FontSize" Value="12.5"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+  </Style>
+  <Style TargetType="TextBlock" x:Key="Label" BasedOn="{StaticResource {x:Type TextBlock}}">
+   <Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="FontSize" Value="13"/>
+  </Style>
+  <Style x:Key="Source" TargetType="ListBox" BasedOn="{StaticResource GitCodeList}">
+   <Setter Property="SelectionMode" Value="Extended"/>
+   <EventSetter Event="ScrollViewer.ScrollChanged" Handler="SyncScroll"/>
+   <EventSetter Event="SelectionChanged" Handler="SourceSelected"/>
+   <EventSetter Event="PreviewKeyDown" Handler="CopyCode"/>
+  </Style>
+ </Window.Resources>
+ <Grid x:Name="Surface" Background="{DynamicResource Paper}">
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+  <DockPanel Margin="16,11,14,10">
+   <ComboBox DockPanel.Dock="Right" x:Name="Charset" Width="113" Margin="14,0,0,0" ToolTip="Кодировка файла"
+             AutomationProperties.Name="Кодировка" SelectionChanged="ChangeEncoding"/>
+   <CheckBox DockPanel.Dock="Right" x:Name="Linked" Content="Общая прокрутка" IsChecked="True" VerticalAlignment="Center"/>
+   <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Margin="12,0,18,0">
+    <Border Background="{DynamicResource Rail}" CornerRadius="7" Margin="0,0,12,0" Padding="10,5">
+     <TextBlock x:Name="Progress" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Warning}"/>
+    </Border>
+    <Button x:Name="Previous" Style="{StaticResource Small}" Content="&#xE70E;" FontFamily="Segoe Fluent Icons" Click="MoveClick"
+            AutomationProperties.Name="Предыдущий конфликт" ToolTip="Предыдущий конфликт  ·  Shift+F7"/>
+    <ComboBox x:Name="Conflicts" Width="192" FontSize="12" ToolTip="Перейти к блоку" SelectionChanged="ConflictSelected" AutomationProperties.Name="Блок конфликта"/>
+    <Button x:Name="Next" Style="{StaticResource Small}" Content="&#xE70D;" FontFamily="Segoe Fluent Icons" Click="MoveClick"
+            AutomationProperties.Name="Следующий конфликт" ToolTip="Следующий конфликт  ·  F7"/>
+   </StackPanel>
+   <StackPanel VerticalAlignment="Center">
+    <TextBlock x:Name="NameLabel" Style="{StaticResource Label}" FontSize="16"/>
+    <TextBlock x:Name="Location" FontSize="12" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+   </StackPanel>
+  </DockPanel>
+  <Grid x:Name="Panes" Grid.Row="1" Grid.RowSpan="2">
+   <Grid.ColumnDefinitions>
+    <ColumnDefinition Width="31*" MinWidth="170"/><ColumnDefinition Width="5"/>
+    <ColumnDefinition Width="38*" MinWidth="305"/><ColumnDefinition Width="5"/>
+    <ColumnDefinition Width="31*" MinWidth="170"/>
+   </Grid.ColumnDefinitions>
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+   <Border Grid.ColumnSpan="5" Background="{DynamicResource Rail}" BorderBrush="{DynamicResource Edge}" BorderThickness="0,1" Height="49"/>
+   <DockPanel Margin="12,5,6,5">
+    <Button DockPanel.Dock="Right" x:Name="Ours" Style="{StaticResource Small}" Content="Взять слева  →" Click="ChooseClick"
+            ToolTip="Принять нашу версию этого блока  ·  Alt+1" Foreground="{DynamicResource SyntaxFunction}"/>
+    <TextBlock x:Name="LeftTitle" Text="Наша версия" Style="{StaticResource Label}" ToolTip="Стадия 2 индекса Git"/>
+   </DockPanel>
+   <DockPanel Grid.Column="2" Margin="9,5,5,5">
+    <Button DockPanel.Dock="Right" x:Name="Manual" Style="{StaticResource Small}" Content="Готово вручную" Click="ChooseClick"
+            ToolTip="Подтвердить текст выделенного блока  ·  Alt+Enter" Foreground="{DynamicResource Brand}"/>
+    <Button DockPanel.Dock="Right" x:Name="Both" Style="{StaticResource Small}" Content="Обе версии" Click="ChooseClick"
+            ToolTip="Сначала наша версия блока, затем входящая  ·  Alt+3"/>
+    <TextBlock Text="Результат" Style="{StaticResource Label}"/>
+   </DockPanel>
+   <DockPanel Grid.Column="4" Margin="6,5,12,5">
+    <Button DockPanel.Dock="Left" x:Name="Theirs" Style="{StaticResource Small}" Content="←  Взять справа" Click="ChooseClick"
+            ToolTip="Принять входящую версию этого блока  ·  Alt+2" Foreground="{DynamicResource Green}"/>
+    <TextBlock x:Name="RightTitle" Text="Входящая версия" Style="{StaticResource Label}" HorizontalAlignment="Right" ToolTip="Стадия 3 индекса Git"/>
+   </DockPanel>
+   <ListBox Grid.Row="1" x:Name="LeftLines" Style="{StaticResource Source}" AutomationProperties.Name="Наша версия"/>
+   <GridSplitter Grid.RowSpan="2" Grid.Column="1" Background="{DynamicResource Edge}" HorizontalAlignment="Stretch" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"/>
+   <Grid Grid.Column="2" Grid.Row="1" ClipToBounds="True">
+    <local:MergeGuides x:Name="Guides" IsHitTestVisible="False"/>
+    <TextBox x:Name="Editor" Margin="45,0,0,0" FontFamily="Cascadia Mono, Consolas" FontSize="12.5"
+             TextWrapping="NoWrap" TextOptions.TextFormattingMode="Display" AcceptsTab="True" AcceptsReturn="True" IsUndoEnabled="True"
+             Padding="3,0,4,0" BorderThickness="0" Background="Transparent" VerticalContentAlignment="Stretch"
+             HorizontalScrollBarVisibility="Visible" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Результат слияния"
+             ScrollViewer.ScrollChanged="SyncScroll" TextChanged="Edited" SelectionChanged="CaretChanged"/>
+    <TextBlock x:Name="Deletion" Background="{DynamicResource Paper}" Text="Файл будет удалён" Visibility="Collapsed"
+               HorizontalAlignment="Center" Foreground="{DynamicResource Error}" FontSize="15"/>
+   </Grid>
+   <GridSplitter Grid.RowSpan="2" Grid.Column="3" Background="{DynamicResource Edge}" HorizontalAlignment="Stretch" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"/>
+   <ListBox Grid.Row="1" Grid.Column="4" x:Name="RightLines" Style="{StaticResource Source}" AutomationProperties.Name="Входящая версия"/>
+  </Grid>
+  <Border Grid.Row="3" BorderBrush="{DynamicResource Edge}" BorderThickness="0,1,0,0" Padding="14,10">
+   <DockPanel>
+    <Button x:Name="Save" DockPanel.Dock="Right" Style="{StaticResource Solid}" Content="Сохранить в индекс" ToolTip="Сохранить только этот файл и отметить решённым  ·  Ctrl+S" Click="SaveClick"/>
+    <Button x:Name="Cancel" DockPanel.Dock="Right" Content="Отмена" Margin="0,0,9,0" Click="CancelClick"/>
+    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+     <TextBlock x:Name="Status" Style="{StaticResource Label}" Text="Чтение версий…"/>
+     <TextBlock x:Name="Hint" FontSize="12" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+    </StackPanel>
+   </DockPanel>
+  </Border>
+ </Grid>
+</Window>

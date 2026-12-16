@@ -13,6 +13,8 @@ public partial class MainWindow
 
     void ExternalToolsMenu(TreeMenu menu,string root,GitChange file)
     {
+        if(file.Group==GitGroup.Conflict)
+            menu.Entry("Разрешить конфликт…",()=>ResolveConflict(root,file.Path));
         menu.Entry(GitConfig.Current.Diff.Path==""?"Настроить внешнее сравнение…":"Сравнить во внешней программе",
             ()=>ExternalComparison(new(root,file.Path,"","",Local:file)));
         if(file.Group==GitGroup.Conflict)
@@ -34,6 +36,17 @@ public partial class MainWindow
         {
             if(!stopping)MessageBox.Show(this,GitOperations.Error(ex),"Внешнее сравнение",MessageBoxButton.OK,MessageBoxImage.Warning);
         }
+    }
+
+    internal void ResolveConflict(string repository,string path)
+    {
+        RunRepository("Разрешение конфликта",async (root,cancel)=>{
+            if(!SameFolder(root,repository))throw new IOException("Репозиторий изменился. Выберите файл повторно.");
+            var merge=await GitMerge.Open(root,path,cancel);
+            if(stopping||cancel.IsCancellationRequested||CurrentRepository==null||!SameFolder(root,CurrentRepository.Root))return false;
+            var dialog=new GitMergeWindow(this,merge);
+            return dialog.ShowDialog()==true;
+        },fromGraph:true);
     }
 
     internal void ExternalMerge(string repository,string path)

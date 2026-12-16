@@ -133,7 +133,7 @@ internal partial class GitDiffViewer : UserControl
     }
     void ResolveClick(object sender,RoutedEventArgs e)
     {
-        if(source?.Local?.Group==GitGroup.Conflict)host.ExternalMerge(source.Root,source.Path);
+        if(source?.Local?.Group==GitGroup.Conflict)host.ResolveConflict(source.Root,source.Path);
     }
     internal void Message(string text,bool clean=false)
     {
