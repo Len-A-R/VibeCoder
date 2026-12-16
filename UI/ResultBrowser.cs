@@ -11,7 +11,7 @@ namespace VibeCoder;
 // A per-view synthetic origin. The document may only request the assets explicitly served here.
 internal sealed partial class ResultBrowser : Grid,IDisposable
 {
-    static readonly Lazy<Task<CoreWebView2Environment>> EnvironmentTask=new(()=>
+    internal static readonly Lazy<Task<CoreWebView2Environment>> EnvironmentTask=new(()=>
         CoreWebView2Environment.CreateAsync(null,Path.Combine(App.DataDir,"WebView2")));
     static readonly Lazy<byte[]> Mermaid=new(()=>ReadBundle("mermaid-12.4.1.js"));
     static readonly Lazy<byte[]> Charts=new(()=>ReadBundle("chart-4.6.3.js"));
@@ -36,7 +36,7 @@ internal sealed partial class ResultBrowser : Grid,IDisposable
         Children.Add(browser);Children.Add(status);Loaded+=Start;
     }
 
-    static byte[] ReadBundle(string name)
+    internal static byte[] ReadBundle(string name)
     {
         using var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("VibeCoder.Vendor."+name)
             ??throw new IOException("Отсутствует модуль "+name);

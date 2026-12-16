@@ -129,6 +129,7 @@ internal static partial class SelfTest
         if(Environment.GetCommandLineArgs().Contains("--changes-only")){await LocalChangesChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--models-only")){await ModelChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--history-only")){await HistoryChecks(w);return;}
+        if(Environment.GetCommandLineArgs().Contains("--terminal-only")){await TerminalChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--side-only")){await SideChatChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--gallery-only")){await GalleryChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--questions-only")){await QuestionRailChecks(w);return;}
@@ -349,6 +350,7 @@ internal static partial class SelfTest
         await QuestionRailChecks(w);
         await GalleryChecks(w,cancel);
         await SideChatChecks(w,cancel);
+        await TerminalChecks(w,cancel);
         await ModelChecks(w,cancel);
         await AccessChecks(w,cancel);
         await SignalChecks(w);

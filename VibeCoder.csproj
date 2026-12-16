@@ -19,6 +19,7 @@
     <PackageReference Include="TextMateSharp.Grammars" Version="3.0.1" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3650.58" />
     <EmbeddedResource Include="Vendor/*.js" />
+    <EmbeddedResource Include="Vendor/xterm-*.css" />
     <None Update="Vendor/*.txt" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Dirkster.AvalonDock" Version="5.1.0" />
     <PackageReference Include="Dirkster.AvalonDock.Serializer.Xml" Version="5.1.0" />
