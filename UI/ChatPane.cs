@@ -16,6 +16,7 @@ internal sealed class ChatPane : DockPanel
     readonly StackPanel thread=new();
     readonly ScrollViewer scroll=new(){VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
     internal readonly QuestionRail Questions;
+    internal readonly ChatActivity Working=new();
     readonly Dictionary<int,Border> prompts=[];
     int startIndex,endIndex,selected=-1;
     readonly TextBox draft=Box("",true);
@@ -309,7 +310,13 @@ internal sealed class ChatPane : DockPanel
             }
             else thread.Children.Add(group);
         }
-        if(d.Busy&&fromEnd==0){stream.ShowMarkdown(d.Live);thread.Children.Add(stream);}
+        if(d.Busy&&fromEnd==0)
+        {
+            stream.ShowMarkdown(d.Live);
+            thread.Children.Add(stream);
+            Working.Update(d);
+            thread.Children.Add(Working);
+        }
         if(prompts.ContainsKey(selected)){AlignQuestion();return;}
         selected=-1;
         Questions.Track(fromEnd==0?end-1:start);
@@ -326,6 +333,7 @@ internal sealed class ChatPane : DockPanel
 
     void State()
     {
+        Working.Update(d);
         attached.Visibility=d.Attachment==null?Visibility.Collapsed:Visibility.Visible;
         attached.Content=d.Attachment?.Name.Short(45)+"   ×";
         model.IsEnabled=effort.IsEnabled=profile.IsEnabled=!loading&&!d.Busy;

@@ -78,9 +78,16 @@ internal static partial class SelfTest
         chat.Add("Вы","Проверка нового сообщения");
         chat.Busy=true;
         chat.Live="Ответ ещё формируется";await Layout();
+        Check(pane.Working.IsVisible&&pane.Working.Animating==SystemParameters.ClientAreaAnimation,"activity indicator follows streaming and Windows motion preference");
+        chat.Waiting=true;await Layout();
+        Check(pane.Working.IsVisible&&!pane.Working.Animating&&Descendants<TextBlock>(pane.Working).Any(t=>t.Text=="Нужен ваш ответ"),
+            "agent question pauses the animation");
+        chat.Waiting=false;await Layout();
+        Check(pane.Working.Animating==SystemParameters.ClientAreaAnimation,"agent activity resumes");
         rail.Preview(65);
         Check(rail.Count==66&&rail.PreviewText==chat.Live,"preview includes current streaming answer");
         chat.Live="";chat.Add("Codex","Готово");chat.Busy=false;await Layout();
+        Check(!pane.Working.IsVisible&&!pane.Working.Animating,"activity animation disposed at end of turn");
         KeyPress(Key.End);KeyPress(Key.Enter);await Layout();
         Check(rail.ActiveEntry==132&&HasQuestion("Проверка нового сообщения"),"End reaches latest question");
         viewer.ScrollToTop();await Layout();
