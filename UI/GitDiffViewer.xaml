@@ -11,53 +11,6 @@
    <Setter Property="FontSize" Value="12.5"/><Setter Property="FontWeight" Value="SemiBold"/>
    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
   </Style>
-  <DrawingBrush x:Key="Gap" TileMode="Tile" Viewport="0,0,7,7" ViewportUnits="Absolute" Opacity=".17">
-   <DrawingBrush.Drawing>
-    <GeometryDrawing Geometry="M0,7 L7,0">
-     <GeometryDrawing.Pen><Pen Brush="{DynamicResource Muted}" Thickness=".65"/></GeometryDrawing.Pen>
-    </GeometryDrawing>
-   </DrawingBrush.Drawing>
-  </DrawingBrush>
-  <Style x:Key="CodeList" TargetType="ListBox">
-   <Setter Property="FontFamily" Value="Cascadia Mono, Consolas"/><Setter Property="FontSize" Value="12.5"/>
-   <Setter Property="Background" Value="{DynamicResource Paper}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-   <Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="0"/>
-   <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="SelectionMode" Value="Extended"/>
-   <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
-   <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel"/>
-   <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Visible"/>
-   <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
-   <Setter Property="ItemContainerStyle">
-    <Setter.Value><Style TargetType="ListBoxItem">
-     <Setter Property="Template">
-      <Setter.Value><ControlTemplate TargetType="ListBoxItem">
-       <Grid Height="19" Background="Transparent">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="45"/><ColumnDefinition/></Grid.ColumnDefinitions>
-        <Border Background="{DynamicResource Rail}" BorderBrush="{DynamicResource Edge}" BorderThickness="0,0,1,0">
-         <TextBlock Text="{Binding Number}" FontSize="11" Foreground="{DynamicResource Muted}" HorizontalAlignment="Right" Margin="0,0,6,0"/>
-        </Border>
-        <Border Grid.Column="1" x:Name="Fill"/>
-        <local:DiffCode Grid.Column="1" x:Name="Code" Margin="5,0,8,0" VerticalAlignment="Center" TextWrapping="NoWrap" Foreground="{DynamicResource Ink}"/>
-        <Border Grid.ColumnSpan="2" x:Name="Selection" IsHitTestVisible="False"/>
-       </Grid>
-       <ControlTemplate.Triggers>
-        <DataTrigger Binding="{Binding Kind}" Value="old"><Setter TargetName="Fill" Property="Background" Value="#27F35462"/></DataTrigger>
-        <DataTrigger Binding="{Binding Kind}" Value="new"><Setter TargetName="Fill" Property="Background" Value="#292ACA6F"/></DataTrigger>
-        <DataTrigger Binding="{Binding Kind}" Value="gap"><Setter TargetName="Fill" Property="Background" Value="{StaticResource Gap}"/></DataTrigger>
-        <DataTrigger Binding="{Binding Kind}" Value="hunk">
-         <Setter TargetName="Fill" Property="Background" Value="{DynamicResource Rail}"/>
-         <Setter TargetName="Code" Property="Foreground" Value="{DynamicResource Muted}"/>
-        </DataTrigger>
-        <Trigger Property="IsSelected" Value="True">
-         <Setter TargetName="Selection" Property="Background" Value="{DynamicResource Brand}"/>
-         <Setter TargetName="Selection" Property="Opacity" Value=".17"/>
-        </Trigger>
-       </ControlTemplate.Triggers>
-      </ControlTemplate></Setter.Value>
-     </Setter>
-    </Style></Setter.Value>
-   </Setter>
-  </Style>
  </UserControl.Resources>
  <Grid>
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -109,8 +62,8 @@
       <TextBlock x:Name="After" Style="{StaticResource Section}" Foreground="{DynamicResource Muted}"/>
      </DockPanel>
      <Border Grid.Column="1" Grid.RowSpan="2" Background="{DynamicResource Edge}"/>
-     <ListBox x:Name="OldLines" Grid.Row="1" Style="{StaticResource CodeList}" ScrollViewer.VerticalScrollBarVisibility="Hidden" ScrollViewer.ScrollChanged="SyncScroll" PreviewKeyDown="CopyCode" AutomationProperties.Name="До изменения"/>
-     <ListBox x:Name="NewLines" Grid.Row="1" Grid.Column="2" Style="{StaticResource CodeList}" ScrollViewer.ScrollChanged="SyncScroll" PreviewKeyDown="CopyCode" AutomationProperties.Name="После изменения"/>
+     <ListBox x:Name="OldLines" Grid.Row="1" Style="{StaticResource GitCodeList}" ScrollViewer.VerticalScrollBarVisibility="Hidden" ScrollViewer.ScrollChanged="SyncScroll" PreviewKeyDown="CopyCode" AutomationProperties.Name="До изменения"/>
+     <ListBox x:Name="NewLines" Grid.Row="1" Grid.Column="2" Style="{StaticResource GitCodeList}" ScrollViewer.ScrollChanged="SyncScroll" PreviewKeyDown="CopyCode" AutomationProperties.Name="После изменения"/>
     </Grid>
     <StackPanel x:Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="16">
      <TextBlock x:Name="EmptyIcon" FontFamily="Segoe Fluent Icons" FontSize="30" HorizontalAlignment="Center" Foreground="{DynamicResource Brand}"/>

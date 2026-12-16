@@ -3,6 +3,7 @@
    <ResourceDictionary>
     <ResourceDictionary.MergedDictionaries>
       <ResourceDictionary Source="UI/Menus.xaml"/>
+      <ResourceDictionary Source="UI/GitCode.xaml"/>
     </ResourceDictionary.MergedDictionaries>
     <Style TargetType="Window">
       <Setter Property="Background" Value="{DynamicResource Paper}"/>

@@ -213,7 +213,7 @@ internal partial class GitDiffViewer : UserControl
         }
     }
 
-    static ScrollViewer? Scroller(ListBox list)
+    internal static ScrollViewer? Scroller(ListBox list)
     {
         list.ApplyTemplate();
         return list.Template.FindName("PART_ScrollViewer",list) as ScrollViewer??
@@ -260,7 +260,7 @@ internal partial class GitDiffViewer : UserControl
         OldScroll?.ScrollToVerticalOffset(y);
         OldLines.SelectedIndex=NewLines.SelectedIndex=diff.Blocks[block];
     }
-    static string SelectedCode(ListBox list)=>string.Join(Environment.NewLine,list.SelectedItems.Cast<DiffLine>()
+    internal static string SelectedCode(ListBox list)=>string.Join(Environment.NewLine,list.SelectedItems.Cast<DiffLine>()
         .Where(l=>l.Number!=null).OrderBy(l=>l.Number).Select(l=>l.Text));
     void CopyCode(object sender,KeyEventArgs e)
     {

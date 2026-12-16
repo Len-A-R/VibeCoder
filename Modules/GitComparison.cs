@@ -71,7 +71,7 @@ internal sealed class GitComparison
         return diff;
     }
 
-    static async Task Colorize(List<DiffLine> lines,string language,CancellationToken cancel)
+    internal static async Task Colorize(List<DiffLine> lines,string language,CancellationToken cancel)
     {
         var source=new StringBuilder();
         foreach(var line in lines)
