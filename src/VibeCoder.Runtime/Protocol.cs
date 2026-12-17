@@ -57,7 +57,7 @@ public sealed record ConversationHit(string Chat,string Text,DateTime At);
 public sealed record ProjectChoice(string Id,string Name);
 public sealed record Reply(string Id="",string Error="",Snapshot? State=null,Message[]? Messages=null,string Live="",
     string Branch="",Change[]? Changes=null,Revision[]? Revisions=null,Issue[]? Issues=null,string Diff="",ModelInfo[]? Models=null,
-    AgentEvent[]? Events=null,RepoInfo? Repo=null,ConflictView? Conflict=null,byte[]? Data=null,ProjectChoice[]? Projects=null,string ProjectId="",bool Revoked=false,ProjectEntry[]? Entries=null,ConversationHit[]? Hits=null,InputList? Inputs=null,string Usage="",MapState? Map=null);
+    AgentEvent[]? Events=null,RepoInfo? Repo=null,ConflictView? Conflict=null,byte[]? Data=null,ProjectChoice[]? Projects=null,string ProjectId="",bool Revoked=false,ProjectEntry[]? Entries=null,ConversationHit[]? Hits=null,InputList? Inputs=null,string Usage="",MapState? Map=null,MapSuggestion[]? Suggestions=null);
 
 public interface IProjectEndpoint
 {

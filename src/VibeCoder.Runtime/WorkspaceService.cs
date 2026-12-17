@@ -17,6 +17,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
     readonly Dictionary<string,PageState> documents;
     readonly Dictionary<string,Job> jobs=[];
     readonly AgentEvents events=new();
+    readonly MapJobs mapJobs=new();
     readonly CancellationTokenSource shutdown=new();
     readonly Func<string,IAgent?>? overrideAgent;
     string version=NewId();
@@ -166,7 +167,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
                         .Select(p=>Protocol.Match(p.Id,jobs.TryGetValue(p.Id,out var running)?running.Entries:p.History,request.Text))
                         .OfType<ConversationHit>().Take(150).ToArray()),
                     "watch"=>events.After(request.Version),
-                    "chat" or "material" or "map" or "map-edit"=>History(request,observer),
+                    "chat" or "material" or "map" or "map-edit" or "map-analyze" or "map-poll" or "map-stop"=>History(request,observer),
                     "input"=>Input(request),
                     "send"=>Send(request),
                     "stop"=>Stop(request.Id),
@@ -255,6 +256,8 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         var id=request.Id;
         if(!documents.TryGetValue(id,out var doc)||doc.Kind!=Kind.Chat)return new(Error:"Диалог не найден.");
         var history=jobs.TryGetValue(id,out var job)?job.Entries:Entries(doc);
+        if(request.Action is "map-analyze" or "map-poll" or "map-stop")
+            return mapJobs.Handle(store,doc,history,request,prefs,observer,mobile,overrideAgent?.Invoke(doc.Agent));
         if(request.Action is "map" or "map-edit")
         {
             var result=AnswerMaps.Handle(store,doc,history,request,observer);
@@ -406,6 +409,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
             if(disposed)return;
             disposed=true;tasks=jobs.Values.Select(job=>job.Task).ToArray();
         }
+        mapJobs.Dispose();
         shutdown.Cancel();
         try{await Task.WhenAll(tasks);}
         finally{store.Dispose();lease.Dispose();shutdown.Dispose();}

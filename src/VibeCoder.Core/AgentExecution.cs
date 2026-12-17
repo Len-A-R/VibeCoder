@@ -10,7 +10,7 @@ internal sealed record AgentHooks(
 
 internal static class AgentExecution
 {
-    static IAgent Create(PageState page)=>page.Direct?new Api():page.Agent switch
+    internal static IAgent Create(PageState page)=>page.Direct?new Api():page.Agent switch
     {
         "Codex"=>new Codex(),"Claude"=>new Claude(),"Kimi"=>new Kimi(),
         _=>throw new NotSupportedException("Агент не поддерживается.")

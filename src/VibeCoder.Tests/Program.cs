@@ -77,6 +77,41 @@ try
         Check(AnswerMaps.Load(mapDb,"x",combined).Links.Count==2&&AnswerMaps.Load(mapDb,"x",tree).Links.Count==1&&
             AnswerMaps.Load(mapDb,"y",combined).Links.Count==0,"separate edits per map and chat");
     }
+    var synthetic="""
+        {"links":[{"from":2,"to":4,"label":"проверяет","reason":"Проверка результата"},
+            {"from":4,"to":2,"label":"дубль","reason":"..."},
+            {"from":2,"to":2,"label":"петля","reason":"..."},
+            {"from":1,"to":2,"label":"родитель","reason":"..."},
+            {"from":777,"to":4,"label":"вне карты","reason":"..."},
+            {"from":2,"to":3,"label":"недопустимо\\n","reason":false}]}
+        """;
+    var testMap=AnswerMap.Create([new("Один",DateTime.UnixEpoch),new("Два",DateTime.UnixEpoch)],"Codex");
+    var suggestions=MapAnalysis.Parse("~~~json\n"+synthetic+"\n~~~",testMap,testMap.Initial());
+    Check(suggestions is [{From:2,To:4,Label:"проверяет"}],"ignore invalid, duplicate, self and ancestor suggestions");
+    var accepted=testMap.Apply(testMap.Initial(),new("accept",2,4,suggestions[0].Label));
+    Check(accepted.Links.Single().Ai&&MapAnalysis.Parse(synthetic,testMap,accepted).Length==0,"accepted AI links keep provenance and skip duplicates");
+    bool invalidOutput=false;
+    try{MapAnalysis.Parse("не JSON",testMap,accepted);}catch(IOException){invalidOutput=true;}
+    Check(invalidOutput,"reject malformed model output");
+    using(var mapDb=new Store(Directory.CreateDirectory(Path.Combine(root,"map-job")).FullName))
+    using(var worker=new MapJobs())
+    {
+        var testChat=new PageState{Agent="Codex",Model="model-x",Access=AgentAccess.Full,Session="keep",Folder=folder};
+        var entries=testMap.Sources.Select(m=>new Entry(testChat.Agent,m.Text,m.At)).ToArray();
+        var run=new Request("map-analyze",Id:testChat.Id,Text:testMap.Key,MapKeys:testMap.Keys,Model:testChat.Model,Accept:true);
+        var delayed=new DelayedAnalysis();
+        Reply SendMap(Request req)=>worker.Handle(mapDb,testChat,entries,req,prefs,false,false,delayed);
+        Check(SendMap(run with {Model="changed"}).Error!=""&&SendMap(run with {Accept=false}).Error!=""&&
+            SendMap(run with {Rights=new DeviceRights(1,false)}).Error!="","require matching engine, confirmation and permissions");
+        var job=SendMap(run);
+        if(job.Error!="")throw new Exception(job.Error);
+        await delayed.Started.Task.WaitAsync(TimeSpan.FromSeconds(4));
+        var stop=run with {Action="map-stop",QuestionId=job.Id};
+        Check(SendMap(run).Error!=""&&SendMap(stop with {QuestionId="x"}).Error!=""&&SendMap(stop).Error=="",
+            "analysis job cannot be duplicated or stopped without its id");
+        await delayed.Stopped.Task.WaitAsync(TimeSpan.FromSeconds(4));
+        Check(testChat.Session=="keep"&&testChat.History.Count==0&&testChat.Access==AgentAccess.Full,"cancel isolated analysis without changing the source chat");
+    }
     var wifi=DeviceAddress.Describe(IPAddress.Parse("192.168.0.147"),"Wi-Fi","Realtek",NetworkInterfaceType.Wireless80211,true);
     var wsl=DeviceAddress.Describe(IPAddress.Parse("172.27.48.1"),"vEthernet (WSL (Hyper-V firewall))","Hyper-V",NetworkInterfaceType.Ethernet,false);
     var vbox=DeviceAddress.Describe(IPAddress.Parse("192.168.56.1"),"Ethernet 2","VirtualBox Host-Only Ethernet Adapter",NetworkInterfaceType.Ethernet,false);
@@ -300,6 +335,14 @@ try
         Check((await control.Call(pairRequest with {MapKeys=[pair.Keys![1],pair.Keys![0]]})).Error!=""&&
             (await control.Call(pairRequest with {MapKeys=[mapCall.Text,mapCall.Text]})).Error!=""&&
             (await control.Call(pairRequest with {MapKeys=[mapCall.Text,new string('X',64)]})).Error!="","reject invalid map sources");
+        var askMap=pairRequest with {Action="map-analyze",Accept=true};
+        Check((await observer.Call(askMap)).Error!=""&&(await control.Call(askMap with {Text=new string('a',64)})).Error!="",
+            "observer or forged content cannot start analysis");
+        var proposals=await MapJobs.RequestSuggestions(control,id,pair,new("Codex","",false),default);
+        Check(proposals is [{From:2,To:3,Label:"уточняет"}]&&(await control.Call(pairRequest)).Map?.Links.Count==1&&
+            (await control.Call(new("chat",Id:id))).Messages!.Last().Text==secondAnswer.Text,"review suggestions over the wire without altering chat or map");
+        Check((await control.Call(pairRequest with {Action="map-edit",Map=new("accept",2,3,proposals[0].Label)})).Map?.Links.Last().Ai==true,
+            "accept one reviewed link over the wire");
         Task<Reply> Edit(ChatEdit action)=>control.Call(new("catalog",Id:id,Catalog:action));
         Check((await Edit(new("pin",Enabled:true))).Error==""&&(await Edit(new("favorite",Enabled:true))).Error=="",
             "pin and favorite a conversation");
@@ -388,10 +431,30 @@ finally
     }
 }
 
+sealed class DelayedAnalysis:IAgent
+{
+    internal TaskCompletionSource Started=new(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal TaskCompletionSource Stopped=new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public async Task Run(Turn turn)
+    {
+        Started.SetResult();
+        try{await Task.Delay(Timeout.Infinite,turn.Cancel);}
+        finally{Stopped.SetResult();}
+    }
+}
+
 sealed class Probe:IAgent
 {
     public async Task Run(Turn turn)
     {
+        if(turn.Prompt.Contains("перекрёстных связей"))
+        {
+            if(turn.Doc.Session!=""||turn.Doc.Access!=AgentAccess.ReadOnly||turn.Approve("tool")||
+               turn.Doc.History.Count!=1||turn.Prompt.Contains("async survey")||!turn.Prompt.Contains("streamgreen"))
+                throw new InvalidOperationException("Non-isolated analysis turn");
+            turn.Append("""{"links":[{"from":2,"to":3,"label":"уточняет","reason":"Уточнение результата"}]}""");
+            return;
+        }
         turn.SaveSession("mock-session");
         if(turn.Prompt=="async survey")
         {

@@ -20,6 +20,7 @@ public partial class MainWindow
         }
         readonly bool control,edit;
         readonly DesktopRelay relay;
+        readonly MapJobs mapJobs=new();
         readonly string epoch=Guid.NewGuid().ToString("N");
         internal string Address {get;}
         internal int Mode=>edit?2:control?1:0;
@@ -42,7 +43,7 @@ public partial class MainWindow
             this.control=control;this.edit=edit&&control;
             relay=new DesktopRelay(this,address,control,port){InitialMode=Mode,InitialGit=git,InitialFiles=files};
             relay.Closed+=()=>{
-                Prompts.Clear();
+                mapJobs.Dispose();Prompts.Clear();
                 if(session.Devices==this)session.Devices=null;
                 foreach(var window in session.Windows)window.QueueNav();
             };
@@ -97,6 +98,8 @@ public partial class MainWindow
                         .Select(p=>new Runtime.Note(p.Id,p.Title,p.Body,p.Updated.Ticks.ToString())).ToArray();
                     return new(State:new Snapshot(Path.GetFileName(folder),version,tools,conversations,notes,
                         edit,window.Pref.Jira!="",false,observer,rights.Git,rights.Files,window.Catalog.DescribeProject(folder,pages,observer,window.Pref.Jira)));
+                case "map-analyze" or "map-poll" or "map-stop" when doc!=null:
+                    return mapJobs.Handle(window.Db,doc,doc.History.TakeLast(200).ToArray(),request,window.Pref,observer);
                 case "map" or "map-edit" when doc!=null:
                     var mapResult=AnswerMaps.Handle(window.Db,doc,doc.History.TakeLast(200).ToArray(),request,observer);
                     if(request.Action=="map-edit"&&mapResult.Map is {} updated)

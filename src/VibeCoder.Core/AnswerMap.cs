@@ -15,7 +15,7 @@ public sealed record MapNode(int Id,int Parent,int Depth,int Group,int Start,int
     public int SourceIndex {get;init;}
 }
 
-public sealed record MapLink(int From,int To,string Label);
+public sealed record MapLink(int From,int To,string Label,bool Ai=false);
 public readonly record struct MapPoint(double X,double Y);
 public sealed record MapEdit(string Action,int Node=0,int Target=0,string Label="",double X=0,double Y=0);
 
@@ -199,12 +199,12 @@ public sealed class AnswerMap
             case "layout":copy.Offsets.Clear();break;
             case "toggle":copy.HideLinks=!copy.HideLinks;break;
             case "expand":copy.Folded.Clear();break;
-            case "link" when (uint)edit.Target<Nodes.Count&&edit.Target!=id:
+            case "link" or "accept" when (uint)edit.Target<Nodes.Count&&edit.Target!=id:
                 if(edit.Label==null||edit.Label.Length>100||edit.Label.Any(char.IsControl))throw new IOException("Подпись связи должна быть короче 101 символа.");
                 if(copy.Links.Any(x=>x.From==id&&x.To==edit.Target||x.From==edit.Target&&x.To==id))
                     throw new IOException("Эти узлы уже связаны.");
                 if(copy.Links.Count>=Limit)throw new IOException("Достигнут предел числа связей.");
-                copy.Links.Add(new(id,edit.Target,edit.Label.Trim()));copy.HideLinks=false;break;
+                copy.Links.Add(new(id,edit.Target,edit.Label.Trim(),edit.Action=="accept"));copy.HideLinks=false;break;
             case "unlink":
                 if(copy.Links.RemoveAll(x=>x.From==id&&x.To==edit.Target)==0)throw new IOException("Связь уже удалена.");
                 break;
