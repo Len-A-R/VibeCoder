@@ -3,10 +3,26 @@ using SkiaSharp;
 namespace VibeCoder;
 
 // Shared hit testing, camera and drawing for WPF and Avalonia. All coordinates are DIPs.
-internal sealed class AnswerMapScene
+internal sealed partial class AnswerMapScene
 {
     const float W=(float)AnswerMap.Width,H=(float)AnswerMap.Height;
-    internal readonly AnswerMap Map;
+    internal AnswerMap Map {get;private set;}
+    readonly List<(MapState State,int Selected)> undo=[],redo=[];
+    internal bool CanUndo=>Writable&&undo.Count!=0&&!Saving;
+    internal bool CanRedo=>Writable&&redo.Count!=0&&!Saving;
+    internal bool Overview {get;private set;}
+    internal void ToggleOverview(){Overview=!Overview;Notify();}
+    internal int[] Search(string input)
+    {
+        string filter=input.Trim();
+        if(filter=="")return [];
+        bool Match(string? s)=>s?.Contains(filter,StringComparison.OrdinalIgnoreCase)==true;
+        var connected=State.Links.Where(l=>Match(l.Label)).SelectMany(l=>new[]{l.From,l.To}).ToHashSet();
+        return Map.Nodes.Where(n=>{
+            var style=State.Styles.GetValueOrDefault(n.Id);
+            return Match(n.Title)||Match(n.Text)||Match(style?.Comment)||Match(style?.Region)||connected.Contains(n.Id);
+        }).Select(n=>n.Id).ToArray();
+    }
     internal MapState State {get;private set;}
     internal int Selected {get;private set;}
     internal MapNode Current=>Map.Nodes[Selected];
@@ -26,9 +42,9 @@ internal sealed class AnswerMapScene
     MapPoint down,original,origin;
     internal AnswerMapScene(AnswerMap map,MapState state,bool writable,Func<MapEdit,Task<MapState>> save)
     {
-        Map=map;State=state;Writable=writable;this.save=save;
+        Map=map.Edited(state);State=state;Writable=writable;this.save=save;
         centers=map.Layout(state);
-        Selected=map.Nodes[0].Children.FirstOrDefault();
+        Selected=Map.Nodes[0].Children.FirstOrDefault();
         if(!centers.ContainsKey(Selected))Selected=0;
     }
 
@@ -51,6 +67,7 @@ internal sealed class AnswerMapScene
         double x0=centers.Values.Min(p=>p.X)-W/2,x1=centers.Values.Max(p=>p.X)+W/2;
         double y0=centers.Values.Min(p=>p.Y)-H/2,y1=centers.Values.Max(p=>p.Y)+H/2;
         if(!State.HideLinks&&State.Links.Count!=0)x1+=68;
+        if(State.Styles.Values.Any(s=>s.Region!="")){x0-=12;x1+=12;y0-=30;y1+=10;}
         float minimum=all?.0001f:compact?.94f:.70f;
         Scale=Math.Clamp((float)Math.Min((width-28)/(x1-x0),(height-32)/(y1-y0)),minimum,1.12f);
         tx=(float)(width/2-(x0+x1)*Scale/2);
@@ -119,12 +136,17 @@ internal sealed class AnswerMapScene
     {
         if(Saving||state.Revision<=State.Revision)return;
         pressed=null;
-        State=state;centers=Layout();
+        undo.Clear();redo.Clear();preview=null;Linking=false;
+        State=state;Map=Map.Original.Edited(state);centers=Layout();
+        if(Selected>=Map.Nodes.Count)Selected=0;
         while(!centers.ContainsKey(Selected)&&Selected!=0)Selected=Map.Nodes[Selected].Parent;
         if(fit)Frame(false);else Notify();
     }
     internal IEnumerable<MapLink> Related=>State.Links.Where(e=>e.From==Selected||e.To==Selected);
-    internal async Task Edit(MapEdit edit)
+    internal Task Edit(MapEdit edit)=>Change(edit,0);
+    internal Task Undo()=>CanUndo?Change(new("restore",Snapshot:undo[^1].State),-1):Task.CompletedTask;
+    internal Task Redo()=>CanRedo?Change(new("restore",Snapshot:redo[^1].State),1):Task.CompletedTask;
+    async Task Change(MapEdit edit,int direction)
     {
         if(Saving||preview!=null&&edit.Action!="accept")return;
         if(!Writable&&edit.Action is not ("fold" or "expand" or "toggle"))return;
@@ -132,7 +154,22 @@ internal sealed class AnswerMapScene
         try
         {
             Error="";
-            State=Writable?await save(edit):Map.Apply(State,edit);
+            var before=(State,Selected);
+            var next=Writable?await save(edit with{Expected=State.Revision}):Map.Apply(State,edit);
+            if(Writable)
+            {
+                if(direction!=0)
+                {
+                    var history=direction<0?undo:redo;
+                    Selected=history[^1].Selected;history.RemoveAt(history.Count-1);
+                }
+                else redo.Clear();
+                var stack=direction<0?redo:undo;
+                stack.Add(before);if(stack.Count>40)stack.RemoveAt(0);
+            }
+            if(edit.Action=="delete")Selected=Map.Nodes[edit.Node].Parent;
+            State=next;Map=Map.Original.Edited(next);
+            if(edit.Action=="create")Selected=Map.Nodes.Count-1;
             if(edit.Action=="link")Selected=edit.Node;
         }
         catch(Exception ex){Error=ex.Message.Short(140);}
@@ -141,7 +178,8 @@ internal sealed class AnswerMapScene
             Saving=false;
             centers=Layout();
             while(!centers.ContainsKey(Selected)&&Selected!=0)Selected=Map.Nodes[Selected].Parent;
-            if(edit.Action=="layout")Frame();
+            if(edit.Action is "layout" or "arrange")Frame();
+            else if(edit.Action=="create"&&Error=="")Select(Selected,true);
             else if(fit)Frame(false);
             else Notify();
         }
@@ -163,6 +201,7 @@ internal sealed class AnswerMapScene
     }
     internal void Press(double x,double y)
     {
+        if(Overview&&NavigateOverview(x,y,false)){pressed=-2;return;}
         int id=Hit(x,y);pressed=id;dragged=false;
         down=new(x,y);origin=new(tx,ty);
         if(id>=0)original=centers[id];
@@ -170,6 +209,7 @@ internal sealed class AnswerMapScene
     internal void Move(double x,double y)
     {
         if(pressed is not int id)return;
+        if(id==-2){NavigateOverview(x,y,true);return;}
         double dx=x-down.X,dy=y-down.Y;
         if(!dragged&&Math.Abs(dx)+Math.Abs(dy)<5)return;
         dragged=true;fit=false;
@@ -217,23 +257,30 @@ internal sealed class AnswerMapScene
         var ink=dark?new SKColor(232,237,245):new SKColor(33,43,59);
         var palette=dark?night:light;
         var edge=Mix(bg,ink,.19f);
-        SKColor ColorFor(MapNode node)=>palette[Math.Max(0,node.Group)%palette.Length];
+        SKColor ColorFor(MapNode node)=>State.Styles.GetValueOrDefault(node.Id)?.Color is >0 and var c?
+            (dark?customDark:customLight)[c-1]:palette[Math.Max(0,node.Group)%palette.Length];
         var active=Related.Select(e=>e.From==Selected?e.To:e.From).ToHashSet();
         canvas.Clear(bg);canvas.Save();canvas.Scale(density);
         using var paint=new SKPaint{IsAntialias=true,Color=Mix(bg,ink,.10f)};
-        for(float x=tx%21;x<width;x+=21)for(float y=ty%21;y<height;y+=21)canvas.DrawCircle(x,y,.9f,paint);
+        if(!exporting)for(float x=tx%21;x<width;x+=21)for(float y=ty%21;y<height;y+=21)canvas.DrawCircle(x,y,.9f,paint);
         canvas.Translate(tx,ty);canvas.Scale(Scale);
+        DrawRegions(canvas,dark,ink);
         paint.Style=SKPaintStyle.Stroke;paint.StrokeCap=SKStrokeCap.Round;
         void Connect(int a,int b,bool link,bool proposed=false)
         {
             if(!centers.TryGetValue(a,out var from)||!centers.TryGetValue(b,out var to))return;
             float ax=(float)from.X,ay=(float)from.Y,bx=(float)to.X,by=(float)to.Y;
-            bool selected=a==Selected||b==Selected;
+            bool selected=!exporting&&(a==Selected||b==Selected);
             paint.Color=link?palette[2].WithAlpha((byte)(selected?255:154)):Mix(bg,ColorFor(Map.Nodes[b]),selected?.83f:.45f);
             if(proposed)paint.Color=palette[3];
             paint.StrokeWidth=proposed?2.8f:selected?2.3f:1.55f;
             using var curve=new SKPath();
-            if(compact&&!link&&bx>ax&&by>ay+H)
+            if(State.Arrangement=="vertical"&&!link&&by>ay+H)
+            {
+                ay+=H/2;by-=H/2;
+                curve.MoveTo(ax,ay);curve.CubicTo(ax,(ay+by)/2,bx,(ay+by)/2,bx,by);
+            }
+            else if((State.Arrangement=="outline"||compact&&State.Arrangement=="auto")&&!link&&bx>ax&&by>ay+H)
             {
                 ax+=12-W/2;bx-=W/2;
                 curve.MoveTo(ax,ay+H/2);curve.LineTo(ax,by-8);curve.QuadTo(ax,by,bx,by);
@@ -274,19 +321,23 @@ internal sealed class AnswerMapScene
             if(tx+(x+W/2)*Scale<0||ty+(y+H/2)*Scale<0||tx+(x-W/2)*Scale>width||ty+(y-H/2)*Scale>height)return;
             var n=Map.Nodes[id];var tone=ColorFor(n);
             var box=new SKRect(x-W/2,y-H/2,x+W/2,y+H/2);
-            bool selected=Selected==id;
+            bool selected=!exporting&&Selected==id;
+            var style=State.Styles.GetValueOrDefault(id);
             paint.Style=SKPaintStyle.Fill;
             paint.Color=Mix(paper,tone,id==0?.18f:selected?.14f:n.Depth==1?.075f:0);
             canvas.DrawRoundRect(box,11,11,paint);
             paint.Style=SKPaintStyle.Stroke;
-            paint.Color=selected?tone:active.Contains(id)&&!State.HideLinks?palette[2]:n.Depth<2?Mix(tone,edge,.35f):edge;
+            paint.Color=selected?tone:!exporting&&active.Contains(id)&&!State.HideLinks?palette[2]:n.Depth<2?Mix(tone,edge,.35f):edge;
             bool proposed=preview?.From==id||preview?.To==id;
             if(proposed)paint.Color=palette[3];
             paint.StrokeWidth=proposed||selected?2.4f:1.2f;
             canvas.DrawRoundRect(box,11,11,paint);
             paint.Color=tone;paint.StrokeWidth=3;
             canvas.DrawLine(box.Left+7,y-9,box.Left+7,y+9,paint);
-            bool parent=n.Children.Count!=0;
+            bool parent=n.Children.Count!=0&&!exporting;
+            float indent=16;
+            if(style?.Icon is >0){DrawIcon(canvas,style.Icon,box.Left+22,y,tone);indent=35;}
+            if(style?.Comment.Length>0)DrawComment(canvas,box.Right-12,box.Top+9,tone);
             if(parent)
             {
                 float cx=box.Right-17;
@@ -296,7 +347,7 @@ internal sealed class AnswerMapScene
             }
             paint.Typeface=n.Depth<2||selected?bold.Value:regular.Value;paint.TextSize=n.Depth==0?14:13;
             paint.Style=SKPaintStyle.Fill;paint.Color=ink;
-            float available=W-(parent?48:26);
+            float available=W-(parent?32:11)-indent;
             string value=n.Title;
             for(int i=0;i<2&&value!="";i++)
             {
@@ -307,12 +358,13 @@ internal sealed class AnswerMapScene
                 if(count<value.Length&&char.IsHighSurrogate(value[count-1]))count--;
                 bool more=count<value.Length;
                 string line=value[..count]+(i==1&&more?"…":"");
-                canvas.DrawText(line,box.Left+16,y+(i==0?(more?-3:5):14),paint);
+                canvas.DrawText(line,box.Left+indent,y+(i==0?(more?-3:5):14),paint);
                 value=value[count..].TrimStart();
             }
         }
         foreach(int id in centers.Keys)if(id!=Selected)Node(id);
         Node(Selected);
         canvas.Restore();
+        if(Overview&&!exporting)DrawOverview(canvas,density,ink,paper,palette[1]);
     }
 }

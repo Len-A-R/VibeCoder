@@ -24,13 +24,13 @@ internal sealed partial class AnswerMapPane
         if(sources!=null&&open!=null)
         {
             var choose=Tool("Ответы · "+Scene.Map.Sources.Length,"Выбрать ответы для общей карты",()=>{
-                if(!reviewing&&!naming&&!Scene.Saving)PickAnswers(sources(),open);
+                if(!Blocked)PickAnswers(sources(),open);
             });
             bar.Children.Insert(5,choose);
         }
         if(Scene.Writable&&Analyze!=null)
             bar.Children.Insert(Math.Min(bar.Children.Count,6),Tool("Найти связи","Предложить связи с помощью ИИ",()=>{
-                if(!reviewing&&!naming&&!Scene.Saving)Confirm(engine());
+                if(!Blocked)Confirm(engine());
             },true));
 #if WINDOWS
         Unloaded+=(_,_)=>activeAnalysis?.Cancel();
@@ -155,7 +155,7 @@ internal sealed partial class AnswerMapPane
         string Name(int id)
         {
             var node=Scene.Map.Nodes[id];
-            return (Scene.Map.Sources.Length>1?"№"+(node.SourceIndex+1)+" · ":"")+node.Title.Short(52);
+            return (node.SourceIndex>=0&&Scene.Map.Sources.Length>1?"№"+(node.SourceIndex+1)+" · ":"")+node.Title.Short(52);
         }
         footer.Children.Add(Label($"Предложение ИИ   {index+1} / {results.Length}   ·   "+item.Label,"Brand",true));
         footer.Children.Add(Label(Name(item.From)+"  →  "+Name(item.To),"Ink",true));

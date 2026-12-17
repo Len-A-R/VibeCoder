@@ -46,8 +46,8 @@ internal sealed partial class AnswerMapPane:Grid
         bar.Children.Add(links=Tool("Связи","Скрыть или показать связи",()=>_=Scene.Edit(new("toggle"))));
         if(expand!=null)bar.Children.Add(Tool("⤢","Развернуть карту",expand));
         if(close!=null)bar.Children.Add(Tool("×","Закрыть карту",close));
-        Children.Add(bar);
         CanvasView=new(scene,dark);
+        InstallEditor();
         AutomationProperties.SetName(CanvasView,"Карта ответа. Стрелки выбирают узел, пробел сворачивает ветку, Enter открывает фрагмент.");
         var surface=new Border{BorderBrush=color("Edge"),BorderThickness=new Thickness(0,1,0,1),Child=CanvasView,ClipToBounds=true};
         SetRow(surface,1);Children.Add(surface);
@@ -110,6 +110,8 @@ internal sealed partial class AnswerMapPane:Grid
         links.Content="Связи · "+Scene.State.Links.Count;
         links.Foreground=color(Scene.State.HideLinks?"Muted":"Brand");
         links.Background=Scene.State.HideLinks?Brushes.Transparent:color("Tint");
+        if(undoButton!=null)undoButton.IsEnabled=Scene.CanUndo&&!reviewing&&!naming;
+        if(redoButton!=null)redoButton.IsEnabled=Scene.CanRedo&&!reviewing&&!naming;
         if(naming||reviewing)return;
         var n=Scene.Current;
         var key=(n.Id,Scene.State.Revision,Scene.Linking,Scene.Error);
@@ -118,6 +120,11 @@ internal sealed partial class AnswerMapPane:Grid
         footer.Children.Clear();
         var actions=new WrapPanel();
         if(n.SourceIndex>=0)actions.Children.Add(Tool(project?"К источнику ↗":"К ответу ↗",project?"Открыть источник":"Показать в ответе",Scene.ShowSource,true));
+        if(Scene.Writable&&!Scene.Linking)
+        {
+            actions.Children.Add(Tool("+ Узел","Добавить дочерний узел",()=>NodeEditor(true),true));
+            actions.Children.Add(Tool("Изменить","Изменить узел",()=>NodeEditor(false)));
+        }
         if(Scene.Writable)actions.Children.Add(Tool(Scene.Linking?"Отменить":"Связать","Выбрать второй узел для связи",Scene.ToggleLink,Scene.Linking));
         if(n.SourceIndex>=0&&question!=null)actions.Children.Add(Tool("Уточнить","Добавить фрагмент к черновику вопроса",()=>question(n)));
         if(Scene.State.Folded.Count>0)actions.Children.Add(Tool("Раскрыть всё","Раскрыть все ветки",()=>_=Scene.Edit(new("expand"))));
@@ -125,7 +132,8 @@ internal sealed partial class AnswerMapPane:Grid
         footer.Children.Add(actions);
         if(Scene.Error!="")footer.Children.Add(Label(Scene.Error,"Error"));
         if(Scene.Linking)footer.Children.Add(Label("Выберите второй узел на карте","Brand",true));
-        else if(n.SourceIndex<0)footer.Children.Add(Label("Выберите ответ или его фрагмент на карте.","Muted",true));
+        else if(Scene.Map.Custom(n.Id))footer.Children.Add(Label("Свой узел   ·   "+Scene.Map.Nodes[n.Parent].Title.Short(60),"Muted",true));
+        else if(n.SourceIndex<0)footer.Children.Add(Label(Scene.Map.Nodes.Count==1?"Нажмите «+ Узел» для создания первой ветки.":"Начало карты","Muted",true));
         else if(project)
         {
             var branch=Scene.Map.Nodes[Scene.Map.Nodes[0].Children[n.SourceIndex]];
@@ -143,6 +151,12 @@ internal sealed partial class AnswerMapPane:Grid
                 if(Scene.Writable)line.Children.Add(Tool("×","Удалить связь",()=>_=Scene.Edit(new("unlink",edge.From,edge.To))));
                 footer.Children.Add(line);
             }
-        footer.Children.Add(excerpt(n));
+        if(Scene.State.Styles.GetValueOrDefault(n.Id) is {} style)
+        {
+            if(style.Region!="")footer.Children.Add(Label("Область · "+style.Region,"Brand",true));
+            if(style.Comment!="")footer.Children.Add(Label(style.Comment,"Ink"));
+        }
+        if(Scene.Map.Custom(n.Id)||n.SourceIndex<0)footer.Children.Add(Label(n.Title,"Ink",true));
+        else footer.Children.Add(excerpt(n));
     }
 }
