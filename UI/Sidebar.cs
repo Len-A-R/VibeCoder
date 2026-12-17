@@ -236,6 +236,7 @@ public partial class MainWindow
             return b;
         }
         var menu=new ContextMenu();
+        if(d.Kind==Kind.Note)GroupLinkMenu(menu,d);
         AddItem(d.Pinned?"Убрать из избранного":"В избранное",()=>d.Pinned=!d.Pinned);
         if(d.Kind!=Kind.Issue)AddItem("Переименовать",()=>Rename(d));
         if(d.Busy)AddItem("Остановить",()=>d.Stop?.Cancel());

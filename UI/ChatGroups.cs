@@ -123,6 +123,7 @@ public partial class MainWindow
             row.Children.Add(names);header.Content=row;
             Navigation.Children.Add(header);
             if(!expanded)continue;
+            if(chatSection==ChatSection.Trash)Navigation.Children.Add(EmptyTrashButton(folder));
             foreach(var chat in group)
             {
                 var item=DocumentRow(chat);

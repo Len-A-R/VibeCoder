@@ -48,6 +48,20 @@ public sealed class Store : IDisposable
         return rows;
     }
     public void Save(PageState d)=>SaveBatch([d]);
+    internal void DeleteChats(string[] ids,IEnumerable<string> bookmarks,string catalogKey,string catalog)
+    {
+        using var tx=db.BeginTransaction();
+        void Execute(string sql,string key,string data="")
+        {
+            using var cmd=Command(sql,key,data);
+            cmd.Transaction=tx;
+            cmd.ExecuteNonQuery();
+        }
+        foreach(var id in ids)Execute("DELETE FROM idx WHERE id=$k; DELETE FROM docs WHERE id=$k",id);
+        foreach(var id in bookmarks)Execute("DELETE FROM prefs WHERE id=$k","question-bookmarks/"+id);
+        Execute("INSERT OR REPLACE INTO prefs VALUES ($k,$v)",catalogKey,catalog);
+        tx.Commit();
+    }
     public void SaveBatch(IEnumerable<PageState> documents)
     {
         using var tx = db.BeginTransaction();

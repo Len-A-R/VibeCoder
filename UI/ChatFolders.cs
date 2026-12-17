@@ -60,13 +60,23 @@ public partial class MainWindow
         var current=Catalog.Current(Pref.Folder);
         var groups=Catalog.In(Pref.Folder).ToList();
         var active=groups.Find(g=>g.Id==current);
+        var documents=ProjectPages.Where(p=>ChatCatalog.CanLink(p,Pref.Folder,Pref.Jira)).ToDictionary(p=>p.Id);
+        PageState[] Materials(ChatFolder? folder)=>folder==null?[]:folder.Documents.Where(documents.ContainsKey)
+            .Select(id=>documents[id]).Where(p=>term==""||(p.Ticket+" "+p.Title).Contains(term,StringComparison.OrdinalIgnoreCase)).ToArray();
         ChatLocation.Children.Clear();
         if(chatSection!=ChatSection.Dialogs||current!="")
         {
             ChatLocation.Visibility=Visibility.Visible;
             var back=Btn("‹  Все диалоги",()=>EnterFolder(""));
             back.Foreground=Paint("Brand");back.HorizontalAlignment=HorizontalAlignment.Left;
-            ChatLocation.Place(back);
+            if(chatSection==ChatSection.Trash)
+            {
+                var location=new DockPanel();
+                if(source.Any(c=>Catalog.Trash.Contains(c.Id)))location.Place(EmptyTrashButton(Pref.Folder),System.Windows.Controls.Dock.Right);
+                location.Children.Add(back);
+                ChatLocation.Place(location);
+            }
+            else ChatLocation.Place(back);
             if(chatSection==ChatSection.Dialogs)
                 ChatLocation.Children.Add(FolderRow(active,items,true));
         }
@@ -80,15 +90,24 @@ public partial class MainWindow
             }
         }
         if(chatSection!=ChatSection.Dialogs||current!=""||groups.Count==0)
-        {AddChats(items);return;}
+        {
+            AddChats(items);
+            if(chatSection==ChatSection.Dialogs&&active!=null)ShowFolderLinks(active,Materials(active),false);
+            return;
+        }
         var grouped=items.ToLookup(Catalog.GroupOf);
         foreach(var group in groups.Cast<ChatFolder?>().Append(null))
         {
             var members=grouped[group?.Id??ChatFolder.Loose].ToList();
             bool filtering=term!=""||ChatAgent.SelectedIndex>0;
-            if(filtering&&members.Count==0)continue;
+            var links=Materials(group);
+            if(filtering&&members.Count==0&&(links.Length==0||term==""))continue;
             Navigation.Children.Add(FolderRow(group,members,false,term!=""));
-            if(term!=""||!Catalog.Collapsed(Pref.Folder,group))AddChats(members,true);
+            if(term!=""||!Catalog.Collapsed(Pref.Folder,group))
+            {
+                AddChats(members,true);
+                if(group!=null)ShowFolderLinks(group,links,true);
+            }
         }
     }
 
@@ -113,8 +132,17 @@ public partial class MainWindow
             });
             arrow.IsEnabled=!searching;
             row.Place(arrow,System.Windows.Controls.Dock.Left);
-            var add=Tool("\uE710","Новый диалог в группе «"+name+"»",()=>{});
-            LinkMenu(add,()=>Agents.Select(a=>(a,(Action)(()=>Chat(a,ticket:folder?.Ticket??"",groupId:groupId)))));
+            var add=Tool("\uE710","Добавить в группу «"+name+"»",()=>{});
+            LinkMenu(add,()=>{
+                var actions=Agents.Select(a=>(a,(Action)(()=>Chat(a,ticket:folder?.Ticket??"",groupId:groupId)))).ToList();
+                if(folder!=null)
+                {
+                    actions.Add(("-",()=>{}));
+                    actions.Add(("Прикрепить заметку…",()=>PickGroupLinks(folder,Kind.Note)));
+                    actions.Add(("Прикрепить задачу Jira…",()=>PickGroupLinks(folder,Kind.Issue)));
+                }
+                return actions;
+            });
             row.Place(add,System.Windows.Controls.Dock.Right);
         }
         if(folder!=null)
@@ -127,6 +155,9 @@ public partial class MainWindow
                     var item=new MenuItem{Header=text};item.Click+=(_,_)=>act();menu.Items.Add(item);
                 }
                 if(!focused)ActionItem("Открыть группу",()=>EnterFolder(groupId));
+                ActionItem("Прикрепить заметку…",()=>PickGroupLinks(folder,Kind.Note));
+                ActionItem("Прикрепить задачу Jira…",()=>PickGroupLinks(folder,Kind.Issue));
+                menu.Items.Add(new Separator());
                 ActionItem("Изменить группу…",()=>EditFolder(project,folder));
                 if(folder.Ticket!=""&&ProjectPages.FirstOrDefault(x=>x.Kind==Kind.Issue&&x.Ticket==folder.Ticket&&x.Site==Pref.Jira) is {} issue)
                     ActionItem("Открыть "+folder.Ticket,()=>Open(issue));

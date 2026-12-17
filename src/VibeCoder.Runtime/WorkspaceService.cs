@@ -59,7 +59,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         {
             store=new Store(path);
             catalog=ChatCatalog.Load(store);
-            documents=store.Load().Where(p=>GitConfig.RootKey(p.Folder)==GitConfig.RootKey(folder)&&p.Kind is Kind.Note or Kind.Chat)
+            documents=store.Load().Where(p=>GitConfig.RootKey(p.Folder)==GitConfig.RootKey(folder)&&p.Kind is Kind.Note or Kind.Chat or Kind.Issue)
                 .ToDictionary(p=>p.Id);
         }
         catch{lease.Dispose();throw;}
@@ -141,8 +141,18 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
             if(request.Action=="jira")
             {
                 if(prefs.Jira=="")return new(Error:"Jira не настроена для этого проекта.");
+                if(request.Id!="")
+                {
+                    lock(gate)
+                        return documents.GetValueOrDefault(request.Id) is {Kind:Kind.Issue} cached&&cached.Site==prefs.Jira
+                            ?new(Issues:[Issue.From(cached)]):new(Error:"Задача больше недоступна.");
+                }
                 var issues=await Jira.Search(prefs,cancel);
-                return new(Issues:issues.Select(d=>new Issue(d.Ticket,d.Title,d.Status,d.Body,JiraMetadata.Of(d))).ToArray());
+                lock(gate)
+                {
+                    if(disposed||issues.Any(i=>i.Site!=prefs.Jira))return new(Error:"Подключение Jira изменилось.");
+                    return CacheIssues(issues);
+                }
             }
             lock(gate)
             {
@@ -170,16 +180,42 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         {return new(Error:ex.Message.Short(350));}
     }
 
+    internal Reply CacheIssues(IEnumerable<PageState> issues)
+    {
+        var known=documents.Values.Where(p=>p.Kind==Kind.Issue&&p.Site==prefs.Jira)
+            .ToDictionary(p=>p.Ticket,StringComparer.OrdinalIgnoreCase);
+        var linked=catalog.In(folder).SelectMany(g=>g.Documents).ToHashSet();
+        var result=new List<Issue>();
+        var changed=new List<PageState>();
+        foreach(var page in issues.DistinctBy(p=>p.Ticket,StringComparer.OrdinalIgnoreCase))
+        {
+            if(page.Kind!=Kind.Issue||!ChatCatalog.CanLink(page,folder,prefs.Jira))continue;
+            if(known.TryGetValue(page.Ticket,out var prior))page.Id=prior.Id;
+            documents[page.Id]=page;
+            if(linked.Contains(page.Id))changed.Add(page);
+            result.Add(Issue.From(page));
+        }
+        if(changed.Count!=0){store.SaveBatch(changed);Changed();}
+        return new(Issues:result.ToArray());
+    }
+
     Reply Manage(Request request)
     {
         if(request.Catalog is not {} command)return new(Error:"Укажите действие.");
+        if(command.Action=="purge")
+        {
+            if(!request.Accept)return new(Error:"Подтвердите удаление.");
+            var deleted=catalog.Purge(store,folder,documents.Values,command.Ids,p=>jobs.ContainsKey(p.Id));
+            foreach(var item in deleted)documents.Remove(item.Id);
+            Changed();return new();
+        }
         var doc=documents.GetValueOrDefault(request.Id);
         if(doc!=null&&jobs.ContainsKey(doc.Id)&&command.Action is not ("move" or "pin"))return new(Error:"Агент ещё работает.");
         var id=catalog.Apply(folder,doc,command,(page,section)=>{
             if(page.Busy||page.Waiting||page.SideChats.Any(c=>c.Busy||c.Waiting))return false;
             catalog.SetSection(page,section);return true;
-        });
-        if(doc!=null&&command.Action is "rename" or "favorite" or "ticket")store.Save(doc);
+        },prefs.Jira);
+        if(doc!=null&&(command.Action is "rename" or "favorite" or "ticket"||command.Action=="attach"&&doc.Kind==Kind.Issue))store.Save(doc);
         catalog.Save(store);Changed();return new(id);
     }
 
@@ -197,7 +233,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         var tools=Protocol.Agents.Select(name=>new Tool(name,!mobile&&(overrideAgent!=null||AgentProcess.Resolve(name,prefs)!=""),
             Platform.ReadSecret(Api.Key(name))!="")).ToArray();
         return new(State:new(mobile?"На устройстве":new DirectoryInfo(folder).Name,stamp,tools,chats,notes,allowChanges&&rights?.Edit!=false,prefs.Jira!="",mobile,observer,rights?.Git==true,!mobile&&(local||rights?.Files==true),
-            catalog.DescribeProject(folder,documents.Values,observer)));
+            catalog.DescribeProject(folder,documents.Values,observer,prefs.Jira)));
     }
 
     Reply History(Request request)

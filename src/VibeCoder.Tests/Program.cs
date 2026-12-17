@@ -246,6 +246,15 @@ try
         await control.Call(new("catalog",Catalog:new("dissolve",Group:extra)));
         Check((await host.Call(new("list"))).State!.Chats.Single().Info!.Group==ChatEdit.Loose,"dissolve keeps dialogs");
         await Edit(new("move",Group:group));
+        prefs.Jira="https://jira.example.test";host.SetJira(prefs);
+        var sampleIssue=new PageState{Kind=Kind.Issue,Folder=folder,Site=prefs.Jira,Ticket="TEST-8",Title="Review"};
+        var issueId=host.CacheIssues([sampleIssue]).Issues!.Single().Id;
+        var attach=new Request("catalog",Id:noteId,Catalog:new("attach",Group:group));
+        Check((await observer.Call(attach)).Error!=""&&(await control.Call(attach)).Error==""&&
+            (await control.Call(attach with {Id=issueId})).Error==""&&(await control.Call(attach with {Id=id})).Error!="","only controllers can attach notes and issues");
+        Check((await observer.Call(new("list"))).State!.Library!.Links?.Length==2,"folder links shared with observer");
+        var purge=new Request("catalog",Accept:true,Catalog:new("purge",Ids:[id]));
+        Check((await control.Call(purge)).Error!="","cannot purge a live chat");
         host.SaveChatView(group,new HashSet<string>{ChatEdit.Loose});
     }
     await using(var host=new WorkspaceService(root,prefs))
@@ -255,6 +264,9 @@ try
             chat.Info.Group==state.Library!.Groups.Single().Id&&host.ChatView().Selection==chat.Info.Group&&
             host.ChatView().Collapsed.Contains(ChatEdit.Loose),"catalog state survives restart");
         Check(state.Notes.Single().Id==noteId&&state.Chats.Count(c=>!c.Busy)==1,"restart restores notes and history");
+        var links=state.Library!.Links!;
+        Check(links.Length==2&&(await host.Call(new("jira",Id:links.Single(l=>l.Kind==Kind.Issue).Id))).Issues!.Single().Key=="TEST-8",
+            "restored linked Jira opens from cache");
         Check((await host.Call(new("send",Text:"edit",Edit:true))).Error!="","write access disabled by default");
         if(args.Contains("--codex-models"))
         {
@@ -273,6 +285,16 @@ try
             Check(!relay.Running,"desktop relay stops");
         }
     }
+    await using(var host=new WorkspaceService(root,prefs))
+    {
+        var id=(await host.Call(new("list"))).State!.Chats.Single().Id;
+        await host.Call(new("catalog",Id:id,Catalog:new("trash")));
+        var delete=new Request("catalog",Catalog:new("purge",Ids:[id]));
+        Check((await host.Call(delete)).Error!=""&&(await host.Execute(delete with {Accept=true},true,default)).Error!="","purge requires confirmation and write access");
+        Check((await host.Call(delete with {Accept=true})).Error==""&&(await host.Call(new("list"))).State!.Library!.Trash.Length==0,"confirmed purge");
+    }
+    await using(var host=new WorkspaceService(root,prefs))
+        Check((await host.Call(new("list"))).State is {Chats.Length:0,Notes.Length:1,Library.Trash.Length:0},"purge survives restart without deleting notes");
     Console.WriteLine($"PASS {count} · {System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier}");
 }
 finally

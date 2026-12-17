@@ -70,8 +70,14 @@ public partial class MainWindow
                     if(request.Catalog is not {} actionInfo)return new(Error:"Укажите действие.");
                     try
                     {
+                        if(actionInfo.Action=="purge")
+                        {
+                            if(!request.Accept)return new(Error:"Подтвердите удаление.");
+                            window.PurgeChats(folder,actionInfo.Ids);
+                            return new();
+                        }
                         var target=pages.FirstOrDefault(x=>x.Id==request.Id);
-                        var id=window.Catalog.Apply(folder,target,actionInfo,window.SetChatSection);
+                        var id=window.Catalog.Apply(folder,target,actionInfo,window.SetChatSection,window.Pref.Jira);
                         window.SaveCatalog();window.Flush();
                         return new(id);
                     }
@@ -90,7 +96,7 @@ public partial class MainWindow
                     var notes=pages.Where(p=>p.Kind==Kind.Note).OrderByDescending(p=>p.Updated)
                         .Select(p=>new Runtime.Note(p.Id,p.Title,p.Body,p.Updated.Ticks.ToString())).ToArray();
                     return new(State:new Snapshot(Path.GetFileName(folder),version,tools,conversations,notes,
-                        edit,window.Pref.Jira!="",false,observer,rights.Git,rights.Files,window.Catalog.DescribeProject(folder,pages,observer)));
+                        edit,window.Pref.Jira!="",false,observer,rights.Git,rights.Files,window.Catalog.DescribeProject(folder,pages,observer,window.Pref.Jira)));
                 case "chat" when doc!=null:
                     return new(doc.Id,Messages:Materials.Messages(doc.History.TakeLast(200).ToArray(),folder),Live:doc.Live);
                 case "material" when doc!=null:
@@ -113,8 +119,8 @@ public partial class MainWindow
                     }
                 case "jira":
                     // Share only the Jira cache for this project. Network sync remains a local user action.
-                    return new(Issues:pages.Where(p=>p.Kind==Kind.Issue&&p.Site==window.Pref.Jira)
-                        .Select(p=>new Runtime.Issue(p.Ticket,p.Title,p.Status,p.Body,JiraMetadata.Of(p))).ToArray());
+                    return new(Issues:pages.Where(p=>p.Kind==Kind.Issue&&p.Site==window.Pref.Jira&&
+                        (request.Id==""||p.Id==request.Id)).Select(Runtime.Issue.From).ToArray());
                 case "note":
                     if(string.IsNullOrWhiteSpace(request.Title)||request.Title.Length>256||request.Text.Length>500_000)
                         return new(Error:"Проверьте название и размер заметки.");

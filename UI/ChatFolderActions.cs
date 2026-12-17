@@ -111,7 +111,11 @@ public partial class MainWindow
         }
         if(section!=ChatSection.Dialogs)
             Command(menu,"Восстановить",()=>SetChatSection(chat,ChatSection.Dialogs));
-        if(section==ChatSection.Trash)return;
+        if(section==ChatSection.Trash)
+        {
+            Command(menu,"Удалить навсегда…",()=>ConfirmPurge(chat.Folder,chat));
+            return;
+        }
         Command(menu,"Открыть",()=>Open(chat));
         if(SameFolder(chat.Folder,Pref.Folder))
             Command(menu,"Открыть в новом контейнере",()=>OpenChatBeside(chat));

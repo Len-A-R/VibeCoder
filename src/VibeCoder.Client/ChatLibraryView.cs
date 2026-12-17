@@ -52,6 +52,7 @@ public sealed partial class WorkspaceView
     {
         if(state?.Library is not {} library)return false;
         if(previous?.Library is {} old&&old.Groups.SequenceEqual(library.Groups)&&old.Trash.SequenceEqual(library.Trash)&&
+           (old.Links??[]).SequenceEqual(library.Links??[])&&
            previous.Chats.Select(c=>(c.Id,c.Title,c.Info)).SequenceEqual(state.Chats.Select(c=>(c.Id,c.Title,c.Info))))return false;
         var current=ChatViewState;
         if(current.Focus!=""&&current.Focus!=ChatEdit.Loose&&!library.Groups.Any(f=>f.Id==current.Focus))current.Focus="";
@@ -71,7 +72,7 @@ public sealed partial class WorkspaceView
     {
         if(state is not {Observer:false,Library:not null})return;
         var target=service;
-        var result=await Call(new("catalog",Id:id,Catalog:command));
+        var result=await Call(new("catalog",Id:id,Catalog:command,Accept:command.Action=="purge"));
         if(result==null)
         {
             if(error!=null&&target==service)error.Text=notice.Text;
@@ -83,9 +84,14 @@ public sealed partial class WorkspaceView
         if(refreshed?.State is not {} next)return;
         var old=state;state=next;version=next.Version;
         ReconcileChats(old);
-        if(command.Action=="move")
+        if(command.Action is "move" or "attach")
         {
             ChatViewState.Hidden.Remove(command.Group);SaveChatView();
+        }
+        if(command.Action=="purge")
+        {
+            foreach(var removed in command.Ids??[]){stars.Remove(removed);drafts.Remove(removed);attachments.Remove((target!,removed));}
+            SaveAppearance();Notice("Диалоги удалены из VibeCoder");
         }
         if(command.Action=="create")FocusFolder(result.Id);
         else if(command.Action is "trash" or "archive" or "restore")
@@ -124,6 +130,8 @@ public sealed partial class WorkspaceView
         var rows=new StackPanel{Spacing=2};
         var heading=Single("",17,Ink,true);
         var actions=Row();actions.Spacing=1;
+        if(scope.Section==ChatSection.Trash&&!snapshot.Observer&&library.Links!=null&&library.Trash.Length>0)
+            actions.Children.Add(ToolButton(Single("Очистить…",12,Red,true),"Очистить корзину",()=>ConfirmPurge(library.Trash)));
         if(normal&&!snapshot.Observer)
         {
             var addFolder=new Avalonia.Controls.Shapes.Path{Width=19,Height=17,Stretch=Stretch.Uniform,
@@ -156,7 +164,9 @@ public sealed partial class WorkspaceView
                 {
                     var restore=ToolButton(Text("Восстановить",12,Accent,true),"Восстановить",()=>_=Run(()=>ChangeChat(new("restore"),deleted.Id)));
                     var caption=Stack(Single(deleted.Title,13.5,Ink,true),Single(deleted.Agent,12,Muted));caption.Spacing=3;
-                    var row=Columns("*,Auto",caption,restore);row.Margin=new Thickness(5,6);
+                    var row=library.Links==null?Columns("*,Auto",caption,restore):
+                        Columns("*,Auto,Auto",caption,restore,ChatMore("Удалить навсегда",()=>ConfirmPurge([deleted],true)));
+                    row.ColumnSpacing=2;row.Margin=new Thickness(5,6);
                     rows.Children.Add(row);
                 }
                 heading.Text="Корзина  ·  "+rows.Children.Count;
@@ -176,6 +186,29 @@ public sealed partial class WorkspaceView
                     if(indented)row.Margin=new Thickness(13,0,0,0);
                     rows.Children.Add(row);
                 }
+                var links=(library.Links??[]).Where(x=>(x.Ticket+" "+x.Title).Contains(term,StringComparison.OrdinalIgnoreCase)).ToLookup(x=>x.Group);
+                void Materials(string group,bool indent)
+                {
+                    if(!normal||!links.Contains(group))return;
+                    var left=indent?18:0;
+                    rows.Children.Add(new Border{Height=1,Background=Divider,Margin=new Thickness(left+5,4,6,4)});
+                    foreach(var link in links[group])
+                    {
+                        bool note=link.Kind==Kind.Note;
+                        var title=note?link.Title:link.Ticket+" · "+link.Title;
+                        var open=ToolButton(Columns("Auto,*",Glyph(note?1:3,note?Muted:Accent,16),Single(title,13,Ink)),title,
+                            ()=>OpenDocument(note?1:3,link.Id),primary is WorkspaceView w&&w.selected==link.Id);
+                        open.HorizontalAlignment=open.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+                        open.Padding=new Thickness(6,7);
+                        Control row=open;
+                        if(!snapshot.Observer)
+                        {
+                            var detach=ToolButton(Glyph(15,Muted,13),"Открепить от группы",()=>_=Run(()=>ChangeChat(new("detach",Group:group),link.Id)));
+                            row=Columns("*,Auto",open,detach);
+                        }
+                        row.Margin=new Thickness(left,0,0,0);rows.Children.Add(row);
+                    }
+                }
                 if(normal&&scope.Focus==""&&library.Groups.Length!=0)
                 {
                     var byFolder=chats.ToLookup(c=>c.Info?.Group??ChatEdit.Loose);
@@ -183,13 +216,20 @@ public sealed partial class WorkspaceView
                     {
                         var id=folder?.Id??ChatEdit.Loose;
                         var members=byFolder[id].ToArray();
-                        if((term!=""||agentFilter!="")&&members.Length==0)continue;
+                        if((term!=""||agentFilter!="")&&members.Length==0&&(term==""||!links.Contains(id)))continue;
                         rows.Children.Add(GroupHeader(folder,members,false,term!=""));
                         if(term!=""||!scope.Hidden.Contains(id))
+                        {
                             foreach(var chat in members)Add(chat,true);
+                            Materials(id,true);
+                        }
                     }
                 }
-                else foreach(var chat in chats)Add(chat,false);
+                else
+                {
+                    foreach(var chat in chats)Add(chat,false);
+                    if(scope.Focus!="")Materials(scope.Focus,false);
+                }
             }
             if(rows.Children.Count==0)
             {

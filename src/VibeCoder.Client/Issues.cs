@@ -76,7 +76,9 @@ public sealed partial class WorkspaceView
         search.TextChanged+=(_,_)=>Draw();
         foreach(ComboBox filter in filters.Children)filter.SelectionChanged+=(_,_)=>Draw();
         overview=Rows("Auto,Auto,Auto,*",Columns("*,Auto",Text("Мои задачи Jira",18,Ink,true),count),search,filters,Scroll(rows));
-        Draw();if(repositoryView==null)RepositoryDetail();
+        Draw();
+        if(selected!=""&&issues.FirstOrDefault(x=>x.Id==selected) is {} linked)Open(linked);
+        else if(repositoryView==null)RepositoryDetail();
     }
     void NoteFrom(string title,string body)
     {

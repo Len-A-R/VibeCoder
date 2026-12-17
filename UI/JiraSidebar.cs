@@ -169,7 +169,7 @@ public partial class MainWindow
         panel.Children.Add(top);panel.Children.Add(name);b.Content=panel;
         var pin=new MenuItem{Header=d.Pinned?"Убрать из избранного":"В избранное"};
         pin.Click+=(_,_)=>d.Pinned=!d.Pinned;
-        b.ContextMenu=new ContextMenu();b.ContextMenu.Items.Add(pin);
+        b.ContextMenu=new ContextMenu();GroupLinkMenu(b.ContextMenu,d);b.ContextMenu.Items.Add(pin);
         return b;
     }
 

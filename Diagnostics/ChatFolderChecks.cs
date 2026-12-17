@@ -107,6 +107,34 @@ internal static partial class SelfTest
         Check(Visible().SequenceEqual([two]),"search finds dialogs in collapsed groups");
         w.Search.Clear();await Layout();
         Check(!Visible().Contains(two),"clearing search restores collapsed groups");
+        w.Pref.Jira="https://jira.example.test";
+        var note=w.Add(new PageState{Kind=Kind.Note,Title="Решения по проекту"});
+        var issue=w.Add(new PageState{Kind=Kind.Issue,Site=w.Pref.Jira,Ticket="DEMO-17",Title="Проверить договоры"});
+        foreach(var material in new[]{note,issue,note})catalog.Link(project,group.Id,material,w.Pref.Jira,true);
+        catalog.Save(w.Db);w.Flush();w.EnterFolder("");await Layout();
+        Check(ChatCatalog.Load(w.Db).Find(project,group.Id)!.Documents.SequenceEqual([note.Id,issue.Id])&&
+            w.Navigation.Children.OfType<DockPanel>().Count(b=>b.Tag==note||b.Tag==issue)==2,"group links are unique, visible and persistent");
+        Check(!ChatCatalog.CanLink(note,other,w.Pref.Jira)&&!ChatCatalog.CanLink(issue,project,"other"),"group links scoped by folder and Jira site");
+        await Capture(w,"folder-materials");
+        w.Search.Text=issue.Ticket;await Layout();
+        var linkRow=w.Navigation.Children.OfType<DockPanel>().Single(b=>b.Tag==issue);
+        Click(linkRow.Children.OfType<Button>().Last());await Layout();
+        Check(w.CurrentPage==issue,"group search opens the linked Jira card");
+        w.Search.Clear();w.Open(one);await Layout();
+        catalog.Link(project,group.Id,note,w.Pref.Jira,false);
+        Check(w.Pages.Contains(note)&&!group.Documents.Contains(note.Id),"detach keeps original note");
+        w.SetChatSection(three,ChatSection.Trash);
+        w.SetChatSection(loose,ChatSection.Trash);
+        Click(w.DeletedChats);await Layout();await Capture(w,"folder-trash");
+        bool rejected=false;
+        try{w.PurgeChats(other,[three.Id]);}catch(IOException){rejected=true;}
+        Check(rejected&&w.Pages.Contains(three),"another project cannot empty this trash");
+        w.PurgeChats(project,[three.Id]);w.Flush();
+        Check(!w.Pages.Contains(three)&&!w.Db.Load().Any(p=>p.Id==three.Id)&&!w.Db.Search("Сохранить историю").Contains(three.Id)&&
+            !catalog.Membership.ContainsKey(three.Id)&&!catalog.Trash.Contains(three.Id)&&catalog.Trash.Contains(loose.Id),"purge removes only confirmed chats and search data");
+        Check(ChatCatalog.Load(w.Db).WasRemoved(three)&&w.MergeHistory([new PageState{Agent=three.Agent,Session=three.Session,Kind=Kind.Chat,
+            Imported=true,History={new Entry("Вы","Сохранить историю",DateTime.Now)}}])==0,"history scan skips purged sessions");
+        w.SetChatSection(loose,ChatSection.Dialogs);Click(w.DeletedChats);await Layout();
         w.Pref.Dark=true;w.ApplyTheme();w.Arrange([one],false);await Layout();
         await Capture(w,"chat-folders-dark");
         catalog.Dissolve(more);

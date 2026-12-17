@@ -52,6 +52,7 @@ public partial class MainWindow
 
         internal void Changed(PageState page)
         {
+            if(page.Kind==Kind.Chat&&!Pages.Contains(page.MainChat??page))return;
             DeviceRevision++;
             if(Windows.Count==0)return;
             if(!page.Imported)page.Updated=DateTime.Now;

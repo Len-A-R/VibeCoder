@@ -23,7 +23,10 @@ public sealed record Prompt(string Id,string Details,Question[] Questions)
 public sealed record Conversation(string Id,string Agent,string Model,string Title,string Status,string Activity,bool Busy,
     bool Direct,bool Edit,DateTime Updated,Prompt? Prompt,ChatInfo? Info=null);
 public sealed record Note(string Id,string Title,string Body,string Version);
-public sealed record Issue(string Key,string Title,string Status,string Body,JiraMetadata? Meta=null);
+public sealed record Issue(string Key,string Title,string Status,string Body,JiraMetadata? Meta=null,string Id="")
+{
+    public static Issue From(PageState page)=>new(page.Ticket,page.Title,page.Status,page.Body,JiraMetadata.Of(page),page.Id);
+}
 public sealed record Change(string Group,string Path);
 public sealed record Edge(int From,int To,int Color,bool FromCommit);
 public sealed record Revision(string Hash,string Author,string Subject,string Labels,DateTime At,string Full="",int Lane=0,int Color=0,string[]? Parents=null,Edge[]? Lines=null,bool FromAbove=false,string Remote="");

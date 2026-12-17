@@ -71,7 +71,7 @@ public partial class MainWindow
         var ids=StoredConversations.Where(d=>d.Session!="")
             .Select(d=>d.Agent+"/"+d.Session).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var added=source.Where(d=>d.Imported&&d.Kind==Kind.Chat&&d.Session!=""&&d.History.Count!=0&&
-            ids.Add(d.Agent+"/"+d.Session)).ToList();
+            !Catalog.WasRemoved(d)&&ids.Add(d.Agent+"/"+d.Session)).ToList();
         if(added.Count==0)return 0;
         Db.SaveBatch(added);
         foreach(var d in added){Observe(d);Pages.Add(d);}

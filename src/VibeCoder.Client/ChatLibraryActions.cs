@@ -24,7 +24,67 @@ public sealed partial class WorkspaceView
             MenuChoice("Удалить группу…",()=>Choose("Удалить группу?",Stack(
                 Text("Диалоги из группы «"+folder.Title+"» останутся в разделе «Без группы».",14,Muted),
                 Click("Удалить группу",()=>_=Run(()=>ChangeChat(new("dissolve",Group:folder.Id))),true))),true));
+        if(state?.Library?.Links!=null)
+        {
+            items.Children.Insert(2,MenuChoice("Прикрепить заметку…",()=>_=Run(()=>PickLink(folder,Kind.Note))));
+            items.Children.Insert(3,MenuChoice("Прикрепить задачу Jira…",()=>_=Run(()=>PickLink(folder,Kind.Issue))));
+        }
         items.Spacing=2;Choose(folder.Title,items);
+    }
+
+    async Task PickLink(FolderInfo folder,Kind kind)
+    {
+        if(state?.Library?.Links is not {} links||state.Observer)return;
+        var target=service;
+        bool notes=kind==Kind.Note;
+        var search=Field(notes?"Название заметки":"Ключ или название задачи");
+        var rows=Stack();
+        var info=Text(notes?"":state.Jira?"Загрузка задач…":"Подключите Jira в настройках.",13,Muted);
+        Choose(notes?"Прикрепить заметку":"Прикрепить задачу Jira",Stack(Single(folder.Title,13,Accent,true),search,info,rows));
+        var owner=chooser.Child;
+        var options=new List<(string Id,string Title)>();
+        if(notes)options.AddRange(state.Notes.Select(n=>(n.Id,n.Title)));
+        else
+        {
+            if(!state.Jira)return;
+            Reply? result;
+            try{result=await Call(new("jira"));}
+            catch(Exception ex){info.Text=ex.Message;return;}
+            if(owner!=chooser.Child||target!=service)return;
+            if(result?.Issues==null){info.Text="Не удалось загрузить задачи Jira.";return;}
+            options.AddRange(result.Issues.Select(i=>(i.Id,i.Key+" · "+i.Title)));
+        }
+        var existing=links.Where(l=>l.Group==folder.Id).Select(l=>l.Id).ToHashSet();
+        void Draw()
+        {
+            rows.Children.Clear();
+            foreach(var entry in options.Where(x=>x.Id!=""&&!existing.Contains(x.Id)&&
+                x.Title.Contains(search.Text?.Trim()??"",StringComparison.OrdinalIgnoreCase)))
+                rows.Children.Add(MenuChoice(entry.Title,()=>{
+                    if(target==service)_=Run(()=>ChangeChat(new("attach",Group:folder.Id),entry.Id,error:info));
+                }));
+            info.Text=rows.Children.Count!=0?"":search.Text?.Trim()!=""?"Совпадений нет":notes?"Нет других заметок.":"Нет других задач.";
+        }
+        search.TextChanged+=(_,_)=>Draw();Draw();
+    }
+
+    void ConfirmPurge(RemovedChat[] items,bool single=false)
+    {
+        if(items.Length==0||state is not {Observer:false,Library.Links:not null})return;
+        var target=service;
+        var error=Text("",12,Red);
+        var remove=Click("Удалить навсегда",()=>{});
+        remove.Foreground=Red;
+        remove.Click+=(_,_)=>_=Run(async ()=>{
+            if(target!=service||!remove.IsEnabled)return;
+            remove.IsEnabled=false;
+            try{await ChangeChat(new("purge",Ids:items.Select(x=>x.Id).ToArray()),error:error);}
+            finally{remove.IsEnabled=true;}
+        });
+        Choose(single?"Удалить диалог?":"Очистить корзину?",Stack(
+            Text(single?items[0].Title:$"Проект «{state.Project}». Диалогов в корзине: {items.Length}.",15,Ink,true),
+            Text("Диалоги и боковые чаты исчезнут из VibeCoder без возможности восстановления. Оригиналы у агентов сохранятся.",14,Muted),
+            error,remove,Click("Отмена",CloseChooser)));
     }
     void EditGroup(FolderInfo? folder=null,string move="")
     {

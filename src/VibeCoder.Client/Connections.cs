@@ -192,7 +192,7 @@ public sealed partial class WorkspaceView
         }
         async Task Load()
         {
-            var result=await Call(new(git?"git":"jira"));
+            var result=await Call(new(git?"git":"jira",Id:git?"":selected));
             if(load!=listVersion||service!=target||section!=tab)return;
             rows.Children.Clear();
             if(result==null)
@@ -223,6 +223,7 @@ public sealed partial class WorkspaceView
     void BackToOverview()
     {
         revision++;repositoryView=null;repositoryTitle="";showDetail=true;
+        if(tab==3&&selected!=""){selected="";overview=null;DrawRepositoryList();}
         RepositoryDetail();Visibility();
     }
     void RepositoryDetail()
