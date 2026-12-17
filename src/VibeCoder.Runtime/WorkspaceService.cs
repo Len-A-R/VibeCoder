@@ -124,7 +124,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         {
             cancel.ThrowIfCancellationRequested();
             if(observer&&!Protocol.ReadAction(request.Action))return new(Error:"Подключение доступно только для просмотра.");
-            if(request.Rights is {Edit:false}&&request.Action is "answer" or "send" or "stop")
+            if(request.Rights is {Edit:false}&&request.Action is "answer" or "send" or "stop" or "input")
             {
                 lock(gate)
                     if(documents.TryGetValue(request.Id,out var doc)&&doc.Access!=AgentAccess.ReadOnly)
@@ -166,7 +166,8 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
                         .Select(p=>Protocol.Match(p.Id,jobs.TryGetValue(p.Id,out var running)?running.Entries:p.History,request.Text))
                         .OfType<ConversationHit>().Take(150).ToArray()),
                     "watch"=>events.After(request.Version),
-                    "chat" or "material"=>History(request),
+                    "chat" or "material"=>History(request,observer),
+                    "input"=>Input(request),
                     "send"=>Send(request),
                     "stop"=>Stop(request.Id),
                     "answer"=>Answer(request),
@@ -236,13 +237,27 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
             catalog.DescribeProject(folder,documents.Values,observer,prefs.Jira)));
     }
 
-    Reply History(Request request)
+    Reply Input(Request request)
+    {
+        if(!documents.TryGetValue(request.Id,out var doc)||doc.Kind!=Kind.Chat||doc.ReadOnlyHistory)return new(Error:"Диалог недоступен.");
+        if(request.Input?.Action=="resume")
+        {
+            if(doc.FollowUps==null||doc.PendingSurvey!=null)return new(Error:"Очередь сейчас недоступна.");
+            return Send(request,resume:true);
+        }
+        var result=InputList.Edit(doc,request);
+        if(result.Error==""){store.Save(doc);Changed();}
+        return result;
+    }
+
+    Reply History(Request request,bool observer)
     {
         var id=request.Id;
         if(!documents.TryGetValue(id,out var doc)||doc.Kind!=Kind.Chat)return new(Error:"Диалог не найден.");
         var history=jobs.TryGetValue(id,out var job)?job.Entries:Entries(doc);
         return request.Action=="material"?Materials.Read(history,folder,request.Text):
-            new(id,Messages:Materials.Messages(history,folder),Live:job?.Live??"");
+            new(id,Messages:Materials.Messages(history,folder),Live:job?.Live??"",
+                Inputs:observer||request.Rights is {Edit:false}&&doc.Access!=AgentAccess.ReadOnly?null:InputList.From(doc));
     }
 
     Reply SaveNote(Request request)
@@ -261,9 +276,9 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         store.Save(doc);documents[doc.Id]=doc;Changed();return new(doc.Id);
     }
 
-    Reply Send(Request request,bool survey=false)
+    Reply Send(Request request,bool survey=false,bool resume=false)
     {
-        if(string.IsNullOrWhiteSpace(request.Text)||request.Text.Length>100_000)return new(Error:"Введите сообщение до 100 000 символов.");
+        if(!resume&&(string.IsNullOrWhiteSpace(request.Text)||request.Text.Length>100_000))return new(Error:"Введите сообщение до 100 000 символов.");
         if(request.Model==null||request.Model.Length>160||request.Effort==null||request.Effort.Length>36||
             request.Model.StartsWith('-')||request.Model.Any(char.IsControl)||request.Effort.StartsWith('-')||request.Effort.Any(char.IsControl))
             return new(Error:"Проверьте модель и уровень рассуждения.");
@@ -297,16 +312,16 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
             catalog.AssignNew(doc,request.ChatGroup,request.Ticket);
             if(request.ChatGroup!="")catalog.Save(store);
         }
-        if(!survey){doc.SetImages(pictures);doc.Draft=request.Text;}
+        if(!survey&&!resume){doc.SetImages(pictures);doc.Draft=request.Text;}
         doc.Updated=DateTime.UtcNow;
         var job=new Job{Stop=CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token),Entries=Entries(doc)};
         documents[doc.Id]=doc;jobs.Add(doc.Id,job);Changed();
         // Detaching a client must never cancel the job or its pending approval.
-        job.Task=Task.Run(()=>Run(doc,job,handler,survey?request.Text:null));
+        job.Task=Task.Run(()=>Run(doc,job,handler,survey?request.Text:null,resume));
         return new(doc.Id);
     }
 
-    async Task Run(PageState doc,Job job,IAgent? agent,string? surveyReply)
+    async Task Run(PageState doc,Job job,IAgent? agent,string? surveyReply,bool resume)
     {
         void Persist()
         {
@@ -332,11 +347,11 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
             },Persist,question=>events.Publish(doc,question),_=>{},()=>{});
         void OnChange(object? sender,System.ComponentModel.PropertyChangedEventArgs args)
         {
-            if(args.PropertyName is not ("Live" or "Activity" or "PendingSurveys"))return;
+            if(args.PropertyName is not ("Live" or "Activity" or "PendingSurveys" or "FollowUps"))return;
             lock(gate){job.Live=doc.Live;job.Activity=doc.Activity;Changed();}
         }
         doc.PropertyChanged+=OnChange;
-        try{await AgentExecution.Run(doc,prefs,hooks,job.Stop.Token,agent,surveyReply);}
+        try{await AgentExecution.Run(doc,prefs,hooks,job.Stop.Token,agent,surveyReply,resume);}
         catch(Exception ex){doc.Status="Ошибка";doc.Add("Система",ex.Message.Short());}
         finally
         {

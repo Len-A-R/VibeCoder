@@ -90,12 +90,24 @@ internal static class AsyncQuestions
     {
         AgentSurvey? sending=null;
         string? requestId=null,reply=null;
+        string? correctionId=null;
+        ChatInput? correction=null;
         var doc=turn.Doc;
         try
         {
             while(!done())
             {
                 var incoming=read();
+                if(sending==null&&correction==null&&doc.PendingSurvey==null&&turnId!=""&&doc.Steering?.Task is {} signal&&
+                    await Task.WhenAny(signal,incoming)==signal)
+                {
+                    correction=await signal;
+                    correctionId="steer-"+Guid.NewGuid().ToString("N");
+                    var update=turn with {Prompt=correction.Text,Image=correction.Images.FirstOrDefault(),
+                        ExtraImages=correction.Images.Length>1?correction.Images[1..]:null};
+                    await send(new {jsonrpc="2.0",id=correctionId,method="turn/steer",
+                        @params=new {threadId,expectedTurnId=turnId,input=update.Content()}});
+                }
                 if(sending==null&&doc.PendingSurvey is {} survey&&turnId!="")
                 {
                     if(await Task.WhenAny(incoming,survey.Response.Task)==survey.Response.Task)
@@ -111,7 +123,17 @@ internal static class AsyncQuestions
                     }
                 }
                 var item=await incoming;
-                if(sending!=null&&item.Str("id")==requestId&&item["method"]==null)
+                if(correction!=null&&item.Str("id")==correctionId&&item["method"]==null)
+                {
+                    if(item["error"]==null&&item["result"]!=null)
+                    {
+                        if(doc.Live!=""){doc.Add(doc.Agent,doc.Live);doc.Live="";}
+                        doc.History.Add(correction.Message());
+                        doc.AcceptCorrection();correction=null;
+                    }
+                    // A rejected or unacknowledged message remains pending for EndInput to recover.
+                }
+                else if(sending!=null&&item.Str("id")==requestId&&item["method"]==null)
                 {
                     if(item["error"]!=null||item["result"]==null)Retry(doc,sending);
                     else

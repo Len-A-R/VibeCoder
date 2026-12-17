@@ -183,6 +183,15 @@ try
             id=(await transient.Call(new("send",Text:"hello",Edit:true,Images:[image],ChatGroup:group))).Id;
         state=await Until(control,s=>s.Chats.Any(c=>c.Prompt!=null));
         var pending=state.Chats.Single().Prompt!;
+        var queued=new Request("input",Id:id,Text:"queued",Input:new("enqueue"));
+        Check((await observer.Call(queued)).Error!=""&&(await observer.Call(new("chat",Id:id))).Inputs==null,"observer cannot inspect or edit queue");
+        var firstInput=(await control.Call(queued)).Inputs!.Items.Single();
+        var secondInput=(await control.Call(queued with {Text="next",Images=[image]})).Inputs!.Items.Last();
+        var moveInput=queued with {Input=new("up",secondInput.Id)};
+        Check((await control.Call(moveInput)).Inputs!.Items.First().Images==1&&
+            (await host.Call(new("chat",Id:id))).Inputs!.Items.Last().Id==firstInput.Id,"remote reorder including image");
+        foreach(var queuedItem in new[]{firstInput,secondInput})await control.Call(queued with {Input=new("remove",queuedItem.Id)});
+        Check((await control.Call(moveInput)).Error!=""&&(await host.Call(new("chat",Id:id))).Inputs!.Items.Length==0,"reject stale queue item");
         var attached=(await observer.Call(new("chat",Id:id))).Messages!.First().Files!.Single();
         Check(attached.Format=="png"&&(await observer.Call(new("material",Id:id,Text:attached.Key))).Data!.SequenceEqual(image),
             "image round trip via shared chat");

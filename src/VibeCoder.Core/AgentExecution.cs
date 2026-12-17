@@ -17,9 +17,10 @@ internal static class AgentExecution
     };
 
     internal static async Task Run(PageState d,Preferences prefs,AgentHooks hooks,
-        CancellationToken lifetime,IAgent? testAgent=null,string? surveyReply=null)
+        CancellationToken lifetime,IAgent? testAgent=null,string? surveyReply=null,bool resumeQueue=false)
     {
-        if(d.Busy||surveyReply==null&&string.IsNullOrWhiteSpace(d.Draft)&&d.Attachment==null)return;
+        if(d.Busy||lifetime.IsCancellationRequested||!resumeQueue&&surveyReply==null&&string.IsNullOrWhiteSpace(d.Draft)&&d.Attachment==null)return;
+        if(resumeQueue&&(d.FollowUps==null||d.PendingSurvey!=null))return;
         if(d.MainChat is {} parent)
         {
             if(parent.ReadOnlyHistory){hooks.Notify("История открыта только для чтения.");return;}
@@ -31,19 +32,38 @@ internal static class AgentExecution
         {
             hooks.Notify("Для прямого API требуется ключ.");hooks.MissingKey();return;
         }
+        var current=resumeQueue?d.TakeInput():null;
+        if(resumeQueue&&current==null)return;
+        do
+        {
+            var result=await RunTurn(d,prefs,hooks,lifetime,testAgent,surveyReply,current);
+            if(lifetime.IsCancellationRequested)return;
+            surveyReply=null;
+            current=result.Restart??(result.Continue?d.TakeInput():null);
+        }while(current!=null);
+        d.Busy=false;d.Activity="";hooks.Persist();
+        if(d.Status=="Ответ готов")hooks.Finished(false);
+        hooks.Notify(d.Agent+"  ·  "+d.Status+"  ·  "+d.Title);
+    }
+
+    static async Task<(bool Continue,ChatInput? Restart)> RunTurn(PageState d,Preferences prefs,AgentHooks hooks,
+        CancellationToken lifetime,IAgent? testAgent,string? surveyReply,ChatInput? queued)
+    {
         var answering=surveyReply!=null?d.PendingSurvey:null;
-        var prompt=surveyReply??d.Draft.Trim();
+        var prompt=queued?.Text??surveyReply??d.Draft.Trim();
         var context=d.MainChat!=null?SideContext.Capture(d):null;
         var input=context!=null&&!d.Direct?context.WithPrompt(prompt):prompt;
-        if(d.Title=="Новый диалог")d.Title=prompt==""?d.Attachment!.Name:prompt.ReplaceLineEndings(" ").Short(64);
-        var images=surveyReply==null?d.DraftImages:[];
-        if(surveyReply==null){d.Draft="";d.SetImages([]);}
+        var images=queued?.Images??(surveyReply==null?d.DraftImages:[]);
+        if(d.Title=="Новый диалог")d.Title=prompt==""?images.FirstOrDefault()?.Name??"Диалог":prompt.ReplaceLineEndings(" ").Short(64);
+        if(surveyReply==null&&queued==null){d.Draft="";d.SetImages([]);}
         if(answering!=null)AsyncQuestions.Remove(d,answering);
-        d.Live="";d.Busy=true;d.Activity="Подключение…";d.Status="Работает";
+        using var cancel=CancellationTokenSource.CreateLinkedTokenSource(lifetime);d.Stop=cancel;
+        d.BeginInput();d.Live="";d.Busy=true;d.Activity="Подключение…";d.Status="Работает";
         var entry=new Entry("Вы",prompt,DateTime.Now,File:images.FirstOrDefault()){ExtraImages=images.Length>1?images[1..]:null};
         d.History.Add(entry);d.Refresh();hooks.Persist();
-        using var cancel=CancellationTokenSource.CreateLinkedTokenSource(lifetime);d.Stop=cancel;
         bool offered=false;
+        bool advance=false;
+        ChatInput? restart=null;
         try
         {
             var handler=testAgent??Create(d);
@@ -60,27 +80,41 @@ internal static class AgentExecution
             if(d.PendingSurvey!=null||d.Live.TrimEnd().EndsWith('?'))turn.PendingQuestion=true;
             d.Status=turn.PendingQuestion?"Нужен ответ":"Ответ готов";
             if(!turn.PendingQuestion&&d.Live==""&&d.History.LastOrDefault()?.File==null)d.Add("Система","Завершено без текстового ответа.");
-            if(!lifetime.IsCancellationRequested&&!(offered&&d.PendingSurvey!=null))hooks.Finished(turn.PendingQuestion);
+            advance=!turn.PendingQuestion;
+            if(turn.PendingQuestion&&!lifetime.IsCancellationRequested&&!(offered&&d.PendingSurvey!=null))hooks.Finished(true);
         }
         catch(Exception ex)
         {
-            if(lifetime.IsCancellationRequested)return;
+            if(lifetime.IsCancellationRequested)return (false,null);
             d.Status=cancel.IsCancellationRequested?"Остановлен":"Ошибка";
-            if(d.Direct&&d.Live==""&&d.History.LastOrDefault() is {Role:"Вы"} failed)
+            bool correcting=!d.NativeSteering&&d.Steering?.Task.IsCompletedSuccessfully==true;
+            if(!correcting&&d.Direct&&d.Live==""&&d.History.LastOrDefault() is {Role:"Вы"} failed)
                 d.History[^1]=failed with {ExcludeFromApi=true};
             if(d.Live!=""){d.Add(d.Agent,d.Live);d.Live="";}
-            d.Add("Система",cancel.IsCancellationRequested?"Выполнение остановлено.":ex.Message.Short(1800));
+            d.Add("Система",correcting?"Ответ прерван для уточнения задачи.":cancel.IsCancellationRequested?"Выполнение остановлено.":ex.Message.Short(1800));
             if(answering!=null&&!cancel.IsCancellationRequested)d.PendingSurveys=[answering,..d.PendingSurveys??[]];
+            else if(queued!=null&&!cancel.IsCancellationRequested)d.PutBack(queued);
             else if(surveyReply==null&&!cancel.IsCancellationRequested&&d.Draft==""&&d.Attachment==null){d.Draft=prompt;d.SetImages(images);}
         }
         finally
         {
+            var unconfirmed=d.EndInput();
             if(!lifetime.IsCancellationRequested)
             {
                 if(d.Live!="")d.Add(d.Agent,d.Live);
-                d.Live="";d.Busy=false;d.Activity="";d.Stop=null;hooks.Persist();
-                hooks.Notify(d.Agent+"  ·  "+d.Status+"  ·  "+d.Title);
+                if(unconfirmed!=null)
+                {
+                    if(!d.NativeSteering&&d.PendingSurvey==null)
+                        restart=!d.Direct&&d.Session==""?unconfirmed with {Text=prompt+"\n\nУточнение: "+unconfirmed.Text}:unconfirmed;
+                    else
+                    {
+                        d.PutBack(unconfirmed);advance=false;
+                        d.Add("Система","Получение уточнения не подтверждено. Оно сохранено в начале очереди. Проверьте его перед запуском.");
+                    }
+                }
+                d.Live="";d.Stop=null;
             }
         }
+        return (advance,restart);
     }
 }

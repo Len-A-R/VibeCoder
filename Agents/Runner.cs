@@ -38,7 +38,7 @@ public partial class MainWindow
         if(!stopping&&!d.Busy&&!d.Direct&&d.Session=="")d.Session=probe.Session;
         return models;
     }
-    internal Task Send(PageState d,IAgent? testAgent=null,string? surveyReply=null)
+    internal Task Send(PageState d,IAgent? testAgent=null,string? surveyReply=null,bool resumeQueue=false)
     {
         var hooks=new AgentHooks(
             question=>session.For(d).AwaitUser(d,()=>
@@ -60,6 +60,6 @@ public partial class MainWindow
             question=>session.For(d).Signal(question?SignalEvent.Question:SignalEvent.Finished,d),
             message=>session.For(d).Info(message),
             ()=>session.For(d).ShowSettings(apiAgent:d.Agent));
-        return AgentExecution.Run(d,Pref,hooks,session.AgentsLifetime.Token,testAgent,surveyReply);
+        return AgentExecution.Run(d,Pref,hooks,session.AgentsLifetime.Token,testAgent,surveyReply,resumeQueue);
     }
 }

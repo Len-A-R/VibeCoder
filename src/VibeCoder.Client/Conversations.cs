@@ -159,9 +159,11 @@ public sealed partial class WorkspaceView
             ToolTip.SetTip(submit,"Отправить");
             box.KeyDown+=(_,e)=>{
                 if(!compact&&e.Key==Key.Enter&&e.KeyModifiers==KeyModifiers.None)
-                {e.Handled=true;if(!wasBusy)_=Run(Send);}
+                {e.Handled=true;if(wasBusy)_=Run(()=>EditInput("enqueue"));else _=Run(Send);}
             };
-            compose.Child=Attach(pictures,box,status,submit);
+            inputPanel=new StackPanel{Spacing=3,IsVisible=false};
+            displayedInputs=null;
+            compose.Child=Stack(inputPanel,Attach(pictures,box,status,submit));
         }
         var chatLayout=Rows("Auto,Auto,*,Auto,Auto",ChatHeading(active),new Border{Height=1,Background=Divider},scroll,approval,compose);
         chatLayout.RowSpacing=compact?5:10;detail.Child=chatLayout;
@@ -197,7 +199,8 @@ public sealed partial class WorkspaceView
         }
         if(activity!=null)activity.Text=current.Prompt!=null?"Ожидание ответа":current.Busy?
             (reply.Live!=""&&current.Activity=="Подключение…"?"Получаю ответ…":current.Activity):current.Status==""?current.Agent:current.Agent+" · "+current.Status;
-        if(message!=null)message.IsEnabled=!current.Busy;
+        if(message!=null)message.IsEnabled=!current.Busy||reply.Inputs!=null;
+        ShowInputs(current,reply.Inputs);
         if(promptId==(current.Prompt?.Id??""))return;
         promptId=current.Prompt?.Id??"";
         approval.Child=null;

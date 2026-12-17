@@ -66,7 +66,8 @@ public sealed class WorkspaceServer : IAsyncDisposable
                 if(request==null||request.Id==null||request.Text==null||request.Title==null||
                     request.Answers?.Any(p=>p.Value==null||p.Value.Any(x=>x==null))==true)return Results.BadRequest();
                 request=request with {Device=claim};
-                if(request.Images!=null&&(request.Action!="send"||request.Images.Length>4||request.Images.Any(x=>x==null)))return Results.BadRequest();
+                bool acceptsImages=request.Action=="send"||request.Action=="input"&&request.Input?.Action is "enqueue" or "steer";
+                if(request.Images!=null&&(!acceptsImages||request.Images.Length>4||request.Images.Any(x=>x==null)))return Results.BadRequest();
                 if(request.Action=="watch"&&request.Version!="")
                 {
                     if(!subscriptions.Wait(0))return Results.StatusCode(429);

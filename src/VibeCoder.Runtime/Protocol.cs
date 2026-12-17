@@ -3,12 +3,27 @@ namespace VibeCoder.Runtime;
 // Only these projections go over the wire. The database, process settings, CLI IDs and keys stay on the host.
 public sealed record Request(string Action,string Id="",string Text="",string Title="",string Agent="Codex",
     string Model="",string Effort="",bool Direct=false,bool Edit=false,string Version="",string QuestionId="",
-    bool Accept=false,Dictionary<string,string[]>? Answers=null,GitAction? Git=null,byte[][]? Images=null,string ProjectId="",DeviceClaim? Device=null,ChatEdit? Catalog=null,string ChatGroup="",string Ticket="")
+    bool Accept=false,Dictionary<string,string[]>? Answers=null,GitAction? Git=null,byte[][]? Images=null,string ProjectId="",DeviceClaim? Device=null,ChatEdit? Catalog=null,string ChatGroup="",string Ticket="",InputEdit? Input=null)
 {
     [System.Text.Json.Serialization.JsonIgnore] public DeviceRights? Rights {get;init;}
 }
 
 public sealed record Material(string Key,string Name,string Format);
+public sealed record InputEdit(string Action,string Id="");
+public sealed record PendingInput(string Id,string Text,int Images);
+public sealed record InputList(PendingInput[] Items,bool Sending)
+{
+    public const string ContinueWarning=PageState.ContinueWarning;
+    public static InputList From(PageState doc)=>new((doc.FollowUps??[]).Select(i=>
+        new PendingInput(i.Id,i.Text,i.Images.Length)).ToArray(),doc.Steering?.Task.IsCompletedSuccessfully==true);
+    public static Reply Edit(PageState doc,Request request)
+    {
+        if(request.Input is not {} action||doc.ReadOnlyHistory)return new(Error:"Действие недоступно.");
+        if(Materials.Import(request.Images) is not {} files)return new(Error:"До четырёх изображений PNG, JPEG, GIF, WebP общим размером до 8 МБ.");
+        var error=doc.EditInputs(action.Action,action.Id,request.Text,files,request.Accept);
+        return new(doc.Id,Error:error,Inputs:From(doc));
+    }
+}
 public sealed record Message(string Role,string Text,DateTime At,Material[]? Files=null);
 public sealed record Question(string Key,string Title,string[] Options,bool Multiple,bool Secret,string Header="",string[]? Hints=null)
 {
@@ -42,7 +57,7 @@ public sealed record ConversationHit(string Chat,string Text,DateTime At);
 public sealed record ProjectChoice(string Id,string Name);
 public sealed record Reply(string Id="",string Error="",Snapshot? State=null,Message[]? Messages=null,string Live="",
     string Branch="",Change[]? Changes=null,Revision[]? Revisions=null,Issue[]? Issues=null,string Diff="",ModelInfo[]? Models=null,
-    AgentEvent[]? Events=null,RepoInfo? Repo=null,ConflictView? Conflict=null,byte[]? Data=null,ProjectChoice[]? Projects=null,string ProjectId="",bool Revoked=false,ProjectEntry[]? Entries=null,ConversationHit[]? Hits=null);
+    AgentEvent[]? Events=null,RepoInfo? Repo=null,ConflictView? Conflict=null,byte[]? Data=null,ProjectChoice[]? Projects=null,string ProjectId="",bool Revoked=false,ProjectEntry[]? Entries=null,ConversationHit[]? Hits=null,InputList? Inputs=null);
 
 public interface IProjectEndpoint
 {

@@ -46,7 +46,7 @@ internal sealed partial class ChatPane : Grid
     {
         host=window;d=page;Background=Paint("Paper");
         var top=new WrapPanel{Margin=new Thickness(14,11,14,10)};
-        var logo=Logo(d.Agent,24);logo.Margin=new Thickness(3,0,8,0);top.Children.Add(logo);
+        var logo=ChatActivityRing.Wrap(Logo(d.Agent,18),d,24);logo.Margin=new Thickness(3,0,8,0);top.Children.Add(logo);
         var name=Text(d.Agent,16,"Ink",true);name.Margin=new Thickness(0,0,14,0);top.Children.Add(name);
         profile.ItemsSource=new[]{"Локальный агент",(d.Agent=="Codex"?"OpenAI":d.Agent=="Claude"?"Anthropic":"Moonshot")+" API · по ключу"};
         profile.SelectedIndex=d.Direct?1:0;profile.SelectionChanged+=ProfileChanged;top.Children.Add(profile);
@@ -87,10 +87,11 @@ internal sealed partial class ChatPane : Grid
         draft.FontSize=15;draft.ToolTip="Enter — отправить, Shift+Enter — новая строка";
         Bind(draft,TextBox.TextProperty,d,"Draft",true);
         draft.PreviewKeyDown+=async (_,e)=>{
-            if(e.Key==Key.Enter&&Keyboard.Modifiers==ModifierKeys.None){e.Handled=true;if(!d.Busy)await Submit();}
+            if(e.Key==Key.Enter&&Keyboard.Modifiers==ModifierKeys.None){e.Handled=true;if(d.Busy)SendFollowUp(false);else await Submit();}
         };
         editor=new MarkdownEditor(draft,true);
         composer.Children.Add(editor);
+        SetupFollowUps(composer);
         var controls=new WrapPanel();
         controls.Children.Add(editor.FormatButton);
         var insert=MenuButton("＋",InsertMenu,iconOnly:true);insert.ToolTip="Вставить файл, заметку, задачу или инструкции";
@@ -154,7 +155,7 @@ internal sealed partial class ChatPane : Grid
         d.History.CollectionChanged-=Append;d.History.CollectionChanged+=Append;
         Questions.Rebuild();
         if(selected>=0)fromEnd=Math.Max(0,d.History.Count-selected-PageSize);
-        Render();State();
+        Render();State();UpdateFollowUps();
         if(d.MainChat==null)
         {
             UpdateSide(false);
@@ -231,6 +232,7 @@ internal sealed partial class ChatPane : Grid
         if(MaterialsPopup.IsOpen&&e.PropertyName is "Attachment" or "ExtraAttachments")ReloadMaterials();
         if(e.PropertyName==nameof(PageState.SideOpen)&&d.MainChat==null)UpdateSide(true);
         if(e.PropertyName==nameof(PageState.ActiveSide)&&d.MainChat==null&&d.SideOpen)Workspace?.RestoreSelection();
+        if(e.PropertyName is "FollowUps" or "Busy" or "Waiting" or "ActiveSurvey" or "PendingSurveys")UpdateFollowUps();
         if(e.PropertyName is "Busy" or "Activity" or "Usage" or "Status" or "Waiting" or "ActiveSurvey" or "PendingSurveys" or "Attachment" or "ExtraAttachments")State();
         if(e.PropertyName is "Access" or "Direct")access.Update(loading);
         if(e.PropertyName is "Busy" or "PendingSurveys")Render(fromEnd>0?scroll.VerticalOffset:null);

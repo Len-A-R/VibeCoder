@@ -98,7 +98,20 @@ public partial class MainWindow
                     return new(State:new Snapshot(Path.GetFileName(folder),version,tools,conversations,notes,
                         edit,window.Pref.Jira!="",false,observer,rights.Git,rights.Files,window.Catalog.DescribeProject(folder,pages,observer,window.Pref.Jira)));
                 case "chat" when doc!=null:
-                    return new(doc.Id,Messages:Materials.Messages(doc.History.TakeLast(200).ToArray(),folder),Live:doc.Live);
+                    return new(doc.Id,Messages:Materials.Messages(doc.History.TakeLast(200).ToArray(),folder),Live:doc.Live,
+                        Inputs:observer||!Permitted(doc)?null:InputList.From(doc));
+                case "input" when doc!=null&&Permitted(doc):
+                    if(request.Input?.Action=="resume")
+                    {
+                        if(doc.Busy||doc.PendingSurvey!=null||doc.ReadOnlyHistory||doc.FollowUps==null||
+                            doc.Access!=AgentAccess.ReadOnly&&chats.Any(c=>c.Busy&&c.Access!=AgentAccess.ReadOnly))
+                            return new(Error:"Очередь сейчас недоступна.");
+                        _=window.Send(doc,resumeQueue:true);
+                        return new(doc.Id);
+                    }
+                    var input=InputList.Edit(doc,request);
+                    if(input.Error=="")window.Flush();
+                    return input;
                 case "material" when doc!=null:
                     var entries=doc.History.TakeLast(200).ToArray();
                     return await Task.Run(()=>Materials.Read(entries,folder,request.Text),cancel);

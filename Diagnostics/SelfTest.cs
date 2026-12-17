@@ -134,6 +134,7 @@ internal static partial class SelfTest
             return;
         }
         if(Environment.GetCommandLineArgs().Contains("--chat-folders-only")){await ChatFolderChecks(w);return;}
+        if(Environment.GetCommandLineArgs().Contains("--queue-only")){await QueueChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--frames-only")){await FrameChecks(w);return;}
         if(Environment.GetCommandLineArgs().Contains("--devices-only")){await DeviceChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--signals-only")){await SignalChecks(w);return;}
