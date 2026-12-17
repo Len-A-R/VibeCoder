@@ -21,6 +21,7 @@ internal sealed partial class AnswerMapPane
     StackPanel? palette;
     Border? zoomStrip;
     Button? connectTool,groupTool,styleTool,doneTool,addTool,moreTool;
+    Button viewButton=null!;
     TextBlock? topicCount;
 
     // Draw the same stroke icons at native resolution in WPF and Avalonia.
@@ -97,7 +98,7 @@ internal sealed partial class AnswerMapPane
         }
         utilities.Children.Add(IconButton("M2 10A8 8 0 1 0 18 10A8 8 0 1 0 2 10 M16 16L22 22","Найти на карте · Ctrl+F",Find));
         utilities.Children.Add(IconButton("M3 15V20H21V15 M12 2V15M7 10L12 15L17 10","Экспортировать карту",ExportMenu));
-        utilities.Children.Add(IconButton("M4 3H20Q22 3 22 5V19Q22 21 20 21H4Q2 21 2 19V5Q2 3 4 3Z M14 3V21M17 7H19M17 11H19",
+        utilities.Children.Add(viewButton=IconButton("M4 3H20Q22 3 22 5V19Q22 21 20 21H4Q2 21 2 19V5Q2 3 4 3Z M14 3V21M17 7H19M17 11H19",
             "Раскладка и мини-карта",ShowView));
         top.Children.Add(header);Children.Add(top);
         topicCount=Label("","Muted");

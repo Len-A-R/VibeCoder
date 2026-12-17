@@ -82,8 +82,11 @@ internal static partial class SelfTest
         await Click("Закрыть поиск");
         Check(scene.State.Folded.Contains(fix)&&scene.Selected==fix,"search preserves folded branches");
         await scene.Edit(new("fold",fix));scene.Select(manual);
+        bool PanelOpen()=>Descendants<Button>(board).Any(b=>AutomationProperties.GetName(b)=="Скрыть панель карты");
+        Check(!PanelOpen(),"selection, search and editing never open the side panel");
         var newModes=AnswerMapPane.Structures.Take(6).ToArray();
         await Click("Раскладка и мини-карта");
+        Check(PanelOpen(),"sidebar opens on explicit toolbar click");
         foreach(var mode in newModes)
         {
             await Click(mode.Title);await Layout();
@@ -142,7 +145,12 @@ internal static partial class SelfTest
         inline.Text="Проверить выгрузку";inline.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));await Layout();
         Check(scene.Current.Title=="Проверить выгрузку","edit title directly on map");
         await scene.Undo();await Layout();await scene.Undo();await Layout();await scene.Undo();await Layout();
-        await Click("Раскладка и мини-карта");await Click("Мини-карта");
+        await Click("Виды карты");await Click("Интеллект-карта");await Layout();
+        await Click("Раскладка и мини-карта");
+        Check(!PanelOpen(),"second toolbar click closes the sidebar");
+        scene.Frame();await Layout();await Capture(w,"map-workspace");
+        await scene.Undo();await Layout();
+        await Click("Переключить мини-карту");
         scene.Frame();await Layout();await Capture(w,"map-editor");
         Check(scene.Overview,"show overview navigator");
         foreach(var format in AnswerMapScene.Formats)
@@ -165,6 +173,8 @@ internal static partial class SelfTest
         Check(w.Restore("board-test"),"restore saved project map layout");await Layout();
         Check(w.Dock.ActiveContent is BoardPanel {Info.Count:5},"restore project map tab");
         Check(((BoardPanel)w.Dock.ActiveContent).Pane!.Scene.Map.Nodes[manual].Title=="Проверить повтор","restore custom nodes after closing layout");
+        Check(!Descendants<Button>((BoardPanel)w.Dock.ActiveContent).Any(b=>AutomationProperties.GetName(b)=="Скрыть панель карты"),
+            "restored tab starts without side panel");
         if(File.Exists(Path.Combine(Out,"Server","VibeCoder.Server.exe")))
         {
             using var relay=w.link=new MainWindow.DeviceLink(w,"127.0.0.1",true,true,0,files:true);

@@ -32,10 +32,12 @@ internal sealed partial class AnswerMapPane
     {
         if(inspector==null)return;
         Children.Remove(inspector);inspector=null;inspectorKey=null;
+        viewButton.Background=Brushes.Transparent;
     }
     void ShowView()
     {
         if(Blocked)return;
+        if(inspector!=null){HideView();CanvasView.Focus();return;}
 #if WINDOWS
         bool dock=ActualWidth>=800;
 #else
@@ -55,7 +57,7 @@ internal sealed partial class AnswerMapPane
                 Background=color("Paper"),Padding=new Thickness(9,8,7,5)};
             SetRowSpan(inspector,3);SetColumn(inspector,1);Children.Add(inspector);
         }
-        UpdateInspector(true);
+        viewButton.Background=color("Tint");UpdateInspector(true);
     }
 
     void UpdateInspector(bool force=false)
