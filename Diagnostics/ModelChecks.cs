@@ -8,13 +8,36 @@ internal static partial class SelfTest
     static async Task ModelChecks(MainWindow w,CancellationToken cancel)
     {
         string[] versions=["0.99.0","0.179.0-alpha.1","0.170.0","0.177.4",""];
-        Check(CodexInstall.Select(versions,x=>x)=="0.179.0-alpha.1","newer Desktop CLI takes precedence over an outdated stable catalog");
-        Check(CodexInstall.Select(["0.178.0-alpha.5","0.178.0-alpha.10"],x=>x)=="0.178.0-alpha.10","compare Desktop update numbers numerically");
-        Check(CodexInstall.Select(["0.178.0-alpha.10","0.178.0"],x=>x)=="0.178.0","prefer stable for the same version");
-        Check(CodexInstall.Select(["bundled","other"],_=>"")=="bundled","CLI fallback when version unavailable");
+        Check(AgentInstall.Select(versions,x=>x)=="0.179.0-alpha.1","newer Desktop CLI takes precedence over an outdated stable catalog");
+        Check(AgentInstall.Select(["0.178.0-alpha.5","0.178.0-alpha.10"],x=>x)=="0.178.0-alpha.10","compare Desktop update numbers numerically");
+        Check(AgentInstall.Select(["0.178.0-alpha.10","0.178.0"],x=>x)=="0.178.0","prefer stable for the same version");
+        Check(AgentInstall.Select(["bundled","other"],_=>"")=="bundled","CLI fallback when version unavailable");
         var custom=new Preferences();
-        custom.Paths["Codex"]=Path.Combine(App.DataDir,"custom","codex.exe");
-        Check(AgentProcess.Resolve("Codex",custom)==custom.Paths["Codex"],"manual Codex path takes priority");
+        foreach(var agent in MainWindow.Agents)
+        {
+            custom.Paths[agent]=Path.Combine(App.DataDir,"custom",agent+".exe");
+            Check(AgentProcess.Resolve(agent,custom)==custom.Paths[agent],"manual "+agent+" path takes priority");
+        }
+        var installs=Path.Combine(App.DataDir,"installed");
+        foreach(var agent in new[]{"Claude","Kimi"})
+        {
+            string FileFor(string version)=>agent=="Claude"
+                ?Path.Combine(installs,@".vscode\extensions","anthropic.claude-code-"+version+"-win32-x64",@"resources\native-binary\claude.exe")
+                :Path.Combine(installs,@"VibeCoder\Tools\Kimi",version,@"package\dist\main.mjs");
+            string Install(string version)
+            {
+                string path=FileFor(version);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path,"");return path;
+            }
+            var old=Install("2.9.9");
+            Check(AgentInstall.FindWindows(agent,installs,installs,null)==old,agent+" detects the installed CLI");
+            var newer=Install("2.10.1");
+            File.SetLastWriteTimeUtc(newer,DateTime.UtcNow.AddDays(-1));
+            Directory.CreateDirectory(Path.GetDirectoryName(FileFor("2.99.0"))!);
+            Install("not-a-release");
+            Check(AgentInstall.FindWindows(agent,installs,installs,null)==newer,agent+" discovers a complete newer CLI without restarting");
+        }
         int calls=0;
         var models=await Codex.ReadModels(cursor=>{
             calls++;

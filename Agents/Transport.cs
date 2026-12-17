@@ -31,22 +31,11 @@ public sealed class AgentProcess : IDisposable
         if(prefs.Paths.TryGetValue(agent,out var file)&&!string.IsNullOrWhiteSpace(file))return file;
         string? found;
         bool windows=OperatingSystem.IsWindows();
-        if(windows&&agent=="Codex"&&CodexInstall.Find(Local) is {} codex)return codex;
+        if(windows&&agent=="Codex"&&AgentInstall.FindCodex(Local) is {} codex)return codex;
         var dirs=(Environment.GetEnvironmentVariable("PATH")??"").Split(Path.PathSeparator)
             .Prepend(Path.Combine(Home,".local","bin")).Where(Path.IsPathFullyQualified);
         found=dirs.Select(x=>Path.Combine(x,agent.ToLowerInvariant()+(windows?".exe":""))).FirstOrDefault(File.Exists);
-        if(found!=null)return found;
-        if(!windows)return "";
-        if(agent=="Claude")
-        {
-            var ext=Path.Combine(Home,@".vscode\extensions");
-            if(Directory.Exists(ext))
-                return Directory.GetDirectories(ext,"anthropic.claude-code-*-win32-x64")
-                    .Select(x=>Path.Combine(x,@"resources\native-binary\claude.exe")).Where(File.Exists)
-                    .OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault()??"";
-        }
-        if(agent=="Kimi" && File.Exists(found=Path.Combine(Local,@"VibeCoder\Tools\Kimi\2.10.0\package\dist\main.mjs")))return found;
-        return "";
+        return windows?AgentInstall.FindWindows(agent,Home,Local,found):found??"";
     }
     public AgentProcess(string agent,Preferences prefs,string cwd,CancellationToken cancel,params string[] args)
     {
