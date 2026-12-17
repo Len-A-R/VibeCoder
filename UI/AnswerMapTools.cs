@@ -23,13 +23,13 @@ internal sealed partial class AnswerMapPane
         Analyze=analyze;
         if(sources!=null&&open!=null)
         {
-            var choose=Tool("Ответы · "+Scene.Map.Sources.Length,"Выбрать ответы для общей карты",()=>{
+            var choose=IconButton("M3 3H21V15H10L5 20V15H3Z M7 7H17M7 11H14","Выбрать ответы для общей карты",()=>{
                 if(!Blocked)PickAnswers(sources(),open);
             });
-            bar.Children.Insert(5,choose);
+            bar.Children.Add(choose);
         }
         if(Scene.Writable&&Analyze!=null)
-            bar.Children.Insert(sources==null?5:6,Tool("Найти связи","Предложить связи с помощью ИИ",()=>{
+            bar.Children.Add(IconButton("M10 3Q10 10 2 12Q10 13 10 21Q11 13 19 12Q11 10 10 3Z M19 2V8M16 5H22","Предложить связи с помощью ИИ",()=>{
                 if(!Blocked)Confirm(engine());
             },true));
 #if WINDOWS
@@ -41,7 +41,7 @@ internal sealed partial class AnswerMapPane
 
     internal void SaveToBoard(Action start)
     {
-        if(Scene.Writable)bar.Children.Add(Tool("В карты","Сохранить в карты проекта",start));
+        if(Scene.Writable)bar.Children.Add(IconButton("M6 3H18V21L12 16L6 21Z","Сохранить в карты проекта",start));
     }
 
     void PickAnswers(MapSource[] options,Action<MapSource[]> open)

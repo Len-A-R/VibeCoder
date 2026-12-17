@@ -46,13 +46,10 @@ internal sealed partial class AnswerMapPane:Grid
         RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
         RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
         Background=color("Paper");ClipToBounds=true;
-        bar.Children.Add(Tool("−","Уменьшить",()=>Scene.Zoom(1/1.2)));
-        bar.Children.Add(zoom=Tool("100%","Масштаб 100%",()=>Scene.Zoom(1/Scene.Scale)));
-        bar.Children.Add(Tool("+","Увеличить",()=>Scene.Zoom(1.2)));
-        bar.Children.Add(Tool("Вписать","Показать всю карту",()=>Scene.Frame()));
-        bar.Children.Add(links=Tool("Связи","Скрыть или показать связи",()=>_=Scene.Edit(new("toggle"))));
-        if(expand!=null)bar.Children.Add(Tool("⤢","Развернуть карту",expand));
-        if(close!=null)bar.Children.Add(Tool("×","Закрыть карту",close));
+        zoom=Tool("100%","Масштаб 100%",()=>Scene.Zoom(1/Scene.Scale));
+        bar.Children.Add(links=IconButton("M9 6L11 4A6 6 0 0 1 20 12L17 15 M15 18L13 20A6 6 0 0 1 4 12L7 9 M8 16L16 8","Скрыть или показать связи",()=>_=Scene.Edit(new("toggle"))));
+        if(expand!=null)utilities.Children.Add(IconButton("M3 14V21H10 M14 3H21V10 M3 21L21 3","Развернуть карту",expand));
+        if(close!=null)utilities.Children.Add(IconButton("M3 3L21 21M3 21L21 3","Закрыть карту",close,false,13));
         CanvasView=new(scene,dark);
         InstallEditor();
         AutomationProperties.SetName(CanvasView,"Карта ответа. Ctrl-клик, Shift и стрелки выделяют узлы. Tab добавляет потомка, Enter — соседа, Ctrl+Enter открывает источник.");
@@ -61,7 +58,7 @@ internal sealed partial class AnswerMapPane:Grid
         footer.Margin=new Thickness(10,6,10,7);
         var details=new ScrollViewer{Content=footer,MaxHeight=205,
             VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
-        SetRow(details,2);Children.Add(details);
+        bottom.Children.Insert(0,details);SetRow(bottom,2);Children.Add(bottom);
         scene.Jump+=n=>{if(n.SourceIndex>=0&&!reviewing)jump(n);};
         scene.LinkRequested+=NameLink;
         scene.Changed+=Refresh;
@@ -114,7 +111,7 @@ internal sealed partial class AnswerMapPane:Grid
     internal void Refresh()
     {
         zoom.Content=Scene.Scale<.01?"<1%":Math.Round(Scene.Scale*100)+"%";
-        links.Content="Связи · "+Scene.State.Links.Count;
+        ToolbarState();
         links.Foreground=color(Scene.State.HideLinks?"Muted":"Brand");
         links.Background=Scene.State.HideLinks?Brushes.Transparent:color("Tint");
         if(undoButton!=null)undoButton.IsEnabled=Scene.CanUndo&&!reviewing&&!naming;
@@ -127,7 +124,6 @@ internal sealed partial class AnswerMapPane:Grid
         {
             selectButton.Background=Scene.SelectionMode?color("Tint"):Brushes.Transparent;
             selectButton.Foreground=color(Scene.SelectionMode?"Brand":"Ink");
-            selectButton.Content=Scene.SelectionMode?"Готово":"Выделить";
         }
         if(detailState==key)return;
         detailState=key;
@@ -138,7 +134,7 @@ internal sealed partial class AnswerMapPane:Grid
         if(n.SourceIndex>=0)actions.Children.Add(Tool(project?"К источнику ↗":"К ответу ↗",project?"Открыть источник":"Показать в ответе",Scene.ShowSource,true));
         if(Scene.Writable&&!Scene.Linking)
         {
-            actions.Children.Add(Tool("+ Узел","Добавить дочерний узел",()=>NodeEditor(true),true));
+            actions.Children.Add(Tool("+ Узел","Новый узел с оформлением",()=>NodeEditor(true),true));
             actions.Children.Add(Tool("Изменить","Изменить узел",()=>NodeEditor(false)));
             if(n.Id!=0)actions.Children.Add(Tool("Удалить","Убрать ветку с карты",RemoveSelection));
             if(Scene.State.Excluded.Count>0)actions.Children.Add(Tool("Вернуть ветки","Вернуть исключённые ветки источников",()=>_=Scene.Edit(new("include"))));

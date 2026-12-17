@@ -152,18 +152,9 @@ internal sealed class BoardPanel:Grid
         Pane=new AnswerMapPane(scene,dark,color,n=>excerpt(map.Excerpt(n)),Jump,null,project:true);
         if(current.Engine is {} engine&&writable)
             Pane.Configure(null,null,()=>engine,(provider,cancel)=>MapJobs.RequestSuggestions(service,current.AgentChat,map,provider,cancel,current));
-        var heading=new WrapPanel();
-        heading.Children.Add(Label(current.Info.Title,"Ink",true));
-        heading.Children.Add(ActionButton($"Источники · {current.Parts.Length}",ShowParts));
-        if(writable)
-        {
-            heading.Children.Add(ActionButton("+ Добавить",()=>_=Run(()=>ChooseSources()),true,"Добавить источники"));
-            heading.Children.Add(ActionButton(current.Info.Pinned?"Открепить":"Закрепить",
-                ()=>_=Run(()=>Change("board-pin",accept:!current.Info.Pinned)),current.Info.Pinned));
-        }
-        heading.Children.Add(ActionButton("↻",Reload,false,"Обновить карту"));
-        if(writable)heading.Children.Add(ActionButton("•••",()=>Settings(),false,"Управление картой"));
-        content.Child=Frame(heading,Pane);
+        Pane.ProjectTools(current.Parts.Length,current.Info.Pinned,ShowParts,()=>_=Run(()=>ChooseSources()),
+            ()=>_=Run(()=>Change("board-pin",accept:!current.Info.Pinned)),Reload,Settings);
+        content.Child=Pane;
     }
 
     void Settings()

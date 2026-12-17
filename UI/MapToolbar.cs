@@ -1,0 +1,167 @@
+#if WINDOWS
+using Shapes=System.Windows.Shapes;
+using System.Windows.Media.Effects;
+#else
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Shapes=Avalonia.Controls.Shapes;
+#endif
+
+namespace VibeCoder;
+
+internal sealed partial class AnswerMapPane
+{
+    readonly WrapPanel utilities=new(){HorizontalAlignment=HorizontalAlignment.Right};
+    readonly StackPanel primary=new(){Orientation=Orientation.Horizontal};
+    readonly Grid header=new();
+    readonly Grid bottom=new();
+    readonly StackPanel zoomTools=new(){Orientation=Orientation.Horizontal};
+    Border? palette,zoomStrip;
+    Button? connectTool,groupTool,styleTool,doneTool,addTool;
+    TextBlock? topicCount;
+
+    // Draw the same stroke icons at native resolution in WPF and Avalonia.
+    internal Button IconButton(string path,string hint,Action run,bool active=false,int size=16)
+    {
+        var b=Tool("",hint,run,active);
+        var icon=new Shapes.Path{Data=Geometry.Parse(path),Width=size,Height=size,StrokeThickness=1.55,
+            Stretch=Stretch.Uniform,Stroke=color(active?"Brand":"Ink")};
+#if WINDOWS
+        icon.StrokeStartLineCap=icon.StrokeEndLineCap=PenLineCap.Round;icon.StrokeLineJoin=PenLineJoin.Round;
+#else
+        icon.StrokeLineCap=PenLineCap.Round;icon.StrokeJoin=PenLineJoin.Round;
+#endif
+        b.Content=icon;b.Padding=new Thickness(4);b.Margin=new Thickness(0);
+        b.Width=b.MinWidth=32;b.Height=b.MinHeight=32;
+        return b;
+    }
+
+    Border Floating(StackPanel line)
+    {
+        var frame=new Border{Child=line,CornerRadius=new CornerRadius(10),BorderBrush=color("Edge"),
+            BorderThickness=new Thickness(1),Background=color("Paper"),Padding=new Thickness(4,3,4,3),
+            VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
+#if WINDOWS
+        frame.Effect=new DropShadowEffect{BlurRadius=12,ShadowDepth=2,Direction=270,Opacity=.14};
+#else
+        frame.BoxShadow=BoxShadows.Parse("0 2 10 0 #20000000");
+#endif
+        return frame;
+    }
+
+    internal void ProjectTools(int count,bool pinned,Action parts,Action add,Action pin,Action reload,Action settings)
+    {
+        bar.Children.Insert(0,IconButton("M2 7H9L11 4H21V20H2Z M2 10H21","Источники · "+count,parts));
+        if(Scene.Writable)bar.Children.Insert(1,IconButton("M4 3H15L20 8V13M4 3V21H12 M15 3V8H20 M18 14V22M14 18H22",
+            "Добавить источники",add));
+        if(Scene.Writable)utilities.Children.Add(IconButton("M8 3H16M9 3V10L6 15H18L15 10V3M12 15V22",pinned?"Открепить":"Закрепить",pin,pinned));
+        utilities.Children.Add(IconButton("M20 11A8 8 0 1 1 17 5L20 8M20 2V8H14","Обновить карту",reload));
+        if(Scene.Writable)utilities.Children.Add(IconButton("M3 11H4V12H3Z M11 11H12V12H11Z M19 11H20V12H19Z","Управление картой",settings));
+        PlaceToolbar();
+    }
+
+    void BuildToolbar()
+    {
+        header.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+        header.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+        header.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+        header.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+        header.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+        header.Margin=new Thickness(6,7,6,6);
+        bar.Margin=new Thickness(0);bar.VerticalAlignment=utilities.VerticalAlignment=VerticalAlignment.Center;
+        header.Children.Add(bar);header.Children.Add(utilities);SetColumn(utilities,2);
+        if(Scene.Writable)
+        {
+            primary.Children.Add(connectTool=IconButton("M2 14A1.5 1.5 0 1 0 5 14A1.5 1.5 0 1 0 2 14 M3.5 12C3 0 18 0 18 14L18 17M14 13L18 17L22 13",
+                "Связать узлы",()=>{if(!Blocked){if(!Scene.Linking)Scene.ClearSelection();Scene.ToggleLink();}}));
+            primary.Children.Add(groupTool=IconButton("M3 3Q6 3 6 6V9Q6 12 9 12Q6 12 6 15V18Q6 21 3 21 M10 12H13 M14 9H22V15H14Z",
+                "Объединить в область · Ctrl+Shift+B",GroupSheet));
+            primary.Children.Add(selectButton!);
+            primary.Children.Add(styleTool=IconButton("M4 3H20Q22 3 22 5V19Q22 21 20 21H4Q2 21 2 19V5Q2 3 4 3Z M2 10H9Q12 10 12 7V3",
+                "Свойства и комментарий",()=>NodeEditor(false)));
+            primary.Children.Add(IconButton("M2 13L12 3H20Q21 3 21 4V12L11 22Z M15 8A1.2 1.2 0 1 0 17.4 8A1.2 1.2 0 1 0 15 8",
+                "Цвет выделения",BatchColor));
+            primary.Children.Add(doneTool=IconButton("M10 19H4Q2 19 2 17V5Q2 3 4 3H18Q20 3 20 5V10 M6 8H16 M6 12H10 M12 17A5 5 0 1 0 22 17A5 5 0 1 0 12 17 M14.5 17L16.5 19L19.5 15",
+                "Отметить выполненным или снять отметку",()=>{
+                    if(!Blocked)_=Scene.Edit(new("icon-set",Target:AllDone()?0:1,Selection:Scene.Selection));
+                }));
+            primary.Children.Add(addTool=IconButton("M2 12H22M12 2V22","Добавить дочерний узел",()=>NodeEditor(true),false,17));
+            var more=IconButton("M2 7L11 16L20 7","Ещё действия",MoreActions,false,10);
+            more.Width=more.MinWidth=20;primary.Children.Add(more);
+            palette=Floating(primary);SetColumn(palette,1);header.Children.Add(palette);
+        }
+        utilities.Children.Add(IconButton("M2 10A8 8 0 1 0 18 10A8 8 0 1 0 2 10 M16 16L22 22","Найти на карте · Ctrl+F",Find));
+        utilities.Children.Add(IconButton("M3 15V20H21V15 M12 2V15M7 10L12 15L17 10","Экспортировать карту",ExportMenu));
+        utilities.Children.Add(IconButton("M4 3H20Q22 3 22 5V19Q22 21 20 21H4Q2 21 2 19V5Q2 3 4 3Z M14 3V21M17 7H19M17 11H19",
+            "Раскладка и мини-карта",ShowView));
+        top.Children.Add(header);Children.Add(top);
+        topicCount=Label("","Muted");
+        zoomTools.Children.Add(topicCount);
+        zoomTools.Children.Add(IconButton("M3 12H21","Уменьшить",()=>Scene.Zoom(1/1.2),false,12));
+        zoomTools.Children.Add(zoom);
+        zoomTools.Children.Add(IconButton("M3 12H21M12 3V21","Увеличить",()=>Scene.Zoom(1.2),false,12));
+        zoomTools.Children.Add(IconButton("M2 9V2H9 M15 2H22V9 M22 15V22H15 M9 22H2V15","Показать всю карту",()=>Scene.Frame()));
+        zoomTools.Children.Add(IconButton("M1 3H23V21H1Z M5 7H14V14H5Z M17 17H20","Переключить мини-карту",Scene.ToggleOverview));
+        zoomStrip=Floating(zoomTools);zoomStrip.Margin=new Thickness(6,4,10,7);
+        zoomStrip.HorizontalAlignment=HorizontalAlignment.Right;
+        bottom.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+        bottom.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+        bottom.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+        bottom.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+        bottom.Children.Add(zoomStrip);
+        header.SizeChanged+=(_,_)=>PlaceToolbar();
+        PlaceToolbar();
+    }
+
+    void PlaceToolbar()
+    {
+#if WINDOWS
+        var width=header.ActualWidth;
+#else
+        var width=header.Bounds.Width;
+#endif
+        bool narrow=width<730;
+        if(palette!=null)
+        {
+            SetColumn(palette,narrow?0:1);SetColumnSpan(palette,narrow?3:1);
+            palette.Margin=new Thickness(0,0,0,narrow?3:0);
+        }
+        SetRow(bar,narrow?1:0);SetRow(utilities,narrow?1:0);
+        SetColumn(zoomStrip!,narrow?0:1);SetColumnSpan(zoomStrip!,narrow?2:1);SetRow(zoomStrip!,narrow?1:0);
+        if(width>0&&width<415)
+        {
+            foreach(var b in bar.Children.OfType<Button>().Concat(utilities.Children.OfType<Button>()))b.Width=b.MinWidth=27;
+        }
+        else foreach(var b in bar.Children.OfType<Button>().Concat(utilities.Children.OfType<Button>()))b.Width=b.MinWidth=32;
+    }
+
+    bool AllDone()=>Scene.Selection.All(id=>Scene.State.Styles.GetValueOrDefault(id)?.Icon==1);
+    void ToolbarState()
+    {
+        if(topicCount!=null)topicCount.Text="Темы · "+Scene.Map.Nodes.Count(n=>!n.Omitted);
+        if(palette==null)return;
+        palette.IsEnabled=!naming&&!reviewing&&!Scene.Saving;
+        connectTool!.IsEnabled=styleTool!.IsEnabled=addTool!.IsEnabled=Scene.SelectionCount==1;
+        groupTool!.IsEnabled=Scene.SelectionCount>1;
+        connectTool.Background=Scene.Linking?color("Tint"):Brushes.Transparent;
+        doneTool!.Background=AllDone()?color("Tint"):Brushes.Transparent;
+    }
+
+    void MoreActions()
+    {
+        if(Blocked)return;
+        var panel=Sheet("Действия с узлами");
+        void Item(string label,Action action)=>panel.Children.Add(Tool(label,label,()=>{CloseOverlay();action();}));
+        if(Scene.SelectionCount==1)
+        {
+            Item("Быстро добавить потомка · Tab",()=>Inline(Scene.Selected,true));
+            Item("Добавить соседний узел · Enter",()=>Inline(Scene.Selected,true,true));
+            Item("Переименовать на карте",()=>Inline(Scene.Selected,false));
+        }
+        Item("Выделить все ветки · Ctrl+A",Scene.SelectAll);
+        if(Scene.Selection.Any(id=>id!=0))Item("Удалить выделение · Delete",RemoveSelection);
+        if(Scene.State.Excluded.Count>0)Item("Вернуть исключённые ветки",()=>_=Scene.Edit(new("include")));
+    }
+}

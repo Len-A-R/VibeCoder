@@ -17,12 +17,12 @@ internal sealed partial class AnswerMapPane
     void SelectionToolbar()
     {
         if(!Scene.Writable)return;
-        selectButton=Tool("Выделить","Выделить несколько узлов или протянуть рамку",()=>{
+        selectButton=IconButton("M2 8V3H7 M10 3H14 M17 3H22V8 M22 11V14 M22 17V21H17 M14 21H10 M7 21H2V17 M2 14V11",
+            "Выделить несколько узлов или протянуть рамку",()=>{
             if(Blocked)return;
             Scene.SelectionTool();
             CanvasView.Focus();
         });
-        bar.Children.Add(selectButton);
         Scene.Quick+=id=>Inline(id,false);
     }
 

@@ -30,14 +30,11 @@ internal sealed partial class AnswerMapPane
     {
         if(Scene.Writable)
         {
-            bar.Children.Add(undoButton=Tool("↶","Отменить действие · Ctrl+Z",()=>History(false)));
-            bar.Children.Add(redoButton=Tool("↷","Повторить действие · Ctrl+Y",()=>History(true)));
+            bar.Children.Add(undoButton=IconButton("M8 3L2 9L8 15 M3 9H14Q21 9 21 16V20","Отменить действие · Ctrl+Z",()=>History(false)));
+            bar.Children.Add(redoButton=IconButton("M16 3L22 9L16 15 M21 9H10Q3 9 3 16V20","Повторить действие · Ctrl+Y",()=>History(true)));
         }
         SelectionToolbar();
-        bar.Children.Add(Tool("Поиск","Найти на карте · Ctrl+F",Find));
-        bar.Children.Add(Tool("Вид","Раскладка и мини-карта",ShowView));
-        bar.Children.Add(Tool("Экспорт","Экспортировать карту",ExportMenu));
-        top.Children.Add(bar);Children.Add(top);
+        BuildToolbar();
         KeyDown+=(_,e)=>{
             if(e.Handled)return;
             if(e.Key==Key.Escape&&Dismiss()){e.Handled=true;return;}

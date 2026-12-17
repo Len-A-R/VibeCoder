@@ -38,7 +38,7 @@ internal sealed partial class AnswerMapScene
     readonly Func<MapEdit,Task<MapState>> save;
     Dictionary<int,MapPoint> centers;
     float width,height,tx,ty;
-    bool fit=true,dragged,compact;
+    bool fit=true,fitAll,dragged,compact;
     int? pressed;
     MapPoint down,original,origin;
     internal AnswerMapScene(AnswerMap map,MapState state,bool writable,Func<MapEdit,Task<MapState>> save)
@@ -60,11 +60,11 @@ internal sealed partial class AnswerMapScene
         }
         if(!fit){tx+=((float)w-width)/2;ty+=((float)h-height)/2;}
         width=(float)w;height=(float)h;
-        if(fit)Frame(false);else Redraw?.Invoke();
+        if(fit)Frame(fitAll);else Redraw?.Invoke();
     }
     internal void Frame(bool all=true)
     {
-        fit=true;
+        fit=true;fitAll=all;
         double x0=centers.Values.Min(p=>p.X)-W/2,x1=centers.Values.Max(p=>p.X)+W/2;
         double y0=centers.Values.Min(p=>p.Y)-H/2,y1=centers.Values.Max(p=>p.Y)+H/2;
         if(!State.HideLinks&&State.Links.Count!=0)x1+=68;
@@ -137,7 +137,7 @@ internal sealed partial class AnswerMapScene
         {
             while(!centers.ContainsKey(Selected))Selected=Map.Nodes[Selected].Parent;
             (Scale,tx,ty,fit)=beforePreview;
-            if(fit)Frame(false);else Notify();return;
+            if(fit)Frame(fitAll);else Notify();return;
         }
         var a=centers[link.From];var b=centers[link.To];
         fit=false;
@@ -154,7 +154,7 @@ internal sealed partial class AnswerMapScene
         State=state;Map=Map.Original.Edited(state);centers=Layout();
         if(Selected>=Map.Nodes.Count)Selected=0;
         while(!centers.ContainsKey(Selected)&&Selected!=0)Selected=Map.Nodes[Selected].Parent;
-        if(fit)Frame(false);else Notify();
+        if(fit)Frame(fitAll);else Notify();
     }
     internal IEnumerable<MapLink> Related=>State.Links.Where(e=>e.From==Selected||e.To==Selected);
     internal Task Edit(MapEdit edit)=>Change(edit,0);
@@ -198,7 +198,7 @@ internal sealed partial class AnswerMapScene
             others.RemoveWhere(i=>!centers.ContainsKey(i)||i==Selected);
             if(edit.Action is "layout" or "arrange")Frame();
             else if(edit.Action=="create"&&Error=="")Select(Selected,true);
-            else if(fit)Frame(false);
+            else if(fit)Frame(fitAll);
             else Notify();
         }
     }

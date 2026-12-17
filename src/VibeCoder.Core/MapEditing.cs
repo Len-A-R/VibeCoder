@@ -88,7 +88,7 @@ public sealed partial class AnswerMap
             else
             {
                 var style=next.Styles.GetValueOrDefault(id)??new();
-                next.Styles[id]=edit.Action=="color-set"?style with{Color=edit.Target}:
+                next.Styles[id]=edit.Action=="icon-set"?style with{Icon=edit.Target}:edit.Action=="color-set"?style with{Color=edit.Target}:
                     style with{Region=edit.Label?.Trim()??""};
             }
         }

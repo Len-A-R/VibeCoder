@@ -212,7 +212,7 @@ public sealed partial class AnswerMap
         int id=edit.Node;
         switch(edit.Action)
         {
-            case "group" or "move-set" or "delete-set" or "color-set":
+            case "group" or "move-set" or "delete-set" or "color-set" or "icon-set":
                 copy=original.EditSelection(nodes,copy,edit);break;
             case "include":copy.Excluded.Clear();break;
             case "create" when edit.Style!=null:
