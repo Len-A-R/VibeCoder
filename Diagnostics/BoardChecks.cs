@@ -92,6 +92,15 @@ internal static partial class SelfTest
         await scene.Edit(new("fold",fix));scene.Select(manual);
         bool PanelOpen()=>Descendants<Button>(board).Any(b=>AutomationProperties.GetName(b)=="Скрыть панель карты");
         Check(!PanelOpen(),"selection, search and editing never open the side panel");
+        var narrowMap=new AnswerMap("# Старт\\n\\n- Первое\\n- Второе\\n- Третье\\n- Четвёртое\\n- Пятое".Replace("\\n","\n"),DateTime.Now,"Codex");
+        var narrowState=narrowMap.Initial();
+        var narrowScene=new AnswerMapScene(narrowMap,narrowState,true,e=>Task.FromResult(narrowState=narrowMap.Apply(narrowState,e)));
+        narrowScene.Resize(340,280);await narrowScene.Edit(new("child",5));
+        Check(narrowScene.Position(narrowScene.Selected).Y+27*narrowScene.Scale<=280,"new node fully visible on phone");
+        narrowScene.EditingNode=narrowScene.Selected;
+        float oldScale=narrowScene.Scale;
+        narrowScene.Resize(340,132);
+        Check(narrowScene.Scale==oldScale&&narrowScene.Position(narrowScene.Selected).Y+27*oldScale<=132,"keyboard keeps rename target visible without shrinking the map");
         var newModes=AnswerMapPane.Structures.Take(6).ToArray();
         await Click("Раскладка и мини-карта");
         Check(PanelOpen(),"sidebar opens on explicit toolbar click");

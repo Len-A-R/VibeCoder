@@ -135,11 +135,11 @@ internal sealed partial class AnswerMapPane
         }
         SetRow(bar,narrow?1:0);SetRow(utilities,narrow?1:0);
         SetColumn(zoomStrip!,narrow?0:1);SetColumnSpan(zoomStrip!,narrow?2:1);SetRow(zoomStrip!,narrow?1:0);
-        if(width>0&&width<415)
-        {
-            foreach(var b in bar.Children.OfType<Button>().Concat(utilities.Children.OfType<Button>()))b.Width=b.MinWidth=27;
-        }
-        else foreach(var b in bar.Children.OfType<Button>().Concat(utilities.Children.OfType<Button>()))b.Width=b.MinWidth=32;
+        int left=Math.Max(1,bar.Children.Count),right=Math.Max(1,utilities.Children.Count);
+        header.ColumnDefinitions[0].Width=new GridLength(narrow?left:1,GridUnitType.Star);
+        header.ColumnDefinitions[2].Width=new GridLength(narrow?right:1,GridUnitType.Star);
+        var size=narrow&&width>0?Math.Clamp(Math.Floor((width-2)/(left+right)),24,32):32;
+        foreach(var b in bar.Children.OfType<Button>().Concat(utilities.Children.OfType<Button>()))b.Width=b.MinWidth=size;
     }
 
     bool AllDone()=>Scene.Selection.All(id=>Scene.State.Styles.GetValueOrDefault(id)?.Details?.Progress==100);

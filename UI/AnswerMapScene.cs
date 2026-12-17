@@ -51,7 +51,7 @@ internal sealed partial class AnswerMapScene
     internal AnswerMapScene(AnswerMap map,MapState state,bool writable,Func<MapEdit,Task<MapState>> save)
     {
         Map=map.Edited(state);State=state;Writable=writable;this.save=save;
-        fitAll=MapStructures.Special(state.Arrangement);
+        fitAll=MapStructures.Special(state.Arrangement)||state.Summaries.Count>0;
         centers=map.Layout(state);
         Selected=Map.Nodes[0].Children.FirstOrDefault();
         if(!centers.ContainsKey(Selected))Selected=0;
@@ -61,6 +61,17 @@ internal sealed partial class AnswerMapScene
     internal void Resize(double w,double h)
     {
         if(w<=0||h<=0)return;
+        if(EditingNode>=0||EditingLink!=null)
+        {
+            width=(float)w;height=(float)h;
+            if(EditingNode>=0&&centers.ContainsKey(EditingNode))EnsureVisible(EditingNode);
+            if(EditingLink is {} link&&PathFor(link) is {} curve)
+            {
+                var point=Screen(LabelPoint(curve,link.Label));
+                tx+=Bound(point.X,width,85);ty+=Bound(point.Y,height,24);
+            }
+            Redraw?.Invoke();return;
+        }
         if(compact!=(w<455))
         {
             compact=w<455;fit=true;
@@ -69,6 +80,18 @@ internal sealed partial class AnswerMapScene
         if(!fit){tx+=((float)w-width)/2;ty+=((float)h-height)/2;}
         width=(float)w;height=(float)h;
         if(fit)Frame(fitAll);else Redraw?.Invoke();
+    }
+    static float Bound(float value,float span,float padding)
+    {
+        padding=Math.Min(padding,span/2);
+        return Math.Clamp(value,padding,span-padding)-value;
+    }
+    void EnsureVisible(int id)
+    {
+        var p=Position(id);
+        float dx=Bound((float)p.X,width,W*Scale/2+12);
+        float dy=Bound((float)p.Y,height,H*Scale/2+16);
+        if(dx!=0||dy!=0){tx+=dx;ty+=dy;fit=false;}
     }
     internal void Frame(bool all=true)
     {
@@ -207,12 +230,7 @@ internal sealed partial class AnswerMapScene
             else if(edit.Action is "create" or "child" or "sibling"&&Error=="")
             {
                 if(fit)Frame(fitAll);
-                else
-                {
-                    var p=Position(Selected);
-                    if(p.X<W*Scale/2||p.Y<H*Scale/2||p.X>width-W*Scale/2||p.Y>height-H*Scale/2)Select(Selected,true);
-                    else Notify();
-                }
+                EnsureVisible(Selected);Notify();
             }
             else if(fit)Frame(fitAll);
             else Notify();

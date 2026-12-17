@@ -209,7 +209,7 @@ internal sealed partial class AnswerMapScene
         handle=HandleAt(x,y);
         if(handle>=0)
         {
-            pressedEdge=dragEdge=EdgeSelection;return true;
+            pressedEdge=dragEdge=EdgeSelection;fit=false;return true;
         }
         pressedEdge=id<0?LinkAt(x,y):null;
         if(pressedEdge!=null)
