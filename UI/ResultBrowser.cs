@@ -12,7 +12,7 @@ namespace VibeCoder;
 internal sealed partial class ResultBrowser : Grid,IDisposable
 {
     internal static readonly Lazy<Task<CoreWebView2Environment>> EnvironmentTask=new(()=>
-        CoreWebView2Environment.CreateAsync(null,Path.Combine(App.DataDir,"WebView2")));
+        CoreWebView2Environment.CreateAsync(App.BrowserRuntime,Path.Combine(App.DataDir,"WebView2")));
     static readonly Lazy<byte[]> Mermaid=new(()=>ReadBundle("mermaid-12.4.1.js"));
     static readonly Lazy<byte[]> Charts=new(()=>ReadBundle("chart-4.6.3.js"));
     static readonly Lazy<string> Icons=new(()=>Encoding.UTF8.GetString(ReadBundle("lucide-1.92.0.js")));

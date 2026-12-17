@@ -12,6 +12,26 @@
     <ApplicationIcon>Assets/vibe.ico</ApplicationIcon>
     <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;dist/**;tools/**;src/**</DefaultItemExcludes>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(VibePortable)'=='true'">
+    <DefineConstants>$(DefineConstants);VIBE_PORTABLE</DefineConstants>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(VibePortable)'=='true' And '$(VibeWebView)'!='' And '$(VibeMinGit)'!='' And '$(VibeServer)'!=''">
+    <Content Include="$(VibeWebView)/**/*" Link="WebViewRuntime/%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(VibeMinGit)/**/*" Link="MinGit/%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(VibeServer)/VibeCoder.Server.exe" Link="Server/VibeCoder.Server.exe" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="README.md;DEVICES.md" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="CheckPortablePayload" BeforeTargets="PrepareForBuild" Condition="'$(VibePortable)'=='true'">
+    <Error Condition="!Exists('$(VibeWebView)/msedgewebview2.exe') Or !Exists('$(VibeMinGit)/cmd/git.exe') Or !Exists('$(VibeServer)/VibeCoder.Server.exe')"
+           Text="Проверьте комплект библиотек. Для переносимой сборки используйте build/Publish-Portable.ps1." />
+  </Target>
   <ItemGroup>
     <ProjectReference Include="src/VibeCoder.Core/VibeCoder.Core.csproj" />
     <ProjectReference Include="src/VibeCoder.Runtime/VibeCoder.Runtime.csproj" />
