@@ -61,6 +61,22 @@ try
     var small=large.Initial();
     Check(large.Nodes.Count==91&&large.Layout(small).Count==31&&large.Layout(large.Apply(small,new("expand")),true).Count==91,
         "long responses start folded and expand in a compact layout");
+    var sources=new MapSource[]{new(markdown,DateTime.UnixEpoch,3),new("# Второй\n\n- Повтор",DateTime.UnixEpoch,6)};
+    var combined=AnswerMap.Create(sources,"Codex");
+    var endNode=combined.Nodes.Last();
+    Check(combined.Nodes[0].Children.Count==2&&endNode.SourceIndex==1&&combined.Excerpt(endNode)=="Повтор"&&
+        combined.Sources[endNode.SourceIndex].Index==6&&combined.Key!=tree.Key,"combined map retains exact source and offsets");
+    Check(combined.Key==AnswerMap.Create(sources,"Codex").Key&&combined.Key!=AnswerMap.Create(sources.Reverse().ToArray(),"Codex").Key,
+        "map identities preserve the selected set and document order");
+    using(var mapDb=new Store(Directory.CreateDirectory(Path.Combine(root,"map-test")).FullName))
+    {
+        AnswerMaps.Save(mapDb,"x",tree,new("link",duplicate.Id,solution.Id,"требует"));
+        var inherited=AnswerMaps.Load(mapDb,"x",combined);
+        Check(inherited.Links.Single()==new MapLink(1+duplicate.Id,1+solution.Id,"требует"),"copy source links into a new map");
+        AnswerMaps.Save(mapDb,"x",combined,new("link",1+solution.Id,endNode.Id,"проверяется"));
+        Check(AnswerMaps.Load(mapDb,"x",combined).Links.Count==2&&AnswerMaps.Load(mapDb,"x",tree).Links.Count==1&&
+            AnswerMaps.Load(mapDb,"y",combined).Links.Count==0,"separate edits per map and chat");
+    }
     var wifi=DeviceAddress.Describe(IPAddress.Parse("192.168.0.147"),"Wi-Fi","Realtek",NetworkInterfaceType.Wireless80211,true);
     var wsl=DeviceAddress.Describe(IPAddress.Parse("172.27.48.1"),"vEthernet (WSL (Hyper-V firewall))","Hyper-V",NetworkInterfaceType.Ethernet,false);
     var vbox=DeviceAddress.Describe(IPAddress.Parse("192.168.56.1"),"Ethernet 2","VirtualBox Host-Only Ethernet Adapter",NetworkInterfaceType.Ethernet,false);
@@ -275,6 +291,15 @@ try
         await Until(control,s=>!s.Chats.Single().Busy);
         Check((await control.Call(selection)).Error!=""&&(await control.Call(new("chat",Id:id))).Messages!.Last().Text=="received Two",
             "deferred answer resumes once");
+        var fromChat=(await control.Call(new("chat",Id:id))).Messages!.Where(m=>m.Role==targetAnswer.Role&&m.Text!="").ToArray();
+        var secondAnswer=fromChat.Last();
+        var pair=AnswerMap.Create([new(targetAnswer.Text,targetAnswer.At),new(secondAnswer.Text,secondAnswer.At)],targetAnswer.Role);
+        var pairRequest=new Request("map",Id:id,Text:pair.Key,MapKeys:pair.Keys);
+        Check((await control.Call(pairRequest with {Action="map-edit",Map=new("link",2,4,"дополняет")})).Map?.Links.Count==1&&
+            (await observer.Call(pairRequest)).Map?.Links.Count==1,"shared map across messages with device read access");
+        Check((await control.Call(pairRequest with {MapKeys=[pair.Keys![1],pair.Keys![0]]})).Error!=""&&
+            (await control.Call(pairRequest with {MapKeys=[mapCall.Text,mapCall.Text]})).Error!=""&&
+            (await control.Call(pairRequest with {MapKeys=[mapCall.Text,new string('X',64)]})).Error!="","reject invalid map sources");
         Task<Reply> Edit(ChatEdit action)=>control.Call(new("catalog",Id:id,Catalog:action));
         Check((await Edit(new("pin",Enabled:true))).Error==""&&(await Edit(new("favorite",Enabled:true))).Error=="",
             "pin and favorite a conversation");

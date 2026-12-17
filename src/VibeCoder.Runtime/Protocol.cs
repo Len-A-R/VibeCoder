@@ -3,7 +3,7 @@ namespace VibeCoder.Runtime;
 // Only these projections go over the wire. The database, process settings, CLI IDs and keys stay on the host.
 public sealed record Request(string Action,string Id="",string Text="",string Title="",string Agent="Codex",
     string Model="",string Effort="",bool Direct=false,bool Edit=false,string Version="",string QuestionId="",
-    bool Accept=false,Dictionary<string,string[]>? Answers=null,GitAction? Git=null,byte[][]? Images=null,string ProjectId="",DeviceClaim? Device=null,ChatEdit? Catalog=null,string ChatGroup="",string Ticket="",InputEdit? Input=null,MapEdit? Map=null)
+    bool Accept=false,Dictionary<string,string[]>? Answers=null,GitAction? Git=null,byte[][]? Images=null,string ProjectId="",DeviceClaim? Device=null,ChatEdit? Catalog=null,string ChatGroup="",string Ticket="",InputEdit? Input=null,MapEdit? Map=null,string[]? MapKeys=null)
 {
     [System.Text.Json.Serialization.JsonIgnore] public DeviceRights? Rights {get;init;}
 }

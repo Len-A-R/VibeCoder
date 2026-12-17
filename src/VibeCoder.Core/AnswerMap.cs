@@ -12,6 +12,7 @@ namespace VibeCoder;
 public sealed record MapNode(int Id,int Parent,int Depth,int Group,int Start,int Length,string Title,string Text)
 {
     public List<int> Children {get;}=[];
+    public int SourceIndex {get;init;}
 }
 
 public sealed record MapLink(int From,int To,string Label);
@@ -28,8 +29,51 @@ public sealed class MapState
     public MapState Copy()=>new(){Revision=Revision,Folded=[..Folded],Offsets=new(Offsets),Links=[..Links],HideLinks=HideLinks};
 }
 
+public sealed record MapSource(string Text,DateTime At,int Index=0)
+{
+    public string Key {get;}=AnswerMap.KeyFor(At,Text);
+    public string Caption=>At.ToLocalTime().ToString("dd.MM HH:mm")+"  ·  "+
+        Text.TrimStart(' ','#','\r','\n').Split('\n',2)[0].Trim().Short(85);
+}
+
 public sealed class AnswerMap
 {
+    public const int SourceLimit=12;
+    public MapSource[] Sources {get;}
+    public string[]? Keys=>Sources.Length>1?Sources.Select(s=>s.Key).ToArray():null;
+    public string Excerpt(MapNode n)=>n.Parent<0?n.Title:Sources[n.SourceIndex].Text.Substring(n.Start,n.Length).Short(4000);
+    public static string KeyForSet(string[] keys)=>keys.Length==1?keys[0]:
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("set1/"+string.Join("/",keys))));
+
+    public static AnswerMap Create(MapSource[] sources,string agent)
+    {
+        if(sources.Length is <1 or >SourceLimit||sources.DistinctBy(x=>x.Key).Count()!=sources.Length)
+            throw new IOException($"Выберите от 1 до {SourceLimit} разных ответов.");
+        if(sources.Sum(x=>(long)x.Text.Length)>1_000_000)
+            throw new IOException("Суммарный размер ответов превышает миллион символов.");
+        return sources.Length==1?new AnswerMap(sources[0],agent):new AnswerMap(sources,agent);
+    }
+
+    AnswerMap(MapSource[] sources,string agent)
+    {
+        Sources=sources;Source="";Key=KeyForSet(Keys!);
+        var title="Общая карта · "+sources.Length;
+        Nodes.Add(new(0,-1,0,-1,0,0,title,title){SourceIndex=-1});
+        for(int i=0;i<sources.Length;i++)
+        {
+            var part=new AnswerMap(sources[i],agent);
+            int start=Nodes.Count;
+            if(start+part.Nodes.Count>Limit)throw new IOException($"В общей карте больше {Limit} узлов. Выберите меньше ответов.");
+            foreach(var n in part.Nodes)
+            {
+                int parent=n.Id==0?0:start+n.Parent;
+                var label=n.Id==0?"№"+(i+1)+" · "+(n.Length==part.Source.Length&&n.Title=="Ответ · "+agent?
+                    sources[i].At.ToLocalTime().ToString("HH:mm"):n.Title):n.Title;
+                var copy=new MapNode(start+n.Id,parent,n.Depth+1,i,n.Start,n.Length,label,n.Text){SourceIndex=i};
+                Nodes.Add(copy);Nodes[parent].Children.Add(copy.Id);
+            }
+        }
+    }
     static readonly MarkdownPipeline Pipeline=new MarkdownPipelineBuilder().UsePipeTables().UseTaskLists()
         .UseEmphasisExtras().UseAutoLinks().UsePreciseSourceLocation().DisableHtml().Build();
     public const int Limit=2000;
@@ -40,11 +84,14 @@ public sealed class AnswerMap
     public static string KeyFor(DateTime at,string text)=>Convert.ToHexString(SHA256.HashData(
         Encoding.UTF8.GetBytes("map1/"+at.ToUniversalTime().Ticks+"/"+text)));
 
-    public AnswerMap(string source,DateTime at,string agent)
+    public AnswerMap(string source,DateTime at,string agent):this(new MapSource(source,at),agent){}
+    AnswerMap(MapSource input,string agent)
     {
+        Sources=[input];
+        var source=input.Text;
         if(string.IsNullOrWhiteSpace(source))throw new IOException("В ответе нет текста для карты.");
         if(source.Length>1_000_000)throw new IOException("Ответ слишком большой для карты. Выберите более короткий ответ.");
-        Source=source;Key=KeyFor(at,source);
+        Source=source;Key=input.Key;
         var doc=Markdown.Parse(source,Pipeline);
         var first=doc.FirstOrDefault();
         bool rootHeading=first is HeadingBlock h&&doc.OfType<HeadingBlock>().Skip(1).All(x=>x.Level>h.Level);

@@ -9,8 +9,18 @@ public static class AnswerMaps
     public static MapState Load(Store db,string chat,AnswerMap map)
     {
         var saved=db.Get(Key(chat,map));
-        if(saved==null)return map.Initial();
-        return JsonSerializer.Deserialize<MapState>(saved)??map.Initial();
+        if(saved!=null)return JsonSerializer.Deserialize<MapState>(saved)??map.Initial();
+        var state=map.Initial();
+        // Copy existing connections once. Edits to a combined map never change the source maps.
+        if(map.Keys is {} keys)
+            for(int i=0;i<keys.Length;i++)
+            {
+                if(db.Get("answer-map/"+chat+"/"+keys[i]) is not {} part)continue;
+                int start=map.Nodes[0].Children[i];
+                foreach(var link in JsonSerializer.Deserialize<MapState>(part)?.Links??[])
+                    if(state.Links.Count<AnswerMap.Limit)state.Links.Add(link with {From=start+link.From,To=start+link.To});
+            }
+        return state;
     }
 
     public static MapState Save(Store db,string chat,AnswerMap map,MapEdit edit)
@@ -20,19 +30,30 @@ public static class AnswerMaps
         return next;
     }
 
+    public static AnswerMap Resolve(PageState chat,Entry[] history,Request request)
+    {
+        var keys=request.MapKeys??[request.Text];
+        if(keys.Length is <1 or >AnswerMap.SourceLimit||keys.Any(k=>k is not {Length:64})||
+           keys.Distinct().Count()!=keys.Length||request.Text!=AnswerMap.KeyForSet(keys))
+            throw new IOException("Некорректный набор ответов.");
+        var selected=Materials.Messages(history,chat.Folder)
+            .Where(m=>m.Role==chat.Agent&&!string.IsNullOrWhiteSpace(m.Text))
+            .Select(m=>new MapSource(m.Text,m.At)).Where(m=>keys.Contains(m.Key))
+            .DistinctBy(m=>m.Key).ToArray();
+        if(!selected.Select(m=>m.Key).SequenceEqual(keys))
+            throw new IOException("Ответ больше недоступен. Откройте диалог заново.");
+        return AnswerMap.Create(selected,chat.Agent);
+    }
+
     // The host resolves the original answer in this project's visible messages.
     // Clients cannot supply source text, a different chat ID, or a storage key.
     public static Reply Handle(Store db,PageState chat,Entry[] history,Request request,bool observer)
     {
         bool write=request.Action=="map-edit";
         if(write&&(observer||request.Map==null))return new(Error:"Изменение карты недоступно.");
-        if(request.Text is not {Length:64})return new(Error:"Некорректная ссылка на ответ.");
-        var message=Materials.Messages(history,chat.Folder).LastOrDefault(m=>
-            m.Role==chat.Agent&&m.Text.Length>0&&AnswerMap.KeyFor(m.At,m.Text)==request.Text);
-        if(message==null)return new(Error:"Ответ больше недоступен. Откройте диалог заново.");
         try
         {
-            var map=new AnswerMap(message.Text,message.At,chat.Agent);
+            var map=Resolve(chat,history,request);
             return new(Map:write?Save(db,chat.Id,map,request.Map!):Load(db,chat.Id,map));
         }
         catch(IOException ex){return new(Error:ex.Message);}

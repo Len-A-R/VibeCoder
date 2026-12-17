@@ -34,6 +34,7 @@ public sealed class SideTab
     public string RelativeFile {get;set;}="";
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public string? MapChat {get;set;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public string? MapKey {get;set;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public string[]? MapKeys {get;set;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public int MapIndex {get;set;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public int FirstLine {get;set;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public int LastLine {get;set;}
