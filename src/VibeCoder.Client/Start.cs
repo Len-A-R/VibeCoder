@@ -112,7 +112,7 @@ public sealed partial class WorkspaceView
         var row=Columns("*,Auto",button,pin);row.ColumnSpacing=1;return row;
     }
     string libraryFilter="",agentFilter="";
-    int lastLibrary=-1;
+    int lastLibrary=-1,searchGeneration;
     void DrawLibrary()
     {
         if(lastLibrary!=section){libraryFilter="";lastLibrary=section;}
@@ -125,12 +125,42 @@ public sealed partial class WorkspaceView
         void Fill()
         {
             rows.Children.Clear();
+            int attempt=++searchGeneration;
             var docs=Recent(section==Running,libraryFilter.Trim()).Where(d=>section switch {
                 0=>d.Type==0&&(agentFilter==""||d.Agent==agentFilter),1=>d.Type==1,
                 Stars=>stars.Contains(d.Id),_=>true
             }).ToArray();
             if(section==0) ((TextBlock)heading.Children[0]).Text="Диалоги  ·  "+docs.Length;
-            foreach(var doc in docs)rows.Children.Add(DocumentRow(doc));
+            foreach(var doc in docs)
+            {
+                if(section==Running&&state?.Observer==false&&state.Chats.Any(x=>x.Id==doc.Id&&x.Busy))
+                {
+                    var stop=ToolButton(Glyph(23,Red,14),"Остановить запрос",()=>_=Run(async ()=>{
+                        if(await Call(new("stop",Id:doc.Id))!=null)await Refresh();
+                    }));
+                    rows.Children.Add(Columns("*,Auto",DocumentRow(doc),stop));
+                }
+                else rows.Children.Add(DocumentRow(doc));
+            }
+            if(section==SearchPage&&libraryFilter.Trim() is {Length:>0} query)
+            {
+                var label=Text("Поиск по сообщениям…",13,Muted);rows.Children.Add(label);
+                _=Run(async ()=>{
+                    await Task.Delay(320);
+                    if(disposed||section!=SearchPage||attempt!=searchGeneration||service==null)return;
+                    var reply=await service.Call(new("find-messages",Text:query));
+                    if(disposed||section!=SearchPage||attempt!=searchGeneration||state==null)return;
+                    label.Text=reply.Hits==null?"Для поиска по сообщениям обновите компьютер":$"В переписке  ·  {reply.Hits.Length}";
+                    foreach(var hit in reply.Hits??[])
+                    {
+                        var chat=state.Chats.FirstOrDefault(x=>x.Id==hit.Chat);
+                        if(chat==null)continue;
+                        var b=Item(chat.Title,hit.Text,()=>OpenDocument(0,chat.Id),agent:chat.Agent);
+                        ToolTip.SetTip(b,hit.Text);rows.Children.Add(b);
+                    }
+                });
+                return;
+            }
             if(docs.Length==0)
             {
                 string empty=libraryFilter!=""?"Совпадений нет":section switch {

@@ -180,7 +180,7 @@ public sealed partial class WorkspaceView
             ToolTip.SetTip(submit,current.Busy?"Остановить":"Отправить");
         }
         if(activity!=null)activity.Text=current.Prompt!=null?"Ожидание ответа":current.Busy?
-            (reply.Live!=""&&current.Activity=="Подключение…"?"Получаю ответ…":current.Activity):current.Agent+" · "+current.Status;
+            (reply.Live!=""&&current.Activity=="Подключение…"?"Получаю ответ…":current.Activity):current.Status==""?current.Agent:current.Agent+" · "+current.Status;
         if(message!=null)message.IsEnabled=!current.Busy;
         if(promptId==(current.Prompt?.Id??""))return;
         promptId=current.Prompt?.Id??"";

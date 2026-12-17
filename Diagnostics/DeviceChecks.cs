@@ -122,6 +122,9 @@ internal static partial class SelfTest
         var data=(await second.Call(new("list"),cancel)).State!;
         Check(data.Notes.Single().Title=="Другой проект"&&data.Chats.Length==0,"select a separate project on the phone");
         Check((await second.Call(new("chat",Id:page.Id),cancel)).Error!="","cross-project chat read refused");
+        Check((await remote.Call(new("find-messages",Text:"Посмотри изменения"),cancel)).Hits!.Single().Chat==page.Id&&
+            (await second.Call(new("find-messages",Text:"Посмотри изменения"),cancel)).Hits!.Length==0,
+            "message search stays inside the selected project");
         var background=await remote.Call(new("note",Title:"Фон",Text:"Запись в фоне"),cancel);
         Check(w.Pages.Single(p=>p.Id==background.Id).Folder==folder&&w.Pref.Folder==other,"background write does not switch desktop");
         var detached=w.DetachProject(folder);

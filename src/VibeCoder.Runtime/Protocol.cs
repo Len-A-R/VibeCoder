@@ -35,10 +35,11 @@ public sealed record RepoInfo(string Version,string[] Local,string[] Remote,stri
 public sealed record Tool(string Agent,bool Cli,bool Api);
 public sealed record Snapshot(string Project,string Version,Tool[] Tools,Conversation[] Chats,Note[] Notes,
     bool AllowChanges,bool Jira,bool Mobile,bool Observer,bool GitWrite=false,bool Browse=false);
+public sealed record ConversationHit(string Chat,string Text,DateTime At);
 public sealed record ProjectChoice(string Id,string Name);
 public sealed record Reply(string Id="",string Error="",Snapshot? State=null,Message[]? Messages=null,string Live="",
     string Branch="",Change[]? Changes=null,Revision[]? Revisions=null,Issue[]? Issues=null,string Diff="",ModelInfo[]? Models=null,
-    AgentEvent[]? Events=null,RepoInfo? Repo=null,ConflictView? Conflict=null,byte[]? Data=null,ProjectChoice[]? Projects=null,string ProjectId="",bool Revoked=false,ProjectEntry[]? Entries=null);
+    AgentEvent[]? Events=null,RepoInfo? Repo=null,ConflictView? Conflict=null,byte[]? Data=null,ProjectChoice[]? Projects=null,string ProjectId="",bool Revoked=false,ProjectEntry[]? Entries=null,ConversationHit[]? Hits=null);
 
 public interface IProjectEndpoint
 {
@@ -56,6 +57,21 @@ public interface IWorkspace : IAsyncDisposable
 public static class Protocol
 {
     public const string Route="/v1/workspace";
-    public static bool ReadAction(string action)=>action is "list" or "chat" or "material" or "folder" or "read-file" or "git" or "diff" or "jira" or "watch" or "history" or "commit-files" or "commit-diff";
+    public static bool ReadAction(string action)=>action is "list" or "chat" or "material" or "find-messages" or "folder" or "read-file" or "git" or "diff" or "jira" or "watch" or "history" or "commit-files" or "commit-diff";
+    internal static ConversationHit? Match(string id,IEnumerable<Entry> entries,string input)
+    {
+        if(input.Length is <1 or >256)return null;
+        foreach(var entry in entries.TakeLast(200).Reverse())
+        {
+            if(entry.Role is "Команда" or "Файлы")continue;
+            int pos=entry.Text.IndexOf(input,StringComparison.OrdinalIgnoreCase);
+            if(pos<0)continue;
+            int start=Math.Max(0,pos-34);
+            return new(id,(start==0?"":"…")+entry.Text.Substring(start,Math.Min(135,entry.Text.Length-start)).ReplaceLineEndings(" "),entry.At);
+        }
+        return null;
+    }
+    public static IEnumerable<ConversationHit> Find(IEnumerable<PageState> chats,string term)=>chats
+        .Select(p=>Match(p.Id,p.History,term)).OfType<ConversationHit>().Take(150);
     public static readonly string[] Agents=["Codex","Claude","Kimi"];
 }

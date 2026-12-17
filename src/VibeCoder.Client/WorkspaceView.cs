@@ -210,7 +210,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
         drawerOpen=false;
         if(change)Restore();else Compose();
         if(resumeAlerts)Subscribe(next);
-        Notice(service==local?(device?"Локальное хранилище":project):"Подключено · "+state.Project);
+        Notice(service==local?(device?"Локальное хранилище":project):state.Project);
     }
     async Task Run(Func<Task> action)
     {

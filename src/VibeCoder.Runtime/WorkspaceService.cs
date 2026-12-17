@@ -127,6 +127,9 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
                 return request.Action switch
                 {
                     "list"=>List(request.Version,observer,request.Rights,local),
+                    "find-messages"=>new(Hits:documents.Values.Where(p=>p.Kind==Kind.Chat)
+                        .Select(p=>Protocol.Match(p.Id,jobs.TryGetValue(p.Id,out var running)?running.Entries:p.History,request.Text))
+                        .OfType<ConversationHit>().Take(150).ToArray()),
                     "watch"=>events.After(request.Version),
                     "chat" or "material"=>History(request),
                     "send"=>Send(request),

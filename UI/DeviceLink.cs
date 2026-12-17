@@ -66,6 +66,7 @@ public partial class MainWindow
             var doc=chats.FirstOrDefault(c=>c.Id==request.Id);
             switch(request.Action)
             {
+                case "find-messages":return new(Hits:Protocol.Find(chats,request.Text).ToArray());
                 case "folder" or "read-file":return await ProjectFiles.Read(folder,request,rights.Files,cancel);
                 case "models":return await WorkspaceService.Models(request,window.Pref.ForFolder(folder),cancel);
                 case "list":
