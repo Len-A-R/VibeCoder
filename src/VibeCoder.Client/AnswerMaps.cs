@@ -14,13 +14,14 @@ public sealed partial class WorkspaceView
     async Task OpenMap(string chat,MapSource[] sources)
     {
         if(service==null||state==null||selected!=chat||filePane==null)return;
-        int generation=++fileRequest;
+        int generation=fileRequest;
         var target=service;
         var sourceAgent=agent;
         var map=await Task.Run(()=>AnswerMap.Create(sources,sourceAgent));
         if(generation!=fileRequest||disposed||target!=service||selected!=chat)return;
         var response=await Call(new("map",Id:chat,Text:map.Key,MapKeys:map.Keys));
         if(generation!=fileRequest||disposed||target!=service||selected!=chat||response?.Map==null)return;
+        generation=++fileRequest;
         async Task<MapState> Save(MapEdit edit)
         {
             if(generation!=fileRequest||disposed||target!=service||selected!=chat)throw new IOException("Диалог изменился.");
@@ -59,8 +60,10 @@ public sealed partial class WorkspaceView
             var c=state?.Chats.FirstOrDefault(x=>x.Id==chat);
             return c==null?new(agent,"",false):new(c.Agent,c.Model,c.Direct);
         }
+        var chatItem=state?.Chats.FirstOrDefault(x=>x.Id==chat);
+        bool canAnalyze=state?.Observer==false&&(chatItem?.Edit!=true||state.AllowChanges);
         view.Configure(()=>mapBodies.Keys.Select(item=>new MapSource(item.Text,item.At)).ToArray(),
-            chosen=>_=Run(()=>OpenMap(chat,chosen)),Engine,(model,cancel)=>
+            chosen=>_=Run(()=>OpenMap(chat,chosen)),Engine,!canAnalyze?null:(model,cancel)=>
                 MapJobs.RequestSuggestions(target,chat,scene.Map,model,cancel));
         filePane.Child=view;
         filePane.IsVisible=true;ArrangeReading();

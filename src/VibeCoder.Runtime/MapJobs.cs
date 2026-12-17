@@ -6,6 +6,14 @@ public sealed class MapJobs:IDisposable
 {
     sealed record Job(string Id,string Chat,string Key,CancellationTokenSource Stop,Task<Reply> Result);
     Job? current;
+    // Keep an already completed response long enough for the next poll from its device.
+    readonly Dictionary<string,(Job Job,DateTime Until)> completed=[];
+    void Release(Job job)
+    {
+        if(current==job)current=null;
+        completed.Remove(job.Id);
+        job.Stop.Cancel();job.Stop.Dispose();
+    }
 
     public Reply Handle(Store store,PageState chat,Entry[] history,Request request,Preferences settings,
         bool observer,bool mobile=false,IAgent? testAgent=null)
@@ -14,12 +22,14 @@ public sealed class MapJobs:IDisposable
             return new(Error:"Недостаточно прав для запуска анализа.");
         if(request.Action is "map-poll" or "map-stop")
         {
-            if(current is not {} job||job.Chat!=chat.Id||job.Key!=request.Text||job.Id!=request.QuestionId)
+            var job=current?.Id==request.QuestionId?current:
+                request.QuestionId is {Length:32}?completed.GetValueOrDefault(request.QuestionId).Job:null;
+            if(job==null||job.Chat!=chat.Id||job.Key!=request.Text)
                 return new(Error:"Анализ завершён или отменён.");
-            if(request.Action=="map-stop"){Dispose();return new();}
+            if(request.Action=="map-stop"){Release(job);return new();}
             if(!job.Result.IsCompleted)return new(job.Id);
             var reply=job.Result.Result;
-            Dispose();return reply;
+            Release(job);return reply;
         }
         var engine=MapEngine.For(chat);
         if(request.Action!="map-analyze"||!request.Accept||engine!=new MapEngine(request.Agent,request.Model,request.Direct))
@@ -30,7 +40,12 @@ public sealed class MapJobs:IDisposable
         {
             var map=AnswerMaps.Resolve(chat,history,request);
             var state=AnswerMaps.Load(store,chat.Id,map);
-            Dispose();
+            foreach(var prior in completed.Values.Where(v=>v.Until<DateTime.UtcNow).ToArray())Release(prior.Job);
+            if(current!=null)
+            {
+                if(completed.Count>=8)Release(completed.Values.MinBy(v=>v.Until).Job);
+                completed.Add(current.Id,(current,DateTime.UtcNow.AddMinutes(2)));
+            }
             var stop=new CancellationTokenSource();
             async Task<Reply> Analyze()
             {
@@ -47,9 +62,8 @@ public sealed class MapJobs:IDisposable
 
     public void Dispose()
     {
-        if(current is not {} job)return;
-        current=null;
-        job.Stop.Cancel();job.Stop.Dispose();
+        if(current!=null)Release(current);
+        foreach(var prior in completed.Values.ToArray())Release(prior.Job);
     }
 
     public static async Task<MapSuggestion[]> RequestSuggestions(IWorkspace service,string chat,AnswerMap map,MapEngine engine,CancellationToken cancel)

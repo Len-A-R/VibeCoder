@@ -338,7 +338,11 @@ try
         var askMap=pairRequest with {Action="map-analyze",Accept=true};
         Check((await observer.Call(askMap)).Error!=""&&(await control.Call(askMap with {Text=new string('a',64)})).Error!="",
             "observer or forged content cannot start analysis");
+        var priorJob=await control.Call(askMap);
+        await Task.Delay(150);
         var proposals=await MapJobs.RequestSuggestions(control,id,pair,new("Codex","",false),default);
+        Check((await control.Call(askMap with {Action="map-poll",QuestionId=priorJob.Id})).Suggestions?.Length==1,
+            "a later device analysis preserves an uncollected result");
         Check(proposals is [{From:2,To:3,Label:"уточняет"}]&&(await control.Call(pairRequest)).Map?.Links.Count==1&&
             (await control.Call(new("chat",Id:id))).Messages!.Last().Text==secondAnswer.Text,"review suggestions over the wire without altering chat or map");
         Check((await control.Call(pairRequest with {Action="map-edit",Map=new("accept",2,3,proposals[0].Label)})).Map?.Links.Last().Ai==true,

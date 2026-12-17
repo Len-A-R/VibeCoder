@@ -89,6 +89,7 @@ internal sealed class AnswerMapScene
     internal void ToggleLink(){if(Writable){Linking=!Linking;Error="";Notify();}}
     internal void ShowSource()=>Jump?.Invoke(Current);
     MapLink? preview;
+    (float Zoom,float X,float Y,bool Fit) beforePreview;
     Dictionary<int,MapPoint> Layout()
     {
         if(preview==null)return Map.Layout(State,compact);
@@ -99,11 +100,13 @@ internal sealed class AnswerMapScene
     }
     internal void Preview(MapLink? link)
     {
+        if(preview==null)beforePreview=(Scale,tx,ty,fit);
         pressed=null;preview=link;centers=Layout();
         if(link==null)
         {
             while(!centers.ContainsKey(Selected))Selected=Map.Nodes[Selected].Parent;
-            Frame(false);return;
+            (Scale,tx,ty,fit)=beforePreview;
+            if(fit)Frame(false);else Notify();return;
         }
         var a=centers[link.From];var b=centers[link.To];
         fit=false;
@@ -123,7 +126,7 @@ internal sealed class AnswerMapScene
     internal IEnumerable<MapLink> Related=>State.Links.Where(e=>e.From==Selected||e.To==Selected);
     internal async Task Edit(MapEdit edit)
     {
-        if(Saving)return;
+        if(Saving||preview!=null&&edit.Action!="accept")return;
         if(!Writable&&edit.Action is not ("fold" or "expand" or "toggle"))return;
         Saving=true;
         try
