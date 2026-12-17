@@ -96,11 +96,11 @@ internal sealed partial class ChatPane : Grid
         var insert=MenuButton("＋",InsertMenu,iconOnly:true);insert.ToolTip="Вставить файл, заметку, задачу или инструкции";
         insert.Padding=new Thickness(5,5,5,5);controls.Children.Add(insert);
         model.Margin=effort.Margin=new Thickness(3,2,4,2);
-        if(d.Agent=="Codex"&&d.MainChat==null)
+        if(d.MainChat==null)
         {
-            model.DropDownOpened+=async (_,_)=>await RefreshCodex();
+            model.DropDownOpened+=async (_,_)=>await RefreshModels();
             modelTimer.Tick+=async (_,_)=>{
-                if(IsVisible&&host.CurrentPage==d&&Window.GetWindow(this)?.IsActive==true)await RefreshCodex();
+                if(IsVisible&&host.CurrentPage==d&&Window.GetWindow(this)?.IsActive==true)await RefreshModels();
             };
         }
         model.SelectionChanged+=(_,_)=>{
@@ -158,7 +158,7 @@ internal sealed partial class ChatPane : Grid
         if(d.MainChat==null)
         {
             UpdateSide(false);
-            if(d.Agent=="Codex")modelTimer.Start();
+            modelTimer.Start();
             if(!started&&!browsing){started=true;await Populate();}
         }
     }
@@ -488,10 +488,10 @@ internal sealed partial class ChatPane : Grid
         }
         catch(Exception ex)
         {
-            if(!d.Direct&&d.Agent=="Codex"&&host.LastCatalog(d) is {Count:>0} saved)
+            if(!d.Direct&&host.LastCatalog(d) is {Count:>0} saved)
             {
                 ApplyModels(saved);
-                host.Info("Codex · Не удалось обновить модели. Показан последний список.");
+                host.Info(d.Agent+" · Не удалось обновить модели. Показан последний список.");
             }
             else
             {
@@ -501,7 +501,7 @@ internal sealed partial class ChatPane : Grid
         }
         finally{loading=false;setting=false;State();}
     }
-    async Task RefreshCodex()
+    async Task RefreshModels()
     {
         if(refreshingModels||loading||!started||browsing||d.Direct||d.Busy||!IsLoaded)return;
         int profileAtStart=modelProfile;
@@ -516,7 +516,7 @@ internal sealed partial class ChatPane : Grid
         catch(Exception)
         {
             if(IsLoaded&&profileAtStart==modelProfile&&model.IsDropDownOpen)
-                host.Info("Codex · Не удалось обновить модели. Повторю при следующем открытии списка.");
+                host.Info(d.Agent+" · Не удалось обновить модели. Повторю при следующем открытии списка.");
         }
         finally{refreshingModels=false;}
     }
@@ -527,7 +527,7 @@ internal sealed partial class ChatPane : Grid
         var old=setting;setting=true;
         try
         {
-            bool restore=d.Agent=="Codex"&&d.Model!="";
+            bool restore=d.Model!="";
             var selected=catalog.FirstOrDefault(x=>x.Id==d.Model);
             if(selected==null&&restore)
             {

@@ -47,13 +47,21 @@ internal static partial class SelfTest
         });
         Check(calls==2&&models.Count==2&&models[0].Id=="beta"&&models[0].Efforts.SequenceEqual(["high"])&&models[1].Name=="alpha",
             "model pages, default, unique visible models and reasoning levels");
-        var chat=w.Chat("Codex");
+        foreach(var agent in MainWindow.Agents)
+            if(agent=="Codex"||AgentProcess.Resolve(agent,w.Pref)!="")await CheckLiveCatalog(w,agent,cancel);
+    }
+
+    static async Task CheckLiveCatalog(MainWindow w,string agent,CancellationToken cancel)
+    {
+        var chat=w.Chat(agent);
         await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
         var picker=Descendants<ComboBox>(w).First(x=>x.DataContext==chat&&x.ToolTip as string=="Модель");
         for(int i=0;i<200&&!picker.IsEnabled;i++)await Task.Delay(100,cancel);
         var real=picker.Items.OfType<ModelInfo>().ToList();
-        Check(real.Count>0&&chat.Model==real[0].Id,"new Codex tab loads the live default model");
-        if(Environment.GetEnvironmentVariable("VIBECODER_TEST_MODEL") is {Length:>0} expected)
+        Check(real.Count>0&&chat.Model==real[0].Id&&real.Select(m=>m.Id).Distinct().Count()==real.Count,
+            agent+" loads the live default and unique models: "+real.Count);
+        var session=chat.Session;
+        if(agent=="Codex"&&Environment.GetEnvironmentVariable("VIBECODER_TEST_MODEL") is {Length:>0} expected)
         {
             var selected=real.Single(x=>x.Id==expected);
             var levels=Descendants<ComboBox>(w).First(x=>x.DataContext==chat&&x.ToolTip as string=="Уровень рассуждения");
@@ -71,18 +79,21 @@ internal static partial class SelfTest
         picker.IsDropDownOpen=true;
         for(int i=0;i<240&&picker.Items.Contains(stale);i++)await Task.Delay(100,cancel);
         Check(picker.Items.OfType<ModelInfo>().Select(m=>m.Id).SequenceEqual(real.Select(m=>m.Id))&&!picker.Items.Contains(stale),
-            "opening the picker refreshes the catalog in the same tab");
-        Check(chat.Model==prior.Id&&chat.Effort==""&&effort.SelectedIndex==0,"refresh preserves model and automatic reasoning");
+            agent+" refreshes the catalog in the same tab");
+        Check(chat.Model==prior.Id&&chat.Effort==""&&effort.SelectedIndex==0&&
+            effort.Items.OfType<string>().Skip(1).SequenceEqual(prior.Efforts),agent+" preserves model and automatic reasoning");
         picker.IsDropDownOpen=false;
+        if(agent!="Codex")await Capture(w,agent.ToLowerInvariant()+"-model");
         w.Arrange([chat],false);
         await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
         var reopened=Descendants<ComboBox>(w).First(x=>x.DataContext==chat&&x.ToolTip as string=="Модель");
         for(int i=0;i<200&&!reopened.IsEnabled;i++)await Task.Delay(100,cancel);
-        Check(reopened.SelectedItem is ModelInfo preserved&&preserved.Id==prior.Id,"restore the model selected in an existing chat");
-        var path=w.Pref.Paths.GetValueOrDefault("Codex");
+        Check(reopened.SelectedItem is ModelInfo preserved&&preserved.Id==prior.Id,agent+" restores the model in an existing chat");
+        Check(chat.Session==session&&(agent!="Kimi"||session!=""),agent+" catalog refresh does not create another session");
+        var path=w.Pref.Paths.GetValueOrDefault(agent);
         try
         {
-            w.Pref.Paths["Codex"]=Path.Combine(App.DataDir,"missing","codex.exe");
+            w.Pref.Paths[agent]=Path.Combine(App.DataDir,"missing",agent+".exe");
             chat.Model="saved-model-outside-catalog";chat.Effort="high";
             w.Arrange([chat],false);
             await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
@@ -90,11 +101,11 @@ internal static partial class SelfTest
             for(int i=0;i<200&&!fallback.IsEnabled;i++)await Task.Delay(100,cancel);
             Check(fallback.Items.Count==real.Count+1&&fallback.SelectedItem is ModelInfo {Id:"saved-model-outside-catalog"}&&
                 chat.Model=="saved-model-outside-catalog"&&chat.Effort=="high",
-                "CLI failure retains the last catalog and the saved model outside it");
+                agent+" CLI failure retains the last catalog and the saved model outside it");
         }
         finally
         {
-            if(path==null)w.Pref.Paths.Remove("Codex");else w.Pref.Paths["Codex"]=path;
+            if(path==null)w.Pref.Paths.Remove(agent);else w.Pref.Paths[agent]=path;
             chat.Model=prior.Id;chat.Effort="";
         }
     }

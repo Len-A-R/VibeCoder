@@ -26,9 +26,11 @@ public sealed class Kimi : IAgent
         if(d.Session=="")save(info.Str("sessionId"));
         var model=Option(info,"model");
         var thinking=Option(info,"thinking");
-        var efforts=thinking.Items("options").Select(x=>x.Str("value")).ToArray();
-        return model.Items("options").OrderByDescending(x=>x.Str("value")==model.Str("currentValue"))
-            .Select(x=>new ModelInfo(x.Str("value"),x.Str("name"),efforts,thinking.Str("currentValue"))).ToList();
+        var efforts=thinking.Items("options").Select(x=>x.Str("value")).Where(x=>x!="").Distinct().ToArray();
+        return model.Items("options").Where(x=>x.Str("value")!="").DistinctBy(x=>x.Str("value"))
+            .OrderByDescending(x=>x.Str("value")==model.Str("currentValue"))
+            .Select(x=>new ModelInfo(x.Str("value"),x.Str("name") is {Length:>0} name?name:x.Str("value"),
+                efforts,thinking.Str("currentValue"))).ToList();
     }
     public async Task Run(Turn t)
     {

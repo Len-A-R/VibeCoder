@@ -8,20 +8,15 @@ public partial class MainWindow
     internal async Task<List<ModelInfo>> Models(PageState d)
     {
         var key=CatalogKey(d);
-        // Codex can be updated while a chat is open. Its cached result is only a fallback.
-        if(d.Agent!="Codex"&&catalogs.TryGetValue(key,out var result))return result;
+        // A running Kimi session must not be resumed concurrently just to read its options.
+        if(d.Agent=="Kimi"&&d.Busy)return LastCatalog(d)??[];
         if(lookups.TryGetValue(key,out var pending))return await pending;
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         timeout.CancelAfter(TimeSpan.FromSeconds(25));
         Task<List<ModelInfo>>? task=null;
         try
         {
-            task=d.Agent switch
-            {
-                "Codex"=>ReadCodexModels(d,timeout.Token),
-                "Claude"=>Claude.Models(Pref,timeout.Token),
-                _=>Kimi.Models(d,Pref,timeout.Token,id=>{if(!stopping&&d.Session=="")d.Session=id;})
-            };
+            task=ReadModels(d,timeout.Token);
             lookups[key]=task;
             var models=await task;
             if(models.Count>0&&lookups.GetValueOrDefault(key)==task)catalogs[key]=models;
@@ -30,12 +25,18 @@ public partial class MainWindow
         finally{if(lookups.GetValueOrDefault(key)==task)lookups.Remove(key);}
     }
 
-    Task<List<ModelInfo>> ReadCodexModels(PageState d,CancellationToken cancel)
+    async Task<List<ModelInfo>> ReadModels(PageState d,CancellationToken cancel)
     {
         // Resolving a newly installed executable runs --version. Keep that work off the UI thread.
         var settings=Pref.ForFolder(d.Folder);
         settings.Paths=new(Pref.Paths);
-        return Task.Run(()=>Codex.Models(settings,cancel),cancel);
+        if(d.Agent=="Codex")return await Task.Run(()=>Codex.Models(settings,cancel),cancel);
+        if(d.Agent=="Claude")return await Task.Run(()=>Claude.Models(settings,cancel),cancel);
+        // Keep the live page on the UI thread and reuse its ACP session on subsequent reads.
+        var probe=new PageState{Agent=d.Agent,Folder=d.Folder,Session=d.Session};
+        var models=await Task.Run(()=>Kimi.Models(probe,settings,cancel,id=>probe.Session=id),cancel);
+        if(!stopping&&!d.Busy&&!d.Direct&&d.Session=="")d.Session=probe.Session;
+        return models;
     }
     internal Task Send(PageState d,IAgent? testAgent=null,string? surveyReply=null)
     {

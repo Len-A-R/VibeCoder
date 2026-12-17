@@ -35,6 +35,7 @@ public sealed class Claude : IAgent
     {
         var args=new List<string>{"-p","--verbose","--input-format","stream-json","--output-format","stream-json",
             "--include-partial-messages","--permission-prompts","host","--permission-mode",PermissionMode(d?.Access??AgentAccess.ReadOnly)};
+        if(d==null)args.Add("--no-session-persistence");
         if(d?.Session.Length>0)args.AddRange(["--resume",d.Session]);
         if(d?.Model.Length>0 && d.Model!="default")args.AddRange(["--model",d.Model]);
         if(d?.Effort.Length>0)args.AddRange(["--effort",d.Effort]);
@@ -58,8 +59,9 @@ public sealed class Claude : IAgent
     {
         using var client=Client(p,p.Folder,cancel);
         var r=await Start(client);
-        return r.Items("models").Select(m=>new ModelInfo(m.Str("value"),m.Str("displayName"),
-            m.Items("supportedEffortLevels").Select(x=>x!.ToString()).ToArray(),"")).ToList();
+        return r.Items("models").Where(m=>m.Str("value")!="").DistinctBy(m=>m.Str("value"))
+            .Select(m=>new ModelInfo(m.Str("value"),m.Str("displayName") is {Length:>0} name?name:m.Str("value"),
+                m.Items("supportedEffortLevels").Select(x=>x?.ToString()??"").Where(x=>x!="").Distinct().ToArray(),"")).ToList();
     }
 
     public async Task Run(Turn t)
