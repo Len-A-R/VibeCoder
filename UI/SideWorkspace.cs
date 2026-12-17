@@ -18,6 +18,24 @@ internal sealed class SideWorkspace : DockPanel
     internal SideTab? Current {get;private set;}
     internal FrameworkElement? ActiveView=>Current==null?null:views.GetValueOrDefault(Current);
     internal bool Expanded {get;private set;}
+    internal Action<SourceLink>? OpenSource {get;init;}
+    internal void ShowSource(SourceLink source)
+    {
+        var tab=owner.SideTabs.FirstOrDefault(t=>!t.Closed&&t.Kind==SideKind.Files&&
+            string.Equals(t.RelativeFile,source.Path,StringComparison.OrdinalIgnoreCase));
+        if(tab==null)
+        {
+            if(Current?.Kind==SideKind.Start&&ActiveView is SideStart start&&start.Query.Text=="")
+            {tab=Current;DropView(tab);}
+            else {tab=new SideTab();owner.SideTabs.Add(tab);}
+            tab.Kind=SideKind.Files;tab.RelativeFile=source.Path;
+        }
+        tab.FirstLine=source.First;tab.LastLine=source.Last;
+        bool existing=views.ContainsKey(tab);
+        Select(tab,false);
+        if(existing&&ActiveView is SideFiles files)files.Jump();
+        host.Changed(owner);
+    }
     internal SideWorkspace(MainWindow host,PageState owner,Action<bool> maximize)
     {
         this.host=host;this.owner=owner;this.maximize=maximize;
@@ -130,7 +148,7 @@ internal sealed class SideWorkspace : DockPanel
         {
             case SideKind.Chat:
                 var chat=host.CreateSideChat(owner,tab);
-                return new ChatPane(host,chat){DataContext=chat};
+                return new ChatPane(host,chat){DataContext=chat,ParentFile=OpenSource};
             case SideKind.Browser when tab.Address!="":
                 var browser=(SideBrowser)host.LiveSide(tab,()=>new SideBrowser(tab));
                 browser.TitleChanged+=RefreshHeaders;
@@ -138,7 +156,7 @@ internal sealed class SideWorkspace : DockPanel
             case SideKind.Terminal:
                 return host.LiveSide(tab,()=>new TerminalPane(owner.Folder,host.Pref.Dark));
             case SideKind.Files:
-                return new SideFiles(owner.Folder,tab.RelativeFile,path=>{
+                return new SideFiles(host,owner,tab,path=>{
                     tab.RelativeFile=path;RefreshHeaders();host.Changed(owner);
                 });
             default:

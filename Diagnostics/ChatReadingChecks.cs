@@ -77,11 +77,17 @@ internal static partial class SelfTest
             for(int j=0;j<90&&hit==null;j++)
             {
                 await Task.Delay(35,cancel);await Layout();
-                hit=Descendants<TextBox>(w).FirstOrDefault(t=>t.SelectedText.StartsWith(expected));
+                hit=pane.Workspace?.ActiveView is SideFiles viewer?Descendants<TextBox>(viewer).FirstOrDefault(t=>t.SelectedText.StartsWith(expected)):null;
             }
-            Check(hit!=null&&hit.SelectedText.Split('\n').Length==(i==1?1:4)&&w.Pages.Count(p=>p.FilePath==file)==1,
-                "select source lines and reuse file tab "+i);
+            Check(hit!=null&&hit.SelectedText.Split('\n').Length==(i==1?1:4)&&!w.Pages.Any(p=>p.FilePath==file)&&
+                w.CurrentPage==chat&&chat.SideOpen&&chat.SideTabs.Count(x=>x.Kind==SideKind.Files)==1,
+                "select source lines and reuse side tab "+i);
         }
         await Capture(w,"reading-file");
+        links[0].RaiseEvent(new RoutedEventArgs(Hyperlink.ClickEvent));
+        for(int i=0;i<80&&pane.Workspace?.ActiveView is SideFiles side&&!Descendants<MarkdownView>(side).Any();i++)await Task.Delay(40,cancel);
+        Check(chat.SideTabs.Count==2&&pane.Workspace?.ActiveView is SideFiles notes&&Descendants<MarkdownView>(notes).Any(),
+            "a different file has its own side tab and Markdown preview");
+        await Capture(w,"reading-markdown");
     }
 }

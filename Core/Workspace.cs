@@ -32,6 +32,8 @@ public sealed class SideTab
     public PageState? Chat {get;set;}
     public bool Closed {get;set;}
     public string RelativeFile {get;set;}="";
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public int FirstLine {get;set;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public int LastLine {get;set;}
     // Keep web addresses and live processes out of serialized chat history.
     [JsonIgnore] internal string Address="";
     [JsonIgnore] internal string Caption="";

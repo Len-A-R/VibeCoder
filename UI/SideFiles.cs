@@ -5,6 +5,9 @@ namespace VibeCoder;
 internal sealed class SideFiles : DockPanel
 {
     readonly string folder;
+    readonly MainWindow host;
+    readonly PageState owner;
+    readonly SideTab tab;
     readonly Action<string> select;
     readonly TextBox search=Box();
     readonly TextBlock hint=Text("",12,"Muted");
@@ -13,9 +16,11 @@ internal sealed class SideFiles : DockPanel
     CancellationTokenSource? loading;
     string current;
     bool preview;
-    internal SideFiles(string folder,string relative,Action<string> select)
+    internal SideFiles(MainWindow host,PageState owner,SideTab tab,Action<string> select)
     {
-        this.folder=folder;this.select=select;
+        this.host=host;this.owner=owner;this.tab=tab;
+        folder=owner.Folder;this.select=select;
+        var relative=tab.RelativeFile;
         current=folder;
         if(relative!=""&&Directory.Exists(folder))
         {
@@ -46,9 +51,31 @@ internal sealed class SideFiles : DockPanel
     void Choose(string path)
     {
         if(!Results.InDirectory(path,folder))return;
+        tab.FirstLine=tab.LastLine=0;
         current=path;preview=File.Exists(path);
         select(MainWindow.SameFolder(folder,current)?"":Path.GetRelativePath(folder,current));
         if(search.Text!="")search.Clear();else Reload();
+    }
+    internal void Jump()
+    {
+        if(search.Text!="")search.Clear();else if(IsLoaded)Reload();
+    }
+    void ShowRange(SourceLink location,string text)
+    {
+        var source=Box(text,true);
+        source.IsReadOnly=true;source.IsInactiveSelectionHighlightEnabled=true;
+        source.FontFamily=new FontFamily("Cascadia Mono, Consolas");source.FontSize=14;
+        source.TextWrapping=TextWrapping.NoWrap;source.HorizontalScrollBarVisibility=ScrollBarVisibility.Auto;
+        source.BorderThickness=new Thickness(0);source.Margin=new Thickness(64,0,0,0);
+        source.Background=Brushes.Transparent;source.Padding=new Thickness(3,0,3,0);
+        source.SelectionBrush=Paint("Brand");source.SelectionOpacity=.32;
+        hint.Text=location.Location+"   ·   "+tab.RelativeFile;
+        stage.Children.Add(new SourceLines(source,location));
+        if(location.Selection(source.Text) is not {} selection){hint.Text="Строка не найдена · "+location.Location;return;}
+        source.Select(selection.Start,selection.Length);
+        source.Dispatcher.InvokeAsync(()=>{
+            if(source.IsLoaded)source.ScrollToLine(Math.Max(0,location.First-5));
+        },System.Windows.Threading.DispatcherPriority.Loaded);
     }
     void Cancel(){loading?.Cancel();loading?.Dispose();loading=null;}
     async void Reload()
@@ -64,15 +91,21 @@ internal sealed class SideFiles : DockPanel
             if(!Results.InDirectory(path,folder))throw new IOException("Путь недоступен.");
             if(preview&&query=="")
             {
-                if(Results.Local(path,folder) is {Picture:true} photo)
+                var media=Results.Local(path,folder);
+                if(media is {Picture:true} photo)
                 {
                     var bmp=await ChatPicture.Read(photo,false,token);
                     if(!token.IsCancellationRequested)stage.Children.Add(new Image{Source=bmp,Stretch=Stretch.Uniform,Margin=new Thickness(8)});
                 }
+                else if(media is {Media:true} or {Format:"pdf"})stage.Children.Add(new ResultPane(host,owner,media,true));
                 else
                 {
                     var text=await Task.Run(()=>MainWindow.ReadTextFile(path),token);
-                    if(!token.IsCancellationRequested)stage.Children.Add(MainWindow.SourcePreview(path,text));
+                    if(token.IsCancellationRequested)return;
+                    if(tab.FirstLine>0)ShowRange(new(tab.RelativeFile,tab.FirstLine,tab.LastLine),text);
+                    else if(Path.GetExtension(path).Equals(".md",StringComparison.OrdinalIgnoreCase))
+                        stage.Children.Add(new MarkdownView(text){Margin=new Thickness(15)});
+                    else stage.Children.Add(MainWindow.SourcePreview(path,text));
                 }
                 return;
             }

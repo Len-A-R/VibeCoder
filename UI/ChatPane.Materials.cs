@@ -214,7 +214,12 @@ internal sealed partial class ChatPane
         {
             host.Info("Файл недоступен · "+item.File.Name);return;
         }
-        try{host.ResultTab(item.File,d,fromSources:source);}
+        try
+        {
+            if(item.File.Location!=""&&Results.InDirectory(item.File.Location,d.Folder))
+                OpenSource(new SourceLink(item.File.Location));
+            else host.ResultTab(item.File,d,fromSources:source);
+        }
         catch(Exception ex){host.Info(ex.Message.Short());}
     }
     void PickSources()

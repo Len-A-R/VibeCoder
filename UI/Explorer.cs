@@ -197,17 +197,7 @@ public partial class MainWindow
         return node;
     }
 
-    internal void OpenReference(string folder,SourceLink target)
-    {
-        try
-        {
-            if(!SameFolder(folder,Pref.Folder)){Info("Сначала откройте проект диалога.");return;}
-            OpenFile(Path.GetFullPath(target.Path,folder),target);
-        }
-        catch(Exception ex) when(ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
-        {Info("Не удалось открыть файл проекта. "+ex.Message.Short());}
-    }
-    internal void OpenFile(string path,SourceLink? target=null)
+    internal void OpenFile(string path)
     {
         if(!Results.InDirectory(path,Pref.Folder)||!File.Exists(path)){Info("Файл недоступен: "+path);return;}
         var file=Results.Local(path,Pref.Folder);
@@ -215,7 +205,6 @@ public partial class MainWindow
         var doc=ProjectPages.FirstOrDefault(x=>x.Kind==Kind.ProjectFile&&x.FilePath.Equals(path,StringComparison.OrdinalIgnoreCase));
         doc??=Add(new PageState{Kind=Kind.ProjectFile,Title=Path.GetFileName(path),FilePath=path});
         Open(doc);
-        if(target is {First:>0}&&open.GetValueOrDefault(doc.Id)?.Content is DockPanel {Tag:Action<SourceLink> jump})jump(target);
     }
 
     internal static string Syntax(string path)=>Path.GetExtension(path).ToLowerInvariant() switch
@@ -247,10 +236,8 @@ public partial class MainWindow
         var bar=new WrapPanel{Margin=new Thickness(10,8,10,6)};
         var view=new Grid();var file=page.FilePath;
         var title=Text(Path.GetRelativePath(page.Folder,file)+"   ·   Только чтение",12,"Muted");
-        SourceLink? region=null;
         title.Margin=new Thickness(15,0,15,8);
         int sequence=0;
-        panel.Tag=(Action<SourceLink>)(target=>{region=target;if(panel.IsLoaded)Refresh();});
         async void Refresh()
         {
             int id=++sequence;
@@ -260,27 +247,7 @@ public partial class MainWindow
                 var text=await Task.Run(()=>ReadTextFile(file),lifetime.Token);
                 if(id!=sequence||!panel.IsLoaded)return;
                 view.Children.Clear();
-                if(region is {} location)
-                {
-                    var source=Box(text,true);
-                    source.IsReadOnly=true;source.IsInactiveSelectionHighlightEnabled=true;
-                    source.FontFamily=new FontFamily("Cascadia Mono, Consolas");source.FontSize=14;
-                    source.TextWrapping=TextWrapping.NoWrap;source.HorizontalScrollBarVisibility=ScrollBarVisibility.Auto;
-                    source.BorderThickness=new Thickness(0);source.Margin=new Thickness(64,0,0,0);
-                    source.Background=Brushes.Transparent;source.Padding=new Thickness(3,0,3,0);
-                    source.SelectionBrush=Paint("Brand");source.SelectionOpacity=.32;
-                    title.Text=Path.GetRelativePath(page.Folder,file)+"   ·   "+location.Location+"   ·   Только чтение";
-                    view.Children.Add(new SourceLines(source,location));
-                    if(location.Selection(source.Text) is {} selection)
-                    {
-                        source.Select(selection.Start,selection.Length);
-                        await source.Dispatcher.InvokeAsync(()=>{
-                            if(source.IsLoaded&&sequence==id)source.ScrollToLine(Math.Max(0,location.First-5));
-                        },System.Windows.Threading.DispatcherPriority.Loaded);
-                    }
-                    else Info("В файле нет указанной строки.");
-                }
-                else if(Path.GetExtension(file).Equals(".md",StringComparison.OrdinalIgnoreCase))
+                if(Path.GetExtension(file).Equals(".md",StringComparison.OrdinalIgnoreCase))
                     view.Children.Add(new MarkdownView(text){Margin=new Thickness(16)});
                 else view.Children.Add(SourcePreview(file,text));
             }

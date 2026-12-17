@@ -430,7 +430,21 @@ internal sealed partial class ChatPane : Grid
         else if(fromEnd==0)scroll.ScrollToEnd();else scroll.ScrollToHome();
     }
 
-    void OpenSource(SourceLink target)=>host.OpenReference(d.Folder,target);
+    internal Action<SourceLink>? ParentFile {get;init;}
+    void OpenSource(SourceLink target)
+    {
+        if(ParentFile!=null){ParentFile(target);return;}
+        try
+        {
+            var file=Path.GetFullPath(target.Path,d.Folder);
+            if(!Results.InDirectory(file,d.Folder)||!File.Exists(file))
+            {host.Info("Файл недоступен в этом проекте.");return;}
+            d.SideOpen=true;
+            Workspace?.ShowSource(target with {Path=Path.GetRelativePath(d.Folder,file)});
+        }
+        catch(Exception ex) when(ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {host.Info("Не удалось открыть файл проекта. "+ex.Message.Short());}
+    }
 
     void OpenImage(ChatPicture picture)
     {
