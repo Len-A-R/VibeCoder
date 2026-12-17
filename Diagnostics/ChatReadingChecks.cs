@@ -89,5 +89,54 @@ internal static partial class SelfTest
         Check(chat.SideTabs.Count==2&&pane.Workspace?.ActiveView is SideFiles notes&&Descendants<MarkdownView>(notes).Any(),
             "a different file has its own side tab and Markdown preview");
         await Capture(w,"reading-markdown");
+        await LongAnswerLinks(w,folder,file,cancel);
+    }
+
+    static async Task LongAnswerLinks(MainWindow w,string folder,string sql,CancellationToken cancel)
+    {
+        async Task Layout()
+        {
+            await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
+            w.UpdateLayout();
+            await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
+        }
+        var pas=Path.Combine(folder,"RzpVarUtils.pas");
+        File.WriteAllLines(pas,Enumerable.Range(1,1300).Select(n=>n==1127?"procedure TRZPVar.DoProcessing;":"// Строка "+n));
+        var chat=w.Add(new PageState{Agent="Codex",Kind=Kind.Chat,Direct=true,Title="Переходы по ссылкам"});
+        string paragraphs=string.Join("\n\n",Enumerable.Repeat("Проверка прокрутки в длинном ответе с автоматическим переносом текста на следующую строку.",34));
+        string url=pas.Replace('\\','/').Replace(" ","%20");
+        chat.Add("Вы","Проверить переходы по ссылкам");
+        chat.Add("Codex",paragraphs+"\n\n[CREATE_Index7.sql, строка 2928]("+Path.GetFileName(sql)+"#L2928)\n\n"+
+            $"[RzpVarUtils.pas]({url}#L1081)\n\nОсновной код находится в [RzpVarUtils.pas, DoProcessing]({url}#L1127).\n\n"+paragraphs);
+        w.Width=1340;w.Arrange([chat],false);await Layout();
+        var pane=(ChatPane)w.Dock.ActiveContent;
+        var viewer=pane.ConversationScroll;
+        var markdown=Descendants<MarkdownView>(pane).Single(m=>m.Document.Blocks.Count>60);
+        var links=markdown.Document.Blocks.OfType<Paragraph>().SelectMany(p=>p.Inlines.OfType<Hyperlink>()).ToArray();
+        double Top(Hyperlink link)=>markdown.TranslatePoint(link.ContentStart.GetCharacterRect(LogicalDirection.Forward).TopLeft,pane).Y;
+        viewer.ScrollToVerticalOffset(viewer.VerticalOffset+Top(links[0])-viewer.TranslatePoint(new Point(),pane).Y-viewer.ViewportHeight/2);
+        await Layout();
+        Check(viewer.VerticalOffset>viewer.ViewportHeight,"long answer scrolled several screens before navigation");
+        foreach(var link in links)
+        {
+            var target=(SourceLink)link.Tag;
+            double y=Top(link),offset=viewer.VerticalOffset;
+            // Mouse-down focuses the Hyperlink before mouse-up dispatches Click.
+            // A direct Click alone misses the nested ScrollViewer regression.
+            link.BringIntoView();
+            await Layout();
+            Check(Math.Abs(viewer.VerticalOffset-offset)<1,"link focus preserves chat position "+target.First);
+            link.RaiseEvent(new RoutedEventArgs(Hyperlink.ClickEvent));
+            for(int i=0;i<100;i++)
+            {
+                await Task.Delay(25,cancel);await Layout();
+                if(pane.Workspace?.ActiveView is SideFiles files&&Descendants<TextBox>(files).Any(t=>t.SelectionLength>0))break;
+            }
+            Check(pane.Workspace?.Current?.FirstLine==target.First&&w.CurrentPage==chat&&Math.Abs(Top(link)-y)<3,
+                "file opens at target while the link stays in place "+target.First);
+        }
+        Check(chat.SideTabs.Count==2&&pane.Workspace?.ActiveView is SideFiles source&&
+            Descendants<TextBox>(source).Any(t=>t.SelectedText=="procedure TRZPVar.DoProcessing;"),"1081 to 1127 selects DoProcessing in the same file");
+        await Capture(w,"reading-deep-link");
     }
 }

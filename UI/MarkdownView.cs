@@ -234,7 +234,9 @@ internal sealed partial class MarkdownView : RichTextBox
                         local.Inlines.Add(name);
                         var full=target.Caption(caption);
                         if(full.Length>caption.Length)local.Inlines.Add(new Run(full[caption.Length..]));
-                        local.Click+=(_,_)=>OpenSource?.Invoke(target);
+                        local.AddHandler(FrameworkElement.RequestBringIntoViewEvent,
+                            new RequestBringIntoViewEventHandler(BringSourceIntoView));
+                        local.Click+=(_,_)=>NavigateSource(local,target);
                         inline=local;
                     }
                     else inline=Link(name,link.Url);
@@ -247,6 +249,43 @@ internal sealed partial class MarkdownView : RichTextBox
             if(inline!=null)result.Add(inline);
         }
     }
+    void BringSourceIntoView(object sender,RequestBringIntoViewEventArgs e)
+    {
+        if(sender is not Hyperlink link||e.TargetObject!=link||!e.TargetRect.IsEmpty)return;
+        // On mouse-down the inner RichTextBox scroll viewer translates a focused
+        // Hyperlink to (0,0). The outer chat then moves before mouse-up can click it.
+        e.Handled=true;
+        if(link.IsMouseOver||!IsLoaded)return;
+        // Keyboard navigation still needs to reveal links outside the viewport.
+        var rect=link.ContentStart.GetCharacterRect(LogicalDirection.Forward);
+        if(!rect.IsEmpty)BringIntoView(rect);
+    }
+
+    void NavigateSource(Hyperlink link,SourceLink target)
+    {
+        // Opening the side pane can reflow thousands of lines above the link.
+        // Anchor to the text itself, not the old pixel offset of the whole reply.
+        DependencyObject? parent=VisualTreeHelper.GetParent(this);
+        while(parent!=null&&parent is not ChatPane)parent=VisualTreeHelper.GetParent(parent);
+        if(parent is not ChatPane chat||!IsVisible){OpenSource?.Invoke(target);return;}
+        var viewport=chat.ConversationScroll;
+        var document=Document;
+        double LinkTop()
+        {
+            var rect=link.ContentStart.GetCharacterRect(LogicalDirection.Forward);
+            return rect.IsEmpty?double.NaN:TranslatePoint(rect.TopLeft,chat).Y;
+        }
+        double y=LinkTop(),width=ActualWidth;
+        OpenSource?.Invoke(target);
+        if(!double.IsFinite(y))return;
+        Dispatcher.InvokeAsync(()=>{
+            if(!IsVisible||!IsLoaded||Document!=document||Math.Abs(width-ActualWidth)<.5||!chat.IsAncestorOf(this))return;
+            double change=LinkTop()-y;
+            if(double.IsFinite(change)&&Math.Abs(change)>.5)
+                viewport.ScrollToVerticalOffset(viewport.VerticalOffset+change);
+        },System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
     static Inline Link(Inline label,string? url)
     {
         if(!Uri.TryCreate(url,UriKind.Absolute,out var uri)||uri.Scheme is not ("http" or "https"))return label;
