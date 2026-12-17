@@ -17,7 +17,12 @@ public sealed class MainActivity : AvaloniaMainActivity<PortableApp>
     public override bool DispatchKeyEvent(KeyEvent? e)
     {
         if(e?.KeyCode!=Keycode.Back)return base.DispatchKeyEvent(e);
-        if(e.Action==KeyEventActions.Up&&!e.IsCanceled&&!PortableApp.Back())MoveTaskToBack(true);
+        if(e.Action==KeyEventActions.Up&&!e.IsCanceled)
+        {
+            if(OperatingSystem.IsAndroidVersionAtLeast(30)&&Window?.DecorView.RootWindowInsets?.IsVisible(WindowInsets.Type.Ime())==true)
+                Window.InsetsController?.Hide(WindowInsets.Type.Ime());
+            else if(!PortableApp.Back())MoveTaskToBack(true);
+        }
         return true;
     }
     sealed class Navigation(MainActivity owner):AndroidX.Activity.OnBackPressedCallback(true)
