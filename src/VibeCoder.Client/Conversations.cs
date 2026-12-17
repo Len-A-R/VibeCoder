@@ -28,10 +28,12 @@ public sealed partial class WorkspaceView
         FontSize=14,TextWrapping=TextWrapping.Wrap,LineHeight=21};
     void Chat()
     {
-        if(state==null)return;
+        if(state==null||state.Tools.Length==0)return;
+        galleryItems=[];turns.Clear();message=null;activity=null;submit=null;
         var active=state.Chats.FirstOrDefault(x=>x.Id==selected);
         if(active!=null){agent=active.Agent;direct=active.Direct;}
         else if(state.Mobile)direct=true;
+        host.DrawTabs();
         var choices=new UniformGrid{Columns=3};
         var options=Stack();
         TextBox? model=null,effort=null;
@@ -40,7 +42,7 @@ public sealed partial class WorkspaceView
         {
             foreach(var tool in state.Tools)
             {
-                var group=Stack(Logo(tool.Agent.ToLowerInvariant(),26),Single(tool.Agent,13,tool.Agent==agent?Accent:Ink,true));
+                var group=Stack(Logo(tool.Agent.ToLowerInvariant(),24),Single(tool.Agent,13,tool.Agent==agent?Accent:Ink,true));
                 group.HorizontalAlignment=HorizontalAlignment.Center;group.Spacing=6;
                 var pick=Click(group,()=>{agent=tool.Agent;direct=!tool.Cli&&tool.Api||state.Mobile;Chat();});
                 pick.HorizontalAlignment=HorizontalAlignment.Stretch;pick.Background=agent==tool.Agent?Tint:Raised;
@@ -53,6 +55,8 @@ public sealed partial class WorkspaceView
             model=Field("Модель · автоматически",direct?Api.Suggestions(agent)[0]:"");
             effort=Field("Рассуждение");
             edit=new CheckBox{Content="Разрешить правки с подтверждением",IsVisible=!direct&&state.AllowChanges};
+            options.MaxWidth=625;
+            options.Children.Add(Text("Новый диалог",20,Ink,true));
             options.Children.Add(choices);
             options.Children.Add(mode);
             var catalog=Click("Модели",()=>{});
@@ -92,8 +96,7 @@ public sealed partial class WorkspaceView
                 options.Children.Add(Text(direct?(remote?"Задайте ключ API на подключённом компьютере.":"Для выбранного API нужен ключ."):
                     "CLI не найден. Установите его на компьютере или выберите API.",13,Warn));
                 options.Children.Add(Click(direct&&!remote?"Указать API-ключ":"Подключения",()=>{
-                    Navigate(4);
-                    if(direct&&!remote)Show("settings");
+                    if(direct&&!remote)host.OpenSettings("settings");else host.OpenSidebar(4);
                 }));
             }
             else options.Children.Add(Text(direct?"Прямой API · оплачивается отдельно":"По умолчанию агент работает в режиме чтения.",13,Muted));
@@ -136,14 +139,16 @@ public sealed partial class WorkspaceView
                 }
                 finally{sending=false;}
             }
-            submit=Click("Отправить",()=>_=Run(Send),true);
+            submit=Click(Glyph(22,Brushes.White,17),()=>_=Run(Send),true);
+            submit.Width=submit.Height=36;submit.Padding=new Thickness(4);
+            ToolTip.SetTip(submit,"Отправить");
             box.KeyDown+=(_,e)=>{
                 if(!compact&&e.Key==Key.Enter&&e.KeyModifiers==KeyModifiers.None)
                 {e.Handled=true;if(!wasBusy)_=Run(Send);}
             };
             compose.Child=Attach(pictures,box,status,submit);
         }
-        detail.Child=Rows("Auto,*,Auto,Auto",DetailHeading(active?.Title??"Новый диалог"),scroll,approval,compose);
+        detail.Child=Rows("Auto,Auto,*,Auto,Auto",ChatHeading(active),new Border{Height=1,Background=Divider},scroll,approval,compose);
         wasBusy=false;
         if(active!=null)_=Run(UpdateChat);
         else if(activity!=null)
@@ -161,28 +166,26 @@ public sealed partial class WorkspaceView
         var reply=await Call(new("chat",Id:current.Id));
         if(reply==null||view!=revision||panel!=chatPanel)return;
         bool end=scroll.Extent.Height-scroll.Viewport.Height-scroll.Offset.Y<64;
-        panel.Children.Clear();
-        var all=(reply.Messages??[]).SelectMany(m=>m.Files??[]).ToArray();
-        foreach(var m in reply.Messages??[])
-        {
-            bool me=m.Role=="Вы";
-            var caption=Single(m.Role+"    "+m.At.ToLocalTime().ToString("HH:mm"),12,me?Accent:Muted,true);
-            var entry=Stack(caption,Formatted(m.Text));entry.Spacing=5;
-            if(m.Files is {Length:>0} files)AddMaterials(entry,current.Id,files,all,view);
-            var bubble=Box(entry,me?Tint:Panel,13);
-            bubble.Margin=new Thickness(me?22:0,0,me?0:12,0);panel.Children.Add(bubble);
-        }
-        if(reply.Live!="")panel.Children.Add(Box(Paragraph(reply.Live)));
-        if(current.Busy)panel.Children.Add(Text(current.Prompt!=null?"Нужен ваш ответ":"●   "+current.Agent+" работает…",13,Accent));
+        panel.Children.Clear();turns.Clear();
+        var all=galleryItems=(reply.Messages??[]).SelectMany(m=>m.Files??[]).ToArray();
+        foreach(var m in reply.Messages??[])panel.Children.Add(ChatEntry(m,current.Id,view,all));
+        if(reply.Live!="")panel.Children.Add(Formatted(reply.Live));
+        if(current.Busy&&current.Prompt==null)panel.Children.Add(Row(
+            new ProgressBar{IsIndeterminate=true,Width=44,Height=3,Foreground=Accent},Text(current.Agent+" работает…",13,Muted)));
         if(end)Dispatcher.UIThread.Post(()=>scroll?.ScrollToEnd(),DispatcherPriority.Background);
         wasBusy=current.Busy;
-        if(submit!=null)submit.Content=current.Busy?"Остановить":"Отправить";
+        if(submit!=null)
+        {
+            submit.Content=Glyph(current.Busy?23:22,Brushes.White,17);
+            ToolTip.SetTip(submit,current.Busy?"Остановить":"Отправить");
+        }
         if(activity!=null)activity.Text=current.Prompt!=null?"Ожидание ответа":current.Busy?
             (reply.Live!=""&&current.Activity=="Подключение…"?"Получаю ответ…":current.Activity):current.Agent+" · "+current.Status;
         if(message!=null)message.IsEnabled=!current.Busy;
         if(promptId==(current.Prompt?.Id??""))return;
         promptId=current.Prompt?.Id??"";
         approval.Child=null;
+        if(compose!=null)compose.IsVisible=current.Prompt==null;
         if(current.Prompt is not {} pending)return;
         var prompts=Stack(Text("Нужен ответ",15,Warn,true));
         var responses=new Dictionary<string,Func<string[]>>();
@@ -228,7 +231,7 @@ public sealed partial class WorkspaceView
         }
         prompts.Children.Add(Row(Click("Отклонить",()=>_=Run(()=>Answer(false))),
             Click(responses.Count>0?"Ответить":"Разрешить",()=>_=Run(()=>Answer(true)),true)));
-        var questions=Scroll(prompts);questions.MaxHeight=240;
+        var questions=Scroll(prompts);questions.MaxHeight=Math.Clamp(surface.Bounds.Height*.64,188,430);
         approval.Child=Box(questions,Raised);
     }
 

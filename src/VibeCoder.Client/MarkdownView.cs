@@ -94,19 +94,10 @@ public sealed partial class WorkspaceView
     {
         var content=new Grid();
         var preview=Scroll(new Border());
-        var toolbar=new WrapPanel();
+        var toolbar=Formatting(text);
         var editor=Rows("Auto,*",toolbar,text);
-        var mode=Select(text.IsReadOnly?["Просмотр"]:narrow?["Markdown","Просмотр"]:["Markdown","Просмотр","Рядом"],
-            text.IsReadOnly?0:narrow?0:2);
-        void Wrap(string left,string right="")
-        {
-            int from=Math.Min(text.SelectionStart,text.SelectionEnd);
-            string selection=text.SelectedText??"";
-            text.SelectedText=left+selection+right;
-            text.Focus();text.SelectionStart=from+left.Length;text.SelectionEnd=from+left.Length+selection.Length;
-        }
-        foreach(var (label,left,right) in new[]{("H","# ",""),("B","**","**"),("I","*","*"),("•","- ",""),("</>","~~~\n","\n~~~")})
-            toolbar.Children.Add(Mini(label,()=>Wrap(left,right)));
+        var mode=Row();mode.Spacing=2;
+        int choice=text.IsReadOnly?1:narrow?0:2;
         bool pending=false;
         void Render()
         {
@@ -115,7 +106,13 @@ public sealed partial class WorkspaceView
         }
         void Layout()
         {
-            int index=text.IsReadOnly?1:mode.SelectedIndex;
+            int index=choice;
+            foreach(Button button in mode.Children)
+            {
+                bool active=(int)button.Tag! == choice;
+                button.Background=active?Paper:Brushes.Transparent;
+                button.Foreground=active?Accent:Muted;
+            }
             preview.IsVisible=index!=0;editor.IsVisible=index!=1;
             content.ColumnDefinitions=new ColumnDefinitions(index==2?"*,*":"*");
             content.ColumnSpacing=10;Grid.SetColumn(preview,index==2?1:0);
@@ -129,7 +126,13 @@ public sealed partial class WorkspaceView
             }
         };
         content.Children.Add(editor);content.Children.Add(preview);
-        mode.SelectionChanged+=(_,_)=>Layout();Layout();
-        return Rows("Auto,*",mode,content);
+        string[] labels=["Markdown","Просмотр","Рядом"];
+        foreach(int i in text.IsReadOnly?new[]{1}:narrow?[0,1]:[0,1,2])
+        {
+            var button=ToolButton(labels[i],labels[i],()=>{choice=i;Layout();});
+            button.Tag=i;button.MinHeight=31;mode.Children.Add(button);
+        }
+        var segmented=Box(mode,Raised,3,9);segmented.HorizontalAlignment=HorizontalAlignment.Left;
+        Layout();return Rows("Auto,*",segmented,content);
     }
 }

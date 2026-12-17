@@ -87,15 +87,18 @@ public sealed partial class WorkspaceView
             using var bytes=new MemoryStream();bitmap.Save(bytes);Add(bytes.ToArray());
         }
         Draw();
-        var pick=Click("+",()=>_=Run(Pick));ToolTip.SetTip(pick,"Добавить изображения");
+        var pick=ToolButton(Glyph(11,Ink),"Добавить изображения",()=>_=Run(Pick));ToolTip.SetTip(pick,"Добавить изображения");
         var pasteIcon=new Avalonia.Controls.Shapes.Path{Width=17,Height=17,Stroke=Ink,StrokeThickness=1.5,Stretch=Stretch.Uniform,
             Data=Geometry.Parse("M5 6H2V22H20V6H17M7 3H15V8H7ZM5 19L10 13L14 17L16 15L19 19")};
-        var paste=Click(pasteIcon,()=>_=Run(Paste));ToolTip.SetTip(paste,"Вставить изображение из буфера обмена");
-        var actions=Columns("Auto,Auto,*,Auto",pick,paste,status,send);
+        var paste=ToolButton(pasteIcon,"Из буфера",()=>_=Run(Paste));ToolTip.SetTip(paste,"Вставить изображение из буфера обмена");
+        var tools=Formatting(editor);tools.IsVisible=false;
+        var style=ToolButton(Text("Aa",13,Ink,true),"Форматирование",()=>tools.IsVisible=!tools.IsVisible);
+        var actions=Columns("Auto,Auto,Auto,*,Auto",style,pick,paste,status,send);actions.ColumnSpacing=3;
         var selected=new ScrollViewer{Content=strip,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility=ScrollBarVisibility.Disabled};
-        var composer=Stack(selected,editor,actions);composer.Spacing=6;
-        return Box(composer,Panel,9);
+        editor.BorderThickness=new Thickness(0);editor.Background=Brushes.Transparent;editor.Padding=new Thickness(6,5);
+        var composer=Stack(selected,tools,editor,actions);composer.Spacing=3;
+        return Frame(Box(composer,Paper,9));
     }
     void AddMaterials(StackPanel entry,string id,Material[] files,Material[] all,int view)
     {
