@@ -15,16 +15,18 @@ public sealed partial class WorkspaceView
     readonly List<Control> pages=[];
     readonly Border chooser=new(){IsVisible=false,Background=Color("#AA080D11"),Padding=new Thickness(15),Focusable=true};
     Button? addTab;
-    void CloseChooser(){showPicker=false;chooser.IsVisible=false;chooser.Child=null;}
-    void Choose(string title,StackPanel choices)
+    void CloseChooser(){chooser.Tag=null;showPicker=false;chooser.IsVisible=false;chooser.Child=null;}
+    void Choose(string title,StackPanel choices,bool bottom=false)
     {
-        var close=Click("×",CloseChooser);
+        chooser.Tag=bottom?"categories":null;
+        var close=ToolButton(Glyph(15),"Закрыть",CloseChooser);
         ToolTip.SetTip(close,"Закрыть");
         var heading=Columns("*,Auto",Text(title,18,Ink,true),close);
         var content=Box(Stack(heading,choices),Panel,16,16);
         content.MaxWidth=410;content.HorizontalAlignment=HorizontalAlignment.Stretch;
-        content.VerticalAlignment=VerticalAlignment.Center;
-        chooser.Child=Scroll(content);chooser.IsVisible=true;chooser.Focus();
+        var panel=Scroll(content);
+        panel.VerticalAlignment=bottom?VerticalAlignment.Bottom:VerticalAlignment.Center;
+        chooser.Child=panel;chooser.IsVisible=true;chooser.Focus();
     }
     void ChooseTab()
     {

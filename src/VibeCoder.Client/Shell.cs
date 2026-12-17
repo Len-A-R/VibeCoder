@@ -13,7 +13,7 @@ namespace VibeCoder.Client;
 public sealed partial class WorkspaceView
 {
     const int HomePage=5,Stars=6,Running=7,SearchPage=8,Files=9;
-    static readonly string[] Labels=["Диалоги","Заметки","Git","Jira","Подключения","Начало","Избранное","В работе","Поиск","Проводник"];
+    static readonly string[] Labels=["Диалоги","Заметки","Git","Jira","Подключения","Начало","Избранное","Агенты","Поиск","Проводник"];
     static readonly string[] Icons=[
         "M5 4H19Q21 4 21 6V16Q21 18 19 18H10L5 21V18Q3 18 3 16V6Q3 4 5 4 M7 9H17 M7 13H14",
         "M6 3H18Q20 3 20 5V15L14 21H6Q4 21 4 19V5Q4 3 6 3ZM14 21V15H20M8 8H16M8 12H13",
@@ -62,7 +62,7 @@ public sealed partial class WorkspaceView
     readonly Border sideSlot=new(),documents=new(),bottomBar=new(),phoneBar=new();
     readonly GridSplitter handle=new(){Background=Brushes.Transparent,ResizeDirection=GridResizeDirection.Columns,
         HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch};
-    bool phone,collapsed,drawerOpen;
+    bool phone,portrait,collapsed,drawerOpen;
     int section;
     double sidebarWidth=266;
     int shellSize;
@@ -98,9 +98,12 @@ public sealed partial class WorkspaceView
             var width=e.NewSize.Width;
             var level=compact||width<740?0:width<970?1:width<1160?2:3;
             var split=!compact&&width>=1070;
-            var resize=level!=shellSize||phone!=(level==0)||wide!=split;
+            var vertical=level==0&&e.NewSize.Height>=width;
+            var resize=level!=shellSize||phone!=(level==0)||wide!=split||portrait!=vertical;
+            if(portrait!=vertical&&chooser.IsVisible&&chooser.Tag as string=="categories")CloseChooser();
+            portrait=vertical;
             phone=level==0;wide=split;shellSize=level;
-            if(resize){drawerOpen=false;Mount();}
+            if(resize)Mount();
             DrawToolbar();
         };
         KeyDown+=(_,e)=>{
@@ -170,8 +173,17 @@ public sealed partial class WorkspaceView
         phoneBar.IsVisible=phone;
         if(phone)
         {
-            var buttons=new UniformGrid{Rows=1,Columns=categories.Length};
-            foreach(int i in categories)buttons.Children.Add(Link(i));
+            var buttons=new UniformGrid{Rows=1,Columns=portrait?6:categories.Length};
+            foreach(int i in portrait?categories[..5]:categories)buttons.Children.Add(Link(i));
+            if(portrait)
+            {
+                bool moreActive=drawerOpen&&section is Stars or Running or SearchPage;
+                var dots=Row();dots.Spacing=3;
+                for(int i=0;i<3;i++)dots.Children.Add(new Border{Width=4,Height=4,CornerRadius=new CornerRadius(2),Background=moreActive?Accent:Muted});
+                var more=ToolButton(dots,"Ещё",MoreCategories,moreActive);more.Tag="more";
+                more.HorizontalAlignment=HorizontalAlignment.Stretch;more.Height=44;
+                buttons.Children.Add(more);
+            }
             phoneBar.Child=buttons;
         }
         else
@@ -209,6 +221,21 @@ public sealed partial class WorkspaceView
         connectionLabel=Single("",11.5,Muted,true);UpdateConnectionLabel();
         var connect=ToolButton(connectionLabel,"Подключения",()=>OpenSidebar(4));connect.Padding=new Thickness(5,1);connect.MinHeight=22;
         bottomBar.Child=Columns("Auto,*",connect,notice);bottomBar.Padding=new Thickness(8,1);
+    }
+    void MoreCategories()
+    {
+        var items=new StackPanel{Spacing=3};
+        foreach(int i in new[]{Stars,Running,SearchPage})
+        {
+            var button=ToolButton(Row(Glyph(i,Accent,19),Text(Labels[i],15,Ink,true)),Labels[i],()=>{
+                CloseChooser();OpenSidebar(i);
+            },drawerOpen&&section==i);
+            button.HorizontalAlignment=HorizontalAlignment.Stretch;
+            button.HorizontalContentAlignment=HorizontalAlignment.Left;
+            button.MinHeight=48;button.Tag=i;
+            items.Children.Add(button);
+        }
+        Choose("Ещё",items,true);
     }
     void Home()
     {

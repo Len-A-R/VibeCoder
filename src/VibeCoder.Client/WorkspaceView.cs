@@ -293,7 +293,14 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     internal async Task PreviewSection(string name)
     {
         if(name.EndsWith("-dark")){ApplyPalette(true);name=name[..^5];}
-        if(name=="explorer"){OpenSidebar(Files);await Task.Delay(200);}
+        if(name=="more")
+        {
+            var buttons=(UniformGrid)phoneBar.Child!;
+            if(buttons.Children.Count!=6)throw new InvalidOperationException("Неверное число категорий.");
+            var more=buttons.Children.OfType<Button>().Single(x=>x.Tag as string=="more");
+            more.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        }
+        else if(name=="explorer"){OpenSidebar(Files);await Task.Delay(200);}
         else if(name=="file"){OpenDocument(Files,"Readme.md");}
         else if(name=="jira")
         {
