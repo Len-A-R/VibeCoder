@@ -147,14 +147,23 @@ try
         var cursor=(await observer.Call(new("watch"))).Id;
         var watching=observer.Call(new("watch",Version:cursor));
         string id;
+        var create=new Request("catalog",Catalog:new("create",Name:"Группа 1",Ticket:"demo-17",Color:"#2966D3",Icon:ChatEdit.Icons[1]));
+        Check((await observer.Call(create)).Error!="","viewers cannot create chat folders");
+        var group=(await control.Call(create)).Id;
+        Check(group!=""&&(await control.Call(create)).Error!="","unique chat folder and duplicate check");
+        Check((await control.Call(new("send",Text:"bad",ChatGroup:"unknown"))).Error!="","reject new chat in an unknown group");
         await using(var transient=new RemoteWorkspace(server.Connection()))
-            id=(await transient.Call(new("send",Text:"hello",Edit:true,Images:[image]))).Id;
+            id=(await transient.Call(new("send",Text:"hello",Edit:true,Images:[image],ChatGroup:group))).Id;
         state=await Until(control,s=>s.Chats.Any(c=>c.Prompt!=null));
         var pending=state.Chats.Single().Prompt!;
         var attached=(await observer.Call(new("chat",Id:id))).Messages!.First().Files!.Single();
         Check(attached.Format=="png"&&(await observer.Call(new("material",Id:id,Text:attached.Key))).Data!.SequenceEqual(image),
             "image round trip via shared chat");
         Check((await observer.Call(new("material",Id:id,Text:privatePath))).Error!="","material endpoint never accepts paths");
+        var item=state.Chats.Single();
+        Check(item.Info?.Group==group&&item.Info.Ticket=="DEMO-17"&&state.Library!.Groups.Single().Color=="#2966D3",
+            "chat inherits selected group, ticket and group appearance");
+        Check((await control.Call(new("catalog",Id:id,Catalog:new("trash")))).Error!="","cannot trash running chat");
         var initialEvent=await watching.WaitAsync(TimeSpan.FromSeconds(5));
         Check(initialEvent.Events!.Single() is {Question:true} questionEvent&&questionEvent.Chat==id,
             "background subscription receives an approval event");
@@ -186,10 +195,38 @@ try
         await Until(control,s=>!s.Chats.Single().Busy);
         Check((await control.Call(selection)).Error!=""&&(await control.Call(new("chat",Id:id))).Messages!.Last().Text=="received Two",
             "deferred answer resumes once");
+        Task<Reply> Edit(ChatEdit action)=>control.Call(new("catalog",Id:id,Catalog:action));
+        Check((await Edit(new("pin",Enabled:true))).Error==""&&(await Edit(new("favorite",Enabled:true))).Error=="",
+            "pin and favorite a conversation");
+        await Edit(new("rename",Name:"Чат с агентом"));
+        await Edit(new("ticket",Ticket:"demo-22"));
+        Check((await Edit(new("move",Group:"outside"))).Error!="","reject move to unknown group");
+        await Edit(new("archive"));
+        Check((await host.Call(new("list"))).State!.Chats.Single().Info!.Section==ChatSection.Archive&&
+            (await control.Call(new("find-messages",Text:"received Two"))).Hits!.Length==0,"archive hidden in search");
+        await Edit(new("restore"));
+        await Edit(new("trash"));
+        var deleted=(await control.Call(new("list"))).State!;
+        Check(deleted.Chats.Length==0&&deleted.Library!.Trash.Single().Id==id&&
+            (await observer.Call(new("list"))).State!.Library!.Trash.Length==0,"trash metadata only for controller");
+        Check((await control.Call(new("chat",Id:id))).Error!=""&&(await control.Call(new("send",Id:id,Text:"again"))).Error!=""&&
+            (await observer.Call(new("catalog",Id:id,Catalog:new("restore")))).Error!="","trashed chat cannot be read, resumed or restored by viewer");
+        await Edit(new("restore"));
+        Check((await control.Call(new("chat",Id:id))).Messages!.Last().Text=="received Two","restore preserves messages");
+        var extra=(await control.Call(new("catalog",Catalog:new("create",Name:"Другие задачи")))).Id;
+        await Edit(new("move",Group:extra));
+        Check((await host.Call(new("list"))).State!.Chats.Single().Info!.Group==extra,"changes synchronized to host");
+        await control.Call(new("catalog",Catalog:new("dissolve",Group:extra)));
+        Check((await host.Call(new("list"))).State!.Chats.Single().Info!.Group==ChatEdit.Loose,"dissolve keeps dialogs");
+        await Edit(new("move",Group:group));
+        host.SaveChatView(group,new HashSet<string>{ChatEdit.Loose});
     }
     await using(var host=new WorkspaceService(root,prefs))
     {
         var state=(await host.Call(new("list"))).State!;
+        Check(state.Chats.Single() is {Title:"Чат с агентом",Info:{Pinned:true,Favorite:true,Ticket:"DEMO-22"}} chat&&
+            chat.Info.Group==state.Library!.Groups.Single().Id&&host.ChatView().Selection==chat.Info.Group&&
+            host.ChatView().Collapsed.Contains(ChatEdit.Loose),"catalog state survives restart");
         Check(state.Notes.Single().Id==noteId&&state.Chats.Count(c=>!c.Busy)==1,"restart restores notes and history");
         Check((await host.Call(new("send",Text:"edit",Edit:true))).Error!="","write access disabled by default");
         if(args.Contains("--codex-models"))

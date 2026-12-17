@@ -127,6 +127,20 @@ internal static partial class SelfTest
             "message search stays inside the selected project");
         var background=await remote.Call(new("note",Title:"Фон",Text:"Запись в фоне"),cancel);
         Check(w.Pages.Single(p=>p.Id==background.Id).Folder==folder&&w.Pref.Folder==other,"background write does not switch desktop");
+        var createGroup=new Request("catalog",Catalog:new("create",Name:"Проверка каталога",Ticket:"DEMO-99"));
+        Check((await watch.Call(createGroup,cancel)).Error!="","viewer cannot change WPF chat groups");
+        var group=(await remote.Call(createGroup,cancel)).Id;
+        Check(group!=""&&w.Catalog.Find(folder,group)?.Ticket=="DEMO-99"&&
+            (await second.Call(new("list"),cancel)).State!.Library!.Groups.Length==0,"phone folder only in the selected WPF project");
+        var move=new Request("catalog",Id:page.Id,Catalog:new("move",Group:group));
+        Check((await second.Call(move,cancel)).Error!=""&&(await remote.Call(move,cancel)).Error==""&&
+            w.Catalog.GroupOf(page)==group,"move chat through desktop bridge with project isolation");
+        Check((await remote.Call(new("catalog",Id:page.Id,Catalog:new("trash")),cancel)).Error==""&&
+            (await remote.Call(new("chat",Id:page.Id),cancel)).Error!=""&&
+            (await remote.Call(new("list"),cancel)).State!.Library!.Trash.Single().Id==page.Id,
+            "WPF trash blocks history access from the device");
+        Check((await remote.Call(new("catalog",Id:page.Id,Catalog:new("restore")),cancel)).Error==""&&
+            (await remote.Call(new("list"),cancel)).State!.Chats.Single().Info!.Group==group,"restore WPF dialog to same group");
         var detached=w.DetachProject(folder);
         Check(detached.link==link&&(await remote.Call(new("list"),cancel)).State!.Project=="Подключение","detached project remains reachable");
         detached.Close();

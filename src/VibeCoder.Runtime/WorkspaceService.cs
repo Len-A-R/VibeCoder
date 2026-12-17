@@ -8,6 +8,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
 {
     readonly object gate=new();
     readonly Store store;
+    readonly ChatCatalog catalog;
     readonly FileStream lease;
     readonly Preferences prefs;
     readonly string folder;
@@ -57,10 +58,32 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         try
         {
             store=new Store(path);
+            catalog=ChatCatalog.Load(store);
             documents=store.Load().Where(p=>GitConfig.RootKey(p.Folder)==GitConfig.RootKey(folder)&&p.Kind is Kind.Note or Kind.Chat)
                 .ToDictionary(p=>p.Id);
         }
         catch{lease.Dispose();throw;}
+    }
+
+    public (string Selection,string[] Collapsed) ChatView()
+    {
+        lock(gate)
+        {
+            var ids=catalog.In(folder).Where(g=>g.Collapsed).Select(g=>g.Id).ToList();
+            if(catalog.Collapsed(folder,null))ids.Add(ChatEdit.Loose);
+            return (catalog.Current(folder),ids.ToArray());
+        }
+    }
+    public void SaveChatView(string selection,ISet<string> collapsed)
+    {
+        lock(gate)
+        {
+            if(disposed)return;
+            catalog.Select(folder,selection);
+            foreach(var item in catalog.In(folder))item.Collapsed=collapsed.Contains(item.Id);
+            catalog.Collapse(folder,null,collapsed.Contains(ChatEdit.Loose));
+            catalog.Save(store);
+        }
     }
 
     public void SetJira(Preferences settings)
@@ -124,10 +147,12 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
             lock(gate)
             {
                 if(disposed)return new(Error:"Служба остановлена.");
+                if(catalog.Trash.Contains(request.Id)&&request.Action!="catalog")return new(Error:"Диалог удалён.");
                 return request.Action switch
                 {
                     "list"=>List(request.Version,observer,request.Rights,local),
-                    "find-messages"=>new(Hits:documents.Values.Where(p=>p.Kind==Kind.Chat)
+                    "catalog"=>Manage(request),
+                    "find-messages"=>new(Hits:documents.Values.Where(p=>p.Kind==Kind.Chat&&catalog.Section(p)==ChatSection.Dialogs)
                         .Select(p=>Protocol.Match(p.Id,jobs.TryGetValue(p.Id,out var running)?running.Entries:p.History,request.Text))
                         .OfType<ConversationHit>().Take(150).ToArray()),
                     "watch"=>events.After(request.Version),
@@ -145,20 +170,34 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         {return new(Error:ex.Message.Short(350));}
     }
 
+    Reply Manage(Request request)
+    {
+        if(request.Catalog is not {} command)return new(Error:"Укажите действие.");
+        var doc=documents.GetValueOrDefault(request.Id);
+        if(doc!=null&&jobs.ContainsKey(doc.Id)&&command.Action is not ("move" or "pin"))return new(Error:"Агент ещё работает.");
+        var id=catalog.Apply(folder,doc,command,(page,section)=>{
+            if(page.Busy||page.Waiting||page.SideChats.Any(c=>c.Busy||c.Waiting))return false;
+            catalog.SetSection(page,section);return true;
+        });
+        if(doc!=null&&command.Action is "rename" or "favorite" or "ticket")store.Save(doc);
+        catalog.Save(store);Changed();return new(id);
+    }
+
     Reply List(string since,bool observer,DeviceRights? rights,bool local)
     {
         var stamp=rights==null?version:version+"-"+rights.Mode+"-"+rights.Git+"-"+rights.Files;
         if(since==stamp)return new();
-        var chats=documents.Values.Where(p=>p.Kind==Kind.Chat).OrderByDescending(p=>p.Updated).Select(p=>{
+        var chats=documents.Values.Where(p=>p.Kind==Kind.Chat&&!catalog.Trash.Contains(p.Id)).OrderByDescending(p=>p.Updated).Select(p=>{
             var job=jobs.GetValueOrDefault(p.Id);
             return new Conversation(p.Id,p.Agent,p.Model,p.Title,job==null?p.Status:job.Waiting!=null?"Нужен ответ":"Работает",
-                job?.Activity??"",job!=null,p.Direct,p.Access==AgentAccess.Ask,p.Updated,observer||rights is {Edit:false}&&p.Access!=AgentAccess.ReadOnly?null:job?.Waiting?.Prompt??Prompt.From(p));
+                job?.Activity??"",job!=null,p.Direct,p.Access==AgentAccess.Ask,p.Updated,observer||rights is {Edit:false}&&p.Access!=AgentAccess.ReadOnly?null:job?.Waiting?.Prompt??Prompt.From(p),catalog.Describe(p));
         }).ToArray();
         var notes=documents.Values.Where(p=>p.Kind==Kind.Note).OrderByDescending(p=>p.Updated)
             .Select(p=>new Note(p.Id,p.Title,p.Body,Stamp(p))).ToArray();
         var tools=Protocol.Agents.Select(name=>new Tool(name,!mobile&&(overrideAgent!=null||AgentProcess.Resolve(name,prefs)!=""),
             Platform.ReadSecret(Api.Key(name))!="")).ToArray();
-        return new(State:new(mobile?"На устройстве":new DirectoryInfo(folder).Name,stamp,tools,chats,notes,allowChanges&&rights?.Edit!=false,prefs.Jira!="",mobile,observer,rights?.Git==true,!mobile&&(local||rights?.Files==true)));
+        return new(State:new(mobile?"На устройстве":new DirectoryInfo(folder).Name,stamp,tools,chats,notes,allowChanges&&rights?.Edit!=false,prefs.Jira!="",mobile,observer,rights?.Git==true,!mobile&&(local||rights?.Files==true),
+            catalog.DescribeProject(folder,documents.Values,observer)));
     }
 
     Reply History(Request request)
@@ -196,6 +235,8 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         if(request.Id=="")
         {
             if(!Protocol.Agents.Contains(request.Agent))return new(Error:"Такого агента нет.");
+            if(!catalog.CanCreateIn(folder,request.ChatGroup)||!ChatEdit.ValidTicket(request.Ticket))
+                return new(Error:"Проверьте выбранную группу и ключ Jira.");
             if(request.Edit&&(!allowChanges||request.Direct))return new(Error:"Редактирование отключено на компьютере.");
             doc=new PageState{Kind=Kind.Chat,Folder=folder,Agent=request.Agent,Title=request.Text.Trim().ReplaceLineEndings(" ").Short(64),
                 Model=request.Model.Trim(),Effort=request.Effort.Trim(),Direct=request.Direct,Access=request.Edit?AgentAccess.Ask:AgentAccess.ReadOnly};
@@ -215,6 +256,11 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         if(handler==null&&doc.Direct&&Platform.ReadSecret(Api.Key(doc.Agent))=="")return new(Error:"Нет API-ключа для этого агента.");
         if(handler==null&&!doc.Direct&&AgentProcess.Resolve(doc.Agent,prefs)=="")return new(Error:"На компьютере не найден CLI "+doc.Agent+".");
         if(Materials.Import(request.Images) is not {} pictures)return new(Error:"До четырёх изображений PNG, JPEG, GIF, WebP общим размером до 8 МБ.");
+        if(request.Id=="")
+        {
+            catalog.AssignNew(doc,request.ChatGroup,request.Ticket);
+            if(request.ChatGroup!="")catalog.Save(store);
+        }
         if(!survey){doc.SetImages(pictures);doc.Draft=request.Text;}
         doc.Updated=DateTime.UtcNow;
         var job=new Job{Stop=CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token),Entries=Entries(doc)};

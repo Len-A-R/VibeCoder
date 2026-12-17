@@ -3,7 +3,7 @@ namespace VibeCoder.Runtime;
 // Only these projections go over the wire. The database, process settings, CLI IDs and keys stay on the host.
 public sealed record Request(string Action,string Id="",string Text="",string Title="",string Agent="Codex",
     string Model="",string Effort="",bool Direct=false,bool Edit=false,string Version="",string QuestionId="",
-    bool Accept=false,Dictionary<string,string[]>? Answers=null,GitAction? Git=null,byte[][]? Images=null,string ProjectId="",DeviceClaim? Device=null)
+    bool Accept=false,Dictionary<string,string[]>? Answers=null,GitAction? Git=null,byte[][]? Images=null,string ProjectId="",DeviceClaim? Device=null,ChatEdit? Catalog=null,string ChatGroup="",string Ticket="")
 {
     [System.Text.Json.Serialization.JsonIgnore] public DeviceRights? Rights {get;init;}
 }
@@ -21,7 +21,7 @@ public sealed record Prompt(string Id,string Details,Question[] Questions)
         new(poll.Id,"",poll.Questions.Select(Question.From).ToArray()):null;
 }
 public sealed record Conversation(string Id,string Agent,string Model,string Title,string Status,string Activity,bool Busy,
-    bool Direct,bool Edit,DateTime Updated,Prompt? Prompt);
+    bool Direct,bool Edit,DateTime Updated,Prompt? Prompt,ChatInfo? Info=null);
 public sealed record Note(string Id,string Title,string Body,string Version);
 public sealed record Issue(string Key,string Title,string Status,string Body,JiraMetadata? Meta=null);
 public sealed record Change(string Group,string Path);
@@ -34,7 +34,7 @@ public sealed record ConflictView(string Token,string Encoding,bool LeftDeleted,
 public sealed record RepoInfo(string Version,string[] Local,string[] Remote,string[] Tags,string[] Stashes,string[] Servers,bool CanWrite,string Tracking,string Operation);
 public sealed record Tool(string Agent,bool Cli,bool Api);
 public sealed record Snapshot(string Project,string Version,Tool[] Tools,Conversation[] Chats,Note[] Notes,
-    bool AllowChanges,bool Jira,bool Mobile,bool Observer,bool GitWrite=false,bool Browse=false);
+    bool AllowChanges,bool Jira,bool Mobile,bool Observer,bool GitWrite=false,bool Browse=false,ChatLibrary? Library=null);
 public sealed record ConversationHit(string Chat,string Text,DateTime At);
 public sealed record ProjectChoice(string Id,string Name);
 public sealed record Reply(string Id="",string Error="",Snapshot? State=null,Message[]? Messages=null,string Live="",

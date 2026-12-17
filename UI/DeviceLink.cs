@@ -66,7 +66,17 @@ public partial class MainWindow
             var doc=chats.FirstOrDefault(c=>c.Id==request.Id);
             switch(request.Action)
             {
-                case "find-messages":return new(Hits:Protocol.Find(chats,request.Text).ToArray());
+                case "catalog":
+                    if(request.Catalog is not {} actionInfo)return new(Error:"Укажите действие.");
+                    try
+                    {
+                        var target=pages.FirstOrDefault(x=>x.Id==request.Id);
+                        var id=window.Catalog.Apply(folder,target,actionInfo,window.SetChatSection);
+                        window.SaveCatalog();window.Flush();
+                        return new(id);
+                    }
+                    catch(IOException ex){return new(Error:ex.Message);}
+                case "find-messages":return new(Hits:Protocol.Find(chats.Where(x=>window.Catalog.Section(x.MainChat??x)==ChatSection.Dialogs),request.Text).ToArray());
                 case "folder" or "read-file":return await ProjectFiles.Read(folder,request,rights.Files,cancel);
                 case "models":return await WorkspaceService.Models(request,window.Pref.ForFolder(folder),cancel);
                 case "list":
@@ -76,11 +86,11 @@ public partial class MainWindow
                         Credentials.Read(Api.Key(name))!="")).ToArray();
                     var conversations=chats.OrderByDescending(c=>c.Updated).Select(c=>new Conversation(c.Id,c.Agent,c.Model,c.Title,
                         c.Status,c.Activity,c.Busy,c.Direct,c.Access==AgentAccess.Ask,c.Updated,
-                        observer||!Permitted(c)?null:Prompts.GetValueOrDefault(c.Id).Request??Prompt.From(c))).ToArray();
+                        observer||!Permitted(c)?null:Prompts.GetValueOrDefault(c.Id).Request??Prompt.From(c),window.Catalog.Describe(c))).ToArray();
                     var notes=pages.Where(p=>p.Kind==Kind.Note).OrderByDescending(p=>p.Updated)
                         .Select(p=>new Runtime.Note(p.Id,p.Title,p.Body,p.Updated.Ticks.ToString())).ToArray();
                     return new(State:new Snapshot(Path.GetFileName(folder),version,tools,conversations,notes,
-                        edit,window.Pref.Jira!="",false,observer,rights.Git,rights.Files));
+                        edit,window.Pref.Jira!="",false,observer,rights.Git,rights.Files,window.Catalog.DescribeProject(folder,pages,observer)));
                 case "chat" when doc!=null:
                     return new(doc.Id,Messages:Materials.Messages(doc.History.TakeLast(200).ToArray(),folder),Live:doc.Live);
                 case "material" when doc!=null:
@@ -147,11 +157,15 @@ public partial class MainWindow
                         if(request.Id!=""||!Agents.Contains(request.Agent)||request.Model==null||request.Effort==null||
                            request.Model.Length>160||request.Effort.Length>36||request.Model.StartsWith('-')||request.Effort.StartsWith('-')||
                            request.Model.Any(char.IsControl)||request.Effort.Any(char.IsControl))return new(Error:"Проверьте параметры агента.");
+                        if(!window.Catalog.CanCreateIn(folder,request.ChatGroup)||!ChatEdit.ValidTicket(request.Ticket))
+                            return new(Error:"Проверьте выбранную группу и ключ Jira.");
                         if(request.Edit&&(!edit||request.Direct))return new(Error:"Правки отключены.");
                         if(request.Direct&&Credentials.Read(Api.Key(request.Agent))=="")return new(Error:"На компьютере нет ключа API.");
                         doc=window.Add(new PageState{Kind=Kind.Chat,Folder=folder,Title="Новый диалог",Agent=request.Agent,Direct=request.Direct,
                             Model=request.Direct&&request.Model==""?Api.Suggestions(request.Agent)[0]:request.Model,Effort=request.Effort,
                             Access=request.Edit?AgentAccess.Ask:AgentAccess.ReadOnly});
+                        window.Catalog.AssignNew(doc,request.ChatGroup,request.Ticket);
+                        if(request.ChatGroup!="")window.SaveCatalog();
                     }
                     if(doc.ReadOnlyHistory||doc.Busy||!Permitted(doc)||doc.Draft!=""||doc.Attachment!=null)
                         return new(Error:"Диалог занят, имеет черновик или требует другого уровня доступа. Проверьте его на компьютере.");
