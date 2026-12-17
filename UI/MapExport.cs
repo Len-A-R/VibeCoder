@@ -16,7 +16,7 @@ internal sealed partial class AnswerMapScene
         expanded.Folded.Clear();expanded.HideLinks=false;
         var scene=new AnswerMapScene(original.Original,expanded,false,_=>throw new NotSupportedException()){exporting=true};
         if(format is "md" or "mmd")return Encoding.UTF8.GetBytes(scene.ExportText(format=="mmd"));
-        return scene.ExportDrawing(format);
+        try{return scene.ExportDrawing(format);}finally{scene.ReleaseImages();}
     }
 
     string ExportText(bool mermaid)
@@ -46,6 +46,12 @@ internal sealed partial class AnswerMapScene
             int id=node.Id;
             var style=State.Styles.GetValueOrDefault(id)??new();
             string title=(style.Icon==0?"":Symbols[style.Icon]+" · ")+node.Title;
+            if(style.Details is {} data)
+            {
+                var details=string.Join(" · ",new[]{data.Zone,data.Tag,data.Progress>=0?TaskText(data):"",data.Formula,
+                    data.Checklist,data.Url,data.Sticker,data.Illustration}.Where(v=>v!=""));
+                if(details!="")title+=" · "+details;
+            }
             if(mermaid)
             {
                 output.AppendLine($"  n{id}[\"{Quote(title)}\"]");
@@ -67,6 +73,16 @@ internal sealed partial class AnswerMapScene
             foreach(int child in node.Children)Write(Map.Nodes[child]);
         }
         Write(Map.Nodes[0]);
+        for(int i=0;i<State.Summaries.Count;i++)
+        {
+            var summary=State.Summaries[i];
+            if(mermaid)
+            {
+                output.AppendLine($"  s{i}[\"{Quote(summary.Title)}\"]");
+                foreach(int member in summary.Members)output.AppendLine($"  n{member} -.- s{i}");
+            }
+            else output.AppendLine("\n**"+Md(summary.Title)+"** · "+string.Join(", ",summary.Members.Select(id=>Md(Map.Nodes[id].Title))));
+        }
         if(mermaid)
         {
             int number=0;
@@ -89,6 +105,9 @@ internal sealed partial class AnswerMapScene
     {
         float x0=(float)centers.Values.Min(p=>p.X)-W/2-32,x1=(float)centers.Values.Max(p=>p.X)+W/2+96;
         float y0=(float)centers.Values.Min(p=>p.Y)-H/2-50,y1=(float)centers.Values.Max(p=>p.Y)+H/2+32;
+        double left=x0,top=y0,right=x1,bottom=y1;
+        DecorationBounds(ref left,ref top,ref right,ref bottom);
+        x0=(float)left;y0=(float)top;x1=(float)right;y1=(float)bottom;
         var legend=new List<string>();
         foreach(var edge in State.Links)legend.Add(Map.Nodes[edge.From].Title+"  →  "+Map.Nodes[edge.To].Title+
             (edge.Label==""?"":"   ·   "+edge.Label)+(edge.Ai?" (ИИ)":""));

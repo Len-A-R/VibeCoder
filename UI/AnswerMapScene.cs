@@ -21,7 +21,10 @@ internal sealed partial class AnswerMapScene
         return Map.Nodes.Where(n=>{
             if(n.Omitted)return false;
             var style=State.Styles.GetValueOrDefault(n.Id);
-            return Match(n.Title)||Match(n.Text)||Match(style?.Comment)||Match(style?.Region)||connected.Contains(n.Id);
+            var d=style?.Details;
+            return Match(n.Title)||Match(n.Text)||Match(style?.Comment)||Match(style?.Region)||connected.Contains(n.Id)||
+                Match(d?.Zone)||Match(d?.Tag)||Match(d?.Checklist)||Match(d?.Formula)||Match(d?.Url)||
+                State.Summaries.Any(s=>s.Members.Contains(n.Id)&&Match(s.Title));
         }).Select(n=>n.Id).ToArray();
     }
     internal MapState State {get;private set;}
@@ -29,7 +32,8 @@ internal sealed partial class AnswerMapScene
     internal int EditingNode=-1;
     internal MapLink? EditingLink;
     internal static float NodeFont(MapNode node)=>node.Depth==0?14:13;
-    internal static float TextInset(MapStyle? style)=>style?.Icon is >0?35:16;
+    internal static float TextInset(MapStyle? style)=>HasArt(style?.Details)?49:style?.Icon is >0?35:16;
+    internal static bool HasBadge(MapStyle? style)=>Badge(style?.Details)!="";
     internal MapNode Current=>Map.Nodes[Selected];
     internal bool Linking {get;private set;}
     internal bool Saving {get;private set;}
@@ -481,7 +485,7 @@ internal sealed partial class AnswerMapScene
             canvas.DrawLine(box.Left+7,y-9,box.Left+7,y+9,paint);
             bool parent=n.Children.Count!=0&&!exporting;
             float indent=TextInset(style);
-            if(style?.Icon is >0){DrawIcon(canvas,style.Icon,box.Left+22,y,tone);indent=35;}
+            if(style?.Icon is >0&&!HasArt(style.Details))DrawIcon(canvas,style.Icon,box.Left+22,y,tone);
             if(style?.Comment.Length>0)DrawComment(canvas,box.Right-12,box.Top+9,tone);
             if(parent)
             {
@@ -490,27 +494,35 @@ internal sealed partial class AnswerMapScene
                 canvas.DrawCircle(cx,y,9,paint);canvas.DrawLine(cx-4,y,cx+4,y,paint);
                 if(State.Folded.Contains(id))canvas.DrawLine(cx,y-4,cx,y+4,paint);
             }
+            var badge=Badge(style?.Details);
+            bool marked=badge!="";
+            if(style?.Details is {} info)
+            {
+                if(marked)DrawBadge(canvas,info,box,tone,paper,badge);
+                if(DrawArt(canvas,info,box,tone))indent=49;
+            }
             if(EditingNode==id)return;
             paint.Typeface=n.Depth<2||selected?bold.Value:regular.Value;paint.TextSize=NodeFont(n);
             paint.Style=SKPaintStyle.Fill;paint.Color=ink;
             float available=W-(parent?32:11)-indent;
             string value=n.Title;
-            for(int i=0;i<2&&value!="";i++)
+            for(int i=0;i<(marked?1:2)&&value!="";i++)
             {
                 int count=(int)paint.BreakText(value,available);
-                if(i==1&&count<value.Length)count=(int)paint.BreakText(value,available-14);
+                if((i==1||marked)&&count<value.Length)count=(int)paint.BreakText(value,available-14);
                 count=Math.Clamp(count,1,value.Length);
-                if(i==0&&count<value.Length&&value.LastIndexOf(' ',count) is var split&&split>count/2)count=split;
+                if(i==0&&!marked&&count<value.Length&&value.LastIndexOf(' ',count) is var split&&split>count/2)count=split;
                 if(count<value.Length&&char.IsHighSurrogate(value[count-1]))count--;
                 bool more=count<value.Length;
-                string line=value[..count]+(i==1&&more?"…":"");
-                canvas.DrawText(line,box.Left+indent,y+(i==0?(more?-3:5):14),paint);
+                string line=value[..count]+((i==1||marked)&&more?"…":"");
+                canvas.DrawText(line,box.Left+indent,y+(marked?-5:i==0?(more?-3:5):14),paint);
                 value=value[count..].TrimStart();
             }
         }
         foreach(int id in centers.Keys)if(id!=Selected)Node(id);
         Node(Selected);
         DrawLinks(canvas,paper,ink,palette,true);
+        DrawSummaries(canvas,dark,ink);
         canvas.Restore();
         if(Overview&&!exporting)DrawOverview(canvas,density,ink,paper,palette[1]);
         if(boxMode&&dragged)DrawSelection(canvas,density,palette[0]);

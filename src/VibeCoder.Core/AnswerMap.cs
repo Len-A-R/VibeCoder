@@ -294,7 +294,7 @@ public sealed partial class AnswerMap
         bool vertical=state.Arrangement=="vertical";
         var centers=new Dictionary<int,MapPoint>();
         double row=0;
-        bool regions=state.Styles.Values.Any(s=>s.Region!="");
+        bool regions=state.Styles.Values.Any(s=>s.Region!=""||s.Details?.Zone.Length>0);
         double gutter=regions?42:12;
         double Place(MapNode node)
         {

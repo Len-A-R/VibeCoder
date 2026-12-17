@@ -20,7 +20,7 @@ internal sealed partial class AnswerMapPane
     readonly StackPanel zoomTools=new(){Orientation=Orientation.Horizontal};
     StackPanel? palette;
     Border? zoomStrip;
-    Button? connectTool,groupTool,styleTool,doneTool,addTool,moreTool;
+    Button? connectTool,groupTool,summaryTool,doneTool,addTool,moreTool;
     Button viewButton=null!;
     TextBlock? topicCount;
 
@@ -78,17 +78,16 @@ internal sealed partial class AnswerMapPane
         {
             primary.Children.Add(connectTool=IconButton("M2 14A1.5 1.5 0 1 0 5 14A1.5 1.5 0 1 0 2 14 M3.5 12C3 0 18 0 18 14L18 17M14 13L18 17L22 13",
                 "Связать узлы",()=>{if(!Blocked){Scene.StartLink();CanvasView.Focus();}}));
-            primary.Children.Add(groupTool=IconButton("M3 3Q6 3 6 6V9Q6 12 9 12Q6 12 6 15V18Q6 21 3 21 M10 12H13 M14 9H22V15H14Z",
-                "Объединить в область · Ctrl+Shift+B",GroupSheet));
-            primary.Children.Add(selectButton!);
-            primary.Children.Add(styleTool=IconButton("M4 3H20Q22 3 22 5V19Q22 21 20 21H4Q2 21 2 19V5Q2 3 4 3Z M2 10H9Q12 10 12 7V3",
-                "Свойства и комментарий",()=>NodeEditor(false)));
+            primary.Children.Add(summaryTool=IconButton("M3 3Q6 3 6 6V9Q6 12 9 12Q6 12 6 15V18Q6 21 3 21 M10 12H13 M14 9H22V15H14Z",
+                "Сводка выбранных узлов",()=>DetailSheet("Сводка")));
+            primary.Children.Add(groupTool=IconButton("M2 8V3H7 M10 3H14 M17 3H22V8 M22 11V14 M22 17V21H17 M14 21H10 M7 21H2V17 M2 14V11",
+                "Группировка выделенных элементов",GroupSheet));
+            primary.Children.Add(IconButton("M4 3H20Q22 3 22 5V19Q22 21 20 21H4Q2 21 2 19V5Q2 3 4 3Z M2 10H9Q12 10 12 7V3",
+                "Зона выбранных тем",()=>DetailSheet("Зона")));
             primary.Children.Add(IconButton("M2 13L12 3H20Q21 3 21 4V12L11 22Z M15 8A1.2 1.2 0 1 0 17.4 8A1.2 1.2 0 1 0 15 8",
-                "Цвет выделения",BatchColor));
+                "Ярлык узла",()=>DetailSheet("Ярлык")));
             primary.Children.Add(doneTool=IconButton("M10 19H4Q2 19 2 17V5Q2 3 4 3H18Q20 3 20 5V10 M6 8H16 M6 12H10 M12 17A5 5 0 1 0 22 17A5 5 0 1 0 12 17 M14.5 17L16.5 19L19.5 15",
-                "Отметить выполненным или снять отметку",()=>{
-                    if(!Blocked)_=Scene.Edit(new("icon-set",Target:AllDone()?0:1,Selection:Scene.Selection));
-                }));
+                "Длительность и прогресс",TaskSheet));
             primary.Children.Add(addTool=IconButton("M2 12H22M12 2V22","Добавить дочерний узел",()=>Inline(Scene.Selected,true),false,17));
             var more=moreTool=IconButton("M2 7L11 16L20 7","Ещё действия",MoreActions,false,10);
             more.Width=more.MinWidth=20;primary.Children.Add(more);
@@ -143,14 +142,15 @@ internal sealed partial class AnswerMapPane
         else foreach(var b in bar.Children.OfType<Button>().Concat(utilities.Children.OfType<Button>()))b.Width=b.MinWidth=32;
     }
 
-    bool AllDone()=>Scene.Selection.All(id=>Scene.State.Styles.GetValueOrDefault(id)?.Icon==1);
+    bool AllDone()=>Scene.Selection.All(id=>Scene.State.Styles.GetValueOrDefault(id)?.Details?.Progress==100);
     void ToolbarState()
     {
         if(topicCount!=null)topicCount.Text="Темы · "+Scene.Map.Nodes.Count(n=>!n.Omitted);
         if(palette==null)return;
         palette.IsEnabled=!reviewing&&!Scene.Saving;
         connectTool!.IsEnabled=Scene.SelectionCount<=2;
-        styleTool!.IsEnabled=addTool!.IsEnabled=Scene.SelectionCount==1;
+        addTool!.IsEnabled=Scene.SelectionCount==1;
+        summaryTool!.IsEnabled=Scene.SelectionCount>1;
         groupTool!.IsEnabled=Scene.SelectionCount>1;
         connectTool.Background=Scene.Linking?color("Tint"):Brushes.Transparent;
         doneTool!.Background=AllDone()?color("Tint"):Brushes.Transparent;
@@ -163,12 +163,18 @@ internal sealed partial class AnswerMapPane
         void Item(string label,Action action)=>choices.Add((label,action));
         if(Scene.SelectionCount==1)
         {
+            foreach(string kind in new[]{"Заметка","Список дел","Ссылка","Вложение","Аудиозаметка","Стикер","Иллюстрация","Локальное изображение","Уравнение"})
+                Item(kind,()=>InsertDetail(kind));
+            Item("Свойства узла",()=>NodeEditor(false));
+            Item("Цвет узла",BatchColor);
             Item("Быстро добавить потомка · Tab",()=>Inline(Scene.Selected,true));
             Item("Добавить соседний узел · Enter",()=>Inline(Scene.Selected,true,true));
             Item("Переименовать на карте",()=>Inline(Scene.Selected,false));
         }
         if(Scene.State.Styles.GetValueOrDefault(Scene.Selected)?.Region is {Length:>0} region)
             Item("Выбрать группу · "+region,()=>Scene.Choose(Scene.State.Styles.Where(p=>p.Value.Region==region).Select(p=>p.Key),Scene.Selected));
+        if(Scene.State.Styles.GetValueOrDefault(Scene.Selected)?.Details?.Zone is {Length:>0} zone)
+            Item("Выбрать зону · "+zone,()=>Scene.Choose(Scene.State.Styles.Where(p=>p.Value.Details?.Zone==zone).Select(p=>p.Key),Scene.Selected));
         Item("Выделить все ветки · Ctrl+A",Scene.SelectAll);
         if(Scene.State.Folded.Count>0)Item("Раскрыть все ветки",()=>_=Scene.Edit(new("expand")));
         if(Scene.State.Offsets.Count>0)Item("Сбросить ручные смещения",()=>_=Scene.Edit(new("layout")));
@@ -183,9 +189,11 @@ internal sealed partial class AnswerMapPane
             return;
         }
 #endif
-        var menu=new ContextMenu();
+        var menu=new ContextMenu{MaxHeight=620};
         foreach(var option in choices)
         {
+            if(option.Title is "Вложение" or "Стикер" or "Свойства узла" or "Быстро добавить потомка · Tab" or "Выделить все ветки · Ctrl+A")
+                menu.Items.Add(new Separator());
             var item=new MenuItem{Header=option.Title};
             item.Click+=(_,_)=>option.Run();
             menu.Items.Add(item);

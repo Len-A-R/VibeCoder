@@ -35,6 +35,22 @@ static class BoardChecks
         var routed=insert.Apply(added,new("link",1,3,"направление",Route:new(2,4,new(10,20),new(-10,30))));
         routed=insert.Apply(routed,new("relabel",1,3,"причина"));
         check(routed.Links.Single() is {Label:"причина",Route.First.X:10},"preserve control points on link rename");
+        var meta=insert.Apply(routed,new("summary",Selection:[1,3],Label:"Сводка"));
+        meta=insert.Apply(meta,new("zone",Selection:[1,3],Label:"Зона"));
+        meta=insert.Apply(meta,new("metadata",Target:1,Selection:[1,3],Style:new(Details:new(Tag:"метка"))));
+        meta=insert.Apply(meta,new("metadata",Target:2,Selection:[1,3],Style:new(Details:new(Progress:55,Minutes:70))));
+        check(meta.Summaries.Count==1&&meta.Styles[3].Details is {Tag:"метка",Progress:55,Minutes:70,Zone:"Зона"}&&
+            meta.Styles[3].Title=="Новый узел 2","summary zone task and tag are independent");
+        var reduced=insert.Apply(meta,new("delete",3));
+        check(reduced.Summaries.Count==0&&reduced.After.Count==0&&reduced.Links.Count==0,"remove dangling summaries and routes");
+        foreach(var invalid in new[]{new MapEdit("route",1,3,Route:new(8)),new MapEdit("route",1,3,Route:new(First:new(1e8,0))),
+            new MapEdit("metadata",Target:2,Selection:[3],Style:new(Details:new(Progress:110))),
+            new MapEdit("metadata",3,Style:new(Details:new(Url:"file:///example")))})
+        {
+            bool refused=false;
+            try{insert.Apply(meta,invalid);}catch(IOException){refused=true;}
+            check(refused,"reject invalid route or task data");
+        }
         var team=new AnswerMap("# Задача\n\n- Риск\n  - Потери\n- Проверка",DateTime.UnixEpoch,"Claude");
         var grouped=team.Apply(team.Initial(),new("group",Selection:[1,3],Label:"Условия"));
         grouped=team.Apply(grouped,new("move-set",Selection:[1,3],X:21,Y:17));

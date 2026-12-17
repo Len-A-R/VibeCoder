@@ -64,7 +64,7 @@ internal static partial class SelfTest
         Check(scene.Current.Title=="Новый узел 2"&&scene.Current.Parent==fix&&scene.Map.Nodes[fix].Children.Last()==scene.Selected,
             "sibling appears immediately after the selected topic");
         await scene.Undo();await Layout();
-        await Click("Свойства и комментарий");
+        board.Pane.NodeEditor(false);await Layout();
         Input("Название узла").Text="Проверить повторную загрузку";
         Input("Комментарий").Text="Повторить запрос после сбоя сети.";
         Input("Область").Text="Контроль качества";
@@ -73,12 +73,12 @@ internal static partial class SelfTest
         int manual=scene.Selected;
         Check(scene.Map.Custom(manual)&&scene.State.Styles[manual] is {Icon:1,Color:2,Region:"Контроль качества"},
             "create user node with comment, icon, colour and area");
-        await Click("Свойства и комментарий");Input("Название узла").Text="Проверить повтор";await Click("Сохранить узел");
+        board.Pane.NodeEditor(false);await Layout();Input("Название узла").Text="Проверить повтор";await Click("Сохранить узел");
         await Click("Отменить действие · Ctrl+Z");
         Check(scene.Current.Title=="Проверить повторную загрузку","undo rename");
         await Click("Повторить действие · Ctrl+Y");
         Check(scene.Current.Title=="Проверить повтор","redo rename");
-        await Click("Свойства и комментарий");await Click("Удалить ветку");await Click("Подтвердить удаление ветки");
+        board.Pane.NodeEditor(false);await Layout();await Click("Удалить ветку");await Click("Подтвердить удаление ветки");
         Check(scene.State.Parents.Count==0&&scene.Selected==fix,"delete only manual nodes");
         await scene.Undo();await Layout();
         Check(scene.Current.Id==manual&&scene.State.Styles[manual].Comment.Contains("сети"),"undo deletion with metadata");
@@ -177,6 +177,28 @@ internal static partial class SelfTest
         await Click("Переключить мини-карту");
         scene.Frame();await Layout();await Capture(w,"map-editor");
         Check(scene.Overview,"show overview navigator");
+        await Click("Переключить мини-карту");
+        var selectedPair=new[]{risk,Node("Неполный заказ")};
+        scene.Choose(selectedPair);await Layout();
+        await Click("Сводка выбранных узлов");Input("Сводка").Text="Риски импорта";await Click("Применить к узлам");
+        scene.Choose([Node("Повторный импорт"),Node("Сбой при записи")]);await Layout();
+        await Click("Зона выбранных тем");Input("Зона").Text="Тестирование";await Click("Применить к узлам");
+        scene.Select(fix);await Layout();await Click("Ярлык узла");
+        Input("Ярлык").Text="Обязательно";await Click("Применить к узлам");
+        await Click("Длительность и прогресс");Input("Длительность").Text="3";await Click("75%");
+        await Capture(w,"map-duration");await Click("Применить к узлам");
+        Check(scene.State.Summaries.Single().Members.Length==2&&scene.State.Styles[fix].Details is {Tag:"Обязательно",Minutes:180,Progress:75}&&
+              scene.State.Styles[Node("Повторный импорт")].Details?.Zone=="Тестирование","independent summary, zone, task and tag");
+        Check(scene.State.Styles[manual].Region!=""&&scene.State.Styles[manual].Comment.Contains("сети"),"task does not replace existing annotations");
+        scene.Frame();await Layout();await Capture(w,"map-topics");
+        board.Pane.InsertDetail("Список дел");await Layout();Input("Список дел").Text="Собрать\nПроверить";
+        await Click("Применить к узлам");
+        var checkbox=Descendants<CheckBox>(board).First();checkbox.IsChecked=true;checkbox.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));await Layout();
+        Check(scene.State.Styles[fix].Details!.Checklist.StartsWith("[x] "),"checklist items can be checked in the map");
+        board.Pane.InsertDetail("Уравнение");await Layout();Input("Уравнение").Text="x² + y² = 1";await Click("Применить к узлам");
+        Check(scene.State.Styles[fix].Details!.Formula.Contains("²"),"attach equation");
+        board.Pane.BatchColor();await Layout();await Capture(w,"map-palette");await Click("Зелёный");
+        scene.Select(fix);await Layout();
         foreach(var format in AnswerMapScene.Formats)
         {
             var bytes=AnswerMapScene.Export(scene.Map,scene.State,format.Extension);

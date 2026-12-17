@@ -67,8 +67,11 @@ internal sealed partial class AnswerMapScene
         var route=link.Route??new();
         int a=route.Start,b=route.End;
         bool side=Math.Abs(from.X-to.X)>W+4;
-        if(a==0)a=side?from.X<to.X?2:4:2;
-        if(b==0)b=side?from.X<to.X?4:2:2;
+        int common=2;
+        if(!side&&State.Summaries.Any(s=>s.Members.Contains(link.From)||s.Members.Contains(link.To)))
+            common=(from.X+to.X)/2>=centers[0].X?4:2;
+        if(a==0)a=side?from.X<to.X?2:4:common;
+        if(b==0)b=side?from.X<to.X?4:2:common;
         var start=Port(from,a);var end=Port(to,b);
         float len=Math.Clamp(Distance(start,end)*.42f,42,165);
         if(a==b)len=Math.Max(90,len);

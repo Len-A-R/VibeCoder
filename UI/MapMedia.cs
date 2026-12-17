@@ -1,0 +1,269 @@
+using SkiaSharp;
+using System.IO;
+#if WINDOWS
+using System.Runtime.InteropServices;
+using System.Windows.Media.Imaging;
+#else
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Platform.Storage;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+#endif
+
+namespace VibeCoder;
+
+internal static class MapMedia
+{
+    internal static string Folder=>Path.Combine(Platform.DataDirectory,"Media","MindMap");
+    internal static string FilePath(MapAsset asset)
+    {
+        if(!Guid.TryParseExact(asset.Id,"N",out _))throw new IOException("Некорректный файл.");
+        string ext=Path.GetExtension(asset.Name).ToLowerInvariant();
+        if(asset.Kind!="audio"||ext is not (".mp3" or ".wav" or ".aac" or ".ogg" or ".m4a" or ".flac"))ext=".bin";
+        return Path.Combine(Folder,asset.Id+ext);
+    }
+    internal static async Task<MapAsset> Store(Stream input,string name,string kind)
+    {
+        var file=new MapAsset(Guid.NewGuid().ToString("N"),Path.GetFileName(name),kind);
+        if(file.Name.Length>160)throw new IOException("Имя файла длиннее 160 символов.");
+        if(kind=="audio"&&FilePath(file).EndsWith(".bin"))throw new IOException("Выберите аудиофайл WAV, MP3, AAC, M4A, FLAC или OGG.");
+        using var buffer=new MemoryStream();
+        var block=new byte[65536];
+        while(await input.ReadAsync(block) is int n&&n>0)
+        {
+            if(buffer.Length+n>24*1024*1024)throw new IOException("Файл больше 24 МБ.");
+            buffer.Write(block,0,n);
+        }
+        if(buffer.Length==0)throw new IOException("Пустой файл.");
+        var bytes=buffer.ToArray();
+        if(kind=="image")
+        {
+            using var codec=SKCodec.Create(new MemoryStream(bytes));
+            if(codec==null||(long)codec.Info.Width*codec.Info.Height>20000000)
+                throw new IOException("Выберите изображение до 20 мегапикселей.");
+            using var original=SKBitmap.Decode(bytes);
+            if(original==null)throw new IOException("Не удалось открыть изображение.");
+            float scale=Math.Min(1,Math.Min(128f/original.Width,128f/original.Height));
+            using var thumbnail=original.Resize(new SKImageInfo(Math.Max(1,(int)(original.Width*scale)),Math.Max(1,(int)(original.Height*scale))),SKFilterQuality.Medium);
+            using var png=thumbnail.Encode(SKEncodedImageFormat.Png,90);
+            Directory.CreateDirectory(Folder);
+            await File.WriteAllBytesAsync(FilePath(file)+".png",png.ToArray());
+        }
+        Directory.CreateDirectory(Folder);
+        await File.WriteAllBytesAsync(FilePath(file),bytes);
+        return file;
+    }
+}
+
+internal sealed partial class AnswerMapScene
+{
+    readonly Dictionary<string,SKBitmap?> imageCache=[];
+    internal void ReleaseImages()
+    {
+        foreach(var b in imageCache.Values)b?.Dispose();
+        imageCache.Clear();
+    }
+    static bool HasArt(MapDetails? info)=>info!=null&&(info.Illustration!=""||info.Media?.Any(a=>a.Kind=="image")==true);
+    bool DrawArt(SKCanvas canvas,MapDetails info,SKRect box,SKColor tone)
+    {
+        if(!HasArt(info))return false;
+        var rect=new SKRect(box.Left+13,box.Top+8,box.Left+43,box.Top+34);
+        if(info.Media?.LastOrDefault(a=>a.Kind=="image") is {} file)
+        {
+            if(!imageCache.TryGetValue(file.Id,out var bmp))
+            {
+                if(imageCache.Count>=96)ReleaseImages();
+                var path=MapMedia.FilePath(file)+".png";
+                try{if(File.Exists(path))bmp=SKBitmap.Decode(path);}catch(IOException){}
+                imageCache[file.Id]=bmp;
+            }
+            if(bmp!=null)
+            {
+                var fit=rect.AspectFit(new SKSize(bmp.Width,bmp.Height));
+                canvas.DrawBitmap(bmp,fit);
+                return true;
+            }
+        }
+        using var paint=new SKPaint{IsAntialias=true,Color=tone,Style=SKPaintStyle.Stroke,StrokeWidth=1.8f,StrokeCap=SKStrokeCap.Round};
+        canvas.Save();canvas.Translate(rect.Left,rect.Top);
+        switch(info.Illustration)
+        {
+            case "График":
+                canvas.DrawLine(2,2,2,24,paint);canvas.DrawLine(2,24,29,24,paint);
+                canvas.DrawLine(5,18,13,9,paint);canvas.DrawLine(13,9,18,14,paint);canvas.DrawLine(18,14,28,4,paint);break;
+            case "Цель":
+                foreach(int r in new[]{3,7,11})canvas.DrawCircle(14,13,r,paint);
+                canvas.DrawLine(14,13,27,1,paint);break;
+            case "Схема":
+                canvas.DrawRect(10,1,10,7,paint);canvas.DrawRect(1,18,10,7,paint);canvas.DrawRect(19,18,10,7,paint);
+                canvas.DrawLine(15,8,15,13,paint);canvas.DrawLine(6,13,24,13,paint);
+                canvas.DrawLine(6,13,6,18,paint);canvas.DrawLine(24,13,24,18,paint);break;
+            default:
+                canvas.DrawCircle(21,6,4,paint);canvas.DrawLine(1,23,11,7,paint);canvas.DrawLine(11,7,22,23,paint);
+                canvas.DrawLine(17,15,22,12,paint);canvas.DrawLine(22,12,29,23,paint);canvas.DrawLine(1,23,29,23,paint);break;
+        }
+        canvas.Restore();return true;
+    }
+}
+
+internal sealed partial class AnswerMapPane
+{
+    void MediaMenu(string title)
+    {
+        int id=Scene.Selected,revision=Scene.State.Revision;
+        string kind=title switch{"Локальное изображение"=>"image","Аудиозаметка"=>"audio",_=>"file"};
+        var form=Sheet(title);
+        form.Children.Add(Label("До 24 МБ. Копия останется на этом устройстве. На других устройствах видно имя файла."));
+        var message=Label("","Error");
+        async Task Attach(Stream input,string name)
+        {
+            var data=Data(id);
+            if((data.Media?.Length??0)>=12)throw new IOException("На узле уже 12 вложений.");
+            var file=await MapMedia.Store(input,name,kind);
+            if(revision!=Scene.State.Revision||overlay==null)throw new IOException("Карта изменилась. Выберите файл заново.");
+            await CommitEdit(new("metadata",id,Style:new(Details:data with{Media=[..data.Media??[],file]})),message);
+        }
+        async Task Pick()
+        {
+            try
+            {
+#if WINDOWS
+                var choose=new Microsoft.Win32.OpenFileDialog{Title=title,Filter=kind switch{
+                    "audio"=>"Аудио|*.wav;*.mp3;*.m4a;*.ogg;*.aac;*.flac",
+                    "image"=>"Изображение|*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp",_=>"Все файлы|*.*"}};
+                if(choose.ShowDialog(Window.GetWindow(this))!=true)return;
+                await using var stream=File.OpenRead(choose.FileName);
+                await Attach(stream,Path.GetFileName(choose.FileName));
+#else
+                var storage=TopLevel.GetTopLevel(this)?.StorageProvider;
+                if(storage==null)return;
+                var list=await storage.OpenFilePickerAsync(new(){Title=title,AllowMultiple=false,
+                    FileTypeFilter=kind=="image"?[FilePickerFileTypes.ImageAll]:[FilePickerFileTypes.All]});
+                using var chosen=list.FirstOrDefault();
+                if(chosen==null)return;
+                await using var stream=await chosen.OpenReadAsync();
+                await Attach(stream,chosen.Name);
+#endif
+            }
+            catch(Exception ex){message.Text=ex.Message.Short();}
+        }
+        var pick=Tool("Выбрать файл…","Выбрать файл",()=>_=Pick(),true);
+        form.Children.Add(pick);
+#if WINDOWS
+        if(kind=="audio")RecordingButtons(form,pick,Attach,message);
+#endif
+        form.Children.Add(message);
+    }
+
+    void MediaInfo(int id,MapDetails data)
+    {
+        foreach(var asset in data.Media??[])
+        {
+            var row=new WrapPanel();
+            bool present=File.Exists(MapMedia.FilePath(asset));
+            var download=Tool(asset.Name.Short(35),"Сохранить копию · "+asset.Name,()=>_=OpenMedia(asset,false),true);
+            download.IsEnabled=present;row.Children.Add(download);
+            if(!present)row.Children.Add(Label("На другом устройстве"));
+            else if(asset.Kind is "image" or "audio")row.Children.Add(Tool(asset.Kind=="audio"?"▶":"Открыть","Открыть материал",()=>_=OpenMedia(asset,true)));
+            if(Scene.Writable)row.Children.Add(Tool("×","Открепить файл",()=>_=Scene.Edit(new("metadata",id,
+                Style:new(Details:data with{Media=data.Media!.Where(a=>a.Id!=asset.Id).ToArray()})))));
+            footer.Children.Add(row);
+        }
+    }
+
+    async Task OpenMedia(MapAsset asset,bool preview)
+    {
+        try
+        {
+            var path=MapMedia.FilePath(asset);
+            if(preview&&asset.Kind=="image")
+            {
+                var form=Sheet(asset.Name);
+#if WINDOWS
+                var bmp=new BitmapImage();
+                bmp.BeginInit();bmp.UriSource=new Uri(path);bmp.CacheOption=BitmapCacheOption.OnLoad;bmp.EndInit();
+#else
+                var bmp=new Bitmap(path);
+                form.DetachedFromVisualTree+=(_,_)=>bmp.Dispose();
+#endif
+                form.Children.Add(new Image{Source=bmp,Stretch=Stretch.Uniform,MaxHeight=520});
+                return;
+            }
+#if WINDOWS
+            if(preview&&asset.Kind=="audio")
+            {
+                var form=Sheet(asset.Name);var player=new MediaPlayer();
+                player.Open(new Uri(path));player.Play();
+                form.Unloaded+=(_,_)=>player.Close();
+                form.Children.Add(Tool("Пауза","Пауза",player.Pause));
+                form.Children.Add(Tool("Воспроизвести","Воспроизвести",player.Play));return;
+            }
+            var save=new Microsoft.Win32.SaveFileDialog{FileName=asset.Name};
+            if(save.ShowDialog(Window.GetWindow(this))==true)File.Copy(path,save.FileName,true);
+            await Task.CompletedTask;
+#else
+            if(TopLevel.GetTopLevel(this) is not {} top)return;
+            if(preview&&asset.Kind=="audio"&&await top.StorageProvider.TryGetFileFromPathAsync(path) is {} audio&&
+                await top.Launcher.LaunchFileAsync(audio))return;
+            using var target=await top.StorageProvider.SaveFilePickerAsync(new(){SuggestedFileName=asset.Name});
+            if(target==null)return;
+            await using var output=await target.OpenWriteAsync();
+            if(output.CanSeek)output.SetLength(0);
+            await using var source=File.OpenRead(path);await source.CopyToAsync(output);
+#endif
+        }
+        catch(Exception ex){footer.Children.Add(Label(ex.Message.Short(),"Error"));}
+    }
+
+#if WINDOWS
+    [DllImport("winmm.dll",CharSet=CharSet.Unicode)]
+    static extern int mciSendString(string command,IntPtr response,int length,IntPtr callback);
+    static void Mci(string command)
+    {
+        if(mciSendString(command,IntPtr.Zero,0,IntPtr.Zero)!=0)
+            throw new IOException("Не удалось записать звук. Проверьте микрофон и доступ Windows.");
+    }
+
+    void RecordingButtons(StackPanel form,Button pick,Func<Stream,string,Task> attach,TextBlock message)
+    {
+        string alias="vibe"+Guid.NewGuid().ToString("N");
+        string path=Path.Combine(Path.GetTempPath(),alias+".wav");
+        bool recording=false;
+        var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMinutes(2)};
+        Button record=null!;
+        void Cancel()
+        {
+            timer.Stop();
+            if(recording)mciSendString("close "+alias,IntPtr.Zero,0,IntPtr.Zero);
+            recording=false;pick.IsEnabled=true;record.Content="Начать запись";
+        }
+        async Task Toggle()
+        {
+            try
+            {
+                if(!recording)
+                {
+                    Mci("open new type waveaudio alias "+alias);recording=true;
+                    Mci("record "+alias);
+                    pick.IsEnabled=false;record.Content="Идёт запись · остановить и сохранить";
+                    timer.Start();return;
+                }
+                Mci("stop "+alias);
+                Mci("save "+alias+" \""+path+"\"");Cancel();
+                await using var stream=File.OpenRead(path);
+                await attach(stream,"Запись "+DateTime.Now.ToString("yyyy-MM-dd HH-mm")+".wav");
+            }
+            catch(Exception ex){Cancel();message.Text=ex.Message.Short();}
+            finally
+            {
+                if(!recording)try{File.Delete(path);}catch(IOException){}catch(UnauthorizedAccessException){}
+            }
+        }
+        record=Tool("Начать запись","Записать с микрофона",()=>_=Toggle());
+        form.Children.Add(record);form.Children.Add(Label("До двух минут. Закрытие формы отменит запись."));
+        timer.Tick+=(_,_)=>{if(recording)_=Toggle();};
+        form.Unloaded+=(_,_)=>Cancel();
+    }
+#endif
+}

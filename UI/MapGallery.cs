@@ -92,7 +92,7 @@ internal sealed partial class AnswerMapPane
                 choices.Children.Add(b);
             }
             fields.Children.Add(choices);
-            fields.Children.Add(Tool("Объединить в область","Задать общую область",GroupSheet,true));
+            fields.Children.Add(Tool("Объединить в группу","Задать группу",GroupSheet,true));
             if(Scene.SelectionCount==1)fields.Children.Add(Tool("Свойства узла","Оформление и комментарий",()=>NodeEditor(false)));
             fields.Children.Add(Label("Ctrl + клик добавляет узел к выделению. Shift + перетаскивание выделяет рамкой."));
         }

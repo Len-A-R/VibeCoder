@@ -180,9 +180,12 @@ internal sealed partial class AnswerMapPane:Grid
             }
         if(Scene.State.Styles.GetValueOrDefault(n.Id) is {} style)
         {
-            if(style.Region!="")footer.Children.Add(Label("Область · "+style.Region,"Brand",true));
+            if(style.Region!="")footer.Children.Add(Label("Группа · "+style.Region,"Brand",true));
             if(style.Comment!="")footer.Children.Add(Label(style.Comment,"Ink"));
+            if(style.Details!=null)DetailInfo(n.Id,style.Details);
         }
+        foreach(var summary in Scene.State.Summaries.Where(s=>s.Members.Contains(n.Id)))
+            footer.Children.Add(Tool("Сводка · "+summary.Title.Short(52),summary.Title,()=>Scene.Choose(summary.Members,n.Id),true));
         if(Scene.Map.Custom(n.Id)||n.SourceIndex<0)footer.Children.Add(Label(n.Title,"Ink",true));
         else footer.Children.Add(excerpt(n));
     }

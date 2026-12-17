@@ -5,7 +5,7 @@ public static class MapStructures
 {
     const double W=AnswerMap.Width,H=AnswerMap.Height;
     public const double TableColumn=W+28,FishSlope=.52;
-    public static double RowPitch(MapState state)=>H+(state.Styles.Values.Any(s=>s.Region!="")?46:22);
+    public static double RowPitch(MapState state)=>H+(state.Styles.Values.Any(s=>s.Region!=""||s.Details?.Zone.Length>0)?46:22);
     public static bool Special(string mode)=>mode is "mind" or "two-sided" or "timeline" or "fishbone" or "table" or "grid";
     internal static Dictionary<int,MapPoint> Arrange(List<MapNode> nodes,MapState state)
     {

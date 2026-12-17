@@ -169,7 +169,7 @@ internal sealed partial class AnswerMapPane
         if(Scene.Error=="")CloseOverlay();else feedback.Text=Scene.Error;
     }
 
-    void NodeEditor(bool create)
+    internal void NodeEditor(bool create)
     {
         if(Blocked||!Scene.Writable)return;
         var node=Scene.Current;
@@ -218,12 +218,12 @@ internal sealed partial class AnswerMapPane
         }
         Icons();form.Children.Add(Label("Значок","Ink",true));form.Children.Add(symbols);
         var region=Input("Область",style.Region,48);
-        form.Children.Add(Label("Область","Ink",true));form.Children.Add(region);
+        form.Children.Add(Label("Группа","Ink",true));form.Children.Add(region);
         var regions=new WrapPanel();
         foreach(var name in Scene.State.Styles.Values.Select(s=>s.Region).Where(s=>s!="").Distinct().Take(8))
             regions.Children.Add(Tool(name.Short(24),name,()=>region.Text=name));
         form.Children.Add(regions);
-        form.Children.Add(Label("Одинаковое название объединяет узлы в одну область."));
+        form.Children.Add(Label("Одинаковое название объединяет узлы в группу."));
         var feedback=Label("","Error");form.Children.Add(feedback);
         void Save()
         {

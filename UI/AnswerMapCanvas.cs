@@ -47,7 +47,7 @@ internal sealed class AnswerMapCanvas:FrameworkElement
         };
         LostMouseCapture+=(_,_)=>{if(down){down=false;scene.CancelDrag();}};
         MouseWheel+=(_,e)=>{var p=e.GetPosition(this);scene.Zoom(e.Delta>0?1.15:1/1.15,p.X,p.Y);e.Handled=true;};
-        Unloaded+=(_,_)=>pixels=null;
+        Unloaded+=(_,_)=>{scene.ReleaseImages();pixels=null;};
 #else
         SizeChanged+=(_,e)=>scene.Resize(e.NewSize.Width,e.NewSize.Height);
         PointerPressed+=(_,e)=>{
@@ -70,7 +70,7 @@ internal sealed class AnswerMapCanvas:FrameworkElement
         };
         PointerCaptureLost+=(_,_)=>{if(down){down=false;scene.CancelDrag();}};
         PointerWheelChanged+=(_,e)=>{var p=e.GetPosition(this);scene.Zoom(e.Delta.Y>0?1.15:1/1.15,p.X,p.Y);e.Handled=true;};
-        DetachedFromVisualTree+=(_,_)=>{pixels?.Dispose();pixels=null;};
+        DetachedFromVisualTree+=(_,_)=>{scene.ReleaseImages();pixels?.Dispose();pixels=null;};
 #endif
         KeyDown+=(_,e)=>{
 #if WINDOWS
