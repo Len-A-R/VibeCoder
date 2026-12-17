@@ -45,6 +45,7 @@ internal sealed partial class ChatPane : Grid
     public ChatPane(MainWindow window,PageState page)
     {
         host=window;d=page;Background=Paint("Paper");
+        stream.OpenSource=OpenSource;
         var top=new WrapPanel{Margin=new Thickness(14,11,14,10)};
         var logo=ChatActivityRing.Wrap(Logo(d.Agent,18),d,24);logo.Margin=new Thickness(3,0,8,0);top.Children.Add(logo);
         var name=Text(d.Agent,16,"Ink",true);name.Margin=new Thickness(0,0,14,0);top.Children.Add(name);
@@ -142,7 +143,7 @@ internal sealed partial class ChatPane : Grid
             Questions.UpdateLive();
             if(fromEnd!=0)return;
             var nearEnd=selected<0&&scroll.VerticalOffset>=scroll.ScrollableHeight-70;
-            stream.ShowMarkdown(AsyncQuestions.WithoutCard(d.Live,d.PendingSurvey));
+            stream.ShowMarkdown(ChatText.Clean(AsyncQuestions.WithoutCard(d.Live,d.PendingSurvey)));
             if(nearEnd)scroll.ScrollToEnd();
         };
         Loaded+=OnLoaded;Unloaded+=OnUnloaded;
@@ -158,6 +159,7 @@ internal sealed partial class ChatPane : Grid
         Questions.Rebuild();
         if(selected>=0)fromEnd=Math.Max(0,d.History.Count-selected-PageSize);
         Render();State();UpdateFollowUps();
+        _=RestoreAnswerBoundaries();
         if(d.MainChat==null)
         {
             UpdateSide(false);
@@ -165,6 +167,23 @@ internal sealed partial class ChatPane : Grid
             if(!started&&!browsing){started=true;await Populate();}
         }
     }
+    bool checkedLog;
+    async Task RestoreAnswerBoundaries()
+    {
+        if(checkedLog||d.Agent!="Codex"||d.Direct||!Guid.TryParseExact(d.Session,"D",out _))return;
+        var merged=d.History.Where(e=>e.Role=="Codex"&&!e.Commentary&&ChatText.Offset(e)==0&&e.Text.Contains("\n\n")).ToArray();
+        if(merged.Length==0)return;
+        checkedLog=true;
+        var session=d.Session;
+        var root=Environment.GetEnvironmentVariable("CODEX_HOME");
+        if(string.IsNullOrEmpty(root))root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex");
+        if(await Task.Run(()=>LocalHistory.RecoverAnswers(root,session,merged,CancellationToken.None))&&IsLoaded&&d.Session==session)
+        {
+            double? keep=scroll.ScrollableHeight-scroll.VerticalOffset<30?null:scroll.VerticalOffset;
+            Render(keep);
+        }
+    }
+
     void OnUnloaded(object s,RoutedEventArgs e)
     {
         host.ReadingWidthChanged-=ApplyWidth;
@@ -282,9 +301,31 @@ internal sealed partial class ChatPane : Grid
         }
         WrapPanel? resultRow=null;
         StackPanel? steps=null;
+        Expander? details=null;
+        StackPanel Detail(Entry owner,string header)
+        {
+            if(steps!=null)return steps;
+            steps=new StackPanel{Margin=new Thickness(22,5,0,0)};
+            details=new Expander{Header=header,Content=steps,IsExpanded=expandedSteps.Contains(owner),FontSize=12,Tag=owner};
+            details.Expanded+=(_,_)=>expandedSteps.Add(owner);
+            details.Collapsed+=(_,_)=>expandedSteps.Remove(owner);
+            thread.Children.Add(details);
+            return steps;
+        }
         for(int index=start;index<end;index++)
         {
             var entry=d.History[index];
+            var progress=ChatText.Progress(entry);
+            if(progress!=""&&(!entry.Commentary||d.History.Skip(index+1).TakeWhile(e=>e.Role!="Вы").Any(e=>e.Role==d.Agent&&!e.Commentary)))
+            {
+                var previous=d.History.Take(index).LastOrDefault(e=>e.Role=="Вы");
+                var elapsed=entry.At-(previous?.At??entry.At);
+                var label=elapsed.TotalSeconds<1?"Ход работы":elapsed.TotalMinutes>=1?
+                    $"Время работы · {(int)elapsed.TotalMinutes} мин {elapsed.Seconds} с":$"Время работы · {elapsed.Seconds} с";
+                Detail(entry,label).Children.Add(new MarkdownView(progress,true,OpenSource){Margin=new Thickness(0,7,0,4)});
+                details!.Header=label;
+                if(entry.Commentary)continue;
+            }
             if(entry.Role is not ("Команда" or "Файлы"))steps=null;
             if(entry.Role=="Вы")displayed.Clear();
             if(entry.Role=="Результат"&&entry.File is {} result)
@@ -311,7 +352,7 @@ internal sealed partial class ChatPane : Grid
                 display=AsyncQuestions.WithoutCard(display,d.PendingSurvey);
                 if(display==""&&files.Count==0)continue;
             }
-            var markdown=entry.Role==d.Agent||me?new MarkdownView(display,true){Margin=new Thickness(0,7,0,0)}:null;
+            var markdown=entry.Role==d.Agent||me?new MarkdownView(display,true,OpenSource){Margin=new Thickness(0,7,0,0)}:null;
             var content=new Grid();
             content.Children.Add(block);
             if(markdown!=null)
@@ -328,12 +369,7 @@ internal sealed partial class ChatPane : Grid
                     while(last+1<end&&d.History[last+1].Role is "Команда" or "Файлы")last++;
                     string time=entry.At.ToString("HH:mm");
                     if(time!=d.History[last].At.ToString("HH:mm"))time+="–"+d.History[last].At.ToString("HH:mm");
-                    steps=new StackPanel{Margin=new Thickness(22,5,0,0)};
-                    var details=new Expander{Header=$"Действия агента  ·  {last-index+1}     {time}",
-                        Content=steps,IsExpanded=expandedSteps.Contains(entry),FontSize=12,Tag=entry};
-                    details.Expanded+=(_,_)=>expandedSteps.Add(entry);
-                    details.Collapsed+=(_,_)=>expandedSteps.Remove(entry);
-                    thread.Children.Add(details);
+                    Detail(entry,$"Действия агента  ·  {last-index+1}     {time}");
                 }
                 block.MaxHeight=300;block.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;
                 System.Windows.Documents.TextElement.SetFontWeight(group,FontWeights.Normal);
@@ -348,7 +384,7 @@ internal sealed partial class ChatPane : Grid
                 else group.Children.Add(outputs);
             }
             string Selection()=>markdown?.IsVisible==true
-                ?markdown.Selection.IsEmpty?entry.Text:markdown.Selection.Text
+                ?markdown.Selection.IsEmpty?ChatText.Answer(entry):markdown.Selection.Text
                 :block.SelectionLength>0?block.SelectedText:entry.Text;
             var actions=new WrapPanel();
             actions.Children.Add(Btn("Копировать",()=>Clipboard.SetText(Selection())));
@@ -382,7 +418,7 @@ internal sealed partial class ChatPane : Grid
         }
         if(d.Busy&&fromEnd==0)
         {
-            stream.ShowMarkdown(AsyncQuestions.WithoutCard(d.Live,d.PendingSurvey));
+            stream.ShowMarkdown(ChatText.Clean(AsyncQuestions.WithoutCard(d.Live,d.PendingSurvey)));
             thread.Children.Add(stream);
             Working.Update(d);
             thread.Children.Add(Working);
@@ -393,6 +429,8 @@ internal sealed partial class ChatPane : Grid
         if(keepOffset is double offset)scroll.ScrollToVerticalOffset(offset);
         else if(fromEnd==0)scroll.ScrollToEnd();else scroll.ScrollToHome();
     }
+
+    void OpenSource(SourceLink target)=>host.OpenReference(d.Folder,target);
 
     void OpenImage(ChatPicture picture)
     {

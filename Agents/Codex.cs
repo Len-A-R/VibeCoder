@@ -66,7 +66,8 @@ public sealed class Codex : IAgent
                 d.History.Add(new Entry("Вы",text==""&&images.Count>0?"[Изображение]":text,DateTime.Now)
                     {ImportedPictures=images.Count>0?images.ToArray():null});
             }
-            if(item.Str("type")=="agentMessage")d.Add(d.Agent,item.Str("text"));
+            if(item.Str("type")=="agentMessage"&&item.Str("phase")!="analysis")
+                d.History.Add(new Entry(d.Agent,item.Str("text"),DateTime.Now){Commentary=item.Str("phase")=="commentary"});
             if(item.Str("type")=="imageGeneration")Results.Block(d,item);
             if(item.Str("type")=="mcpToolCall")foreach(var block in item?["result"].Items("content")??[])Results.Block(d,block);
         }
@@ -149,10 +150,19 @@ public sealed class Codex : IAgent
                 case "item/started":
                     if(item.Str("type")=="commandExecution")t.Tool(item.Str("command"));
                     if(item.Str("type")=="fileChange")t.Tool(string.Join(", ",item.Items("changes").Select(x=>x.Str("path"))));
-                    if(item.Str("type")=="agentMessage" && d.Live.Length>0)t.Append("\n\n");
+                    if(item.Str("type")=="agentMessage")
+                    {
+                        if(d.Live.Length>0)t.Append("\n\n");
+                        t.AnswerStart=d.Live.Length;
+                    }
                     break;
                 case "item/completed":
-                    if(item.Str("type")=="agentMessage")AsyncQuestions.Received(t,item!,streamed.Contains(item.Str("id")));
+                    if(item.Str("type")=="agentMessage")
+                    {
+                        AsyncQuestions.Received(t,item!,streamed.Contains(item.Str("id")));
+                        var text=item.Str("text");
+                        if(text.Length>0&&d.Live.EndsWith(text,StringComparison.Ordinal))t.AnswerStart=d.Live.Length-text.Length;
+                    }
                     if(item.Str("type")=="imageGeneration")Results.Block(d,item);
                     if(item.Str("type")=="mcpToolCall"&&item?["result"]!=null)
                     {

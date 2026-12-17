@@ -27,8 +27,10 @@ internal sealed partial class MarkdownView : RichTextBox
     readonly Dictionary<string,BitmapSource> noteImages=[];
     readonly List<Image> visibleImages=[];
 
-    internal MarkdownView(string text="",bool embedded=false)
+    internal Action<SourceLink>? OpenSource {get;set;}
+    internal MarkdownView(string text="",bool embedded=false,Action<SourceLink>? openSource=null)
     {
+        OpenSource=openSource;
         IsReadOnly=true;IsDocumentEnabled=true;IsUndoEnabled=false;
         BorderThickness=new Thickness(0);Padding=new Thickness(0);
         Background=Brushes.Transparent;Foreground=Paint("Ink");
@@ -223,7 +225,19 @@ internal sealed partial class MarkdownView : RichTextBox
                     inline=NotePicture(picture,path);break;
                 case LinkInline link:
                     var name=new Span();Inlines(name.Inlines,link);
-                    inline=Link(name,link.Url);
+                    var caption=new TextRange(name.ContentStart,name.ContentEnd).Text;
+                    if(!link.IsImage&&OpenSource!=null&&SourceLink.Parse(link.Url,caption) is {} target)
+                    {
+                        var local=new Hyperlink{ToolTip=target.Path+(target.First>0?"\n"+target.Location:""),
+                            TextDecorations=null,Foreground=Paint("Brand"),FontWeight=FontWeights.SemiBold,Tag=target};
+                        local.Inlines.Add(new Run("\uE8A5 "){FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),FontSize=13});
+                        local.Inlines.Add(name);
+                        var full=target.Caption(caption);
+                        if(full.Length>caption.Length)local.Inlines.Add(new Run(full[caption.Length..]));
+                        local.Click+=(_,_)=>OpenSource?.Invoke(target);
+                        inline=local;
+                    }
+                    else inline=Link(name,link.Url);
                     if(VisualEditing&&link.Url!=null)inline.Tag=new LinkReference(link.Url,link.IsImage);
                     break;
                 case AutolinkInline auto:inline=Link(new Run(auto.Url),auto.Url);break;

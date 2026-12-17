@@ -63,6 +63,7 @@ internal static class AgentExecution
         d.History.Add(entry);d.Refresh();hooks.Persist();
         bool offered=false;
         bool advance=false;
+        int answerStart=0;
         ChatInput? restart=null;
         try
         {
@@ -74,6 +75,7 @@ internal static class AgentExecution
                 Offered=()=>{offered=true;hooks.Persist();hooks.Finished(true);}
             };
             await handler.Run(turn);
+            if(turn.AnswerStart>0&&turn.AnswerStart<d.Live.Length)answerStart=turn.AnswerStart;
             cancel.Token.ThrowIfCancellationRequested();
             if(context!=null&&!d.Direct&&d.Session!="")d.SharedEntries=context.End;
             // Text-only clients can ask for input in the final reply instead of emitting a tool request.
@@ -101,7 +103,7 @@ internal static class AgentExecution
             var unconfirmed=d.EndInput();
             if(!lifetime.IsCancellationRequested)
             {
-                if(d.Live!="")d.Add(d.Agent,d.Live);
+                if(d.Live!="")d.History.Add(new Entry(d.Agent,d.Live,DateTime.Now){AnswerStart=answerStart});
                 if(unconfirmed!=null)
                 {
                     if(!d.NativeSteering&&d.PendingSurvey==null)

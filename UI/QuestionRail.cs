@@ -117,11 +117,11 @@ internal sealed class QuestionRail : Canvas
     string Answer(int position)
     {
         int last=position+1<Count?questions[position+1]:chat.History.Count;
-        if(position==Count-1&&chat.Busy&&!string.IsNullOrWhiteSpace(chat.Live))return Snippet(chat.Live,220,true);
+        if(position==Count-1&&chat.Busy&&!string.IsNullOrWhiteSpace(chat.Live))return Snippet(ChatText.Clean(chat.Live),220,true);
         for(int i=last-1;i>questions[position];i--)
         {
             var entry=chat.History[i];
-            if(entry.Role==chat.Agent&&!string.IsNullOrWhiteSpace(entry.Text))return Snippet(entry.Text,220,true);
+            if(entry.Role==chat.Agent&&!entry.Commentary&&!string.IsNullOrWhiteSpace(entry.Text))return Snippet(ChatText.Answer(entry),220,true);
         }
         return position==Count-1&&chat.Busy?"Агент работает…":"Нет текстового ответа";
     }

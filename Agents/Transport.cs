@@ -122,6 +122,7 @@ public record Turn(PageState Doc, Preferences Settings, string Prompt, Cancellat
     internal Func<AgentQuestion[],Task<Dictionary<string,string[]>?>>? Ask { get; init; }
     internal Action? Offered {get;init;}
     internal bool PendingQuestion { get; set; }
+    internal int AnswerStart {get;set;}
     public object[] Content()
     {
         var content=new List<object>();

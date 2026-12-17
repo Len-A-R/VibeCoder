@@ -1,9 +1,49 @@
 using System.Text.RegularExpressions;
+using System.Runtime.CompilerServices;
+using Markdig;
+using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
 
 namespace VibeCoder;
 
 public static partial class ChatText
 {
+    // Older builds stored all streamed public updates and the final reply in one entry.
+    // A view-only offset must not change the stored message or the identity of the record.
+    sealed record Boundary(int Start);
+    static readonly ConditionalWeakTable<Entry,Boundary> recovered=new();
+    internal static void Remember(Entry entry,int start)=>recovered.GetValue(entry,_=>new Boundary(start));
+    internal static int Offset(Entry entry)
+    {
+        int start=entry.AnswerStart;
+        if(start==0&&recovered.TryGetValue(entry,out var known))start=known.Start;
+        return start>0&&start<entry.Text.Length?start:0;
+    }
+
+    [GeneratedRegex(""":{1,2}codex-file-citation\{(?:[^"{}\\\r\n]|\\.|"(?:[^"\\\r\n]|\\.)*")*\}""",
+        RegexOptions.CultureInvariant|RegexOptions.NonBacktracking)]
+    private static partial Regex FileCitation();
+
+    static readonly MarkdownPipeline Locations=new MarkdownPipelineBuilder().UsePreciseSourceLocation().DisableHtml().Build();
+    public static string Clean(string text)
+    {
+        if(!text.Contains(":codex-file-citation{",StringComparison.Ordinal))return text;
+        var literal=Markdown.Parse(text,Locations).Descendants().Where(n=>n is CodeBlock or CodeInline)
+            .Select(n=>n.Span).ToArray();
+        return FileCitation().Replace(text,m=>literal.Any(s=>s.Start<=m.Index&&s.End>=m.Index)?m.Value:"").Trim();
+    }
+    internal static string Answer(Entry entry)
+    {
+        if(entry.Role!="Codex")return AsyncQuestions.Display(entry);
+        int cut=Offset(entry);
+        return Clean(AsyncQuestions.Display(cut==0?entry:entry with {Text=entry.Text[cut..]}));
+    }
+    internal static string Progress(Entry entry)
+    {
+        if(entry.Commentary)return Clean(entry.Text);
+        int cut=Offset(entry);
+        return cut>0?Clean(entry.Text[..cut].Trim()):"";
+    }
     public static double? TokenFraction(string usage)
     {
         var match=Regex.Match(usage,@"^\s*(\d+)\s*/\s*(\d+)\b");

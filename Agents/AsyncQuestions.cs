@@ -129,6 +129,7 @@ internal static class AsyncQuestions
                     {
                         if(doc.Live!=""){doc.Add(doc.Agent,doc.Live);doc.Live="";}
                         doc.History.Add(correction.Message());
+                        turn.AnswerStart=0;
                         doc.AcceptCorrection();correction=null;
                     }
                     // A rejected or unacknowledged message remains pending for EndInput to recover.
@@ -140,6 +141,7 @@ internal static class AsyncQuestions
                     {
                         if(doc.Live!=""){doc.Add(doc.Agent,doc.Live);doc.Live="";}
                         doc.Add("Вы",reply!);
+                        turn.AnswerStart=0;
                         Remove(doc,sending);
                     }
                     sending=null;

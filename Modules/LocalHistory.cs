@@ -21,16 +21,16 @@ public static class LocalHistory
         public bool Archived;
         public List<(Entry Line,string Id)> Entries=[];
         public int BadLines;
-        public void Add(string role,string text,DateTime at,string id="",List<ResultFile>? pictures=null)
+        public void Add(string role,string text,DateTime at,string id="",List<ResultFile>? pictures=null,bool commentary=false)
         {
             if(pictures?.Count>0&&string.IsNullOrWhiteSpace(text))text="[Изображение]";
             if(string.IsNullOrWhiteSpace(text))return;
-            Entries.Add((new Entry(role,text,at){ImportedPictures=pictures?.Count>0?pictures.ToArray():null},id));
+            Entries.Add((new Entry(role,text,at){ImportedPictures=pictures?.Count>0?pictures.ToArray():null,Commentary=commentary},id));
         }
-        public void AddContent(string role,JsonElement content,DateTime at,string id)
+        public void AddContent(string role,JsonElement content,DateTime at,string id,bool commentary=false)
         {
             var message=ParseContent(content,Folder);
-            Add(role,message.Text,at,id,message.Images);
+            Add(role,message.Text,at,id,message.Images,commentary);
         }
     }
 
@@ -181,6 +181,50 @@ public static class LocalHistory
         if(!skipping&&pending.Length>0)Process(pending.GetBuffer().AsMemory(0,(int)pending.Length));
     }
 
+    internal static bool RecoverAnswers(string codex,string session,Entry[] messages,CancellationToken cancel)
+    {
+        if(!Guid.TryParseExact(session,"D",out _)||messages.Length==0)return false;
+        bool found=false;
+        try
+        {
+            foreach(var dir in new[]{"sessions","archived_sessions"})
+            foreach(var file in Paths(Path.Combine(codex,dir),"rollout-*-"+session+".jsonl*",true))
+            {
+                if(!file.EndsWith(".jsonl")&&!file.EndsWith(".jsonl.zst"))continue;
+                bool verified=false;
+                var updates=new List<string>();
+                Lines(file,"Codex",new Transcript(),r=>{
+                    var p=r.Child("payload");
+                    if(r.Field("type")=="session_meta")return verified=p.Field("id")==session;
+                    if(!verified||r.Field("type")!="event_msg")return true;
+                    var item=p.Child("item");
+                    if(p.Field("type")!="item_completed")return true;
+                    if(item.Field("type")=="UserMessage")updates.Clear();
+                    if(item.Field("type")!="AgentMessage"||item.Child("content").ValueKind!=JsonValueKind.Array)return true;
+                    var text=string.Concat(item.Child("content").EnumerateArray().Select(c=>c.Field("text")));
+                    if(item.Field("phase")=="commentary"&&text.Length>0)updates.Add(text);
+                    if(item.Field("phase")=="final_answer"&&text.Length>0)
+                    {
+                        if(updates.Count>0)
+                        {
+                            var all=string.Join("\n\n",updates)+"\n\n"+text;
+                            foreach(var entry in messages.Where(e=>e.Text==all))
+                            {
+                                ChatText.Remember(entry,all.Length-text.Length);
+                                found=true;
+                            }
+                        }
+                        updates.Clear();
+                    }
+                    return true;
+                },cancel);
+                if(verified)return found;
+            }
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidDataException or ZstdException){}
+        return found;
+    }
+
     static Transcript ReadCodex(string path,HashSet<string> existing,CancellationToken cancel)
     {
         var data=new Transcript();
@@ -203,7 +247,7 @@ public static class LocalHistory
                     var item=p.Child("item");
                     var user=item.Field("type")=="UserMessage";
                     if(user||item.Field("type")=="AgentMessage"&&item.Field("phase")!="analysis")
-                        data.AddContent(user?"Вы":"Codex",item.Child("content"),at,item.Field("id"));
+                        data.AddContent(user?"Вы":"Codex",item.Child("content"),at,item.Field("id"),!user&&item.Field("phase")=="commentary");
                     break;
                 case "user_message":
                     List<ResultFile> pictures=[];
@@ -214,7 +258,7 @@ public static class LocalHistory
                             foreach(var picture in array.EnumerateArray())ImagePart(picture,data.Folder,pictures);
                     }
                     data.Add("Вы",p.Field("message"),at,pictures:pictures);break;
-                case "agent_message":data.Add("Codex",p.Field("message"),at);break;
+                case "agent_message":data.Add("Codex",p.Field("message"),at,commentary:p.Field("phase")=="commentary");break;
                 case "thread_rolled_back":
                     if(p.Child("num_turns").ValueKind==JsonValueKind.Number&&p.Child("num_turns").TryGetInt32(out int count))
                         for(int i=0;i<count&&data.Entries.Count>0;i++)
