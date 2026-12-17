@@ -101,7 +101,9 @@ internal sealed class AnswerMapCanvas:FrameworkElement
         if(pixels==null||pixels.PixelSize.Width!=w||pixels.PixelSize.Height!=h)
         {
             pixels?.Dispose();
-            pixels=new(new PixelSize(w,h),new Vector(96*scale,96*scale),PixelFormat.Bgra8888,AlphaFormat.Premul);
+            // DrawImage's source rectangle is measured in bitmap units. The destination
+            // maps the full pixel buffer to DIPs; applying display DPI here crops on phones.
+            pixels=new(new PixelSize(w,h),new Vector(96,96),PixelFormat.Bgra8888,AlphaFormat.Premul);
         }
         using(var frame=pixels.Lock())Draw(w,h,frame.Address,frame.RowBytes,scale);
         dc.DrawImage(pixels,new Rect(Bounds.Size));
