@@ -16,11 +16,10 @@ internal sealed partial class AnswerMapPane
     readonly WrapPanel utilities=new(){HorizontalAlignment=HorizontalAlignment.Right};
     readonly StackPanel primary=new(){Orientation=Orientation.Horizontal};
     readonly Grid header=new();
-    readonly Grid bottom=new();
     readonly StackPanel zoomTools=new(){Orientation=Orientation.Horizontal};
     StackPanel? palette;
     Border? zoomStrip;
-    Button? connectTool,groupTool,summaryTool,doneTool,addTool,moreTool;
+    Button? connectTool,groupTool,summaryTool,doneTool,addTool,moreTool,zoneTool;
     Button viewButton=null!;
     TextBlock? topicCount;
 
@@ -82,8 +81,8 @@ internal sealed partial class AnswerMapPane
                 "Сводка выбранных узлов",()=>DetailSheet("Сводка")));
             primary.Children.Add(groupTool=IconButton("M2 8V3H7 M10 3H14 M17 3H22V8 M22 11V14 M22 17V21H17 M14 21H10 M7 21H2V17 M2 14V11",
                 "Группировка выделенных элементов",GroupSheet));
-            primary.Children.Add(IconButton("M4 3H20Q22 3 22 5V19Q22 21 20 21H4Q2 21 2 19V5Q2 3 4 3Z M2 10H9Q12 10 12 7V3",
-                "Зона выбранных тем",()=>DetailSheet("Зона")));
+            primary.Children.Add(zoneTool=IconButton("M4 3H20Q22 3 22 5V19Q22 21 20 21H4Q2 21 2 19V5Q2 3 4 3Z M2 10H9Q12 10 12 7V3",
+                "Нарисовать зону",()=>{if(!Blocked){Scene.DrawZoneMode();CanvasView.Focus();}}));
             primary.Children.Add(IconButton("M2 13L12 3H20Q21 3 21 4V12L11 22Z M15 8A1.2 1.2 0 1 0 17.4 8A1.2 1.2 0 1 0 15 8",
                 "Ярлык узла",()=>DetailSheet("Ярлык")));
             primary.Children.Add(doneTool=IconButton("M10 19H4Q2 19 2 17V5Q2 3 4 3H18Q20 3 20 5V10 M6 8H16 M6 12H10 M12 17A5 5 0 1 0 22 17A5 5 0 1 0 12 17 M14.5 17L16.5 19L19.5 15",
@@ -111,11 +110,6 @@ internal sealed partial class AnswerMapPane
         zoomTools.Children.Add(IconButton("M1 3H23V21H1Z M5 7H14V14H5Z M17 17H20","Переключить мини-карту",Scene.ToggleOverview));
         zoomStrip=ZoomBar(zoomTools);zoomStrip.Margin=new Thickness(6,4,10,7);
         zoomStrip.HorizontalAlignment=HorizontalAlignment.Right;
-        bottom.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
-        bottom.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
-        bottom.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
-        bottom.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
-        bottom.Children.Add(zoomStrip);
         header.SizeChanged+=(_,_)=>PlaceToolbar();
         PlaceToolbar();
     }
@@ -134,7 +128,6 @@ internal sealed partial class AnswerMapPane
             palette.Margin=new Thickness(0,0,0,narrow?3:0);
         }
         SetRow(bar,narrow?1:0);SetRow(utilities,narrow?1:0);
-        SetColumn(zoomStrip!,narrow?0:1);SetColumnSpan(zoomStrip!,narrow?2:1);SetRow(zoomStrip!,narrow?1:0);
         int left=Math.Max(1,bar.Children.Count),right=Math.Max(1,utilities.Children.Count);
         header.ColumnDefinitions[0].Width=new GridLength(narrow?left:1,GridUnitType.Star);
         header.ColumnDefinitions[2].Width=new GridLength(narrow?right:1,GridUnitType.Star);
@@ -153,6 +146,7 @@ internal sealed partial class AnswerMapPane
         summaryTool!.IsEnabled=Scene.SelectionCount>1;
         groupTool!.IsEnabled=Scene.SelectionCount>1;
         connectTool.Background=Scene.Linking?color("Tint"):Brushes.Transparent;
+        zoneTool!.Background=Scene.ZoneMode?color("Tint"):Brushes.Transparent;
         doneTool!.Background=AllDone()?color("Tint"):Brushes.Transparent;
     }
 
@@ -173,8 +167,11 @@ internal sealed partial class AnswerMapPane
         }
         if(Scene.State.Styles.GetValueOrDefault(Scene.Selected)?.Region is {Length:>0} region)
             Item("Выбрать группу · "+region,()=>Scene.Choose(Scene.State.Styles.Where(p=>p.Value.Region==region).Select(p=>p.Key),Scene.Selected));
-        if(Scene.State.Styles.GetValueOrDefault(Scene.Selected)?.Details?.Zone is {Length:>0} zone)
-            Item("Выбрать зону · "+zone,()=>Scene.Choose(Scene.State.Styles.Where(p=>p.Value.Details?.Zone==zone).Select(p=>p.Key),Scene.Selected));
+        if(Scene.ZoneSelection!=null||Scene.ArtIndex>=0)
+        {
+            Item("Свойства объекта",Properties);
+            Item("Удалить объект",Scene.RemoveObject);
+        }
         Item("Выделить все ветки · Ctrl+A",Scene.SelectAll);
         if(Scene.State.Folded.Count>0)Item("Раскрыть все ветки",()=>_=Scene.Edit(new("expand")));
         if(Scene.State.Offsets.Count>0)Item("Сбросить ручные смещения",()=>_=Scene.Edit(new("layout")));

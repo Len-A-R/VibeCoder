@@ -25,6 +25,7 @@ public sealed class PortableApp : Application
     public static bool Back()=>mobileView!=null&&mobileView.TryGetTarget(out var view)&&view.GoBack();
     public static Action<string>? OpenAlert {get;set;}
     public static Func<string,Task>? Preview {get;set;}
+    public static Func<string,Action,Action>? MapAudio {get;set;}
     public override void Initialize()
     {
         Styles.Add(new FluentTheme());

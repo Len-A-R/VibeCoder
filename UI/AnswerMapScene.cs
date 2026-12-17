@@ -32,7 +32,7 @@ internal sealed partial class AnswerMapScene
     internal int EditingNode=-1;
     internal MapLink? EditingLink;
     internal static float NodeFont(MapNode node)=>node.Depth==0?14:13;
-    internal static float TextInset(MapStyle? style)=>HasArt(style?.Details)?49:style?.Icon is >0?35:16;
+    internal static float TextInset(MapStyle? style)=>style?.Icon is >0?35:16;
     internal static bool HasBadge(MapStyle? style)=>Badge(style?.Details)!="";
     internal MapNode Current=>Map.Nodes[Selected];
     internal bool Linking {get;private set;}
@@ -88,9 +88,9 @@ internal sealed partial class AnswerMapScene
     }
     void EnsureVisible(int id)
     {
-        var p=Position(id);
-        float dx=Bound((float)p.X,width,W*Scale/2+12);
-        float dy=Bound((float)p.Y,height,H*Scale/2+16);
+        var title=TitleBox(id);var p=Screen(new(title.MidX,title.MidY));
+        float dx=Bound(p.X,width,title.Width*Scale/2+12);
+        float dy=Bound(p.Y,height,title.Height*Scale/2+16);
         if(dx!=0||dy!=0){tx+=dx;ty+=dy;fit=false;}
     }
     internal void Frame(bool all=true)
@@ -126,7 +126,7 @@ internal sealed partial class AnswerMapScene
             if(Selected!=id)_=FinishLink(id);
             Notify();return;
         }
-        ClearEdge();ResetSelection();Selected=id;Error="";
+        ClearEdge();ClearObject();ResetSelection();Selected=id;Error="";
         if(center)
         {
             fit=false;Scale=Math.Max(.85f,Scale);
@@ -179,7 +179,7 @@ internal sealed partial class AnswerMapScene
     {
         if(Saving||state.Revision<=State.Revision)return;
         pressed=null;
-        undo.Clear();redo.Clear();preview=null;searchTarget=null;Linking=false;ResetSelection();ClearEdge();
+        undo.Clear();redo.Clear();preview=null;searchTarget=null;Linking=false;ResetSelection();ClearEdge();ClearObject();
         if(state.Arrangement!=State.Arrangement)fit=fitAll=true;
         State=state;Map=Map.Original.Edited(state);centers=Layout();
         if(Selected>=Map.Nodes.Count)Selected=0;
@@ -215,7 +215,7 @@ internal sealed partial class AnswerMapScene
             if(edit.Action=="delete-set"){Selected=0;SelectionMode=fresh=false;}
             if(edit.Action=="delete")Selected=Map.Nodes[edit.Node].Parent;
             if(edit.Action is "delete" or "delete-set" or "fold" or "restore" or "create" or "child" or "sibling")searchTarget=null;
-            State=next;Map=Map.Original.Edited(next);AfterLinkChange(edit);
+            ClearObject();State=next;Map=Map.Original.Edited(next);AfterLinkChange(edit);
             if(edit.Action is "create" or "child" or "sibling")Selected=Map.Nodes.Count-1;
             if(edit.Action=="link")Selected=edit.Node;
         }
@@ -246,9 +246,9 @@ internal sealed partial class AnswerMapScene
     internal MapPoint Position(int id)=>new(centers[id].X*Scale+tx,centers[id].Y*Scale+ty);
     internal int Hit(double x,double y)
     {
-        bool Inside(MapPoint p)=>Math.Abs(x-p.X)<=W*Scale/2&&Math.Abs(y-p.Y)<=H*Scale/2;
-        if(Inside(Position(Selected)))return Selected;
-        foreach(var id in centers.Keys)if(Inside(Position(id)))return id;
+        var point=World(x,y);
+        if(centers.ContainsKey(Selected)&&Box(Selected).Contains(point.X,point.Y))return Selected;
+        foreach(var id in centers.Keys)if(Box(id).Contains(point.X,point.Y))return id;
         return -1;
     }
     readonly HashSet<int> others=[];
@@ -273,17 +273,17 @@ internal sealed partial class AnswerMapScene
     internal void SelectionTool()
     {
         if(Saving||preview!=null)return;
-        ClearEdge();Linking=false;SelectionMode=!SelectionMode;fresh=SelectionMode;
+        ClearObject();ClearEdge();Linking=false;SelectionMode=!SelectionMode;fresh=SelectionMode;
         if(!SelectionMode)ResetSelection();
         SelectionVersion++;Notify();
     }
     internal void ClearSelection()
     {
-        ClearEdge();SelectionMode=fresh=Linking=false;ResetSelection();Notify();
+        ClearObject();ClearEdge();SelectionMode=fresh=Linking=false;ResetSelection();Notify();
     }
     internal void Choose(IEnumerable<int> ids,int lead=-1)
     {
-        var set=ids.Where(centers.ContainsKey).ToHashSet();
+        ClearObject();var set=ids.Where(centers.ContainsKey).ToHashSet();
         if(set.Count==0){ClearSelection();return;}
         Selected=set.Contains(lead)?lead:set.Min();
         others.Clear();others.UnionWith(set);others.Remove(Selected);
@@ -308,14 +308,16 @@ internal sealed partial class AnswerMapScene
         int a=Array.IndexOf(ids,anchor),b=Array.IndexOf(ids,id);
         Choose(ids.Skip(Math.Min(a,b)).Take(Math.Abs(a-b)+1),id);
     }
-    internal void Press(double x,double y,bool toggle=false,bool shift=false)
+    internal void Press(double x,double y,bool toggle=false,bool shift=false,bool pan=false,bool touch=false)
     {
+        if(pan){pressed=-5;down=new(x,y);origin=new(tx,ty);return;}
         if(Overview&&NavigateOverview(x,y,false)){pressed=-2;return;}
         int id=Hit(x,y);pressed=id;dragged=false;
         down=corner=new(x,y);origin=new(tx,ty);
+        if(!toggle&&!shift&&(!SelectionMode||ZoneMode)&&ObjectPress(x,y,id)){pressed=-4;return;}
         if(!toggle&&!shift&&EdgePress(x,y,id)){pressed=-3;return;}
         additive=toggle;range=shift;
-        boxMode=id<0&&(SelectionMode||toggle||shift)&&!Linking&&preview==null;
+        boxMode=id<0&&(!touch||SelectionMode||toggle||shift)&&!Linking&&preview==null;
         moving.Clear();
         if(id>=0)
         {
@@ -328,6 +330,8 @@ internal sealed partial class AnswerMapScene
     internal void Move(double x,double y)
     {
         if(pressed is not int id)return;
+        if(id==-5){tx=(float)(origin.X+x-down.X);ty=(float)(origin.Y+y-down.Y);fit=false;Redraw?.Invoke();return;}
+        if(id==-4){ObjectMove(x,y);return;}
         if(id==-2){NavigateOverview(x,y,true);return;}
         if(id==-3){DragLink(x,y);return;}
         double dx=x-down.X,dy=y-down.Y;
@@ -339,7 +343,7 @@ internal sealed partial class AnswerMapScene
         else foreach(var (item,pos) in moving)centers[item]=new(pos.X+dx/Scale,pos.Y+dy/Scale);
         Redraw?.Invoke();
     }
-    internal void CancelDrag(){pressed=null;dragEdge=pressedEdge=null;handle=-1;boxMode=false;centers=Layout();Redraw?.Invoke();}
+    internal void CancelDrag(){CancelObject();pressed=null;dragEdge=pressedEdge=null;handle=-1;boxMode=false;centers=Layout();Redraw?.Invoke();}
     SKRect Rectangle()=>new((float)Math.Min(down.X,corner.X),(float)Math.Min(down.Y,corner.Y),
         (float)Math.Max(down.X,corner.X),(float)Math.Max(down.Y,corner.Y));
     void DrawSelection(SKCanvas canvas,float density,SKColor accent)
@@ -354,7 +358,8 @@ internal sealed partial class AnswerMapScene
     {
         if(pressed is not int id)return;
         pressed=null;
-        if(id==-2||preview!=null)return;
+        if(id==-5||id==-2||preview!=null)return;
+        if(id==-4){_=ObjectRelease(x,y);return;}
         if(id==-3){EndLink(x,y);return;}
         if(boxMode&&dragged)
         {
@@ -362,7 +367,9 @@ internal sealed partial class AnswerMapScene
             var bounds=Rectangle();
             var set=centers.Keys.Where(i=>{
                 var pos=Position(i);
-                return bounds.IntersectsWith(SKRect.Create((float)pos.X-W*Scale/2,(float)pos.Y-H*Scale/2,W*Scale,H*Scale));
+                var card=Card(i);
+                return bounds.IntersectsWith(SKRect.Create((float)(pos.X-card.Width*Scale/2),(float)(pos.Y-card.Height*Scale/2),
+                    (float)card.Width*Scale,(float)card.Height*Scale));
             }).ToArray();
             Choose(additive?Selection.Concat(set):set);
             return;
@@ -393,7 +400,7 @@ internal sealed partial class AnswerMapScene
             if(!set.Add(id)&&set.Count>1)set.Remove(id);
             Choose(set,id);return;
         }
-        if(!Linking&&Map.Nodes[id].Children.Count>0&&x>Position(id).X+(W/2-36)*Scale)
+        if(!Linking&&Map.Nodes[id].Children.Count>0&&Distance(World(x,y),new(TitleBox(id).Right-17,TitleBox(id).MidY))<=14)
         {
             Selected=id;ResetSelection();_=Edit(new("fold",id));return;
         }
@@ -432,6 +439,7 @@ internal sealed partial class AnswerMapScene
         using var paint=new SKPaint{IsAntialias=true,Color=Mix(bg,ink,.10f)};
         if(!exporting)for(float x=tx%21;x<width;x+=21)for(float y=ty%21;y<height;y+=21)canvas.DrawCircle(x,y,.9f,paint);
         canvas.Translate(tx,ty);canvas.Scale(Scale);
+        PaintZones(canvas,dark,ink,palette[0]);
         if(MapStructures.Special(State.Arrangement))Structure(canvas,ink,bg,ColorFor);
         DrawRegions(canvas,dark,ink);
         paint.Style=SKPaintStyle.Stroke;paint.StrokeCap=SKStrokeCap.Round;
@@ -474,10 +482,9 @@ internal sealed partial class AnswerMapScene
         DrawLinks(canvas,paper,ink,palette,false);
         void Node(int id)
         {
-            var p=centers[id];float x=(float)p.X,y=(float)p.Y;
-            if(tx+(x+W/2)*Scale<0||ty+(y+H/2)*Scale<0||tx+(x-W/2)*Scale>width||ty+(y-H/2)*Scale>height)return;
+            var box=Box(id);
+            if(tx+box.Right*Scale<0||ty+box.Bottom*Scale<0||tx+box.Left*Scale>width||ty+box.Top*Scale>height)return;
             var n=Map.Nodes[id];var tone=ColorFor(n);
-            var box=new SKRect(x-W/2,y-H/2,x+W/2,y+H/2);
             bool selected=!exporting&&(Selected==id||others.Contains(id));
             var style=State.Styles.GetValueOrDefault(id);
             paint.Style=SKPaintStyle.Fill;
@@ -499,12 +506,13 @@ internal sealed partial class AnswerMapScene
                 canvas.DrawLine(box.Left+3,box.Top+5,box.Left+5,box.Top+7,paint);
                 canvas.DrawLine(box.Left+5,box.Top+7,box.Left+9,box.Top+3,paint);
             }
-            paint.Color=tone;paint.StrokeWidth=3;
+            PaintContents(canvas,id,ink,tone,paper);
+            box=TitleBox(id);var y=box.MidY;
+            paint.Color=tone;paint.StrokeWidth=3;paint.Style=SKPaintStyle.Stroke;
             canvas.DrawLine(box.Left+7,y-9,box.Left+7,y+9,paint);
             bool parent=n.Children.Count!=0&&!exporting;
             float indent=TextInset(style);
-            if(style?.Icon is >0&&!HasArt(style.Details))DrawIcon(canvas,style.Icon,box.Left+22,y,tone);
-            if(style?.Comment.Length>0)DrawComment(canvas,box.Right-12,box.Top+9,tone);
+            if(style?.Icon is >0)DrawIcon(canvas,style.Icon,box.Left+22,y,tone);
             if(parent)
             {
                 float cx=box.Right-17;
@@ -517,12 +525,11 @@ internal sealed partial class AnswerMapScene
             if(style?.Details is {} info)
             {
                 if(marked)DrawBadge(canvas,info,box,tone,paper,badge);
-                if(DrawArt(canvas,info,box,tone))indent=49;
             }
             if(EditingNode==id)return;
             paint.Typeface=n.Depth<2||selected?bold.Value:regular.Value;paint.TextSize=NodeFont(n);
             paint.Style=SKPaintStyle.Fill;paint.Color=ink;
-            float available=W-(parent?32:11)-indent;
+            float available=box.Width-(parent?32:11)-indent;
             string value=n.Title;
             for(int i=0;i<(marked?1:2)&&value!="";i++)
             {
@@ -541,6 +548,7 @@ internal sealed partial class AnswerMapScene
         Node(Selected);
         DrawLinks(canvas,paper,ink,palette,true);
         DrawSummaries(canvas,dark,ink);
+        PaintDrag(canvas,palette[0],paper);
         canvas.Restore();
         if(Overview&&!exporting)DrawOverview(canvas,density,ink,paper,palette[1]);
         if(boxMode&&dragged)DrawSelection(canvas,density,palette[0]);

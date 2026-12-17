@@ -48,6 +48,12 @@ public sealed class AppDelegate : AvaloniaAppDelegate<PortableApp>
     }
     protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
     {
+        PortableApp.MapAudio=(path,done)=>{
+            var player=AVFoundation.AVAudioPlayer.FromUrl(NSUrl.FromFilename(path))??throw new System.IO.IOException("Запись недоступна.");
+            player.FinishedPlaying+=(_,_)=>done();
+            if(!player.Play()){player.Dispose();throw new System.IO.IOException("Не удалось воспроизвести запись.");}
+            return ()=>{player.Stop();player.Dispose();};
+        };
         PortableApp.Preview=Preview;
         PortableApp.Notifications=async on=>{
             var center=UNUserNotificationCenter.Current;

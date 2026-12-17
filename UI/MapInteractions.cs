@@ -1,0 +1,233 @@
+using SkiaSharp;
+
+namespace VibeCoder;
+
+internal sealed partial class AnswerMapScene
+{
+    readonly Dictionary<int,MapCard> cards=[];
+    MapState? measured;
+    internal MapCard Card(int id)
+    {
+        if(measured!=State){measured=State;cards.Clear();}
+        if(!cards.TryGetValue(id,out var card))
+            cards[id]=card=State.Styles.TryGetValue(id,out var style)?new(style):MapCard.Plain;
+        return card;
+    }
+    internal SKRect Box(int id)
+    {
+        var p=centers[id];var c=Card(id);
+        return new((float)(p.X-c.Width/2),(float)(p.Y-c.Height/2),(float)(p.X+c.Width/2),(float)(p.Y+c.Height/2));
+    }
+    internal SKRect InsideBox(int id,CardBox local)
+    {
+        var box=Box(id);
+        return SKRect.Create(box.Left+(float)local.X,box.Top+(float)local.Y,(float)local.Width,(float)local.Height);
+    }
+    internal SKRect TitleBox(int id)=>InsideBox(id,Card(id).Title);
+    internal float ViewHeight=>height;
+    internal void Pan(double x,double y)
+    {
+        if(!double.IsFinite(x)||!double.IsFinite(y))return;
+        tx+=(float)x;ty+=(float)y;fit=false;Redraw?.Invoke();
+    }
+    internal event Action<int,string,int>? ActivatePart;
+    internal event Action<MapZone>? ZoneName;
+    internal bool ZoneMode {get;private set;}
+    internal string? ZoneSelection {get;private set;}
+    internal MapZone? ChosenZone=>State.Zones.FirstOrDefault(z=>z.Id==ZoneSelection);
+    internal int ArtIndex {get;private set;}=-1;
+    internal CardItem? SelectedArt=>Card(Selected).Items.FirstOrDefault(i=>i.Index==ArtIndex);
+    MapZone? zoneBefore,zoneDraft;
+    int zoneCorner=-1,artCorner=-1,dropNode=-1,dropSide;
+    bool zoneNew,artMoving;
+    CardItem? held;
+    SKRect artGhost;
+    double proposedSize;
+    CardButton? heldButton;
+    CardTask? heldTask;
+    internal static SKRect ZoneRect(MapZone z)=>SKRect.Create((float)z.X,(float)z.Y,(float)z.Width,(float)z.Height);
+    internal static SKRect ZoneCaption(MapZone z)=>SKRect.Create((float)z.X,(float)z.Y-24,
+        Math.Max(48,Math.Min(420,z.Title.Length*8+23)),22);
+    static SKPoint Corner(SKRect r,int i)=>new(i is 0 or 3?r.Left:r.Right,i is 0 or 1?r.Top:r.Bottom);
+    int Grip(SKRect r,SKPoint p)
+    {
+        for(int i=0;i<4;i++)if(Distance(Corner(r,i),p)*Scale<=8)return i;
+        return -1;
+    }
+    internal void DrawZoneMode()
+    {
+        if(!Writable||Saving||preview!=null)return;
+        if(ZoneMode){ClearObject();Notify();return;}
+        ClearSelection();ZoneMode=true;SelectionVersion++;Notify();
+    }
+    void ClearObject()
+    {
+        ZoneSelection=null;ZoneMode=false;ArtIndex=-1;
+        CancelObject();
+    }
+    void CancelObject()
+    {
+        zoneBefore=zoneDraft=null;zoneNew=false;held=null;artMoving=false;
+        zoneCorner=artCorner=dropNode=-1;heldButton=null;heldTask=null;
+    }
+    internal void DeselectObject(){ClearObject();SelectionVersion++;Notify();}
+    internal void RemoveObject()
+    {
+        if(!Writable||Saving)return;
+        if(ChosenZone is {} z)_=Edit(new("drop-zone",Zone:z));
+        else if(SelectedArt!=null)_=Edit(new("remove-art",Selected,Item:ArtIndex));
+    }
+    internal bool CanRename(int id,double x,double y)
+    {
+        if(id<0||!centers.ContainsKey(id)||ZoneMode||Linking||EdgeSelection!=null)return false;
+        var p=World(x,y);
+        return TitleBox(id).Contains(p.X,p.Y);
+    }
+    internal bool Interactive(double x,double y)
+    {
+        if(ZoneMode)return true;
+        var p=World(x,y);
+        if(ChosenZone is {} chosen&&Grip(ZoneRect(chosen),p)>=0)return true;
+        if(SelectedArt is {} art&&Grip(InsideBox(Selected,art.Box),p)>=0)return true;
+        return State.Zones.Any(z=>ZoneCaption(z).Contains(p.X,p.Y));
+    }
+    bool ObjectPress(double x,double y,int id)
+    {
+        if(Linking||preview!=null||Saving)return false;
+        var p=World(x,y);
+        if(ZoneMode&&Writable)
+        {
+            zoneNew=true;
+            zoneDraft=new(Guid.NewGuid().ToString("N"),NextZoneName(),p.X,p.Y,24,24);
+            return true;
+        }
+        if(Writable&&SelectedArt is {} old&&Grip(InsideBox(Selected,old.Box),p) is int grip&&grip>=0)
+        {
+            held=old;artCorner=grip;artGhost=InsideBox(Selected,old.Box);
+            proposedSize=old.Art.Size;dropNode=Selected;dropSide=old.Art.Side;
+            return true;
+        }
+        if(id>=0)
+        {
+            var c=Card(id);var box=Box(id);var px=p.X-box.Left;var py=p.Y-box.Top;
+            var art=c.Items.FirstOrDefault(i=>i.Box.Contains(px,py));
+            var button=c.Buttons.FirstOrDefault(i=>i.Box.Contains(px,py));
+            var task=c.Tasks.FirstOrDefault(i=>i.Box.Contains(px,py));
+            if(art==null&&button==null&&task==null)return false;
+            Select(id);
+            if(art!=null)
+            {
+                ArtIndex=art.Index;held=art;artGhost=InsideBox(id,art.Box);proposedSize=art.Art.Size;
+                dropNode=id;dropSide=art.Art.Side;
+            }
+            else {heldButton=button;heldTask=task;}
+            SelectionVersion++;Notify();return true;
+        }
+        if(!Writable||LinkAt(x,y)!=null)return false;
+        foreach(var z in State.Zones.AsEnumerable().Reverse())
+        {
+            var r=ZoneRect(z);
+            int corner=ZoneSelection==z.Id?Grip(r,p):-1;
+            var hit=r;hit.Inflate(5/Scale,5/Scale);
+            var inner=r;inner.Inflate(-5/Scale,-5/Scale);
+            bool title=ZoneCaption(z).Contains(p.X,p.Y);
+            if(!title&&corner<0&&(!hit.Contains(p.X,p.Y)||inner.Contains(p.X,p.Y)))continue;
+            ClearSelection();ZoneSelection=z.Id;zoneBefore=zoneDraft=z;zoneCorner=corner;
+            SelectionVersion++;Notify();return true;
+        }
+        return false;
+    }
+    string NextZoneName()
+    {
+        int n=1;while(State.Zones.Any(z=>z.Title=="Зона "+n))n++;
+        return "Зона "+n;
+    }
+    void ObjectMove(double x,double y)
+    {
+        if(!Writable||Math.Abs(x-down.X)+Math.Abs(y-down.Y)<4&&!dragged)return;
+        dragged=true;
+        var p=World(x,y);var start=World(down.X,down.Y);
+        if(zoneDraft is {} zone)
+        {
+            if(zoneBefore!=null&&zoneCorner<0)
+                zoneDraft=zoneBefore with{X=zoneBefore.X+p.X-start.X,Y=zoneBefore.Y+p.Y-start.Y};
+            else
+            {
+                var origin=zoneNew?start:Corner(ZoneRect(zoneBefore!),(zoneCorner+2)%4);
+                zoneDraft=zone with{X=Math.Min(origin.X,p.X),Y=Math.Min(origin.Y,p.Y),
+                    Width=Math.Max(24,Math.Abs(p.X-origin.X)),Height=Math.Max(24,Math.Abs(p.Y-origin.Y))};
+            }
+        }
+        if(held is {} item)
+        {
+            artMoving=true;
+            var bounds=InsideBox(Selected,item.Box);
+            if(artCorner>=0)
+            {
+                var fixedPoint=Corner(bounds,(artCorner+2)%4);
+                float factor=Distance(fixedPoint,p)/Math.Max(1,Distance(fixedPoint,Corner(bounds,artCorner)));
+                proposedSize=Math.Clamp(Math.Round(item.Art.Size*factor),18,480);
+                factor=(float)(proposedSize/item.Art.Size);
+                artGhost=SKRect.Create(fixedPoint.X-(artCorner is 0 or 3?bounds.Width*factor:0),
+                    fixedPoint.Y-(artCorner<2?bounds.Height*factor:0),bounds.Width*factor,bounds.Height*factor);
+            }
+            else
+            {
+                bounds.Offset(p.X-start.X,p.Y-start.Y);artGhost=bounds;
+                dropNode=Hit(x,y);
+                if(dropNode<0)
+                {
+                    var near=Box(Selected);near.Inflate(56,56);
+                    if(near.Contains(p.X,p.Y))dropNode=Selected;
+                }
+                if(dropNode>=0)
+                {
+                    var title=TitleBox(dropNode);
+                    float u=(p.X-title.MidX)/title.Width,v=(p.Y-title.MidY)/title.Height;
+                    dropSide=Math.Abs(u)>Math.Abs(v)?u>0?1:3:v>0?2:0;
+                }
+            }
+        }
+        Redraw?.Invoke();
+    }
+    async Task ObjectRelease(double x,double y)
+    {
+        if(dragged)ObjectMove(x,y);
+        var zone=zoneDraft;var isNew=zoneNew;var art=held;int target=dropNode;
+        var task=heldTask;var button=heldButton;
+        bool editZone=zoneCorner<0;
+        CancelObject();
+        if(zone!=null)
+        {
+            ZoneMode=false;
+            if(dragged)
+            {
+                fit=false;
+                await Edit(new(isNew?"draw-zone":"change-zone",Zone:zone));
+                if(Error==""){ZoneSelection=zone.Id;SelectionVersion++;Notify();}
+            }
+            if(editZone&&(!isNew||dragged)&&(!dragged||isNew)&&Error=="")ZoneName?.Invoke(zone);
+            SelectionVersion++;Notify();return;
+        }
+        if(art!=null&&dragged&&target>=0&&Writable)
+        {
+            int from=Selected;
+            int index=target==from?art.Index:Card(target).Items.Count;
+            await Edit(new("place-art",from,target,Label:art.Art.Kind,X:proposedSize,Y:dropSide,Item:art.Index));
+            if(Error=="")
+            {
+                Select(target);ArtIndex=index;EnsureVisible(target);SelectionVersion++;Notify();
+            }
+        }
+        else if(!dragged&&task!=null&&Writable)
+        {
+            var data=State.Styles[Selected].Details!;
+            var lines=data.Checklist.ReplaceLineEndings("\n").Split('\n');
+            lines[task.Line]=(task.Checked?"":"[x] ")+task.Text;
+            await Edit(new("metadata",Selected,Style:new(Details:data with{Checklist=string.Join("\n",lines)})));
+        }
+        else if(!dragged&&button!=null)ActivatePart?.Invoke(Selected,button.Kind,button.Index);
+        else if(!dragged&&art?.Art.Kind=="image"&&!Writable)ActivatePart?.Invoke(Selected,"image",art.Index);
+        Redraw?.Invoke();
+    }
+}

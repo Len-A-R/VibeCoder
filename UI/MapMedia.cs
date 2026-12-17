@@ -44,7 +44,8 @@ internal static class MapMedia
                 throw new IOException("Выберите изображение до 20 мегапикселей.");
             using var original=SKBitmap.Decode(bytes);
             if(original==null)throw new IOException("Не удалось открыть изображение.");
-            float scale=Math.Min(1,Math.Min(128f/original.Width,128f/original.Height));
+            file=file with{Aspect=(double)original.Width/original.Height};
+            float scale=Math.Min(1,Math.Min(640f/original.Width,640f/original.Height));
             using var thumbnail=original.Resize(new SKImageInfo(Math.Max(1,(int)(original.Width*scale)),Math.Max(1,(int)(original.Height*scale))),SKFilterQuality.Medium);
             using var png=thumbnail.Encode(SKEncodedImageFormat.Png,90);
             Directory.CreateDirectory(Folder);
@@ -64,16 +65,23 @@ internal sealed partial class AnswerMapScene
         foreach(var b in imageCache.Values)b?.Dispose();
         imageCache.Clear();
     }
-    static bool HasArt(MapDetails? info)=>info!=null&&(info.Illustration!=""||info.Media?.Any(a=>a.Kind=="image")==true);
-    bool DrawArt(SKCanvas canvas,MapDetails info,SKRect box,SKColor tone)
+    void DrawArt(SKCanvas canvas,MapDetails info,MapArt art,SKRect rect,SKColor tone)
     {
-        if(!HasArt(info))return false;
-        var rect=new SKRect(box.Left+13,box.Top+8,box.Left+43,box.Top+34);
-        if(info.Media?.LastOrDefault(a=>a.Kind=="image") is {} file)
+        if(art.Kind=="sticker")
+        {
+            using var sticker=new SKPaint{Color=tone,IsAntialias=true,Typeface=bold.Value,TextSize=rect.Height*.86f};
+            var text=art.Value;
+            var size=sticker.MeasureText(text);
+            if(size>rect.Width*.95f)sticker.TextSize*=rect.Width*.95f/size;
+            var bbox=new SKRect();sticker.MeasureText(text,ref bbox);
+            canvas.DrawText(text,rect.MidX-bbox.MidX,rect.MidY-bbox.MidY,sticker);
+            return;
+        }
+        if(art.Kind=="image"&&info.Media?.FirstOrDefault(a=>a.Id==art.Value) is {} file)
         {
             if(!imageCache.TryGetValue(file.Id,out var bmp))
             {
-                if(imageCache.Count>=96)ReleaseImages();
+                if(imageCache.Count>=24)ReleaseImages();
                 var path=MapMedia.FilePath(file)+".png";
                 try{if(File.Exists(path))bmp=SKBitmap.Decode(path);}catch(IOException){}
                 imageCache[file.Id]=bmp;
@@ -82,12 +90,14 @@ internal sealed partial class AnswerMapScene
             {
                 var fit=rect.AspectFit(new SKSize(bmp.Width,bmp.Height));
                 canvas.DrawBitmap(bmp,fit);
-                return true;
+                return;
             }
+            using var missing=new SKPaint{IsAntialias=true,Color=tone,TextSize=Math.Min(13,rect.Width/12)};
+            canvas.DrawText("Нет на устройстве",rect.Left+3,rect.MidY,missing);return;
         }
         using var paint=new SKPaint{IsAntialias=true,Color=tone,Style=SKPaintStyle.Stroke,StrokeWidth=1.8f,StrokeCap=SKStrokeCap.Round};
-        canvas.Save();canvas.Translate(rect.Left,rect.Top);
-        switch(info.Illustration)
+        canvas.Save();canvas.Translate(rect.Left,rect.Top);canvas.Scale(rect.Width/30,rect.Height/26);
+        switch(art.Value)
         {
             case "График":
                 canvas.DrawLine(2,2,2,24,paint);canvas.DrawLine(2,24,29,24,paint);
@@ -103,7 +113,7 @@ internal sealed partial class AnswerMapScene
                 canvas.DrawCircle(21,6,4,paint);canvas.DrawLine(1,23,11,7,paint);canvas.DrawLine(11,7,22,23,paint);
                 canvas.DrawLine(17,15,22,12,paint);canvas.DrawLine(22,12,29,23,paint);canvas.DrawLine(1,23,29,23,paint);break;
         }
-        canvas.Restore();return true;
+        canvas.Restore();
     }
 }
 
@@ -156,7 +166,7 @@ internal sealed partial class AnswerMapPane
         form.Children.Add(message);
     }
 
-    void MediaInfo(int id,MapDetails data)
+    void MediaInfo(StackPanel form,int id,MapDetails data)
     {
         foreach(var asset in data.Media??[])
         {
@@ -165,10 +175,11 @@ internal sealed partial class AnswerMapPane
             var download=Tool(asset.Name.Short(35),"Сохранить копию · "+asset.Name,()=>_=OpenMedia(asset,false),true);
             download.IsEnabled=present;row.Children.Add(download);
             if(!present)row.Children.Add(Label("На другом устройстве"));
-            else if(asset.Kind is "image" or "audio")row.Children.Add(Tool(asset.Kind=="audio"?"▶":"Открыть","Открыть материал",()=>_=OpenMedia(asset,true)));
+            else if(asset.Kind is "image" or "audio")row.Children.Add(Tool(asset.Kind=="audio"?"▶":"Открыть","Открыть материал",()=>{if(asset.Kind=="audio")PlayAudio(asset);else _=OpenMedia(asset,true);}));
             if(Scene.Writable)row.Children.Add(Tool("×","Открепить файл",()=>_=Scene.Edit(new("metadata",id,
-                Style:new(Details:data with{Media=data.Media!.Where(a=>a.Id!=asset.Id).ToArray()})))));
-            footer.Children.Add(row);
+                Style:new(Details:MapCard.WithObjects(data with{Media=data.Media!.Where(a=>a.Id!=asset.Id).ToArray()},
+                    MapCard.Objects(data).Where(o=>o.Kind!="image"||o.Value!=asset.Id)))))));
+            form.Children.Add(row);
         }
     }
 
@@ -191,14 +202,7 @@ internal sealed partial class AnswerMapPane
                 return;
             }
 #if WINDOWS
-            if(preview&&asset.Kind=="audio")
-            {
-                var form=Sheet(asset.Name);var player=new MediaPlayer();
-                player.Open(new Uri(path));player.Play();
-                form.Unloaded+=(_,_)=>player.Close();
-                form.Children.Add(Tool("Пауза","Пауза",player.Pause));
-                form.Children.Add(Tool("Воспроизвести","Воспроизвести",player.Play));return;
-            }
+            if(preview&&asset.Kind=="audio"){PlayAudio(asset);return;}
             var save=new Microsoft.Win32.SaveFileDialog{FileName=asset.Name};
             if(save.ShowDialog(Window.GetWindow(this))==true)File.Copy(path,save.FileName,true);
             await Task.CompletedTask;

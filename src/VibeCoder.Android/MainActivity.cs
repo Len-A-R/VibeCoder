@@ -72,6 +72,17 @@ public sealed class MainActivity : AvaloniaMainActivity<PortableApp>
     }
     protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
     {
+        PortableApp.MapAudio=(path,done)=>{
+            var player=new Android.Media.MediaPlayer();
+            try
+            {
+                player.Completion+=(_,_)=>done();
+                player.Error+=(_,ev)=>{ev.Handled=true;done();};
+                player.SetDataSource(path);player.Prepare();player.Start();
+                return ()=>{player.Release();player.Dispose();};
+            }
+            catch{player.Release();player.Dispose();throw;}
+        };
         PortableApp.Preview=html=>{
             PreviewActivity.Page=html;
             StartActivity(new Intent(this,typeof(PreviewActivity)));

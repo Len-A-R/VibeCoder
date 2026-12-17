@@ -77,29 +77,7 @@ internal sealed partial class AnswerMapPane
         input.Focus();input.SelectAll();
     }
 
-    internal void BatchColor()
-    {
-        if(Blocked)return;
-        var fields=Sheet("Цвет выделенных узлов");
-        var buttons=new WrapPanel();var feedback=Label("","Error");
-        var ids=Scene.Selection;int revision=Scene.State.Revision;
-        for(int i=0;i<AnswerMapScene.Colors.Length;i++)
-        {
-            int index=i;
-            var name=AnswerMapScene.Colors[i];
-            var swatch=Tool(index==0?"Авто":"●",name,()=>{
-                if(Scene.State.Revision!=revision){feedback.Text="Выделение устарело.";return;}
-                _=CommitEdit(new("color-set",Target:index,Selection:ids),feedback);
-            },Scene.Selection.All(id=>(Scene.State.Styles.GetValueOrDefault(id)?.Color??0)==index));
-            if(index>0)
-            {
-                var c=AnswerMapScene.customLight[index-1];
-                swatch.FontSize=22;swatch.Foreground=new SolidColorBrush(Color.FromRgb(c.Red,c.Green,c.Blue));
-            }
-            buttons.Children.Add(swatch);
-        }
-        fields.Children.Add(buttons);fields.Children.Add(feedback);
-    }
+    internal void BatchColor()=>OpenInspector(1);
 
     void RemoveSelection()
     {
@@ -167,8 +145,8 @@ internal sealed partial class AnswerMapPane
         int revision=Scene.State.Revision;
         positionField=()=>{
             if(Scene.State.Revision!=revision||Scene.Selected!=id){EndInline();return;}
-            var pos=Scene.Position(id);double scale=Scene.Scale;
-            field.Width=AnswerMap.Width*scale;field.Height=AnswerMap.Height*scale;
+            var box=Scene.TitleBox(id);var pos=Scene.Screen(new(box.MidX,box.MidY));double scale=Scene.Scale;
+            field.Width=box.Width*scale;field.Height=box.Height*scale;
             field.FontSize=AnswerMapScene.NodeFont(node)*scale;
             var style=Scene.State.Styles.GetValueOrDefault(id);
             field.Padding=new Thickness(AnswerMapScene.TextInset(style)*scale,

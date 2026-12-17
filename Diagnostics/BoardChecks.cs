@@ -82,6 +82,7 @@ internal static partial class SelfTest
         Check(scene.State.Parents.Count==0&&scene.Selected==fix,"delete only manual nodes");
         await scene.Undo();await Layout();
         Check(scene.Current.Id==manual&&scene.State.Styles[manual].Comment.Contains("сети"),"undo deletion with metadata");
+        await Click("Скрыть панель карты");
         await scene.Edit(new("style",fix,Style:new("Защита от дублей",Color:2,Icon:4,Region:"Контроль качества")));
         await scene.Edit(new("fold",fix));
         await Click("Найти на карте · Ctrl+F");
@@ -168,7 +169,7 @@ internal static partial class SelfTest
         foreach(double scale in new[]{.78,1.15})
         {
             scene.Zoom(scale/scene.Scale);await Layout();
-            var center=scene.Position(manual);
+            var titleBox=scene.TitleBox(manual);var center=scene.Screen(new(titleBox.MidX,titleBox.MidY));
             Check(Math.Abs(inline.Width-AnswerMap.Width*scene.Scale)<.01&&Math.Abs(inline.Height-AnswerMap.Height*scene.Scale)<.01&&
                 Math.Abs(Canvas.GetLeft(inline)+inline.Width/2-center.X)<.01&&Math.Abs(Canvas.GetTop(inline)+inline.Height/2-center.Y)<.01&&
                 Math.Abs(inline.FontSize-13*scene.Scale)<.01&&inline.FontWeight==FontWeights.Bold,
@@ -183,27 +184,38 @@ internal static partial class SelfTest
         Check(!PanelOpen(),"second toolbar click closes the sidebar");
         scene.Frame();await Layout();await Capture(w,"map-workspace");
         await scene.Undo();await Layout();
-        await Click("Переключить мини-карту");
+        await Click("Раскладка и мини-карта");await Click("Переключить мини-карту");
         scene.Frame();await Layout();await Capture(w,"map-editor");
         Check(scene.Overview,"show overview navigator");
-        await Click("Переключить мини-карту");
+        await Click("Переключить мини-карту");await Click("Скрыть панель карты");
         var selectedPair=new[]{risk,Node("Неполный заказ")};
         scene.Choose(selectedPair);await Layout();
         await Click("Сводка выбранных узлов");Input("Сводка").Text="Риски импорта";await Click("Применить к узлам");
         scene.Choose([Node("Повторный импорт"),Node("Сбой при записи")]);await Layout();
-        await Click("Зона выбранных тем");Input("Зона").Text="Тестирование";await Click("Применить к узлам");
+        await Click("Скрыть панель карты");
+        await Click("Нарисовать зону");scene.Press(160,280);scene.Move(780,450);scene.Release(780,450);await Layout();
+        var zoneTitle=Input("Название зоны");zoneTitle.Text="Тестирование";zoneTitle.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));await Layout();
+        var zone=scene.State.Zones.Single();
+        Check(zone.Title=="Тестирование","draw and name a free canvas zone");
+        var caption=AnswerMapScene.ZoneCaption(zone);var tag=scene.Screen(new(caption.MidX,caption.MidY));
+        scene.Press(tag.X,tag.Y);scene.Release(tag.X,tag.Y);await Layout();
+        zoneTitle=Input("Название зоны");zoneTitle.Text="Импорт";zoneTitle.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));await Layout();
+        Check(scene.State.Zones.Single().Title=="Импорт","rename standalone zone by clicking its label");
         scene.Select(fix);await Layout();await Click("Ярлык узла");
         Input("Ярлык").Text="Обязательно";await Click("Применить к узлам");
         await Click("Длительность и прогресс");Input("Длительность").Text="3";await Click("75%");
         await Capture(w,"map-duration");await Click("Применить к узлам");
         Check(scene.State.Summaries.Single().Members.Length==2&&scene.State.Styles[fix].Details is {Tag:"Обязательно",Minutes:180,Progress:75}&&
-              scene.State.Styles[Node("Повторный импорт")].Details?.Zone=="Тестирование","independent summary, zone, task and tag");
+              scene.State.Zones.Single().Title=="Импорт","independent summary, zone, task and tag");
         Check(scene.State.Styles[manual].Region!=""&&scene.State.Styles[manual].Comment.Contains("сети"),"task does not replace existing annotations");
         scene.Frame();await Layout();await Capture(w,"map-topics");
         board.Pane.InsertDetail("Список дел");await Layout();Input("Список дел").Text="Собрать\nПроверить";
         await Click("Применить к узлам");
-        var checkbox=Descendants<CheckBox>(board).First();checkbox.IsChecked=true;checkbox.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));await Layout();
-        Check(scene.State.Styles[fix].Details!.Checklist.StartsWith("[x] "),"checklist items can be checked in the map");
+        await Click("Скрыть панель карты");
+        var todo=scene.InsideBox(fix,scene.Card(fix).Tasks.First().Box);
+        var pointTask=scene.Screen(new(todo.Left+8,todo.MidY));
+        scene.Press(pointTask.X,pointTask.Y);scene.Release(pointTask.X,pointTask.Y);await Layout();
+        Check(scene.State.Styles[fix].Details!.Checklist.StartsWith("[x] "),"checklist items toggle on the canvas");
         board.Pane.InsertDetail("Уравнение");await Layout();Input("Уравнение").Text="x² + y² = 1";await Click("Применить к узлам");
         Check(scene.State.Styles[fix].Details!.Formula.Contains("²"),"attach equation");
         board.Pane.BatchColor();await Layout();await Capture(w,"map-palette");await Click("Зелёный");
@@ -214,7 +226,45 @@ internal static partial class SelfTest
         await scene.Edit(new("metadata",manual,Style:new(Details:detail with{Media=[media,attachment]})));
         Check(File.Exists(MapMedia.FilePath(media)+".png")&&File.ReadAllText(MapMedia.FilePath(attachment))=="README",
             "store local image with thumbnail and attachment separately");
+        await Click("Скрыть панель карты");
+        var noteBox=scene.InsideBox(manual,scene.Card(manual).Buttons.Single(b=>b.Kind=="note").Box);
+        var noteIcon=scene.Screen(new(noteBox.MidX,noteBox.MidY));
+        scene.Press(noteIcon.X,noteIcon.Y);scene.Release(noteIcon.X,noteIcon.Y);await Layout();
+        await Click("Изменить заметку");await Layout();await Capture(w,"map-note");
+        Check(Input("Текст заметки").Text.Contains("сети"),"note opens anchored at node");
+        await Click("Сохранить заметку");
         await scene.Edit(new("route",fix,risk,Route:new(4,4,new(-80,-30),new(-74,12))));
+        var imageBox=scene.InsideBox(manual,scene.Card(manual).Items.Single().Box);
+        var grab=scene.Screen(new(imageBox.MidX,imageBox.MidY));
+        scene.Press(grab.X,grab.Y);scene.Release(grab.X,grab.Y);await Layout();
+        var corner=scene.Screen(new(imageBox.Right,imageBox.Bottom));
+        scene.Press(corner.X,corner.Y);scene.Move(corner.X+36,corner.Y+26);scene.Release(corner.X+36,corner.Y+26);await Layout();
+        Check(scene.SelectedArt?.Art.Size>146,"scale image by dragging its corner handle");
+        board.Pane.Properties();await Layout();await Capture(w,"object-properties");
+        Check(Input("Размер объекта").Text!="146","object inspector follows selected picture");
+        await Click("Скрыть панель карты");await Layout();
+        void Transfer(int from,int to,int dock)
+        {
+            var pic=scene.InsideBox(from,scene.Card(from).Items.First().Box);
+            var point=scene.Screen(new(pic.MidX,pic.MidY));
+            var title=scene.TitleBox(to);
+            var target=scene.Screen(new(dock==3?title.Left+4:title.MidX,dock==2?title.Bottom-4:title.MidY));
+            scene.Press(point.X,point.Y);scene.Move(target.X,target.Y);scene.Release(target.X,target.Y);
+        }
+        Transfer(manual,manual,3);await Layout();
+        Check(scene.SelectedArt?.Art.Side==3,"dock image to left of title");
+        Transfer(manual,risk,2);await Layout();
+        Check(scene.Card(risk).Items.Single().Art.Side==2&&scene.Card(manual).Items.Count==0,"drag picture between nodes");
+        await scene.Undo();await Layout();
+        Check(scene.Card(manual).Items.Count==1&&scene.Card(risk).Items.Count==0,"undo transfer from canvas");
+        var original=scene.Position(risk);
+        scene.Press(20,25,pan:true);scene.Move(57,41);scene.Release(57,41);
+        Check(Math.Abs(scene.Position(risk).X-original.X-37)<.1,"right mouse button pans the canvas");
+        scene.Pan(-37,-16);
+        Check(Math.Abs(scene.Position(risk).Y-original.Y)<.1,"two-axis trackpad pan");
+        await scene.Edit(new("metadata",risk,Style:new(Details:new(Sticker:"★"))));
+        await scene.Edit(new("metadata",Node("Неполный заказ"),Style:new(Details:new(Illustration:"Горы"))));
+        scene.Frame();await Layout();await Capture(w,"map-objects");
         scene.Select(fix);await Layout();
         foreach(var format in AnswerMapScene.Formats)
         {

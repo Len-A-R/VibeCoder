@@ -55,16 +55,8 @@ internal sealed partial class AnswerMapScene
         if(details==null)return "";
         var d=details;
         var text=new List<string>();
-        if(d.Sticker!="")text.Add(d.Sticker);
         if(d.Tag!="")text.Add(d.Tag);
         if(d.Progress>=0)text.Add(TaskText(d));
-        if(d.Checklist!="")
-        {
-            var lines=d.Checklist.Split('\n',StringSplitOptions.RemoveEmptyEntries);
-            text.Add(lines.Count(x=>x.TrimStart().StartsWith("[x] ",StringComparison.OrdinalIgnoreCase))+"/"+lines.Length);
-        }
-        if(d.Url!="")text.Add("↗");
-        if(d.Media is {Length:>0})text.Add("+"+d.Media.Length);
         if(d.Formula!="")text.Add(d.Formula);
         return string.Join(" · ",text);
     }
@@ -90,25 +82,18 @@ internal sealed partial class AnswerMapScene
     {
         using var pen=new SKPaint{IsAntialias=true,Typeface=bold.Value,TextSize=11};
         using var dash=SKPathEffect.CreateDash([6,4],0);
-        foreach(bool zone in new[]{true,false})
         {
-            string Key(KeyValuePair<int,MapStyle> s)=>zone?s.Value.Details?.Zone??"":s.Value.Region;
-            foreach(var group in State.Styles.Where(x=>Key(x)!=""&&centers.ContainsKey(x.Key)).GroupBy(Key))
+            foreach(var group in State.Styles.Where(x=>x.Value.Region!=""&&centers.ContainsKey(x.Key)).GroupBy(x=>x.Value.Region))
             {
-                var pts=group.Select(item=>centers[item.Key]).ToArray();
-                float margin=zone?17:8;
-                var box=new SKRect((float)pts.Min(p=>p.X)-W/2-margin,(float)pts.Min(p=>p.Y)-H/2-margin,
-                    (float)pts.Max(p=>p.X)+W/2+margin,(float)pts.Max(p=>p.Y)+H/2+margin);
+                var pts=group.Select(item=>Box(item.Key)).ToArray();
+                var box=new SKRect(pts.Min(p=>p.Left)-8,pts.Min(p=>p.Top)-8,pts.Max(p=>p.Right)+8,pts.Max(p=>p.Bottom)+8);
                 int hash=0;foreach(char ch in group.Key)hash=(hash*31+ch)&0xffff;
-                var color=zone?ink:(dark?customDark:customLight)[hash%customLight.Length];
-                if(!zone)
-                {
-                    pen.Style=SKPaintStyle.Fill;pen.Color=color.WithAlpha(25);
-                    canvas.DrawRoundRect(box,9,9,pen);
-                }
-                pen.Style=SKPaintStyle.Stroke;pen.Color=color.WithAlpha(zone?(byte)220:(byte)160);
-                pen.PathEffect=zone?null:dash;pen.StrokeWidth=1.5f;
-                canvas.DrawRoundRect(box,zone?4:9,zone?4:9,pen);pen.PathEffect=null;
+                var color=(dark?customDark:customLight)[hash%customLight.Length];
+                pen.Style=SKPaintStyle.Fill;pen.Color=color.WithAlpha(25);
+                canvas.DrawRoundRect(box,9,9,pen);
+                pen.Style=SKPaintStyle.Stroke;pen.Color=color.WithAlpha(160);
+                pen.PathEffect=dash;pen.StrokeWidth=1.5f;
+                canvas.DrawRoundRect(box,9,9,pen);pen.PathEffect=null;
                 string title=group.Key;
                 while(title.Length>1&&pen.MeasureText(title)>box.Width-23)title=title[..^1];
                 var tag=SKRect.Create(box.Left+5,box.Top-18,pen.MeasureText(title)+12,18);
@@ -124,11 +109,11 @@ internal sealed partial class AnswerMapScene
         using var pen=new SKPaint{IsAntialias=true,Typeface=bold.Value,TextSize=11};
         foreach(var summary in State.Summaries)
         {
-            var positions=summary.Members.Where(centers.ContainsKey).Select(id=>centers[id]).ToArray();
+            var positions=summary.Members.Where(centers.ContainsKey).Select(Box).ToArray();
             if(positions.Length<2)continue;
-            int side=positions.Average(p=>p.X)<centers[0].X?-1:1;
-            float x=(float)(side<0?positions.Min(p=>p.X):positions.Max(p=>p.X))+side*(W/2+15);
-            float top=(float)positions.Min(p=>p.Y)-H/2,bottom=(float)positions.Max(p=>p.Y)+H/2,middle=(top+bottom)/2;
+            int side=positions.Average(p=>p.MidX)<centers[0].X?-1:1;
+            float x=side<0?positions.Min(p=>p.Left)-15:positions.Max(p=>p.Right)+15;
+            float top=positions.Min(p=>p.Top),bottom=positions.Max(p=>p.Bottom),middle=(top+bottom)/2;
             using var curve=new SKPath();
             curve.MoveTo(x,top);curve.CubicTo(x+side*16,top,x+side*16,bottom,x,bottom);
             curve.MoveTo(x+12*side,middle);curve.LineTo(x+24*side,middle);

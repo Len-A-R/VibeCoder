@@ -7,6 +7,15 @@ internal sealed partial class AnswerMapScene
     internal float ViewWidth=>width;
     void DecorationBounds(ref double left,ref double top,ref double right,ref double bottom)
     {
+        foreach(int id in centers.Keys)
+        {
+            var b=Box(id);left=Math.Min(left,b.Left);right=Math.Max(right,b.Right);top=Math.Min(top,b.Top);bottom=Math.Max(bottom,b.Bottom);
+        }
+        foreach(var z in State.Zones)
+        {
+            var t=ZoneCaption(z);left=Math.Min(left,z.X-6);right=Math.Max(right,Math.Max(z.X+z.Width+6,t.Right));
+            top=Math.Min(top,t.Top-6);bottom=Math.Max(bottom,z.Y+z.Height+6);
+        }
         if(!State.HideLinks)
         {
             using var paint=new SKPaint{Typeface=regular.Value,TextSize=12.5f};
@@ -25,13 +34,13 @@ internal sealed partial class AnswerMapScene
         }
         foreach(var item in State.Summaries)
         {
-            var members=item.Members.Where(centers.ContainsKey).Select(id=>centers[id]).ToArray();
+            var members=item.Members.Where(centers.ContainsKey).Select(Box).ToArray();
             if(members.Length<2)continue;
             double room=50+Math.Min(260,item.Title.Length*8+23);
-            if(members.Average(p=>p.X)<centers[0].X)left=Math.Min(left,members.Min(p=>p.X)-W/2-room);
-            else right=Math.Max(right,members.Max(p=>p.X)+W/2+room);
+            if(members.Average(p=>p.MidX)<centers[0].X)left=Math.Min(left,members.Min(p=>p.Left)-room);
+            else right=Math.Max(right,members.Max(p=>p.Right)+room);
         }
-        if(State.Styles.Values.Any(s=>s.Details?.Zone.Length>0||s.Region!="")){top-=31;bottom+=12;left-=16;right+=16;}
+        if(State.Styles.Values.Any(s=>s.Region!="")){top-=31;bottom+=12;left-=16;right+=16;}
     }
     internal sealed record Curve(SKPoint A,SKPoint B,SKPoint C,SKPoint D)
     {
@@ -44,22 +53,22 @@ internal sealed partial class AnswerMapScene
     }
     static SKPoint Direction(int port)=>port switch{1=>new(0,-1),2=>new(1,0),3=>new(0,1),_=>new(-1,0)};
     static SKPoint Offset(SKPoint origin,SKPoint unit,float length)=>new(origin.X+unit.X*length,origin.Y+unit.Y*length);
-    static SKPoint Port(MapPoint center,int port)
+    SKPoint Port(int id,int port)
     {
-        var dir=Direction(port);
-        return new((float)center.X+dir.X*W/2,(float)center.Y+dir.Y*H/2);
+        var b=Box(id);var dir=Direction(port);
+        return new(b.MidX+dir.X*b.Width/2,b.MidY+dir.Y*b.Height/2);
     }
     static float Distance(SKPoint p,SKPoint q)=>MathF.Sqrt((p.X-q.X)*(p.X-q.X)+(p.Y-q.Y)*(p.Y-q.Y));
     internal SKPoint Screen(SKPoint p)=>new(tx+Scale*p.X,ty+Scale*p.Y);
     SKPoint World(double x,double y)=>new(((float)x-tx)/Scale,((float)y-ty)/Scale);
-    static int Nearest(MapPoint p,SKPoint mouse)=>Enumerable.Range(1,4).MinBy(i=>Distance(Port(p,i),mouse));
-    internal SKPoint PortPosition(int id,int port)=>Screen(Port(centers[id],port));
+    int Nearest(int p,SKPoint mouse)=>Enumerable.Range(1,4).MinBy(i=>Distance(Port(p,i),mouse));
+    internal SKPoint PortPosition(int id,int port)=>Screen(Port(id,port));
     int PortHit(int id,double x,double y)
     {
         if(!centers.TryGetValue(id,out var center))return 0;
         var point=World(x,y);
-        int port=Nearest(center,point);
-        return Distance(Port(center,port),point)*Scale<=8?port:0;
+        int port=Nearest(id,point);
+        return Distance(Port(id,port),point)*Scale<=8?port:0;
     }
     internal Curve? PathFor(MapLink link)
     {
@@ -72,7 +81,7 @@ internal sealed partial class AnswerMapScene
             common=(from.X+to.X)/2>=centers[0].X?4:2;
         if(a==0)a=side?from.X<to.X?2:4:common;
         if(b==0)b=side?from.X<to.X?4:2:common;
-        var start=Port(from,a);var end=Port(to,b);
+        var start=Port(link.From,a);var end=Port(link.To,b);
         float len=Math.Clamp(Distance(start,end)*.42f,42,165);
         if(a==b)len=Math.Max(90,len);
         var first=route.First is {} one?new SKPoint(start.X+(float)one.X,start.Y+(float)one.Y):
@@ -156,7 +165,7 @@ internal sealed partial class AnswerMapScene
         }
         var over=id<0?LinkAt(x,y):null;
         if(HotEdge!=over){HotEdge=over;Redraw?.Invoke();}
-        return over!=null||HandleAt(x,y)>=0;
+        return over!=null||HandleAt(x,y)>=0||Interactive(x,y);
     }
     internal void PointerGone()
     {
@@ -203,7 +212,7 @@ internal sealed partial class AnswerMapScene
         if(Linking)
         {
             startedPort=id==Selected||PortHit(Selected,x,y)>0;
-            if(startedPort)startPort=Nearest(centers[Selected],World(x,y));
+            if(startedPort)startPort=Nearest(Selected,World(x,y));
             PointLink(x,y,id);Redraw?.Invoke();return true;
         }
         handle=HandleAt(x,y);
@@ -229,10 +238,10 @@ internal sealed partial class AnswerMapScene
         var p=World(x,y);
         route=handle switch
         {
-            0=>route with{Start=Nearest(centers[pressedEdge.From],p),First=null},
+            0=>route with{Start=Nearest(pressedEdge.From,p),First=null},
             1=>route with{First=new(p.X-path.A.X,p.Y-path.A.Y)},
             2=>route with{Second=new(p.X-path.D.X,p.Y-path.D.Y)},
-            _=>route with{End=Nearest(centers[pressedEdge.To],p),Second=null}
+            _=>route with{End=Nearest(pressedEdge.To,p),Second=null}
         };
         dragEdge=pressedEdge with{Route=route};Redraw?.Invoke();
     }
@@ -270,7 +279,7 @@ internal sealed partial class AnswerMapScene
         void Ports(int id,int fixedPort,SKColor color)
         {
             if(!centers.TryGetValue(id,out var center))return;
-            for(int i=1;i<=4;i++)Circle(Port(center,i),color,4,i==fixedPort);
+            for(int i=1;i<=4;i++)Circle(Port(id,i),color,4,i==fixedPort);
         }
         void Edge(Curve path,SKColor tone,string label,bool strong,bool handles,bool dashed)
         {
@@ -336,8 +345,8 @@ internal sealed partial class AnswerMapScene
         }
         else
         {
-            var origin=centers[Selected];int side=startPort==0?Nearest(origin,mouse):startPort;
-            var start=Port(origin,side);
+            int side=startPort==0?Nearest(Selected,mouse):startPort;
+            var start=Port(Selected,side);
             var first=Offset(start,Direction(side),Math.Clamp(Distance(start,mouse)/2,32,115));
             var last=new SKPoint((mouse.X+first.X)/2,(mouse.Y+first.Y)/2);
             Edge(new(start,first,last,mouse),palette[0],"",true,false,true);

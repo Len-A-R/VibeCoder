@@ -1,6 +1,7 @@
 using SkiaSharp;
 #if WINDOWS
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media.Imaging;
 #else
 using Avalonia;
@@ -19,7 +20,19 @@ internal sealed class AnswerMapCanvas:FrameworkElement
     readonly AnswerMapScene scene;
     readonly Func<bool> dark;
     WriteableBitmap? pixels;
-    bool down;
+    bool down,right;
+#if WINDOWS
+    HwndSource? window;
+    // Precision touchpads report two-finger motion as vertical/horizontal wheel input.
+    IntPtr WheelHook(IntPtr hwnd,int message,IntPtr wp,IntPtr lp,ref bool handled)
+    {
+        if(message==0x020E&&IsVisible&&IsMouseOver&&IsEnabled)
+        {
+            scene.Pan(-((short)(wp.ToInt64()>>16))*.48,0);handled=true;
+        }
+        return IntPtr.Zero;
+    }
+#endif
     internal AnswerMapCanvas(AnswerMapScene scene,Func<bool> dark)
     {
         this.scene=scene;this.dark=dark;
@@ -27,10 +40,21 @@ internal sealed class AnswerMapCanvas:FrameworkElement
         scene.Redraw+=InvalidateVisual;
 #if WINDOWS
         SizeChanged+=(_,e)=>scene.Resize(e.NewSize.Width,e.NewSize.Height);
+        Loaded+=(_,_)=>{window=PresentationSource.FromVisual(this) as HwndSource;window?.AddHook(WheelHook);};
+        MouseRightButtonDown+=(_,e)=>{
+            if(down)return;
+            var p=e.GetPosition(this);Focus();CaptureMouse();down=right=true;scene.Press(p.X,p.Y,pan:true);e.Handled=true;
+        };
+        MouseRightButtonUp+=(_,e)=>{
+            if(!down||!right)return;
+            var p=e.GetPosition(this);right=down=false;ReleaseMouseCapture();scene.Release(p.X,p.Y);e.Handled=true;
+        };
         MouseLeftButtonDown+=(_,e)=>{
+            if(down)return;
+            right=false;
             var p=e.GetPosition(this);Focus();e.Handled=true;
             var mods=Keyboard.Modifiers;
-            if(e.ClickCount==2&&mods==ModifierKeys.None&&!scene.SelectionMode&&scene.Hit(p.X,p.Y) is int target&&target>=0)
+            if(e.ClickCount==2&&mods==ModifierKeys.None&&!scene.SelectionMode&&scene.Hit(p.X,p.Y) is int target&&scene.CanRename(target,p.X,p.Y))
             {scene.QuickTitle(target);return;}
             CaptureMouse();down=true;
             scene.Press(p.X,p.Y,mods.HasFlag(ModifierKeys.Control),mods.HasFlag(ModifierKeys.Shift));
@@ -42,21 +66,28 @@ internal sealed class AnswerMapCanvas:FrameworkElement
         };
         MouseLeave+=(_,_)=>scene.PointerGone();
         MouseLeftButtonUp+=(_,e)=>{
-            if(!down)return;
+            if(!down||right)return;
             var p=e.GetPosition(this);down=false;ReleaseMouseCapture();scene.Release(p.X,p.Y);e.Handled=true;
         };
         LostMouseCapture+=(_,_)=>{if(down){down=false;scene.CancelDrag();}};
-        MouseWheel+=(_,e)=>{var p=e.GetPosition(this);scene.Zoom(e.Delta>0?1.15:1/1.15,p.X,p.Y);e.Handled=true;};
-        Unloaded+=(_,_)=>{scene.ReleaseImages();pixels=null;};
+        MouseWheel+=(_,e)=>{
+            var p=e.GetPosition(this);
+            if(Keyboard.Modifiers.HasFlag(ModifierKeys.Control))scene.Zoom(Math.Pow(1.15,e.Delta/120d),p.X,p.Y);
+            else if(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))scene.Pan(e.Delta*.48,0);
+            else scene.Pan(0,e.Delta*.48);
+            e.Handled=true;
+        };
+        Unloaded+=(_,_)=>{window?.RemoveHook(WheelHook);window=null;scene.ReleaseImages();pixels=null;};
 #else
         SizeChanged+=(_,e)=>scene.Resize(e.NewSize.Width,e.NewSize.Height);
         PointerPressed+=(_,e)=>{
             if(down)return;
             var p=e.GetPosition(this);Focus();e.Handled=true;
-            if(e.ClickCount==2&&e.KeyModifiers==KeyModifiers.None&&!scene.SelectionMode&&scene.Hit(p.X,p.Y) is int target&&target>=0)
+            right=e.GetCurrentPoint(this).Properties.IsRightButtonPressed;
+            if(!right&&e.ClickCount==2&&e.KeyModifiers==KeyModifiers.None&&!scene.SelectionMode&&scene.Hit(p.X,p.Y) is int target&&scene.CanRename(target,p.X,p.Y))
             {scene.QuickTitle(target);return;}
             e.Pointer.Capture(this);down=true;
-            scene.Press(p.X,p.Y,(e.KeyModifiers&(KeyModifiers.Control|KeyModifiers.Meta))!=0,e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+            scene.Press(p.X,p.Y,(e.KeyModifiers&(KeyModifiers.Control|KeyModifiers.Meta))!=0,e.KeyModifiers.HasFlag(KeyModifiers.Shift),right,e.Pointer.Type==PointerType.Touch);
         };
         PointerMoved+=(_,e)=>{
             var p=e.GetPosition(this);
@@ -69,7 +100,12 @@ internal sealed class AnswerMapCanvas:FrameworkElement
             var p=e.GetPosition(this);down=false;e.Pointer.Capture(null);scene.Release(p.X,p.Y);e.Handled=true;
         };
         PointerCaptureLost+=(_,_)=>{if(down){down=false;scene.CancelDrag();}};
-        PointerWheelChanged+=(_,e)=>{var p=e.GetPosition(this);scene.Zoom(e.Delta.Y>0?1.15:1/1.15,p.X,p.Y);e.Handled=true;};
+        PointerWheelChanged+=(_,e)=>{
+            var p=e.GetPosition(this);
+            if((e.KeyModifiers&(KeyModifiers.Control|KeyModifiers.Meta))!=0)scene.Zoom(Math.Pow(1.15,e.Delta.Y),p.X,p.Y);
+            else scene.Pan(e.Delta.X*46,e.Delta.Y*46);
+            e.Handled=true;
+        };
         DetachedFromVisualTree+=(_,_)=>{scene.ReleaseImages();pixels?.Dispose();pixels=null;};
 #endif
         KeyDown+=(_,e)=>{
@@ -82,6 +118,8 @@ internal sealed class AnswerMapCanvas:FrameworkElement
 #endif
             switch(e.Key)
             {
+                case Key.Escape when scene.ZoneMode||scene.ZoneSelection!=null||scene.ArtIndex>=0:scene.DeselectObject();break;
+                case Key.Delete or Key.Back when scene.Writable&&(scene.ZoneSelection!=null||scene.ArtIndex>=0):scene.RemoveObject();break;
                 case Key.Escape when scene.Linking:scene.ToggleLink();break;
                 case Key.Escape when scene.EdgeSelection!=null:scene.ResetEdge();break;
                 case Key.Delete or Key.Back when scene.EdgeSelection is {} link&&scene.Writable:

@@ -147,7 +147,7 @@ internal sealed partial class AnswerMapPane
             BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(13),MaxWidth=480,
             Margin=new Thickness(10),VerticalAlignment=VerticalAlignment.Center};
         overlay=new Border{Background=new SolidColorBrush(Color.FromArgb(78,20,29,44)),Child=card};
-        SetRowSpan(overlay,3);SetColumnSpan(overlay,2);Children.Add(overlay);
+        SetRowSpan(overlay,2);SetColumnSpan(overlay,2);Children.Add(overlay);
         top.IsEnabled=false;CanvasView.IsEnabled=false;footer.IsEnabled=false;
         close.Focus();return fields;
     }
@@ -171,13 +171,15 @@ internal sealed partial class AnswerMapPane
 
     internal void NodeEditor(bool create)
     {
-        if(Blocked||!Scene.Writable)return;
+        if(create)Inline(Scene.Selected,true);else Properties();
+    }
+    void NodeFields(StackPanel form)
+    {
         var node=Scene.Current;
-        var style=create?new MapStyle():Scene.State.Styles.GetValueOrDefault(node.Id)??new();
+        var style=Scene.State.Styles.GetValueOrDefault(node.Id)??new();
         int revision=Scene.State.Revision;
-        var form=Sheet(create?"Новый узел":"Изменить узел");
-        if(create)form.Children.Add(Label("Ветка · "+node.Title.Short(68)));
-        var title=Input("Название узла",create?"":node.Title,160);
+        form.Children.Add(Label("Узел","Ink",true));
+        var title=Input("Название узла",node.Title,160);
         form.Children.Add(Label("Название","Ink",true));form.Children.Add(title);
         var comment=Input("Комментарий",style.Comment,4000);
         comment.TextWrapping=TextWrapping.Wrap;comment.AcceptsReturn=true;comment.Height=76;
@@ -229,18 +231,17 @@ internal sealed partial class AnswerMapPane
         {
             if(Scene.State.Revision!=revision){feedback.Text="Карта уже изменилась. Откройте узел заново.";return;}
             string text=title.Text?.Trim()??"";
-            if(text==""&&(create||Scene.Map.Custom(node.Id))){feedback.Text="Введите название узла.";return;}
-            if(!create&&!Scene.Map.Custom(node.Id)&&text==Scene.Map.Original.Nodes[node.Id].Title)text="";
+            if(text==""&&Scene.Map.Custom(node.Id)){feedback.Text="Введите название узла.";return;}
+            if(!Scene.Map.Custom(node.Id)&&text==Scene.Map.Original.Nodes[node.Id].Title)text="";
             var next=style with{Title=text,Comment=comment.Text?.Trim()??"",Color=tone,Icon=icon,Region=region.Text?.Trim()??""};
-            _=CommitEdit(new(create?"create":"style",node.Id,Style:next),feedback);
+            _=CommitEdit(new("style",node.Id,Style:next),feedback);
         }
         var buttons=new WrapPanel();
-        buttons.Children.Add(Tool(create?"Добавить узел":"Сохранить","Сохранить узел",Save,true));
-        buttons.Children.Add(Tool("Отмена","Закрыть без изменений",CloseOverlay));
-        if(!create&&Scene.Map.Custom(node.Id))buttons.Children.Add(Tool("Удалить…","Удалить ветку",()=>ConfirmDelete(node.Id)));
+        buttons.Children.Add(Tool("Сохранить","Сохранить узел",Save,true));
+        buttons.Children.Add(Tool("Сбросить","Сбросить поля",()=>UpdateInspector(true)));
+        if(Scene.Map.Custom(node.Id))buttons.Children.Add(Tool("Удалить…","Удалить ветку",()=>ConfirmDelete(node.Id)));
         form.Children.Add(buttons);
         title.KeyDown+=(_,e)=>{if(e.Key==Key.Enter){e.Handled=true;Save();}};
-        title.Focus();title.SelectAll();
     }
 
     void ConfirmDelete(int id)

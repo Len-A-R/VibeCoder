@@ -26,7 +26,7 @@ internal sealed partial class AnswerMapPane
         ("auto","Авто","M0 9V0H12M0 25V34H12M84 0H96V9M84 34H96V25M14 13H34V21H14Z M34 17H47V8H79M47 17V26H79")
     ];
     Border? inspector;
-    bool inspectorStyle;
+    int inspectorTab;
     string? inspectorKey;
     void HideView()
     {
@@ -38,42 +38,72 @@ internal sealed partial class AnswerMapPane
     {
         if(Blocked)return;
         if(inspector!=null){HideView();CanvasView.Focus();return;}
-#if WINDOWS
-        bool dock=ActualWidth>=800;
-#else
-        bool dock=Bounds.Width>=800;
-#endif
-        inspectorStyle=false;
-        if(!dock)
-        {
-            HideView();
-            var fields=Sheet("Вид карты");
-            AddGallery(fields,true);
-            return;
-        }
+        OpenInspector(0);
+    }
+    void OpenInspector(int tab)
+    {
+        if(Blocked)return;
+        inspectorTab=tab;
         if(inspector==null)
         {
-            inspector=new Border{Width=274,BorderBrush=color("Edge"),BorderThickness=new Thickness(1,0,0,0),
-                Background=color("Paper"),Padding=new Thickness(9,8,7,5)};
-            SetRowSpan(inspector,3);SetColumn(inspector,1);Children.Add(inspector);
+            inspector=new Border{BorderBrush=color("Edge"),BorderThickness=new Thickness(1,0,0,0),
+                Background=color("Paper"),Padding=new Thickness(8,7,6,6),HorizontalAlignment=HorizontalAlignment.Right};
+            SetRowSpan(inspector,2);Children.Add(inspector);
         }
+        PlaceInspector();
         viewButton.Background=color("Tint");UpdateInspector(true);
+    }
+    bool floatingInspector;
+    void PlaceInspector()
+    {
+        if(inspector==null)return;
+#if WINDOWS
+        double width=ActualWidth;
+#else
+        double width=Bounds.Width;
+#endif
+        floatingInspector=width<780;
+        inspector.Width=Math.Min(322,Math.Max(width-16,235));
+        SetColumn(inspector,floatingInspector?0:1);
+    }
+    StackPanel? propertyForm;
+    StackPanel PropertyForm(string name)
+    {
+        propertyForm=new StackPanel();
+        OpenInspector(2);
+        var form=propertyForm!;
+        propertyForm=null;
+        form.Children.Add(Label(name,"Ink",true));
+        return form;
     }
 
     void UpdateInspector(bool force=false)
     {
         if(inspector==null)return;
-        var key=$"{Scene.State.Arrangement}-{Scene.Overview}-{inspectorStyle}"+
-            (inspectorStyle?$"-{Scene.SelectionVersion}-{Scene.State.Revision}":"");
+        var key=$"{Scene.State.Arrangement}-{Scene.Overview}-{inspectorTab}"+
+            (inspectorTab==0?"":$"-{Scene.SelectionVersion}-{Scene.State.Revision}");
         if(!force&&inspectorKey==key)return;
         inspectorKey=key;
         var fields=new StackPanel();
         var header=new WrapPanel();
-        header.Children.Add(Tool("Карта","Виды карты",()=>{inspectorStyle=false;UpdateInspector();},!inspectorStyle));
-        if(Scene.Writable)header.Children.Add(Tool("Стиль","Стиль выделения",()=>{inspectorStyle=true;UpdateInspector();},inspectorStyle));
+        void Tab(int id,string title,string hint)
+        {
+            var b=Tool(title,hint,()=>{inspectorTab=id;UpdateInspector();},inspectorTab==id);
+            b.Padding=new Thickness(6,5,6,5);header.Children.Add(b);
+        }
+        Tab(0,"Карта","Виды карты");
+        if(Scene.Writable)Tab(1,"Стиль","Стиль выделения");
+        Tab(2,"Свойства","Свойства выделения");
         header.Children.Add(Tool("×","Скрыть панель карты",HideView));
-        fields.Children.Add(header);
-        if(inspectorStyle)
+        var container=new Grid();
+        container.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+        container.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
+        container.Children.Add(header);
+        inspector.Child=null;
+        if(zoomStrip?.Parent is StackPanel old)old.Children.Remove(zoomStrip);
+        if(inspectorTab==2&&propertyForm!=null)fields.Children.Add(propertyForm);
+        else if(inspectorTab==2)FillProperties(fields);
+        else if(inspectorTab==1)
         {
             fields.Children.Add(Label("Выделено · "+Scene.SelectionCount,"Ink",true));
             fields.Children.Add(Label("Цвет узлов"));
@@ -96,9 +126,10 @@ internal sealed partial class AnswerMapPane
             if(Scene.SelectionCount==1)fields.Children.Add(Tool("Свойства узла","Оформление и комментарий",()=>NodeEditor(false)));
             fields.Children.Add(Label("Ctrl + клик добавляет узел к выделению. Shift + перетаскивание выделяет рамкой."));
         }
-        else AddGallery(fields,false);
-        inspector.Child=new ScrollViewer{Content=fields,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+        else AddGallery(fields,floatingInspector);
+        var scroll=new ScrollViewer{Content=fields,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+        SetRow(scroll,1);container.Children.Add(scroll);inspector.Child=container;
     }
 
     void AddGallery(StackPanel form,bool compact)
@@ -125,8 +156,9 @@ internal sealed partial class AnswerMapPane
             form.Children.Add(choices);
             form.Children.Add(Label("Смена вида сбросит ручные смещения. Их можно вернуть отменой."));
         }
+        if(zoomStrip!=null){zoomStrip.HorizontalAlignment=HorizontalAlignment.Center;form.Children.Add(zoomStrip);}
         var mini=Tool(Scene.Overview?"Скрыть мини-карту":"Показать мини-карту","Мини-карта",()=>{
-            Scene.ToggleOverview();if(compact)CloseOverlay();
+            Scene.ToggleOverview();if(floatingInspector)HideView();
         },true);
         form.Children.Add(mini);
     }
@@ -135,7 +167,7 @@ internal sealed partial class AnswerMapPane
     {
         if(editorBusy||Scene.Saving||reviewing)return;
         await Scene.Edit(new("arrange",Label:mode));
-        if(compact)CloseOverlay();
+        if(floatingInspector)HideView();
         CanvasView.Focus();
     }
 }

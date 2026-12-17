@@ -36,14 +36,13 @@ internal sealed partial class AnswerMapPane:Grid
         ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
         ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
 #if WINDOWS
-        SizeChanged+=(_,_)=>{if(ActualWidth<760)HideView();};
+        SizeChanged+=(_,_)=>PlaceInspector();
 #else
-        SizeChanged+=(_,_)=>{if(Bounds.Width<760)HideView();};
+        SizeChanged+=(_,_)=>PlaceInspector();
 #endif
         this.project=project;Scene=scene;this.color=color;this.excerpt=excerpt;this.question=question;
         RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
         RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
-        RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
         Background=color("Paper");ClipToBounds=true;
         zoom=Tool("100%","Масштаб 100%",()=>Scene.Zoom(1/Scene.Scale));
         bar.Children.Add(links=IconButton("M9 6L11 4A6 6 0 0 1 20 12L17 15 M15 18L13 20A6 6 0 0 1 4 12L7 9 M8 16L16 8","Скрыть или показать связи",()=>_=Scene.Edit(new("toggle"))));
@@ -56,10 +55,16 @@ internal sealed partial class AnswerMapPane:Grid
         scene.Redraw+=()=>positionField?.Invoke();
         var surface=new Border{BorderBrush=color("Edge"),BorderThickness=new Thickness(0,1,0,1),Child=stage,ClipToBounds=true};
         SetRow(surface,1);Children.Add(surface);
-        footer.Margin=new Thickness(10,6,10,7);
-        var details=new ScrollViewer{Content=footer,MaxHeight=205,
-            VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
-        bottom.Children.Insert(0,details);SetRow(bottom,2);Children.Add(bottom);
+        var flyout=new Border{Child=footer,MaxWidth=390,Background=color("Paper"),CornerRadius=new CornerRadius(8),
+            BorderBrush=color("Edge"),BorderThickness=new Thickness(1),Padding=new Thickness(3),Margin=new Thickness(8),
+            VerticalAlignment=VerticalAlignment.Top,HorizontalAlignment=HorizontalAlignment.Left};
+        flyout.SizeChanged+=(_,_)=>PlaceActions(flyout);
+        footer.LayoutUpdated+=(_,_)=>VisibleActions(flyout);
+        scene.Redraw+=()=>PlaceActions(flyout);
+        stage.Children.Insert(1,flyout);
+        scene.ActivatePart+=ActivatePart;
+        scene.ZoneName+=RenameZone;
+        InstallPlayback();
         scene.Jump+=n=>{if(n.SourceIndex>=0&&!reviewing)jump(n);};
         scene.RenameLink+=NameLink;
         scene.Changed+=Refresh;
@@ -114,19 +119,33 @@ internal sealed partial class AnswerMapPane:Grid
         inlineLayer.Children.Add(field);positionField();CanvasView.InvalidateVisual();field.Focus();field.SelectAll();
     }
 
-    void LinkInfo(MapLink link)
+    void VisibleActions(Border flyout)
     {
-        var tools=new WrapPanel();
-        tools.Children.Add(Label(Scene.Map.Nodes[link.From].Title.Short(30)+" → "+Scene.Map.Nodes[link.To].Title.Short(30),"Ink",true));
-        if(Scene.Writable)
-        {
-            tools.Children.Add(Tool("Подпись","Переименовать связь",()=>NameLink(link)));
-            tools.Children.Add(Tool("Сбросить изгиб","Вернуть автоматическую форму",()=>_=Scene.Edit(new("route",link.From,link.To))));
-            tools.Children.Add(Tool("Удалить","Удалить связь",()=>_=Scene.Edit(new("unlink",link.From,link.To))));
-        }
-        tools.Children.Add(Tool("×","Снять выделение связи",Scene.ResetEdge));
-        footer.Children.Add(tools);
-        if(Scene.Writable)footer.Children.Add(Label("Потяните за опорные точки, чтобы изменить изгиб. Перенесите конец линии на другую грань узла."));
+        bool visible=footer.Children.Count>0;
+#if WINDOWS
+        if(visible!=(flyout.Visibility==Visibility.Visible))flyout.Visibility=visible?Visibility.Visible:Visibility.Collapsed;
+#else
+        if(flyout.IsVisible!=visible)flyout.IsVisible=visible;
+#endif
+    }
+
+    void PlaceActions(Border flyout)
+    {
+        if(Scene.ViewWidth<=0||Scene.ViewHeight<=0)return;
+#if WINDOWS
+        var w=flyout.ActualWidth;var h=flyout.ActualHeight;
+#else
+        var w=flyout.Bounds.Width;var h=flyout.Bounds.Height;
+#endif
+        flyout.MaxWidth=Math.Max(90,Math.Min(390,Scene.ViewWidth-20));
+        if(reviewing||Scene.Error!=""||Scene.ZoneMode||Scene.SelectionCount>1)
+        {flyout.Margin=new Thickness(8);return;}
+        var box=Scene.Box(Scene.Selected);
+        var position=Scene.Screen(new(box.Left,box.Top));
+        double x=Math.Max(3,Math.Min(position.X,Scene.ViewWidth-w-5));
+        double y=position.Y-h-8;
+        if(y<3)y=Scene.Screen(new(box.Left,box.Bottom)).Y+7;
+        flyout.Margin=new Thickness(x,Math.Max(3,Math.Min(y,Scene.ViewHeight-h-4)),0,0);
     }
 
     internal void Refresh()
@@ -149,44 +168,20 @@ internal sealed partial class AnswerMapPane:Grid
         if(detailState==key)return;
         detailState=key;
         footer.Children.Clear();
-        if(Scene.EdgeSelection is {} edgeInfo){LinkInfo(edgeInfo);return;}
-        if(Scene.SelectionCount>1){BatchTools();return;}
-        if(Scene.SelectionMode)footer.Children.Add(Label("Касайтесь узлов по очереди или протяните рамку на свободном месте.","Brand"));
-        var actions=new WrapPanel();
-        if(n.SourceIndex>=0)actions.Children.Add(Tool(project?"К источнику ↗":"К ответу ↗",project?"Открыть источник":"Показать в ответе",Scene.ShowSource,true));
-        if(n.SourceIndex>=0&&question!=null)actions.Children.Add(Tool("Уточнить","Добавить фрагмент к черновику вопроса",()=>question(n)));
-        if(!Scene.Writable&&Scene.State.Folded.Count>0)actions.Children.Add(Tool("Раскрыть всё","Раскрыть все ветки",()=>_=Scene.Edit(new("expand"))));
-        if(actions.Children.Count!=0)footer.Children.Add(actions);
         if(Scene.Error!="")footer.Children.Add(Label(Scene.Error,"Error"));
-        if(Scene.Linking)footer.Children.Add(Label("Выберите второй узел на карте","Brand",true));
-        else if(Scene.Map.Custom(n.Id))footer.Children.Add(Label("Свой узел   ·   "+Scene.Map.Nodes[n.Parent].Title.Short(60),"Muted",true));
-        else if(n.SourceIndex<0)footer.Children.Add(Label(Scene.Map.Nodes.Count==1?"Нажмите «＋» вверху, чтобы добавить первую ветку.":"Начало карты","Muted",true));
-        else if(project)
+        if(Scene.ZoneMode){footer.Children.Add(Label("Протяните рамку зоны на карте. Esc — отмена.","Brand"));return;}
+        if(Scene.Linking){footer.Children.Add(Label("Выберите второй узел или порт.","Brand"));return;}
+        if(Scene.SelectionCount>1){BatchTools();return;}
+        if(Scene.SelectedArt!=null||Scene.ZoneSelection!=null||Scene.EdgeSelection!=null)return;
+        if(Scene.SelectionMode){footer.Children.Add(Label("Выберите узлы касаниями или рамкой.","Brand"));return;}
+        if(n.SourceIndex>=0)
         {
-            var branch=Scene.Map.Nodes[Scene.Map.Original.Nodes[0].Children[n.SourceIndex]];
-            footer.Children.Add(Label(branch.Title.Short(65)+(n.Depth>2?"   ·   "+Scene.Map.Nodes[n.Parent].Title.Short(45):""),"Muted",true));
+            var actions=new WrapPanel();
+            actions.Children.Add(IconButton("M5 5H13M5 5V20H20V12M10 15L21 4M14 4H21V11",
+                project?"Открыть источник":"Показать в ответе",Scene.ShowSource));
+            if(question!=null)actions.Children.Add(IconButton("M3 4H21V16H11L6 20V16H3Z M9 10H15 M12 7V13",
+                "Добавить фрагмент к черновику вопроса",()=>question(n)));
+            footer.Children.Add(actions);
         }
-        else footer.Children.Add(Label((Scene.Map.Keys==null?"":"Ответ №"+(n.SourceIndex+1)+"  ·  ")+
-            (n.Parent<0?"Начало ответа":Scene.Map.Nodes[n.Parent].Title.Short(60)),"Muted",true));
-        if(!Scene.State.HideLinks)
-            foreach(var edge in Scene.Related)
-            {
-                var other=edge.From==n.Id?edge.To:edge.From;
-                var line=new WrapPanel();
-                var title=(edge.Ai?"ИИ · ":"")+(edge.From==n.Id?"→ ":"← ")+(edge.Label==""?"":edge.Label+" · ")+Scene.Map.Nodes[other].Title;
-                line.Children.Add(Tool(title.Short(29),title,()=>_=Scene.Reveal(other),true));
-                if(Scene.Writable)line.Children.Add(Tool("×","Удалить связь",()=>_=Scene.Edit(new("unlink",edge.From,edge.To))));
-                footer.Children.Add(line);
-            }
-        if(Scene.State.Styles.GetValueOrDefault(n.Id) is {} style)
-        {
-            if(style.Region!="")footer.Children.Add(Label("Группа · "+style.Region,"Brand",true));
-            if(style.Comment!="")footer.Children.Add(Label(style.Comment,"Ink"));
-            if(style.Details!=null)DetailInfo(n.Id,style.Details);
-        }
-        foreach(var summary in Scene.State.Summaries.Where(s=>s.Members.Contains(n.Id)))
-            footer.Children.Add(Tool("Сводка · "+summary.Title.Short(52),summary.Title,()=>Scene.Choose(summary.Members,n.Id),true));
-        if(Scene.Map.Custom(n.Id)||n.SourceIndex<0)footer.Children.Add(Label(n.Title,"Ink",true));
-        else footer.Children.Add(excerpt(n));
     }
 }

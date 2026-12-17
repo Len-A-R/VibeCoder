@@ -27,7 +27,7 @@ internal sealed partial class AnswerMapPane
             try{_=CommitEdit(make(),error);}catch(Exception ex){error.Text=ex.Message.Short();}
         }
         actions.Children.Add(Tool("Сохранить","Применить к узлам",()=>Submit(apply),true));
-        actions.Children.Add(Tool("Отмена","Закрыть без изменений",CloseOverlay));
+        actions.Children.Add(Tool("Отмена","Закрыть без изменений",()=>{if(overlay!=null)CloseOverlay();else HideView();}));
         if(clear!=null)actions.Children.Add(Tool("Убрать","Убрать с карты",()=>Submit(clear)));
         form.Children.Add(actions);
     }
@@ -35,6 +35,7 @@ internal sealed partial class AnswerMapPane
     internal void InsertDetail(string kind)
     {
         if(Blocked||Scene.SelectionCount!=1)return;
+        if(kind=="Заметка"){ShowNote(Scene.Selected);return;}
         if(kind is "Вложение" or "Аудиозаметка" or "Локальное изображение"){MediaMenu(kind);return;}
         DetailSheet(kind);
     }
@@ -48,13 +49,12 @@ internal sealed partial class AnswerMapPane
         var data=Data(id);
         var summary=Scene.State.Summaries.FirstOrDefault(x=>x.Members.Order().SequenceEqual(ids.Order()));
         string old=kind switch{
-            "Сводка"=>summary?.Title??"","Зона"=>data.Zone,"Ярлык"=>data.Tag,
+            "Сводка"=>summary?.Title??"","Ярлык"=>data.Tag,
             "Заметка"=>style.Comment,"Список дел"=>data.Checklist,"Ссылка"=>data.Url,
             "Стикер"=>data.Sticker,"Иллюстрация"=>data.Illustration,"Уравнение"=>data.Formula,_=>""};
-        var form=Sheet(kind);
+        var form=PropertyForm(kind);
         string hint=kind switch{
             "Сводка"=>"Текст рядом со скобкой для выбранных узлов",
-            "Зона"=>"Название зоны со сплошной рамкой",
             "Ярлык"=>"Короткая подпись под названием",
             "Список дел"=>"Одна строка на дело. Выполненные пункты отмечаются внизу карты.",
             "Ссылка"=>"Веб-адрес HTTP или HTTPS",
@@ -73,7 +73,6 @@ internal sealed partial class AnswerMapPane
             "Стикер"=>["★","✓","!","?","♥","☀","⚑","◆","→","✎"],
             "Иллюстрация"=>["График","Схема","Горы","Цель"],
             "Уравнение"=>["²","³","₁","₂","√","∑","π","∞","α","β","Δ","±","×","÷","≤","≥","≠","≈","∫","∂"],
-            "Зона"=>Scene.State.Styles.Values.Select(s=>s.Details?.Zone).OfType<string>().Where(x=>x!="").Distinct().Take(8).ToArray(),
             "Ярлык"=>Scene.State.Styles.Values.Select(s=>s.Details?.Tag).OfType<string>().Where(x=>x!="").Distinct().Take(8).ToArray(),
             _=>[]};
         if(samples.Length>0)
@@ -95,15 +94,14 @@ internal sealed partial class AnswerMapPane
         {
             value=value.Trim();
             if(kind=="Сводка")return new("summary",Selection:ids,Label:value);
-            if(kind=="Зона")return new("zone",Selection:ids,Label:value);
             if(kind=="Ярлык")return new("metadata",Target:1,Selection:ids,Style:new(Details:new(Tag:value)));
             if(kind=="Заметка")return new("style",id,Style:style with{Comment=value});
             if(kind=="Иллюстрация"&&value!=""&&!samples.Contains(value))throw new IOException("Выберите иллюстрацию из списка.");
             var next=kind switch{
                 "Список дел"=>data with{Checklist=value},
                 "Ссылка"=>data with{Url=value},
-                "Стикер"=>data with{Sticker=value},
-                "Иллюстрация"=>data with{Illustration=value},
+                "Стикер"=>MapCard.WithObjects(data,[..MapCard.Objects(data),new("sticker",value,46)]),
+                "Иллюстрация"=>MapCard.WithObjects(data,[..MapCard.Objects(data),new("illustration",value,100)]),
                 "Уравнение"=>data with{Formula=value},_=>data};
             return new("metadata",id,Style:new(Details:next));
         }
@@ -118,13 +116,13 @@ internal sealed partial class AnswerMapPane
     void TaskSheet()
     {
         if(Blocked||!Scene.Writable)return;
-        var form=Sheet("Длительность и прогресс");
+        var form=PropertyForm("Длительность и прогресс");
         var ids=Scene.Selection;
         var data=Data(Scene.Selected);
         form.Children.Add(Label(ids.Length==1?Scene.Current.Title.Short(64):"Выбрано узлов · "+ids.Length));
         var time=Input("Длительность",data.Minutes==0?"1":data.Minutes.ToString(),8);
         var unit=new ComboBox{ItemsSource=new[]{"Минуты","Часы","Дни"},SelectedIndex=data.Minutes==0?1:0,MinWidth=110,Margin=new Thickness(3)};
-        var row=new WrapPanel();time.Width=120;row.Children.Add(time);row.Children.Add(unit);
+        var row=new WrapPanel();time.Width=105;row.Children.Add(time);row.Children.Add(unit);
         form.Children.Add(Label("Длительность","Ink",true));form.Children.Add(row);
         int start=Math.Max(0,data.Progress);
         var caption=Label("Выполнено · "+start+"%","Ink",true);form.Children.Add(caption);
@@ -143,17 +141,16 @@ internal sealed partial class AnswerMapPane
         },()=>Apply(0,-1));
     }
 
-    void DetailInfo(int id,MapDetails data)
+    void DetailInfo(StackPanel form,int id,MapDetails data)
     {
         var parts=new List<string>();
-        if(data.Zone!="")parts.Add("Зона · "+data.Zone);
         if(data.Tag!="")parts.Add(data.Tag);
         if(data.Progress>=0)parts.Add(AnswerMapScene.TaskText(data));
         if(data.Sticker!="")parts.Add(data.Sticker);
         if(data.Illustration!="")parts.Add(data.Illustration);
-        if(parts.Count>0)footer.Children.Add(Label(string.Join("   ·   ",parts),"Brand",true));
-        if(data.Formula!=""){var math=Label(data.Formula,"Ink",true);math.FontSize=17;footer.Children.Add(math);}
-        if(data.Url!="")footer.Children.Add(Tool(data.Url.Short(48),data.Url,()=>_=OpenUrl(data.Url),true));
+        if(parts.Count>0)form.Children.Add(Label(string.Join("   ·   ",parts),"Brand",true));
+        if(data.Formula!=""){var math=Label(data.Formula,"Ink",true);math.FontSize=17;form.Children.Add(math);}
+        if(data.Url!="")form.Children.Add(Tool(data.Url.Short(48),data.Url,()=>_=OpenUrl(data.Url),true));
         string[] lines=data.Checklist.ReplaceLineEndings("\n").Split('\n');
         for(int i=0;i<lines.Length;i++)
         {
@@ -167,9 +164,9 @@ internal sealed partial class AnswerMapPane
                 lines[index]=(check.IsChecked==true?"[x] ":"")+title;
                 _=Scene.Edit(new("metadata",id,Style:new(Details:data with{Checklist=string.Join("\n",lines)})));
             };
-            footer.Children.Add(check);
+            form.Children.Add(check);
         }
-        if(data.Media is {Length:>0})MediaInfo(id,data);
+        if(data.Media is {Length:>0})MediaInfo(form,id,data);
     }
 
     async Task OpenUrl(string address)
