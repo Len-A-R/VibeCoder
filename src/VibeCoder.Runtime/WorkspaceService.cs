@@ -73,7 +73,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         }
     }
 
-    public Task<Reply> Call(Request command,CancellationToken cancel=default)=>Dispatch(command,false,true,cancel);
+    public Task<Reply> Call(Request command,CancellationToken cancel=default)=>Dispatch(command,false,true,cancel,true);
     public static async Task<Reply> Models(Request request,Preferences settings,CancellationToken cancel)
     {
         if(!Protocol.Agents.Contains(request.Agent))return new(Error:"Неизвестный агент.");
@@ -95,7 +95,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
 
     public Task<Reply> Execute(Request request,bool observer,CancellationToken cancel)=>Dispatch(request,observer,request.Rights?.Git??ShareGit,cancel);
 
-    async Task<Reply> Dispatch(Request request,bool observer,bool writeGit,CancellationToken cancel)
+    async Task<Reply> Dispatch(Request request,bool observer,bool writeGit,CancellationToken cancel,bool local=false)
     {
         try
         {
@@ -107,6 +107,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
                     if(documents.TryGetValue(request.Id,out var doc)&&doc.Access!=AgentAccess.ReadOnly)
                         return new(Error:"На устройстве нет права управления этим агентом.");
             }
+            if(request.Action is "folder" or "read-file")return await ProjectFiles.Read(folder,request,!mobile&&(local||request.Rights?.Files==true),cancel);
             if(request.Action=="models"&&(!mobile||request.Direct))return await Models(request,prefs,cancel);
             if(!mobile&&Repository.Handles(request.Action))
             {
@@ -125,7 +126,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
                 if(disposed)return new(Error:"Служба остановлена.");
                 return request.Action switch
                 {
-                    "list"=>List(request.Version,observer,request.Rights),
+                    "list"=>List(request.Version,observer,request.Rights,local),
                     "watch"=>events.After(request.Version),
                     "chat" or "material"=>History(request),
                     "send"=>Send(request),
@@ -141,9 +142,9 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         {return new(Error:ex.Message.Short(350));}
     }
 
-    Reply List(string since,bool observer,DeviceRights? rights)
+    Reply List(string since,bool observer,DeviceRights? rights,bool local)
     {
-        var stamp=rights==null?version:version+"-"+rights.Mode+"-"+rights.Git;
+        var stamp=rights==null?version:version+"-"+rights.Mode+"-"+rights.Git+"-"+rights.Files;
         if(since==stamp)return new();
         var chats=documents.Values.Where(p=>p.Kind==Kind.Chat).OrderByDescending(p=>p.Updated).Select(p=>{
             var job=jobs.GetValueOrDefault(p.Id);
@@ -154,7 +155,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
             .Select(p=>new Note(p.Id,p.Title,p.Body,Stamp(p))).ToArray();
         var tools=Protocol.Agents.Select(name=>new Tool(name,!mobile&&(overrideAgent!=null||AgentProcess.Resolve(name,prefs)!=""),
             Platform.ReadSecret(Api.Key(name))!="")).ToArray();
-        return new(State:new(mobile?"На устройстве":new DirectoryInfo(folder).Name,stamp,tools,chats,notes,allowChanges&&rights?.Edit!=false,prefs.Jira!="",mobile,observer,rights?.Git==true));
+        return new(State:new(mobile?"На устройстве":new DirectoryInfo(folder).Name,stamp,tools,chats,notes,allowChanges&&rights?.Edit!=false,prefs.Jira!="",mobile,observer,rights?.Git==true,!mobile&&(local||rights?.Files==true)));
     }
 
     Reply History(Request request)

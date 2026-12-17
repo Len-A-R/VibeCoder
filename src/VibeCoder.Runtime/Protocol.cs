@@ -34,11 +34,11 @@ public sealed record ConflictView(string Token,string Encoding,bool LeftDeleted,
 public sealed record RepoInfo(string Version,string[] Local,string[] Remote,string[] Tags,string[] Stashes,string[] Servers,bool CanWrite,string Tracking,string Operation);
 public sealed record Tool(string Agent,bool Cli,bool Api);
 public sealed record Snapshot(string Project,string Version,Tool[] Tools,Conversation[] Chats,Note[] Notes,
-    bool AllowChanges,bool Jira,bool Mobile,bool Observer,bool GitWrite=false);
+    bool AllowChanges,bool Jira,bool Mobile,bool Observer,bool GitWrite=false,bool Browse=false);
 public sealed record ProjectChoice(string Id,string Name);
 public sealed record Reply(string Id="",string Error="",Snapshot? State=null,Message[]? Messages=null,string Live="",
     string Branch="",Change[]? Changes=null,Revision[]? Revisions=null,Issue[]? Issues=null,string Diff="",ModelInfo[]? Models=null,
-    AgentEvent[]? Events=null,RepoInfo? Repo=null,ConflictView? Conflict=null,byte[]? Data=null,ProjectChoice[]? Projects=null,string ProjectId="",bool Revoked=false);
+    AgentEvent[]? Events=null,RepoInfo? Repo=null,ConflictView? Conflict=null,byte[]? Data=null,ProjectChoice[]? Projects=null,string ProjectId="",bool Revoked=false,ProjectEntry[]? Entries=null);
 
 public interface IProjectEndpoint
 {
@@ -56,6 +56,6 @@ public interface IWorkspace : IAsyncDisposable
 public static class Protocol
 {
     public const string Route="/v1/workspace";
-    public static bool ReadAction(string action)=>action is "list" or "chat" or "material" or "git" or "diff" or "jira" or "watch" or "history" or "commit-files" or "commit-diff";
+    public static bool ReadAction(string action)=>action is "list" or "chat" or "material" or "folder" or "read-file" or "git" or "diff" or "jira" or "watch" or "history" or "commit-files" or "commit-diff";
     public static readonly string[] Agents=["Codex","Claude","Kimi"];
 }

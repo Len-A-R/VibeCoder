@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 namespace VibeCoder.Runtime;
 
 public sealed record DeviceClaim(string Invitation,string Session,string Platform,string Address);
-public sealed record DeviceRights(int Mode,bool Git)
+public sealed record DeviceRights(int Mode,bool Git,bool Files=false)
 {
     public bool Observer=>Mode==0;
     public bool Edit=>Mode==2;
@@ -33,12 +33,12 @@ public sealed class DeviceAccess
     public LinkedDevice[] Devices=>grants.Values.Where(x=>x.Session!="").ToArray();
     public DeviceRights? Pending=>grants.GetValueOrDefault(pending)?.Rights;
     public event Action? Changed;
-    static DeviceRights Rights(int mode,bool git)=>new(Math.Clamp(mode,0,2),mode>0&&git);
-    public string Invite(int mode,bool git=false)
+    static DeviceRights Rights(int mode,bool git,bool files)=>new(Math.Clamp(mode,0,2),mode>0&&git,files);
+    public string Invite(int mode,bool git=false,bool files=false)
     {
         if(pending!="")grants.Remove(pending);
         pending=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        grants[pending]=new LinkedDevice{Rights=Rights(mode,git)};
+        grants[pending]=new LinkedDevice{Rights=Rights(mode,git,files)};
         Changed?.Invoke();
         return Code;
     }
@@ -46,10 +46,10 @@ public sealed class DeviceAccess
     {
         grants.Remove(pending);pending="";Changed?.Invoke();
     }
-    public void Change(string id,int mode,bool git)
+    public void Change(string id,int mode,bool git,bool files=false)
     {
         if(Devices.FirstOrDefault(x=>x.Id==id) is not {} device)return;
-        device.Rights=Rights(mode,git);
+        device.Rights=Rights(mode,git,files);
         Changed?.Invoke();
     }
     public void Revoke(string id)

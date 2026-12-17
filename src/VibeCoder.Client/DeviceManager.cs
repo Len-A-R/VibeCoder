@@ -9,12 +9,12 @@ namespace VibeCoder.Client;
 public sealed partial class WorkspaceView
 {
     string? listenAddress;
-    async Task Share(string address,int mode,bool git,int port=58439)
+    async Task Share(string address,int mode,bool git,int port=58439,bool files=false)
     {
         if(sharing!=null)return;
         sharedProjects=new ProjectDirectory(()=>folders.Keys.ToArray(),()=>project,
             (folder,request,observer,cancel)=>folders[folder].Execute(request,observer,cancel));
-        var relay=new DesktopRelay(sharedProjects,address,mode>0,port){InitialMode=mode,InitialGit=git};
+        var relay=new DesktopRelay(sharedProjects,address,mode>0,port){InitialMode=mode,InitialGit=git,InitialFiles=files};
         sharing=relay;listenAddress=address;
         void RefreshAccess()
         {
@@ -42,22 +42,23 @@ public sealed partial class WorkspaceView
         fields.Children.Add(address);
         fields.Children.Add(Text("Для телефона выберите адрес локальной сети или VPN. Адрес 127.0.0.1 доступен только на этом компьютере.",13,Warn));
         string[] levels=["Только просмотр","Управление и ответы","Правки с подтверждением"];
-        Control Rights(DeviceRights initial,string caption,Func<int,bool,Task> apply)
+        Control Rights(DeviceRights initial,string caption,Func<int,bool,bool,Task> apply)
         {
             var role=Select(levels,initial.Mode);
+            var files=new CheckBox{Content="Чтение файлов всех проектов",IsChecked=initial.Files};
             var git=new CheckBox{Content="Git и Push",IsChecked=initial.Git,IsEnabled=initial.Mode!=0};
             role.SelectionChanged+=(_,_)=>{git.IsEnabled=role.SelectedIndex>0;if(!git.IsEnabled)git.IsChecked=false;};
             var button=Click(caption,()=>{},true);
             button.Click+=(_,_)=>_=Run(async ()=>{
                 button.IsEnabled=false;
-                try{await apply(role.SelectedIndex,git.IsChecked==true);}
+                try{await apply(role.SelectedIndex,git.IsChecked==true,files.IsChecked==true);}
                 finally{button.IsEnabled=true;}
             });
-            return Stack(role,Columns("*,Auto",git,button));
+            return Stack(role,files,Columns("*,Auto",git,button));
         }
         if(access?.Pending is {} pending)
         {
-            fields.Children.Add(Text("Одно приглашение · "+levels[pending.Mode]+(pending.Git?" · Git и Push":""),14,Ink,true));
+            fields.Children.Add(Text("Одно приглашение · "+levels[pending.Mode]+(pending.Git?" · Git и Push":"")+(pending.Files?" · Файлы":""),14,Ink,true));
             var buttons=new WrapPanel();
             buttons.Children.Add(Click("Копировать строку",()=>_=Run(async ()=>{
                 if(TopLevel.GetTopLevel(this)?.Clipboard is not {} clipboard||access.Code=="")return;
@@ -66,9 +67,9 @@ public sealed partial class WorkspaceView
             buttons.Children.Add(Click("Отменить",access.Cancel));
             fields.Children.Add(buttons);
         }
-        else fields.Children.Add(Box(Rights(new(0,false),sharing==null?"Включить доступ":"Добавить устройство",async (level,git)=>{
-            if(access!=null)access.Invite(level,git);
-            else await Share((string)address.SelectedItem!,level,git);
+        else fields.Children.Add(Box(Rights(new(0,false),sharing==null?"Включить доступ":"Добавить устройство",async (level,git,files)=>{
+            if(access!=null)access.Invite(level,git,files);
+            else await Share((string)address.SelectedItem!,level,git,files:files);
         })));
         var devices=access?.Devices??[];
         fields.Children.Add(Text("Подключённые устройства · "+devices.Length,16,Ink,true));
@@ -81,8 +82,8 @@ public sealed partial class WorkspaceView
             status.DetachedFromVisualTree+=(_,_)=>clock.Stop();
             var remove=Click("Отозвать",()=>access!.Revoke(entry.Id));remove.Foreground=Warn;
             var caption=Stack(Text(entry.Name+"  ·  "+entry.Address+"  ·  "+entry.Id[..6],14,Ink,true),status);
-            fields.Children.Add(Box(Stack(Columns("*,Auto",caption,remove),Rights(entry.Rights,"Применить",(level,git)=>{
-                access!.Change(entry.Id,level,git);Notice("Права устройства обновлены");return Task.CompletedTask;
+            fields.Children.Add(Box(Stack(Columns("*,Auto",caption,remove),Rights(entry.Rights,"Применить",(level,git,files)=>{
+                access!.Change(entry.Id,level,git,files);Notice("Права устройства обновлены");return Task.CompletedTask;
             }))));
         }
         if(sharing is {} relay)fields.Children.Add(Click("Отключить всех и выключить доступ",relay.Dispose));

@@ -49,25 +49,26 @@ public partial class MainWindow
         string stamp="";
         stop.Click+=(_,_)=>{link?.Dispose();Message("");Refresh();};
         string Stamp()=>link?.Devices is {} d?d.Pending+"|"+string.Join(",",d.Devices.Select(x=>x.Id+x.Rights)):"off";
-        void Rights(Panel parent,DeviceRights rights,string caption,Action<int,bool> apply)
+        void Rights(Panel parent,DeviceRights rights,string caption,Action<int,bool,bool> apply)
         {
             var row=new DockPanel{Margin=new Thickness(0,8,0,2)};
             var role=new ComboBox{ItemsSource=levels,SelectedIndex=rights.Mode,MinWidth=185};
+            var files=new CheckBox{Content="Файлы",ToolTip="Просмотр файлов всех открытых проектов, включая конфигурацию",IsChecked=rights.Files,Margin=new Thickness(10,0,0,0),VerticalAlignment=VerticalAlignment.Center};
             var git=new CheckBox{Content="Git и Push",IsChecked=rights.Git,IsEnabled=rights.Mode!=0,Margin=new Thickness(12,0,12,0),VerticalAlignment=VerticalAlignment.Center};
             role.SelectionChanged+=(_,_)=>{
                 git.IsEnabled=role.SelectedIndex>0;
                 if(!git.IsEnabled)git.IsChecked=false;
             };
-            var button=Btn(caption,()=>apply(role.SelectedIndex,git.IsChecked==true),caption=="Применить"?"Tile":"Solid");
+            var button=Btn(caption,()=>apply(role.SelectedIndex,git.IsChecked==true,files.IsChecked==true),caption=="Применить"?"Tile":"Solid");
             row.Place(button,System.Windows.Controls.Dock.Right);row.Place(git,System.Windows.Controls.Dock.Right);
-            row.Children.Add(role);parent.Children.Add(row);
+            row.Place(files,System.Windows.Controls.Dock.Right);row.Children.Add(role);parent.Children.Add(row);
         }
         void Message(string value,bool error=false)
         {
             feedback.Text=value;
             feedback.Foreground=Paint(error?"Error":"Brand");
         }
-        async Task Enable(int mode,bool git)
+        async Task Enable(int mode,bool git,bool files)
         {
             if(starting||address.SelectedItem is not string ip)return;
             starting=true;address.IsEnabled=invite.IsEnabled=false;
@@ -75,11 +76,11 @@ public partial class MainWindow
             {
                 if(link==null)
                 {
-                    var item=new DeviceLink(this,ip,mode>0,mode==2,git:git);
+                    var item=new DeviceLink(this,ip,mode>0,mode==2,git:git,files:files);
                     link=item;await item.Start();
                     foreach(var window in session.Windows)window.QueueNav();
                 }
-                else link.Devices?.Invite(mode,git);
+                else link.Devices?.Invite(mode,git,files);
                 Message("");
             }
             catch(Exception ex){Message(ex.Message.Short(160),true);}
@@ -98,7 +99,7 @@ public partial class MainWindow
             if(access?.Pending is {} policy)
             {
                 invite.Children.Add(Text("Приглашение на одно устройство",15,"Ink",true));
-                invite.Children.Add(Text(levels[policy.Mode]+(policy.Git?"  ·  Git и Push":""),13,"Muted"));
+                invite.Children.Add(Text(levels[policy.Mode]+(policy.Git?"  ·  Git и Push":"")+(policy.Files?"  ·  Чтение файлов":""),13,"Muted"));
                 var line=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,8,0,6)};
                 line.Children.Add(Btn("Копировать строку",()=>{
                     if(access.Code=="")return;
@@ -111,7 +112,7 @@ public partial class MainWindow
             else
             {
                 invite.Children.Add(Text("Права нового устройства",14,"Ink",true));
-                Rights(invite,new(0,false),enabled?"Добавить устройство":"Включить доступ",(mode,git)=>_=Enable(mode,git));
+                Rights(invite,new(0,false),enabled?"Добавить устройство":"Включить доступ",(mode,git,files)=>_=Enable(mode,git,files));
             }
             var devices=access?.Devices??[];
             var count=Text("Подключённые устройства · "+devices.Length,16,"Ink",true);
@@ -129,8 +130,8 @@ public partial class MainWindow
                 var seen=Text(device.Status,12,device.Online?"Brand":"Muted");
                 labels.Add((device,seen));info.Children.Add(seen);row.Children.Add(info);
                 card.Children.Add(row);
-                Rights(card,device.Rights,"Применить",(mode,git)=>{
-                    access!.Change(device.Id,mode,git);Message("Права устройства обновлены.");Refresh();
+                Rights(card,device.Rights,"Применить",(mode,git,files)=>{
+                    access!.Change(device.Id,mode,git,files);Message("Права устройства обновлены.");Refresh();
                 });
                 roster.Children.Add(new Border{Child=card,CornerRadius=new CornerRadius(12),Padding=new Thickness(13),
                     Background=Paint("Rail"),Margin=new Thickness(0,0,0,8)});

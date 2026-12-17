@@ -34,13 +34,13 @@ public partial class MainWindow
         internal bool CanAnswer(PageState page)=>session.OwnerOf(page.Folder)!=null&&
             page.Access is AgentAccess.ReadOnly or AgentAccess.Ask;
         internal bool Running=>relay.Running;
-        internal DeviceLink(MainWindow owner,string address,bool control,bool edit,int port=58439,bool git=false)
+        internal DeviceLink(MainWindow owner,string address,bool control,bool edit,int port=58439,bool git=false,bool files=false)
         {
             session=owner.session;Address=address;
             directory=new ProjectDirectory(()=>session.Main.Pref.OpenProjects.Where(p=>session.OwnerOf(p)!=null).ToArray(),
                 ()=>session.Main.Pref.Folder,Dispatch);
             this.control=control;this.edit=edit&&control;
-            relay=new DesktopRelay(this,address,control,port){InitialMode=Mode,InitialGit=git};
+            relay=new DesktopRelay(this,address,control,port){InitialMode=Mode,InitialGit=git,InitialFiles=files};
             relay.Closed+=()=>{
                 Prompts.Clear();
                 if(session.Devices==this)session.Devices=null;
@@ -66,9 +66,10 @@ public partial class MainWindow
             var doc=chats.FirstOrDefault(c=>c.Id==request.Id);
             switch(request.Action)
             {
+                case "folder" or "read-file":return await ProjectFiles.Read(folder,request,rights.Files,cancel);
                 case "models":return await WorkspaceService.Models(request,window.Pref.ForFolder(folder),cancel);
                 case "list":
-                    string version=epoch+"-"+window.session.DeviceRevision+"-"+rights.Mode+"-"+rights.Git;
+                    string version=epoch+"-"+window.session.DeviceRevision+"-"+rights.Mode+"-"+rights.Git+"-"+rights.Files;
                     if(request.Version==version)return new();
                     var tools=Agents.Select(name=>new Tool(name,AgentProcess.Resolve(name,window.Pref)!="",
                         Credentials.Read(Api.Key(name))!="")).ToArray();
@@ -78,7 +79,7 @@ public partial class MainWindow
                     var notes=pages.Where(p=>p.Kind==Kind.Note).OrderByDescending(p=>p.Updated)
                         .Select(p=>new Runtime.Note(p.Id,p.Title,p.Body,p.Updated.Ticks.ToString())).ToArray();
                     return new(State:new Snapshot(Path.GetFileName(folder),version,tools,conversations,notes,
-                        edit,window.Pref.Jira!="",false,observer,rights.Git));
+                        edit,window.Pref.Jira!="",false,observer,rights.Git,rights.Files));
                 case "chat" when doc!=null:
                     return new(doc.Id,Messages:Materials.Messages(doc.History.TakeLast(200).ToArray(),folder),Live:doc.Live);
                 case "material" when doc!=null:

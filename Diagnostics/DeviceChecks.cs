@@ -133,8 +133,15 @@ internal static partial class SelfTest
             (await second.Call(new("list"),cancel)).Projects!.All(p=>p.Id!=first.ProjectId),"closed project is removed and old requests rejected");
         var phone=devices.Devices.First();
         var viewer=devices.Devices.Last();
+        Check((await second.Call(new("folder"),cancel)).Error!="","file access defaults to disabled");
+        devices.Change(phone.Id,1,false,true);
+        File.WriteAllText(Path.Combine(other,"Sample.cs"),"// test");
+        Check((await second.Call(new("list"),cancel)).State!.Browse&&
+            (await second.Call(new("folder"),cancel)).Entries!.Any(x=>x.Path=="Sample.cs")&&
+            (await second.Call(new("read-file",Text:"Sample.cs"),cancel)).Live=="// test","browse project with separate file grant");
         Check(phone.Online&&viewer.Online&&viewer.Address=="127.0.0.1","individual device status and address");
         devices.Change(phone.Id,0,false);
+        Check((await second.Call(new("read-file",Text:"Sample.cs"),cancel)).Error!="","revoke file access without reconnect");
         Check((await second.Call(new("note",Title:"Blocked"),cancel)).Error!=""&&
             (await second.Call(new("list"),cancel)).State!.Observer,"downgrade applies to every project");
         devices.Change(phone.Id,1,true);

@@ -22,6 +22,7 @@ public sealed class DesktopRelay : IDisposable
     public event Action? Closed;
     public DeviceAccess? Devices {get;private set;}
     public int InitialMode {get;init;}=-1;
+    public bool InitialFiles {get;init;}
     public bool InitialGit {get;init;}
     public bool Running=>!stop.IsCancellationRequested&&!server.HasExited;
     public string Code=>Devices?.Code??"";
@@ -48,7 +49,7 @@ public sealed class DesktopRelay : IDisposable
             var access=JsonSerializer.Deserialize<ConnectionInfo>(response)??throw new IOException("Нет данных подключения.");
             stop.Token.ThrowIfCancellationRequested();
             Devices=new DeviceAccess(access.Control);
-            Devices.Invite(InitialMode<0?(control?2:0):InitialMode,InitialGit);
+            Devices.Invite(InitialMode<0?(control?2:0):InitialMode,InitialGit,InitialFiles);
             _=Pump();
         }
         catch{Dispose();throw;}

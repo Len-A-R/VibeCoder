@@ -59,6 +59,19 @@ try
         var state=(await control.Call(new("list"))).State!;
         Check(state.Project=="Тест"&&!state.Observer&&state.AllowChanges,"pinned TLS connection");
         Check((await control.Call(new("list",Version:state.Version))).State==null,"skip unchanged snapshot");
+        Check(!state.Browse&&(await control.Call(new("folder"))).Error!="","standalone token cannot browse files");
+        Check((await host.Call(new("list"))).State!.Browse&&(await host.Call(new("folder"))).Entries!.Single().Path==Path.GetFileName(name),
+            "local file browser hides Git internals");
+        Check((await host.Call(new("read-file",Text:Path.GetFileName(name)))).Live.Contains("after"),"read file in selected project");
+        foreach(var invalidPath in new[]{"../hidden","folder/../hidden",".git/config",Path.GetFullPath(name)})
+            Check((await host.Call(new("read-file",Text:invalidPath))).Error!="","reject unsafe file path");
+        if(OperatingSystem.IsLinux())
+        {
+            var link=Path.Combine(folder,"shortcut");
+            File.CreateSymbolicLink(link,name);
+            Check((await host.Call(new("read-file",Text:"shortcut"))).Error!="","do not follow symbolic links");
+            File.Delete(link);
+        }
         var bad=server.Connection().Split('|');
         bad[2]=new string('0',64);
         await using var invalid=new RemoteWorkspace(string.Join('|',bad));
