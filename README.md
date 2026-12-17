@@ -1,4 +1,4 @@
-# VibeCoder 0.9.3
+# VibeCoder 0.9.4
 
 Основной клиент Windows x64 использует C# и WPF. Для него нужны Windows 10 версии 2004 или новее, .NET Desktop Runtime 10 x64 и Microsoft Edge WebView2 Runtime. Решение для разработки — VibeCoder.slnx.
 
@@ -315,4 +315,4 @@ pwsh -File build/Publish-Clients.ps1 -Target Windows -Output dist/build
 
 ## Компоненты
 
-Вкладки реализованы на Dirkster.AvalonDock 5.1.0, локальное хранилище на Microsoft.Data.Sqlite, модели представления используют CommunityToolkit.Mvvm. Разметка Markdown разбирается Markdig и отображается элементами WPF. За подсветку отвечают TextMateSharp и TextMateSharp.Grammars 3.0.1 с GregsEx 0.5.7. Архивы Codex читаются через ZstdSharp.Port 0.9.3. Для просмотра результатов встроены WebView2, Mermaid 12.4.1, Chart.js 4.6.3 и Lucide 1.92.0. Лицензии библиотек схем, графиков и значков находятся в каталоге Vendor. Значки агентов подготовлены из набора @lobehub/icons-static-svg 1.102.0. Товарные знаки принадлежат их владельцам.
+Вкладки реализованы на Dirkster.AvalonDock 5.1.0, локальное хранилище на Microsoft.Data.Sqlite, модели представления используют CommunityToolkit.Mvvm. Разметка Markdown разбирается Markdig и отображается элементами WPF. За подсветку отвечают TextMateSharp и TextMateSharp.Grammars 3.0.1 с GregsEx 0.5.7. Архивы Codex читаются через ZstdSharp.Port 0.9.1. Для просмотра результатов встроены WebView2, Mermaid 12.4.1, Chart.js 4.6.3 и Lucide 1.92.0. Лицензии библиотек схем, графиков и значков находятся в каталоге Vendor. Значки агентов подготовлены из набора @lobehub/icons-static-svg 1.102.0. Товарные знаки принадлежат их владельцам.
