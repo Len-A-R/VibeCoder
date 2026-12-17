@@ -77,7 +77,7 @@ internal sealed partial class AnswerMapPane
         if(Scene.Writable)
         {
             primary.Children.Add(connectTool=IconButton("M2 14A1.5 1.5 0 1 0 5 14A1.5 1.5 0 1 0 2 14 M3.5 12C3 0 18 0 18 14L18 17M14 13L18 17L22 13",
-                "Связать узлы",()=>{if(!Blocked){if(!Scene.Linking)Scene.ClearSelection();Scene.ToggleLink();}}));
+                "Связать узлы",()=>{if(!Blocked){Scene.StartLink();CanvasView.Focus();}}));
             primary.Children.Add(groupTool=IconButton("M3 3Q6 3 6 6V9Q6 12 9 12Q6 12 6 15V18Q6 21 3 21 M10 12H13 M14 9H22V15H14Z",
                 "Объединить в область · Ctrl+Shift+B",GroupSheet));
             primary.Children.Add(selectButton!);
@@ -148,8 +148,9 @@ internal sealed partial class AnswerMapPane
     {
         if(topicCount!=null)topicCount.Text="Темы · "+Scene.Map.Nodes.Count(n=>!n.Omitted);
         if(palette==null)return;
-        palette.IsEnabled=!naming&&!reviewing&&!Scene.Saving;
-        connectTool!.IsEnabled=styleTool!.IsEnabled=addTool!.IsEnabled=Scene.SelectionCount==1;
+        palette.IsEnabled=!reviewing&&!Scene.Saving;
+        connectTool!.IsEnabled=Scene.SelectionCount<=2;
+        styleTool!.IsEnabled=addTool!.IsEnabled=Scene.SelectionCount==1;
         groupTool!.IsEnabled=Scene.SelectionCount>1;
         connectTool.Background=Scene.Linking?color("Tint"):Brushes.Transparent;
         doneTool!.Background=AllDone()?color("Tint"):Brushes.Transparent;

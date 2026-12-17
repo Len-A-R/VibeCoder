@@ -37,7 +37,6 @@ internal sealed partial class AnswerMapScene
     internal string Error {get;private set;}="";
     internal float Scale {get;private set;}=1;
     internal event Action? Changed,Redraw;
-    internal event Action<int,int>? LinkRequested;
     internal event Action<MapNode>? Jump;
     readonly Func<MapEdit,Task<MapState>> save;
     Dictionary<int,MapPoint> centers;
@@ -72,9 +71,8 @@ internal sealed partial class AnswerMapScene
         fit=true;fitAll=all;
         double x0=centers.Values.Min(p=>p.X)-W/2,x1=centers.Values.Max(p=>p.X)+W/2;
         double y0=centers.Values.Min(p=>p.Y)-H/2,y1=centers.Values.Max(p=>p.Y)+H/2;
-        if(!State.HideLinks&&State.Links.Count!=0)x1+=68;
+        DecorationBounds(ref x0,ref y0,ref x1,ref y1);
         if(State.Arrangement is "table" or "grid"){x0-=15;x1+=15;y0-=23;y1+=23;}
-        if(State.Styles.Values.Any(s=>s.Region!="")){x0-=12;x1+=12;y0-=30;y1+=10;}
         float minimum=all?.0001f:compact?.94f:.70f;
         Scale=Math.Clamp((float)Math.Min((width-28)/(x1-x0),(height-32)/(y1-y0)),minimum,1.12f);
         tx=(float)(width/2-(x0+x1)*Scale/2);
@@ -98,11 +96,10 @@ internal sealed partial class AnswerMapScene
         if(!centers.TryGetValue(id,out var p))return;
         if(Linking)
         {
-            Linking=false;
-            if(Selected!=id)LinkRequested?.Invoke(Selected,id);
+            if(Selected!=id)_=FinishLink(id);
             Notify();return;
         }
-        ResetSelection();Selected=id;Error="";
+        ClearEdge();ResetSelection();Selected=id;Error="";
         if(center)
         {
             fit=false;Scale=Math.Max(.85f,Scale);
@@ -110,7 +107,7 @@ internal sealed partial class AnswerMapScene
         }
         Notify();
     }
-    internal void ToggleLink(){if(Writable){Linking=!Linking;Error="";Notify();}}
+    internal void ToggleLink()=>StartLink();
     internal void ShowSource()=>Jump?.Invoke(Current);
     MapLink? preview;
     int? searchTarget;
@@ -155,7 +152,7 @@ internal sealed partial class AnswerMapScene
     {
         if(Saving||state.Revision<=State.Revision)return;
         pressed=null;
-        undo.Clear();redo.Clear();preview=null;searchTarget=null;Linking=false;ResetSelection();
+        undo.Clear();redo.Clear();preview=null;searchTarget=null;Linking=false;ResetSelection();ClearEdge();
         if(state.Arrangement!=State.Arrangement)fit=fitAll=true;
         State=state;Map=Map.Original.Edited(state);centers=Layout();
         if(Selected>=Map.Nodes.Count)Selected=0;
@@ -191,7 +188,7 @@ internal sealed partial class AnswerMapScene
             if(edit.Action=="delete-set"){Selected=0;SelectionMode=fresh=false;}
             if(edit.Action=="delete")Selected=Map.Nodes[edit.Node].Parent;
             if(edit.Action is "delete" or "delete-set" or "fold" or "restore" or "create" or "child" or "sibling")searchTarget=null;
-            State=next;Map=Map.Original.Edited(next);
+            State=next;Map=Map.Original.Edited(next);AfterLinkChange(edit);
             if(edit.Action is "create" or "child" or "sibling")Selected=Map.Nodes.Count-1;
             if(edit.Action=="link")Selected=edit.Node;
         }
@@ -254,13 +251,13 @@ internal sealed partial class AnswerMapScene
     internal void SelectionTool()
     {
         if(Saving||preview!=null)return;
-        Linking=false;SelectionMode=!SelectionMode;fresh=SelectionMode;
+        ClearEdge();Linking=false;SelectionMode=!SelectionMode;fresh=SelectionMode;
         if(!SelectionMode)ResetSelection();
         SelectionVersion++;Notify();
     }
     internal void ClearSelection()
     {
-        SelectionMode=fresh=Linking=false;ResetSelection();Notify();
+        ClearEdge();SelectionMode=fresh=Linking=false;ResetSelection();Notify();
     }
     internal void Choose(IEnumerable<int> ids,int lead=-1)
     {
@@ -294,6 +291,7 @@ internal sealed partial class AnswerMapScene
         if(Overview&&NavigateOverview(x,y,false)){pressed=-2;return;}
         int id=Hit(x,y);pressed=id;dragged=false;
         down=corner=new(x,y);origin=new(tx,ty);
+        if(!toggle&&!shift&&EdgePress(x,y,id)){pressed=-3;return;}
         additive=toggle;range=shift;
         boxMode=id<0&&(SelectionMode||toggle||shift)&&!Linking&&preview==null;
         moving.Clear();
@@ -309,6 +307,7 @@ internal sealed partial class AnswerMapScene
     {
         if(pressed is not int id)return;
         if(id==-2){NavigateOverview(x,y,true);return;}
+        if(id==-3){DragLink(x,y);return;}
         double dx=x-down.X,dy=y-down.Y;
         if(!dragged&&Math.Abs(dx)+Math.Abs(dy)<5)return;
         dragged=true;
@@ -318,7 +317,7 @@ internal sealed partial class AnswerMapScene
         else foreach(var (item,pos) in moving)centers[item]=new(pos.X+dx/Scale,pos.Y+dy/Scale);
         Redraw?.Invoke();
     }
-    internal void CancelDrag(){pressed=null;boxMode=false;centers=Layout();Redraw?.Invoke();}
+    internal void CancelDrag(){pressed=null;dragEdge=pressedEdge=null;handle=-1;boxMode=false;centers=Layout();Redraw?.Invoke();}
     SKRect Rectangle()=>new((float)Math.Min(down.X,corner.X),(float)Math.Min(down.Y,corner.Y),
         (float)Math.Max(down.X,corner.X),(float)Math.Max(down.Y,corner.Y));
     void DrawSelection(SKCanvas canvas,float density,SKColor accent)
@@ -334,6 +333,7 @@ internal sealed partial class AnswerMapScene
         if(pressed is not int id)return;
         pressed=null;
         if(id==-2||preview!=null)return;
+        if(id==-3){EndLink(x,y);return;}
         if(boxMode&&dragged)
         {
             boxMode=false;corner=new(x,y);anchor=-1;
@@ -449,20 +449,7 @@ internal sealed partial class AnswerMapScene
             if(link)canvas.DrawCircle(bx,by,3,paint);
         }
         foreach(int id in centers.Keys)if(id!=0)Connect(Map.Nodes[id].Parent,id,false);
-        if(!State.HideLinks)
-        {
-            using var dash=SKPathEffect.CreateDash([5,5],0);
-            paint.PathEffect=dash;
-            foreach(var e in State.Links)Connect(e.From,e.To,true);
-            paint.PathEffect=null;
-        }
-        if(preview!=null)
-        {
-            using var dash=SKPathEffect.CreateDash([7,4],0);
-            paint.PathEffect=dash;
-            Connect(preview.From,preview.To,true,true);
-            paint.PathEffect=null;
-        }
+        DrawLinks(canvas,paper,ink,palette,false);
         void Node(int id)
         {
             var p=centers[id];float x=(float)p.X,y=(float)p.Y;
@@ -523,6 +510,7 @@ internal sealed partial class AnswerMapScene
         }
         foreach(int id in centers.Keys)if(id!=Selected)Node(id);
         Node(Selected);
+        DrawLinks(canvas,paper,ink,palette,true);
         canvas.Restore();
         if(Overview&&!exporting)DrawOverview(canvas,density,ink,paper,palette[1]);
         if(boxMode&&dragged)DrawSelection(canvas,density,palette[0]);

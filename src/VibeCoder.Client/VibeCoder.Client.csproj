@@ -10,6 +10,7 @@
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.22" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.22" />
     <Compile Include="../../UI/CodeTokens.cs" Link="CodeTokens.cs" />
+    <Compile Include="../../UI/MapCurves.cs" Link="MapCurves.cs" />
     <Compile Include="../../UI/MapToolbar.cs" Link="MapToolbar.cs" />
     <Compile Include="../../UI/MapGallery.cs" Link="MapGallery.cs" />
     <Compile Include="../../UI/MapSelection.cs" Link="MapSelection.cs" />

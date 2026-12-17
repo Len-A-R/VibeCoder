@@ -63,7 +63,7 @@ internal sealed partial class AnswerMapPane
         };
     }
 
-    bool Blocked=>naming||reviewing||editorBusy||overlay!=null||inlineName!=null||Scene.Saving;
+    bool Blocked=>reviewing||editorBusy||overlay!=null||inlineName!=null||Scene.Saving;
     void History(bool redo)
     {
         if(Blocked||!Scene.Writable)return;

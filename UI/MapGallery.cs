@@ -133,7 +133,7 @@ internal sealed partial class AnswerMapPane
 
     async Task SelectStructure(string mode,bool compact)
     {
-        if(editorBusy||Scene.Saving||reviewing||naming)return;
+        if(editorBusy||Scene.Saving||reviewing)return;
         await Scene.Edit(new("arrange",Label:mode));
         if(compact)CloseOverlay();
         CanvasView.Focus();

@@ -27,7 +27,6 @@ internal sealed partial class AnswerMapPane:Grid
     readonly Action<MapNode>? question;
     readonly Func<MapNode,Element> excerpt;
     readonly Func<string,Brush> color;
-    bool naming;
     readonly bool project;
     (int Id,int Revision,bool Linking,string Error,int SelectionVersion)? detailState;
 
@@ -62,7 +61,7 @@ internal sealed partial class AnswerMapPane:Grid
             VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         bottom.Children.Insert(0,details);SetRow(bottom,2);Children.Add(bottom);
         scene.Jump+=n=>{if(n.SourceIndex>=0&&!reviewing)jump(n);};
-        scene.LinkRequested+=NameLink;
+        scene.RenameLink+=NameLink;
         scene.Changed+=Refresh;
         Refresh();
     }
@@ -85,29 +84,49 @@ internal sealed partial class AnswerMapPane:Grid
     }
     TextBlock Label(string value,string brush="Muted",bool strong=false)=>new(){Text=value,TextWrapping=TextWrapping.Wrap,
         FontSize=12.5,FontWeight=strong?FontWeights.SemiBold:FontWeights.Normal,Foreground=color(brush),Margin=new Thickness(3,3,3,3)};
-    void NameLink(int from,int to)
+    void NameLink(MapLink link)
     {
-        naming=true;detailState=null;footer.Children.Clear();
-        footer.Children.Add(Label(Scene.Map.Nodes[from].Title.Short(48)+" → "+Scene.Map.Nodes[to].Title.Short(48),"Ink",true));
-        footer.Children.Add(Label("Подпись связи · необязательно"));
-        var field=new TextBox{MaxLength=100,Margin=new Thickness(3,3,3,5)};
-        AutomationProperties.SetName(field,"Подпись связи");
-        footer.Children.Add(field);
+        if(Blocked||!Scene.Writable||Scene.PathFor(link)==null)return;
+        var field=inlineName=Input("Подпись связи",link.Label,100);
+        field.Margin=new Thickness(0);field.MinHeight=25;field.Height=30;field.FontSize=13;
+        field.Width=Math.Clamp(link.Label.Length*8+32,128,280);
+        field.HorizontalContentAlignment=HorizontalAlignment.Center;
+        int revision=Scene.State.Revision;
+        Scene.EditingLink=link;
+        positionField=()=>{
+            if(Scene.State.Revision!=revision||Scene.PathFor(link) is not {} curve){EndInline();return;}
+            var middle=Scene.Screen(Scene.LabelPoint(curve,link.Label));
+            Canvas.SetLeft(field,Math.Clamp(middle.X-field.Width/2,1,Math.Max(1,Scene.ViewWidth-field.Width-1)));
+            Canvas.SetTop(field,middle.Y-field.Height/2);
+        };
         void Save()
         {
-            if(!naming)return;
-            naming=false;_=Scene.Edit(new("link",from,to,field.Text??""));
+            if(inlineName!=field)return;
+            var text=field.Text?.Trim()??"";EndInline();
+            if(Scene.State.Revision==revision&&text!=link.Label)
+                _=Scene.Edit(new("relabel",link.From,link.To,text));
         }
-        void Cancel(){naming=false;Refresh();}
         field.KeyDown+=(_,e)=>{
+            if(e.Key==Key.Escape){e.Handled=true;EndInline();}
             if(e.Key==Key.Enter){e.Handled=true;Save();}
-            if(e.Key==Key.Escape){e.Handled=true;Cancel();}
         };
-        var actions=new WrapPanel();
-        actions.Children.Add(Tool("Создать связь","Создать связь",Save,true));
-        actions.Children.Add(Tool("Отмена","Отменить связь",Cancel));
-        footer.Children.Add(actions);
-        field.Focus();
+        field.LostFocus+=(_,_)=>Save();
+        inlineLayer.Children.Add(field);positionField();CanvasView.InvalidateVisual();field.Focus();field.SelectAll();
+    }
+
+    void LinkInfo(MapLink link)
+    {
+        var tools=new WrapPanel();
+        tools.Children.Add(Label(Scene.Map.Nodes[link.From].Title.Short(30)+" → "+Scene.Map.Nodes[link.To].Title.Short(30),"Ink",true));
+        if(Scene.Writable)
+        {
+            tools.Children.Add(Tool("Подпись","Переименовать связь",()=>NameLink(link)));
+            tools.Children.Add(Tool("Сбросить изгиб","Вернуть автоматическую форму",()=>_=Scene.Edit(new("route",link.From,link.To))));
+            tools.Children.Add(Tool("Удалить","Удалить связь",()=>_=Scene.Edit(new("unlink",link.From,link.To))));
+        }
+        tools.Children.Add(Tool("×","Снять выделение связи",Scene.ResetEdge));
+        footer.Children.Add(tools);
+        if(Scene.Writable)footer.Children.Add(Label("Потяните за опорные точки, чтобы изменить изгиб. Перенесите конец линии на другую грань узла."));
     }
 
     internal void Refresh()
@@ -116,10 +135,10 @@ internal sealed partial class AnswerMapPane:Grid
         ToolbarState();
         links.Foreground=color(Scene.State.HideLinks?"Muted":"Brand");
         links.Background=Scene.State.HideLinks?Brushes.Transparent:color("Tint");
-        if(undoButton!=null)undoButton.IsEnabled=Scene.CanUndo&&!reviewing&&!naming;
-        if(redoButton!=null)redoButton.IsEnabled=Scene.CanRedo&&!reviewing&&!naming;
+        if(undoButton!=null)undoButton.IsEnabled=Scene.CanUndo&&!reviewing;
+        if(redoButton!=null)redoButton.IsEnabled=Scene.CanRedo&&!reviewing;
         UpdateInspector();
-        if(naming||reviewing)return;
+        if(reviewing)return;
         var n=Scene.Current;
         var key=(n.Id,Scene.State.Revision,Scene.Linking,Scene.Error,Scene.SelectionVersion);
         if(selectButton!=null)
@@ -130,6 +149,7 @@ internal sealed partial class AnswerMapPane:Grid
         if(detailState==key)return;
         detailState=key;
         footer.Children.Clear();
+        if(Scene.EdgeSelection is {} edgeInfo){LinkInfo(edgeInfo);return;}
         if(Scene.SelectionCount>1){BatchTools();return;}
         if(Scene.SelectionMode)footer.Children.Add(Label("Касайтесь узлов по очереди или протяните рамку на свободном месте.","Brand"));
         var actions=new WrapPanel();

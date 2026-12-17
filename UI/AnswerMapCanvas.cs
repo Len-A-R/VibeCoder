@@ -37,9 +37,10 @@ internal sealed class AnswerMapCanvas:FrameworkElement
         };
         MouseMove+=(_,e)=>{
             var p=e.GetPosition(this);
-            Cursor=down?Cursors.SizeAll:scene.Hit(p.X,p.Y)>=0?Cursors.Hand:Cursors.Arrow;
+            Cursor=down?Cursors.SizeAll:scene.Hover(p.X,p.Y)||scene.Hit(p.X,p.Y)>=0?Cursors.Hand:Cursors.Arrow;
             if(down)scene.Move(p.X,p.Y);
         };
+        MouseLeave+=(_,_)=>scene.PointerGone();
         MouseLeftButtonUp+=(_,e)=>{
             if(!down)return;
             var p=e.GetPosition(this);down=false;ReleaseMouseCapture();scene.Release(p.X,p.Y);e.Handled=true;
@@ -58,9 +59,11 @@ internal sealed class AnswerMapCanvas:FrameworkElement
             scene.Press(p.X,p.Y,(e.KeyModifiers&(KeyModifiers.Control|KeyModifiers.Meta))!=0,e.KeyModifiers.HasFlag(KeyModifiers.Shift));
         };
         PointerMoved+=(_,e)=>{
-            if(!down||e.Pointer.Captured!=this)return;
-            var p=e.GetPosition(this);scene.Move(p.X,p.Y);
+            var p=e.GetPosition(this);
+            if(!down){scene.Hover(p.X,p.Y);return;}
+            if(e.Pointer.Captured==this)scene.Move(p.X,p.Y);
         };
+        PointerExited+=(_,_)=>scene.PointerGone();
         PointerReleased+=(_,e)=>{
             if(!down||e.Pointer.Captured!=this)return;
             var p=e.GetPosition(this);down=false;e.Pointer.Capture(null);scene.Release(p.X,p.Y);e.Handled=true;
@@ -80,6 +83,9 @@ internal sealed class AnswerMapCanvas:FrameworkElement
             switch(e.Key)
             {
                 case Key.Escape when scene.Linking:scene.ToggleLink();break;
+                case Key.Escape when scene.EdgeSelection!=null:scene.ResetEdge();break;
+                case Key.Delete or Key.Back when scene.EdgeSelection is {} link&&scene.Writable:
+                    _=scene.Edit(new("unlink",link.From,link.To));break;
                 case Key.Escape when scene.SelectionMode||scene.SelectionCount>1:scene.ClearSelection();break;
                 case Key.A when ctrl:scene.SelectAll();break;
                 case Key.Enter when ctrl||!scene.Writable:scene.ShowSource();break;
