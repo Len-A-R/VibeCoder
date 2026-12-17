@@ -81,24 +81,15 @@ public sealed partial class WorkspaceView
         phoneBar.BorderThickness=new Thickness(0,1,0,0);phoneBar.Padding=new Thickness(5,3);
         var root=Rows("Auto,*,Auto,Auto",header,layout,bottomBar,phoneBar);root.RowSpacing=0;
         Grid.SetRowSpan(chooser,4);root.Children.Add(chooser);Content=root;
-        if(compact)AttachedToVisualTree+=(_,_)=>{
-            if(TopLevel.GetTopLevel(this) is {} top)top.BackRequested+=(_,args)=>{
-                if(chooser.IsVisible)CloseChooser();
-                else if(drawerOpen)TogglePanel();
-                else if(primary is WorkspaceView view&&view.gallery.IsVisible)view.CloseGallery();
-                else if(primary is WorkspaceView document&&document.repositoryView!=null)document.BackToOverview();
-                else if(primary!=this)Activate(this);
-                else if(tab!=HomePage)Home();
-                else return;
-                args.Handled=true;
-            };
+        if(compact&&!OperatingSystem.IsAndroid())AttachedToVisualTree+=(_,_)=>{
+            if(TopLevel.GetTopLevel(this) is {} top)top.BackRequested+=(_,args)=>args.Handled=GoBack();
         };
         handle.DragCompleted+=(_,_)=>{sidebarWidth=Math.Clamp(sideSlot.Bounds.Width,218,440);SaveAppearance();};
         SizeChanged+=(_,e)=>{
             var width=e.NewSize.Width;
             var level=compact||width<740?0:width<970?1:width<1160?2:3;
             var split=!compact&&width>=1070;
-            var vertical=level==0&&e.NewSize.Height>=width;
+            var vertical=level==0&&(PortableApp.Portrait?.Invoke()??(e.NewSize.Height>=width));
             var resize=level!=shellSize||phone!=(level==0)||wide!=split||portrait!=vertical;
             if(portrait!=vertical&&chooser.IsVisible&&chooser.Tag as string=="categories")CloseChooser();
             portrait=vertical;
@@ -107,7 +98,7 @@ public sealed partial class WorkspaceView
             DrawToolbar();
         };
         KeyDown+=(_,e)=>{
-            if(e.Key==Key.Escape&&(chooser.IsVisible||drawerOpen))
+            if(!OperatingSystem.IsAndroid()&&e.Key==Key.Escape&&(chooser.IsVisible||drawerOpen))
             {CloseChooser();drawerOpen=false;DrawShell();e.Handled=true;return;}
             if(e.KeyModifiers==(KeyModifiers.Control|KeyModifiers.Shift)&&e.Key is Key.E or Key.G)
             {ChooseSection(e.Key==Key.E?Files:2);e.Handled=true;return;}
@@ -125,6 +116,17 @@ public sealed partial class WorkspaceView
             }
         };
         DrawToolbar();
+    }
+    public bool GoBack()
+    {
+        if(chooser.IsVisible)CloseChooser();
+        else if(drawerOpen)TogglePanel();
+        else if(primary is WorkspaceView view&&view.gallery.IsVisible)view.CloseGallery();
+        else if(primary is WorkspaceView document&&document.repositoryView!=null)document.BackToOverview();
+        else if(primary!=this)Activate(this);
+        else if(tab!=HomePage)Home();
+        else return false;
+        return true;
     }
     void TogglePanel()
     {

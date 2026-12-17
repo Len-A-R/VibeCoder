@@ -13,6 +13,9 @@ public sealed class PortableApp : Application
     public static string[] Arguments {get;set;}=[];
     public static Func<bool,Task<bool>>? Notifications {get;set;}
     public static Action<Runtime.AgentEvent>? Alert {get;set;}
+    public static Func<bool>? Portrait {get;set;}
+    static WeakReference<WorkspaceView>? mobileView;
+    public static bool Back()=>mobileView!=null&&mobileView.TryGetTarget(out var view)&&view.GoBack();
     public static Action<string>? OpenAlert {get;set;}
     public static Func<string,Task>? Preview {get;set;}
     public override void Initialize()
@@ -47,7 +50,8 @@ public sealed class PortableApp : Application
         }
         else if(ApplicationLifetime is ISingleViewApplicationLifetime single)
         {
-            single.MainView=new WorkspaceView(true,"","");
+            var view=new WorkspaceView(true,"","");
+            mobileView=new(view);single.MainView=view;
         }
         base.OnFrameworkInitializationCompleted();
     }

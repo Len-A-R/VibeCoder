@@ -13,6 +13,48 @@ namespace VibeCoder.Droid;
 public sealed class MainActivity : AvaloniaMainActivity<PortableApp>
 {
     TaskCompletionSource<bool>? permission;
+    // A hardware/back key otherwise reaches Avalonia as Escape before Android's back callback.
+    public override bool DispatchKeyEvent(KeyEvent? e)
+    {
+        if(e?.KeyCode!=Keycode.Back)return base.DispatchKeyEvent(e);
+        if(e.Action==KeyEventActions.Up&&!e.IsCanceled&&!PortableApp.Back())MoveTaskToBack(true);
+        return true;
+    }
+    sealed class Navigation(MainActivity owner):AndroidX.Activity.OnBackPressedCallback(true)
+    {
+        public override void HandleOnBackPressed()
+        {
+            if(PortableApp.Back())return;
+            Enabled=false;
+            try{owner.OnBackPressedDispatcher.OnBackPressed();}
+            finally{Enabled=true;}
+        }
+    }
+    sealed class SystemBack(MainActivity owner):Java.Lang.Object,global::Android.Window.IOnBackInvokedCallback
+    {
+        public void OnBackInvoked()
+        {
+            if(!PortableApp.Back())owner.MoveTaskToBack(true);
+        }
+    }
+    SystemBack? back;
+    protected override void OnCreate(global::Android.OS.Bundle? savedInstanceState)
+    {
+        PortableApp.Portrait=()=>Resources?.Configuration?.Orientation!=global::Android.Content.Res.Orientation.Landscape;
+        base.OnCreate(savedInstanceState);
+        if(OperatingSystem.IsAndroidVersionAtLeast(33))
+        {
+            back=new SystemBack(this);
+            OnBackInvokedDispatcher.RegisterOnBackInvokedCallback(1,back);
+        }
+        else OnBackPressedDispatcher.AddCallback(this,new Navigation(this));
+    }
+    protected override void OnDestroy()
+    {
+        if(OperatingSystem.IsAndroidVersionAtLeast(33)&&back!=null)
+            OnBackInvokedDispatcher.UnregisterOnBackInvokedCallback(back);
+        base.OnDestroy();
+    }
     protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
     {
         PortableApp.Preview=html=>{
