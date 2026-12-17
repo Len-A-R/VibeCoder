@@ -224,6 +224,7 @@ public sealed class ProjectMaps
             int imported=create?ImportAnswerMap(r.MapKeys,view,map,state):0;
             CopyLinks(Math.Max(saved.Sources.Length,imported),view,map,state);
         }
+        map.FreeZones(state);
         map.Validate(state);
         if(jobAction)
         {

@@ -9,7 +9,7 @@ public static class AnswerMaps
     public static MapState Load(Store db,string chat,AnswerMap map)
     {
         var saved=db.Get(Key(chat,map));
-        if(saved!=null)return JsonSerializer.Deserialize<MapState>(saved)??map.Initial();
+        if(saved!=null)return map.FreeZones(JsonSerializer.Deserialize<MapState>(saved)??map.Initial());
         var state=map.Initial();
         // Copy existing connections once. Edits to a combined map never change the source maps.
         if(map.Keys is {} keys)
@@ -20,6 +20,7 @@ public static class AnswerMaps
                 int end=i+1<keys.Length?map.Nodes[0].Children[i+1]:map.Nodes.Count;
                 if(JsonSerializer.Deserialize<MapState>(part) is {} source)state.Import(source,end-start,map.Nodes.Count,n=>n+start);
             }
+        map.FreeZones(state);
         map.Validate(state);
         return state;
     }

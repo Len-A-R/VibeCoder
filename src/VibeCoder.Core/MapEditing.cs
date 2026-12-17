@@ -15,6 +15,8 @@ public sealed partial class MapState
             ids[id]=newBase+Parents.Count;
             Parents.Add(ids.GetValueOrDefault(parent,0));
         }
+        foreach(var zone in source.Zones)
+            if(!Zones.Any(z=>z.Id==zone.Id))Zones.Add(zone);
         Serial=Math.Max(Serial,source.Serial);
         foreach(var (id,after) in source.After)
             if(ids.TryGetValue(id,out var mapped)&&ids.TryGetValue(after,out var previous))After[mapped]=previous;

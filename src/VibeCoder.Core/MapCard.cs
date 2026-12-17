@@ -1,0 +1,153 @@
+namespace VibeCoder;
+
+public sealed record MapZone(string Id,string Title,double X,double Y,double Width,double Height);
+public sealed record MapArt(string Kind,string Value,double Size,int Side=0);
+public readonly record struct CardBox(double X,double Y,double Width,double Height)
+{
+    public double Right=>X+Width;
+    public double Bottom=>Y+Height;
+    public bool Contains(double x,double y)=>x>=X&&x<=Right&&y>=Y&&y<=Bottom;
+}
+public sealed record CardItem(int Index,MapArt Art,CardBox Box);
+public sealed record CardButton(string Kind,int Index,CardBox Box);
+public sealed record CardTask(int Line,string Text,bool Checked,CardBox Box);
+
+// Geometry is shared by the canvas, export, the native title editor and input handling.
+// All rectangles are relative to the upper left corner of one topic.
+public sealed class MapCard
+{
+    const double W=AnswerMap.Width,H=AnswerMap.Height;
+    public double Width {get;private set;}=W;
+    public double Height {get;private set;}=H;
+    public CardBox Title {get;private set;}=new(0,0,W,H);
+    public List<CardItem> Items {get;}=[];
+    public List<CardButton> Buttons {get;}=[];
+    public List<CardTask> Tasks {get;}=[];
+    public static readonly MapCard Plain=new(null);
+
+    public static MapArt[] Objects(MapDetails data)
+    {
+        var list=data.Art?.ToList()??[];
+        if(data.Art==null)
+        {
+            if(data.Sticker!="")list.Add(new("sticker",data.Sticker,42));
+            if(data.Illustration!="")list.Add(new("illustration",data.Illustration,96));
+        }
+        foreach(var file in data.Media??[])
+            if(file.Kind=="image"&&!list.Any(a=>a.Kind=="image"&&a.Value==file.Id))
+                list.Add(new("image",file.Id,146));
+        return list.ToArray();
+    }
+    public static MapDetails WithObjects(MapDetails data,IEnumerable<MapArt> objects)=>data with{
+        Art=objects.ToArray(),Sticker="",Illustration=""};
+    public static (double W,double H) SizeOf(MapArt art,MapDetails data)
+    {
+        double ratio=art.Kind switch{
+            "image"=>data.Media?.FirstOrDefault(f=>f.Id==art.Value)?.Aspect??1,
+            "illustration"=>1.2,_=>1};
+        ratio=Math.Clamp(ratio,.12,8);
+        return (art.Size*Math.Min(1,ratio),art.Size/Math.Max(1,ratio));
+    }
+
+    public MapCard(MapStyle? style)
+    {
+        if(style==null)return;
+        var data=style.Details??new();
+        var objects=Objects(data);
+        var lines=data.Checklist.ReplaceLineEndings("\n").Split('\n');
+        var icons=new List<(string Kind,int Index)>();
+        if(style.Comment!="")icons.Add(("note",0));
+        if(data.Url!="")icons.Add(("url",0));
+        for(int i=0;i<(data.Media?.Length??0);i++)
+            if(data.Media![i].Kind!="image")icons.Add((data.Media[i].Kind,i));
+        if(objects.Length==0&&icons.Count==0&&string.IsNullOrWhiteSpace(data.Checklist))return;
+
+        const double gap=8;
+        var sizes=objects.Select(o=>SizeOf(o,data)).ToArray();
+        int[][] lanes=Enumerable.Range(0,4).Select(side=>Enumerable.Range(0,objects.Length).Where(i=>objects[i].Side==side).ToArray()).ToArray();
+        double Across(int s)=>lanes[s].Sum(i=>sizes[i].W+gap);
+        double Down(int s)=>lanes[s].Sum(i=>sizes[i].H+gap);
+        double Strip(int s)=>lanes[s].Length==0?0:lanes[s].Max(i=>sizes[i].H)+gap;
+        double Rail(int s)=>lanes[s].Length==0?0:lanes[s].Max(i=>sizes[i].W)+gap;
+        double textWidth=Math.Max(W,Math.Min(345,lines.Max(x=>x.Length)*7.5+48));
+        int perLine=(int)((textWidth-16)/26);
+        double iconHeight=icons.Count==0?0:Math.Ceiling((double)icons.Count/perLine)*26+4;
+        double middle=textWidth+Rail(3)+Rail(1);
+        Width=Math.Max(middle,Math.Max(Across(0),Across(2))+gap);
+        double above=Strip(0);
+        double centerHeight=Math.Max(H+iconHeight,Math.Max(Down(1),Down(3))+gap);
+        double startX=(Width-middle)/2+Rail(3);
+        double startY=above+(centerHeight-H-iconHeight)/2;
+        Title=new(startX,startY,textWidth,H);
+        for(int i=0;i<icons.Count;i++)
+            Buttons.Add(new(icons[i].Kind,icons[i].Index,new(startX+10+i%perLine*26,Title.Bottom-3+i/perLine*26,24,24)));
+        for(int side=0;side<4;side++)
+        {
+            double x=(Width-Across(side)+gap)/2,y=above+(centerHeight-Down(side)+gap)/2;
+            foreach(int i in lanes[side])
+            {
+                var size=sizes[i];
+                CardBox box;
+                if(side%2==0)
+                {
+                    box=new(x,side==0?above-size.H:above+centerHeight,size.W,size.H);
+                    x+=size.W+gap;
+                }
+                else
+                {
+                    box=new(side==3?startX-size.W:startX+textWidth,y,size.W,size.H);
+                    y+=size.H+gap;
+                }
+                Items.Add(new(i,objects[i],box));
+            }
+        }
+        Height=above+centerHeight+Strip(2);
+        for(int i=0;i<lines.Length;i++)
+        {
+            var line=lines[i].Trim();
+            if(line=="")continue;
+            bool marked=line.StartsWith("[x] ",StringComparison.OrdinalIgnoreCase);
+            var text=marked||line.StartsWith("[ ] ")?line[4..]:line;
+            int count=Math.Max(1,(int)Math.Ceiling(text.Length*7.9/(Width-42)));
+            double height=Math.Max(25,count*16+8);
+            Tasks.Add(new(i,text,marked,new(9,Height,Width-18,height)));
+            Height+=height;
+        }
+        if(Tasks.Count>0)Height+=7;
+    }
+
+    // Expand only occupied rows/columns, preserving offsets in map units.
+    internal static Dictionary<int,MapPoint> Space(Dictionary<int,MapPoint> points,MapState state)
+    {
+        var rich=state.Styles.Where(p=>points.ContainsKey(p.Key)&&(p.Value.Comment!=""||p.Value.Details!=null))
+            .ToDictionary(p=>p.Key,p=>new MapCard(p.Value));
+        if(rich.Count==0)return points;
+        void Stretch(bool horizontal)
+        {
+            double Axis(int id)
+            {
+                var p=points[id];var offset=state.Offsets.GetValueOrDefault(id);
+                return horizontal?p.X-offset.X:p.Y-offset.Y;
+            }
+            double Extra(int id)=>!rich.TryGetValue(id,out var c)?0:horizontal?c.Width-W:c.Height-H;
+            double shift=0;
+            var ordered=points.Keys.GroupBy(Axis).OrderBy(g=>g.Key).ToArray();
+            foreach(var group in ordered)
+            {
+                double extra=group.Max(Extra);
+                foreach(int id in group)
+                {
+                    var p=points[id];double delta=shift+extra/2;
+                    points[id]=horizontal?p with{X=p.X+delta}:p with{Y=p.Y+delta};
+                }
+                shift+=extra;
+            }
+        }
+        var origin=points[0];
+        Stretch(true);Stretch(false);
+        var root=points[0];
+        double dx=root.X-origin.X,dy=root.Y-origin.Y;
+        foreach(var id in points.Keys.ToArray())points[id]=new(points[id].X-dx,points[id].Y-dy);
+        return points;
+    }
+}

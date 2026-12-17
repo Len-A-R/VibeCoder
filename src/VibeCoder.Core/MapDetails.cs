@@ -25,7 +25,7 @@ public sealed partial class AnswerMap
             var style=state.Styles.GetValueOrDefault(id)??new();
             var data=style.Details??new();
             var value=edit.Style?.Details??new();
-            data=edit.Action=="zone"?data with{Zone=text}:edit.Target switch
+            data=edit.Target switch
             {
                 1=>data with{Tag=value.Tag},
                 2=>data with{Progress=value.Progress,Minutes=value.Minutes},
@@ -47,12 +47,18 @@ public sealed partial class AnswerMap
         if(d.Media!=null&&(d.Media.Length>12||d.Media.Any(a=>a==null||!Guid.TryParseExact(a.Id,"N",out _)||
             !Line(a.Name,160)||a.Name.IndexOfAny(['/','\\',':'])>=0||a.Name is "" or "." or ".."||a.Kind is not ("file" or "image" or "audio"))))
             throw new IOException("Некорректное вложение или превышен лимит 12 файлов на узел.");
-        return d.Tag.Length+d.Zone.Length+d.Checklist.Length+d.Formula.Length+d.Url.Length+(d.Media?.Length??0)*200;
+        if(d.Media?.Any(a=>!double.IsFinite(a.Aspect)||a.Aspect<=0)==true||
+            d.Art is { } objects&&(objects.Length>24||objects.Any(a=>a==null||!ValidArt(a,d))))
+            throw new IOException("Недопустимый размер или положение объекта.");
+        return (d.Art?.Length??0)*80+d.Tag.Length+d.Zone.Length+d.Checklist.Length+d.Formula.Length+d.Url.Length+(d.Media?.Length??0)*200;
     }
 
     void ValidateExtras(MapState state)
     {
         int count=Nodes.Count+state.Parents.Count;
+        if(state.Zones==null||state.Zones.Count>256||state.Zones.Any(z=>z==null||!ValidZone(z))||
+            state.Zones.Select(z=>z.Id).Distinct().Count()!=state.Zones.Count)
+            throw new IOException("Некорректная зона на карте.");
         if(state.After==null||state.Summaries==null||state.Serial<0||state.After.Any(x=>x.Key<Nodes.Count||x.Key>=count||x.Value<0||x.Value>=x.Key)||
             state.Summaries.Count>256||state.Summaries.Any(s=>s==null||s.Members is not {Length:>=2 and <=Limit}||
                 s.Members.Any(id=>(uint)id>=count)||!Line(s.Title,120))||state.Summaries.Sum(s=>s.Members.Length)>10000)

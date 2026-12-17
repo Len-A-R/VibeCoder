@@ -36,10 +36,11 @@ static class BoardChecks
         routed=insert.Apply(routed,new("relabel",1,3,"причина"));
         check(routed.Links.Single() is {Label:"причина",Route.First.X:10},"preserve control points on link rename");
         var meta=insert.Apply(routed,new("summary",Selection:[1,3],Label:"Сводка"));
-        meta=insert.Apply(meta,new("zone",Selection:[1,3],Label:"Зона"));
+        var area=new MapZone(Guid.NewGuid().ToString("N"),"Зона",-170,-20,300,150);
+        meta=insert.Apply(meta,new("draw-zone",Zone:area));
         meta=insert.Apply(meta,new("metadata",Target:1,Selection:[1,3],Style:new(Details:new(Tag:"метка"))));
         meta=insert.Apply(meta,new("metadata",Target:2,Selection:[1,3],Style:new(Details:new(Progress:55,Minutes:70))));
-        check(meta.Summaries.Count==1&&meta.Styles[3].Details is {Tag:"метка",Progress:55,Minutes:70,Zone:"Зона"}&&
+        check(meta.Summaries.Count==1&&meta.Zones.Single()==area&&meta.Styles[3].Details is {Tag:"метка",Progress:55,Minutes:70}&&
             meta.Styles[3].Title=="Новый узел 2","summary zone task and tag are independent");
         var reduced=insert.Apply(meta,new("delete",3));
         check(reduced.Summaries.Count==0&&reduced.After.Count==0&&reduced.Links.Count==0,"remove dangling summaries and routes");
@@ -51,6 +52,25 @@ static class BoardChecks
             try{insert.Apply(meta,invalid);}catch(IOException){refused=true;}
             check(refused,"reject invalid route or task data");
         }
+        var editedArea=insert.Apply(meta,new("change-zone",Zone:area with{Title="Этап 1"}));
+        var shifted=insert.Apply(editedArea,new("move",3,X:190,Y:200));
+        check(shifted.Zones.Single()==area with{Title="Этап 1"}&&reduced.Zones.Single()==area,
+            "standalone zone does not depend on node movement or deletion");
+        var legacy=insert.Apply(new(),new("metadata",1,Style:new(Details:new(Zone:"Архив",Sticker:"★"))));
+        var frozen=insert.FreeZones(legacy);
+        check(frozen.Zones.Single().Title=="Архив"&&frozen.Styles[1].Details!.Zone=="","detach legacy boundary");
+        var picture=new MapAsset(Guid.NewGuid().ToString("N"),"example.jpg","image",.6);
+        var mixed=insert.Apply(frozen,new("metadata",2,Style:new(Details:new(Illustration:"Горы",Media:[picture],Checklist:"Один\\nДва".Replace("\\n","\n")))));
+        var resized=insert.Apply(mixed,new("place-art",2,2,X:190,Y:3,Item:1));
+        var card=new MapCard(resized.Styles[2]);
+        check(card.Items.Count==2&&card.Tasks.Count==2&&card.Items.Single(i=>i.Index==1).Box.Height==190&&
+            card.Items.Single(i=>i.Index==1).Box.Right<=card.Title.X,"preserve image ratio and dock left of title");
+        var movedArt=insert.Apply(resized,new("place-art",2,1,X:190,Y:2,Item:1));
+        check(new MapCard(movedArt.Styles[1]).Items.Count==2&&movedArt.Styles[1].Details!.Media!.Single()==picture&&
+            new MapCard(movedArt.Styles[2]).Items.Single().Art.Kind=="illustration"&&movedArt.Styles[2].Details!.Media!.Length==0,
+            "transfer picture into a node that already has a sticker");
+        var reversed=insert.Apply(movedArt,new("restore",Snapshot:resized,Expected:movedArt.Revision));
+        check(new MapCard(reversed.Styles[2]).Items.Count==2&&reversed.Zones.Single().Title=="Архив","undo art transfer and preserve zone");
         var team=new AnswerMap("# Задача\n\n- Риск\n  - Потери\n- Проверка",DateTime.UnixEpoch,"Claude");
         var grouped=team.Apply(team.Initial(),new("group",Selection:[1,3],Label:"Условия"));
         grouped=team.Apply(grouped,new("move-set",Selection:[1,3],X:21,Y:17));

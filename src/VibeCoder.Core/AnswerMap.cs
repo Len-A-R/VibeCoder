@@ -21,12 +21,12 @@ public sealed record MapRoute(int Start=0,int End=0,MapPoint? First=null,MapPoin
 public sealed record MapLink(int From,int To,string Label,bool Ai=false,MapRoute? Route=null);
 public readonly record struct MapPoint(double X,double Y);
 public sealed record MapStyle(string Title="",string Comment="",int Color=0,int Icon=0,string Region="",MapDetails? Details=null);
-public sealed record MapAsset(string Id,string Name,string Kind);
+public sealed record MapAsset(string Id,string Name,string Kind,double Aspect=1);
 public sealed record MapDetails(string Tag="",string Zone="",int Minutes=0,int Progress=-1,string Checklist="",string Url="",
-    string Sticker="",string Illustration="",string Formula="",MapAsset[]? Media=null);
+    string Sticker="",string Illustration="",string Formula="",MapAsset[]? Media=null,MapArt[]? Art=null);
 public sealed record MapSummary(int[] Members,string Title);
 public sealed record MapEdit(string Action,int Node=0,int Target=0,string Label="",double X=0,double Y=0,
-    MapStyle? Style=null,MapState? Snapshot=null,int? Expected=null,int[]? Selection=null,MapRoute? Route=null);
+    MapStyle? Style=null,MapState? Snapshot=null,int? Expected=null,int[]? Selection=null,MapRoute? Route=null,MapZone? Zone=null,int Item=0);
 
 public sealed partial class MapState
 {
@@ -40,10 +40,11 @@ public sealed partial class MapState
     public int Serial {get;set;}
     public Dictionary<int,int> After {get;set;}=[];
     public List<MapSummary> Summaries {get;set;}=[];
+    public List<MapZone> Zones {get;set;}=[];
     public Dictionary<int,MapStyle> Styles {get;set;}=[];
     public string Arrangement {get;set;}="auto";
     public MapState Copy()=>new(){Revision=Revision,Folded=[..Folded],Excluded=[..Excluded],Offsets=new(Offsets),Links=[..Links],HideLinks=HideLinks,
-        Parents=[..Parents],Styles=new(Styles),Arrangement=Arrangement,Serial=Serial,After=new(After),Summaries=[..Summaries]};
+        Parents=[..Parents],Styles=new(Styles),Arrangement=Arrangement,Serial=Serial,After=new(After),Summaries=[..Summaries],Zones=[..Zones]};
 }
 
 public sealed record MapSource(string Text,DateTime At,int Index=0)
@@ -238,7 +239,11 @@ public sealed partial class AnswerMap
                 copy.Parents.Add(parent);copy.Styles[nodes.Count]=new(name);
                 for(int p=parent;p>=0;p=nodes[p].Parent)copy.Folded.Remove(p);
                 break;
-            case "summary" or "zone" or "metadata":
+            case "draw-zone" or "change-zone" or "drop-zone":
+                ApplyZone(copy,edit);break;
+            case "place-art" or "remove-art":
+                ApplyArt(copy,nodes,edit);break;
+            case "summary" or "metadata":
                 ApplyDetails(copy,nodes,edit);break;
             case "create" when edit.Style!=null:
                 if(nodes.Count>=Limit)throw new IOException("Достигнут предел числа узлов.");
@@ -289,12 +294,12 @@ public sealed partial class AnswerMap
     public Dictionary<int,MapPoint> Layout(MapState state,bool compact=false)
     {
         var nodes=Edited(state).Nodes;
-        if(MapStructures.Special(state.Arrangement))return MapStructures.Arrange(nodes,state);
+        if(MapStructures.Special(state.Arrangement))return MapCard.Space(MapStructures.Arrange(nodes,state),state);
         compact=state.Arrangement=="outline"||compact&&state.Arrangement=="auto";
         bool vertical=state.Arrangement=="vertical";
         var centers=new Dictionary<int,MapPoint>();
         double row=0;
-        bool regions=state.Styles.Values.Any(s=>s.Region!=""||s.Details?.Zone.Length>0);
+        bool regions=state.Styles.Values.Any(s=>s.Region!="");
         double gutter=regions?42:12;
         double Place(MapNode node)
         {
@@ -322,6 +327,6 @@ public sealed partial class AnswerMap
                 new(node.Depth*(Width+44)+delta.X,y+delta.Y);
             return y;
         }
-        Place(nodes[0]);return centers;
+        Place(nodes[0]);return MapCard.Space(centers,state);
     }
 }
