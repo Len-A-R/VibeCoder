@@ -222,9 +222,7 @@
      </Button>
    </StackPanel>
    <StackPanel x:Name="WorkspaceTools" Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
-    <Button Click="Monitor" ToolTip="Диспетчер агентов · Ctrl+M"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE9D9;" FontSize="16"/><TextBlock x:Name="Count" Text="  Агенты"/></StackPanel></Button>
     <Button x:Name="LayoutsButton" Click="Layouts" ToolTip="Раскладки и управление вкладками"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE8A9;" FontSize="16"/><TextBlock x:Name="LayoutLabel" Text="  Раскладка"/></StackPanel></Button>
-    <Button FontFamily="Segoe Fluent Icons" FontSize="17" Content="&#xE713;" Click="Configure" ToolTip="Настройки"/>
    </StackPanel>
    <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,8,0">
     <Border Width="1" Background="{DynamicResource Edge}" Margin="0,7,8,7"/>
@@ -238,6 +236,15 @@
    <Border x:Name="ActivityFrame" Style="{StaticResource WorkspaceFrame}" Margin="6,0,6,0" Padding="2,1,2,0">
     <DockPanel>
      <Button x:Name="Fold" Height="41" DockPanel.Dock="Top" Click="ToggleSidebar" FontFamily="Segoe Fluent Icons" FontSize="17" Foreground="{DynamicResource Muted}" Content="&#xE700;" ToolTip="Свернуть или развернуть список · Ctrl+B"/>
+     <Button x:Name="SettingsButton" DockPanel.Dock="Bottom" FontFamily="Segoe Fluent Icons" FontSize="19" Height="40" Click="Configure" Content="&#xE713;" ToolTip="Настройки" AutomationProperties.Name="Настройки" Foreground="{DynamicResource Muted}"/>
+     <Button x:Name="AgentsButton" DockPanel.Dock="Bottom" Click="Monitor" Height="40" Padding="0" ToolTip="Диспетчер агентов · Ctrl+M" AutomationProperties.Name="Агенты">
+      <Grid Width="36" Height="34">
+       <TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE9D9;" FontSize="19" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
+       <Border x:Name="AgentBadge" Visibility="Collapsed" Background="{DynamicResource Brand}" CornerRadius="8" HorizontalAlignment="Right" VerticalAlignment="Top" Padding="3,0" MinWidth="15" Height="15">
+        <TextBlock x:Name="Count" FontSize="10" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+       </Border>
+      </Grid>
+     </Button>
      <Button DockPanel.Dock="Bottom" FontFamily="Segoe Fluent Icons" FontSize="18" Height="40" Click="Home" Content="&#xE80F;" ToolTip="Начальная страница" Foreground="{DynamicResource Muted}"/>
      <Button DockPanel.Dock="Bottom" FontFamily="Segoe Fluent Icons" FontSize="17" Height="40" Click="HideToTray" Content="&#xE896;" ToolTip="Скрыть в системный трей" Foreground="{DynamicResource Muted}"/>
      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="Categories" Margin="0,8,0,0"/></ScrollViewer>

@@ -110,7 +110,9 @@ public partial class MainWindow
         var active=Conversations.Count(x=>x.Busy);
         var waiting=Pages.Count(x=>x.Waiting);
         TrayIcon?.Update(active,waiting);
-        Count.Text=active==0?"  Агенты":$"  Агенты  ·  {active}";
+        Count.Text=active.ToString();
+        AgentBadge.Visibility=active>0?Visibility.Visible:Visibility.Collapsed;
+        AgentsButton.ToolTip=active==0?"Диспетчер агентов · Ctrl+M":$"Агенты в работе · {active}   Ctrl+M";
         if(open.TryGetValue("monitor",out var watch)&&watch.Content is FrameworkElement element)PopulateMonitor((StackPanel)element.Tag);
         UpdateProjectStatus();
         if(!HasProject)return;

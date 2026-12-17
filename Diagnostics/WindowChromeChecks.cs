@@ -38,7 +38,10 @@ internal static partial class SelfTest
             w.Width=width;await Layout();
             Check(w.DragArea.ActualWidth>=70&&Middle(w.DragArea)==caption&&Hit(w.WindowBar,35,28)==caption,
                 "native drag and double-click caption at "+width);
-            Check(tools.Length==7&&tools.All(b=>Middle(b)==client),"toolbar receives client clicks at "+width);
+            Check(tools.Length==5&&tools.All(b=>Middle(b)==client),"toolbar receives client clicks at "+width);
+            Check(w.SettingsButton.IsVisible&&w.AgentsButton.IsVisible&&w.SettingsButton.TranslatePoint(new Point(),w).Y>
+                w.AgentsButton.TranslatePoint(new Point(),w).Y&&w.AgentsButton.TranslatePoint(new Point(),w).Y>w.ActualHeight*.65,
+                "agents and settings at bottom of activity bar");
             Check(Middle(w.AddProjectButton)==client&&Middle(w.ProjectMenuButton)==client&&
                 Middle(w.ProjectTabs.Children.OfType<Border>().First())==client,"project tabs and picker receive client clicks at "+width);
             Check(buttons.All(b=>Middle(b)==client)&&w.CloseWindowButton.TranslatePoint(new Point(w.CloseWindowButton.ActualWidth,0),w).X<=w.ActualWidth,
