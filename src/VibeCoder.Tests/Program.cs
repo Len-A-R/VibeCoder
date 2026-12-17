@@ -31,6 +31,32 @@ async Task<Snapshot> Until(IWorkspace host,Func<Snapshot,bool> condition)
 async Task<string> Git(params string[] args)=>await GitClient.GitRead(folder,default,args);
 try
 {
+    var markdown="# Проверка\n\n## Риски\n\n- **Дубль**\n  - Импорт\n- Повтор\n\n## Решение\n\n1. Индекс\n2. Повтор\n\n"+
+        "| Тест | Статус |\n|---|---|\n| Дубль | OK |\n\n~~~sql\nSELECT 1;\n~~~";
+    var tree=new AnswerMap(markdown,DateTime.UnixEpoch,"Codex");
+    var rootNode=tree.Nodes[0];
+    Check(rootNode.Title=="Проверка"&&rootNode.Children.Count==2,"Markdown heading hierarchy");
+    var duplicate=tree.Nodes.First(n=>n.Title=="Дубль");
+    var child=tree.Nodes.First(n=>n.Title=="Импорт");
+    var solution=tree.Nodes.First(n=>n.Title=="Индекс");
+    Check(child.Parent==duplicate.Id&&tree.Nodes.Count(n=>n.Title=="Повтор")==2&&
+        tree.Nodes.Where(n=>n.Title=="Повтор").Select(n=>n.Start).Distinct().Count()==2,"nested lists and independent duplicate titles");
+    Check(tree.Nodes.Any(n=>n.Title.Contains("Дубль · OK"))&&tree.Nodes.Any(n=>n.Title=="Код · sql")&&
+        tree.Source.Substring(child.Start,child.Length).Contains("Импорт"),"table, code and exact Markdown source span");
+    var savedMap=tree.Apply(tree.Initial(),new("link",duplicate.Id,solution.Id,"требует"));
+    savedMap=tree.Apply(savedMap,new("move",solution.Id,X:23,Y:-12));
+    var folded=tree.Apply(savedMap,new("fold",duplicate.Id));
+    Check(!tree.Layout(folded).ContainsKey(child.Id)&&tree.Layout(savedMap).ContainsKey(child.Id)&&folded.Links.Count==1,
+        "fold hides descendants without losing a cross-link");
+    Check(tree.Apply(savedMap,new("layout")).Offsets.Count==0&&tree.Apply(savedMap,new("unlink",duplicate.Id,solution.Id)).Links.Count==0,
+        "reset layout and remove connection independently");
+    foreach(var badEdit in new[]{new MapEdit("link",0,0),new MapEdit("link",solution.Id,duplicate.Id),new MapEdit("move",200000)})
+    {
+        bool rejectedMap=false;
+        try{tree.Apply(savedMap,badEdit);}catch(IOException){rejectedMap=true;}
+        Check(rejectedMap,"invalid map operation rejected");
+    }
+    Check(new AnswerMap("Простой ответ",DateTime.UnixEpoch,"Kimi").Nodes.Count==2,"plain text fallback");
     var wifi=DeviceAddress.Describe(IPAddress.Parse("192.168.0.147"),"Wi-Fi","Realtek",NetworkInterfaceType.Wireless80211,true);
     var wsl=DeviceAddress.Describe(IPAddress.Parse("172.27.48.1"),"vEthernet (WSL (Hyper-V firewall))","Hyper-V",NetworkInterfaceType.Ethernet,false);
     var vbox=DeviceAddress.Describe(IPAddress.Parse("192.168.56.1"),"Ethernet 2","VirtualBox Host-Only Ethernet Adapter",NetworkInterfaceType.Ethernet,false);
@@ -223,6 +249,13 @@ try
         Check(replay.Events is [{Question:true},{Question:false}]&&replay.Events.All(e=>e.Chat==id),
             "request and completion are replayed in order after reconnect");
         Check((await control.Call(new("chat",Id:id))).Messages!.Last().Text=="streamgreen","final answer persisted");
+        var targetAnswer=(await control.Call(new("chat",Id:id))).Messages!.Last();
+        var mapCall=new Request("map",Id:id,Text:AnswerMap.KeyFor(targetAnswer.At,targetAnswer.Text));
+        var mapWrite=mapCall with {Action="map-edit",Map=new("move",1,X:15,Y:22)};
+        Check((await observer.Call(mapWrite)).Error!=""&&(await control.Call(mapWrite with {Text=new string('0',64)})).Error!="",
+            "map edits require control and an existing answer");
+        Check((await control.Call(mapWrite)).Map?.Offsets[1].Y==22&&(await observer.Call(mapCall)).Map?.Offsets[1].X==15,
+            "map positions synchronized through the device service");
         var next=await control.Call(new("send",Id:id,Text:"again"));
         Check(next.Id==id,"resume existing session");
         await Until(control,s=>s.Chats.Single().Prompt!=null);

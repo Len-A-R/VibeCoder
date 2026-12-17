@@ -58,7 +58,11 @@ public sealed class Store : IDisposable
             cmd.ExecuteNonQuery();
         }
         foreach(var id in ids)Execute("DELETE FROM idx WHERE id=$k; DELETE FROM docs WHERE id=$k",id);
-        foreach(var id in bookmarks)Execute("DELETE FROM prefs WHERE id=$k","question-bookmarks/"+id);
+        foreach(var id in bookmarks)
+        {
+            Execute("DELETE FROM prefs WHERE id=$k","question-bookmarks/"+id);
+            Execute("DELETE FROM prefs WHERE instr(id,$k)=1","answer-map/"+id+"/");
+        }
         Execute("INSERT OR REPLACE INTO prefs VALUES ($k,$v)",catalogKey,catalog);
         tx.Commit();
     }

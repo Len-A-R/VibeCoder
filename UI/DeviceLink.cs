@@ -97,6 +97,8 @@ public partial class MainWindow
                         .Select(p=>new Runtime.Note(p.Id,p.Title,p.Body,p.Updated.Ticks.ToString())).ToArray();
                     return new(State:new Snapshot(Path.GetFileName(folder),version,tools,conversations,notes,
                         edit,window.Pref.Jira!="",false,observer,rights.Git,rights.Files,window.Catalog.DescribeProject(folder,pages,observer,window.Pref.Jira)));
+                case "map" or "map-edit" when doc!=null:
+                    return AnswerMaps.Handle(window.Db,doc,doc.History.TakeLast(200).ToArray(),request,observer);
                 case "chat" when doc!=null:
                     return new(doc.Id,Messages:Materials.Messages(doc.History.TakeLast(200).ToArray(),folder),Live:ChatText.Clean(doc.Live),Usage:doc.Usage,
                         Inputs:observer||!Permitted(doc)?null:InputList.From(doc));

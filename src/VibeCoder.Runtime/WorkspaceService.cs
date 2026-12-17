@@ -166,7 +166,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
                         .Select(p=>Protocol.Match(p.Id,jobs.TryGetValue(p.Id,out var running)?running.Entries:p.History,request.Text))
                         .OfType<ConversationHit>().Take(150).ToArray()),
                     "watch"=>events.After(request.Version),
-                    "chat" or "material"=>History(request,observer),
+                    "chat" or "material" or "map" or "map-edit"=>History(request,observer),
                     "input"=>Input(request),
                     "send"=>Send(request),
                     "stop"=>Stop(request.Id),
@@ -255,6 +255,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         var id=request.Id;
         if(!documents.TryGetValue(id,out var doc)||doc.Kind!=Kind.Chat)return new(Error:"Диалог не найден.");
         var history=jobs.TryGetValue(id,out var job)?job.Entries:Entries(doc);
+        if(request.Action is "map" or "map-edit")return AnswerMaps.Handle(store,doc,history,request,observer);
         return request.Action=="material"?Materials.Read(history,folder,request.Text):
             new(id,Messages:Materials.Messages(history,folder),Live:ChatText.Clean(job?.Live??""),Usage:doc.Usage,
                 Inputs:observer||request.Rights is {Edit:false}&&doc.Access!=AgentAccess.ReadOnly?null:InputList.From(doc));
