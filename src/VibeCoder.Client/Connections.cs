@@ -179,7 +179,9 @@ public sealed partial class WorkspaceView
         {
             rows.Children.Clear();
             rows.Children.Add(Text(git?"Для просмотра репозитория подключите компьютер.":"Jira не настроена.",14,Muted));
-            rows.Children.Add(Click("Подключения",()=>Navigate(4)));
+            var problem=git?"Подключите компьютер для работы с Git.":"Для списка задач нужна Jira.";
+            detail.Child=Stack(Heading(git?"Git":"Jira",problem),Click("Подключения",()=>host.OpenSidebar(4)));
+            rows.Children.Add(Click("Подключения",()=>host.OpenSidebar(4)));
             return;
         }
         async Task Load()
@@ -190,6 +192,8 @@ public sealed partial class WorkspaceView
             if(result==null)
             {
                 rows.Children.Add(Text("Данные недоступны.",13,Muted));
+                if(repositoryView==null)
+                    detail.Child=Stack(Heading(git?"Git":"Jira",host.notice.Text??"Нет данных"),Click("Повторить",DrawRepositoryList));
                 if(git&&!device&&service==local)rows.Children.Add(Click("Создать или клонировать",()=>{host.ConnectionsTab();host.Show("git-setup");}));
                 return;
             }
@@ -200,9 +204,7 @@ public sealed partial class WorkspaceView
             }
             else
             {
-                foreach(var i in result.Issues??[])
-                    rows.Children.Add(Item(i.Key+"   "+i.Title,i.Status,()=>Display(i.Key,Stack(Text(i.Title,18,Ink,true),Text(i.Status,14,Accent),Paragraph(i.Body)))));
-                if(rows.Children.Count==0)rows.Children.Add(Text("Задач не найдено.",13,Muted));
+                RenderJira(rows,result.Issues??[]);
             }
         }
         _=Run(Load);
@@ -212,11 +214,19 @@ public sealed partial class WorkspaceView
         repositoryTitle=title;repositoryView=view;showDetail=true;
         RepositoryDetail();Visibility();
     }
+    void BackToOverview()
+    {
+        revision++;repositoryView=null;repositoryTitle="";showDetail=true;
+        RepositoryDetail();Visibility();
+    }
     void RepositoryDetail()
     {
         if(repositoryView?.Parent is ScrollViewer old)old.Content=null;
-        detail.Child=repositoryView==null?Heading(tab==2?"Обзор репозитория":"Мои задачи",
-            tab==2?"Выберите изменённый файл или коммит.":"Откройте задачу из списка."):
-            Rows("Auto,*",DetailHeading(repositoryTitle),Scroll(repositoryView));
+        if(repositoryView==null)
+        {
+            detail.Child=overview??Text("Загрузка…",13,Muted);return;
+        }
+        var heading=Columns("Auto,*",ToolButton(Glyph(10),"Назад к списку",BackToOverview),Single(repositoryTitle,17,Ink,true));
+        detail.Child=Rows("Auto,*",heading,Scroll(repositoryView));
     }
 }

@@ -118,7 +118,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
             {
                 if(prefs.Jira=="")return new(Error:"Jira не настроена для этого проекта.");
                 var issues=await Jira.Search(prefs,cancel);
-                return new(Issues:issues.Select(d=>new Issue(d.Ticket,d.Title,d.Status,d.Body)).ToArray());
+                return new(Issues:issues.Select(d=>new Issue(d.Ticket,d.Title,d.Status,d.Body,JiraMetadata.Of(d))).ToArray());
             }
             lock(gate)
             {

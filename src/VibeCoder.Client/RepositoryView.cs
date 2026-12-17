@@ -54,6 +54,7 @@ public sealed partial class WorkspaceView
         }
     }
 
+    Control? overview;
     void RenderGit(StackPanel rows,Reply result)
     {
         var repo=result.Repo;
@@ -120,6 +121,7 @@ public sealed partial class WorkspaceView
             });
             rows.Children.Add(refs);
         }
+        rows.Children.Insert(1,ToolButton(Row(Glyph(2,Accent),Text("Все коммиты",13,Accent,true)),"Открыть граф",BackToOverview));
         var commits=result.Revisions??[];
         var filter=Field("Поиск по истории",gitQuery);
         filter.Margin=new Thickness(0,8,0,3);
@@ -132,6 +134,13 @@ public sealed partial class WorkspaceView
             {
                 var labels=rev.Labels!=""?rev.Labels+"  ·  ":"";
                 var item=Item(rev.Subject,rev.Hash+"  ·  "+labels+rev.Author,()=>_=Run(()=>CommitDetail(rev,repo)));
+                item.Padding=new Thickness(7,6);
+                if(!narrow)
+                {
+                    var subject=Stack(Single(rev.Subject,13,Ink,true),Single(labels+rev.Hash,12,rev.Labels==""?Muted:Accent));
+                    subject.Spacing=3;
+                    item.Content=Columns("*,128,110",subject,Single(rev.Author,12.5,Muted),Single(rev.At.ToLocalTime().ToString("dd.MM.yy  HH:mm"),12,Muted));
+                }
                 var graph=new LaneGraph(rev);
                 Control entry=item;
                 if(rev.Remote!="")
@@ -159,7 +168,10 @@ public sealed partial class WorkspaceView
             if(load==listVersion&&current==search&&tab==2&&match?.Revisions is {} found)Draw(found);
         }
         filter.TextChanged+=(_,_)=>{if(load==listVersion)_=Run(Search);};
-        _=Run(Search);rows.Children.Add(filter);rows.Children.Add(history);
+        _=Run(Search);
+        var heading=Columns("*,Auto",Single("Граф коммитов",18,Ink,true),ToolButton(Row(Glyph(2,Accent),Single(result.Branch,13,Accent,true)),"Ветки и изменения",()=>host.OpenSidebar(2)));
+        overview=Rows("Auto,Auto,*",heading,filter,Scroll(history));
+        if(repositoryView==null)RepositoryDetail();
     }
     async Task CommitDetail(Revision rev,RepoInfo? repo)
     {

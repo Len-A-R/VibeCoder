@@ -196,7 +196,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
             if(resumeAlerts){subscription!.Dispose();subscription=null;}else StopAlerts();
             if(!savedDrafts.TryGetValue(next,out var text))savedDrafts[next]=text=[];
             if(!savedEdits.TryGetValue(next,out var notes))savedEdits[next]=notes=[];
-            drafts=text;edits=notes;repositoryView=null;gitQuery="";
+            drafts=text;edits=notes;repositoryView=overview=null;gitQuery="";
         }
         if(next is WorkspaceService here)
         {
@@ -242,7 +242,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
                 Notice("Связь восстановлена");
                 UpdateConnectionLabel();
             }
-            if(tab==2&&gitVersion!=""&&DateTime.UtcNow>=nextGitRefresh&&!offline&&list.IsVisible)
+            if(tab==2&&gitVersion!=""&&DateTime.UtcNow>=nextGitRefresh&&!offline&&surface.IsEffectivelyVisible)
             {
                 nextGitRefresh=DateTime.UtcNow.AddSeconds(4);
                 int load=listVersion;
@@ -288,7 +288,16 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     internal async Task PreviewSection(string name)
     {
         if(name.EndsWith("-dark")){ApplyPalette(true);name=name[..^5];}
-        if(name=="drawer"){section=0;drawerOpen=true;DrawList();DrawShell();}
+        if(name=="jira")
+        {
+            Navigate(3);
+            var side=Stack();list.Child=Scroll(side);
+            RenderJira(side,[
+                new("DEMO-17","Проверить фильтры задач","В работе","Карточка задачи",new("DEMO","Задача","Высокий","Анна","indeterminate","",["0.9.4"],["0.9.5"])),
+                new("DEMO-22","Настроить уведомления","Открыто","События",new("DEMO","Задача","Средний","Игорь","new","",[],["0.9.5"]))
+            ]);
+        }
+        else if(name=="drawer"){section=0;drawerOpen=true;DrawList();DrawShell();}
         else if(name=="device-projects")await CheckProjectSharing();
         else if(name=="devices"){Navigate(4);Show("share");}
         else if(name is "tab-menu" or "tab-note")
@@ -339,7 +348,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     void Navigate(int index)
     {
         if(index==4&&host!=this){host.ConnectionsTab();return;}
-        tab=index;filter=selected="";showDetail=false;revision++;repositoryView=null;
+        tab=index;filter=selected="";showDetail=false;revision++;repositoryView=overview=null;
         if(host==this)section=index==HomePage?0:index;
         Compose();
     }

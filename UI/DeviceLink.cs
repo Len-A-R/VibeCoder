@@ -102,7 +102,7 @@ public partial class MainWindow
                 case "jira":
                     // Share only the Jira cache for this project. Network sync remains a local user action.
                     return new(Issues:pages.Where(p=>p.Kind==Kind.Issue&&p.Site==window.Pref.Jira)
-                        .Select(p=>new Runtime.Issue(p.Ticket,p.Title,p.Status,p.Body)).ToArray());
+                        .Select(p=>new Runtime.Issue(p.Ticket,p.Title,p.Status,p.Body,JiraMetadata.Of(p))).ToArray());
                 case "note":
                     if(string.IsNullOrWhiteSpace(request.Title)||request.Title.Length>256||request.Text.Length>500_000)
                         return new(Error:"Проверьте название и размер заметки.");
