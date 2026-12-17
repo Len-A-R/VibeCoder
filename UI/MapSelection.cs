@@ -5,6 +5,8 @@ using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Media;
+using FontWeights=Avalonia.Media.FontWeight;
 using Avalonia.Input;
 #endif
 
@@ -112,48 +114,74 @@ internal sealed partial class AnswerMapPane
         panel.Children.Add(actions);
     }
 
+    readonly Canvas inlineLayer=new(){ClipToBounds=true};
+    Action? positionField;
+
     void EndInline()
     {
         if(inlineName==null)return;
-        var old=inlineName;inlineName=null;Children.Remove(old);
+        var old=inlineName;inlineName=null;positionField=null;
+        inlineLayer.Children.Remove(old);
+        Scene.EditingNode=-1;Scene.EditingLink=null;
+        CanvasView.InvalidateVisual();
+        if(old.IsFocused)CanvasView.Focus();
+    }
+
+    async Task CreateNow(int id,bool sibling)
+    {
+        if(Blocked||!Scene.Writable||Scene.SelectionCount>1)return;
+        if(Scene.Linking)Scene.ToggleLink();
+        if(Scene.SelectionMode)Scene.ClearSelection();
+        await Scene.Edit(new(sibling?"sibling":"child",id));
         CanvasView.Focus();
     }
 
     internal void Inline(int id,bool create,bool sibling=false)
     {
+        if(create){_=CreateNow(id,sibling);return;}
         if(Blocked||!Scene.Writable||Scene.Linking||Scene.SelectionCount>1)return;
         var node=Scene.Map.Nodes[id];
-        int parent=sibling&&node.Parent>=0?node.Parent:id;
-        var pos=Scene.Position(id);
-        var field=inlineName=Input(create?"Новый узел":"Название на карте",create?"":node.Title,160);
+        var field=inlineName=Input("Название на карте",node.Title,160);
+        field.Margin=new Thickness(0);field.MinWidth=field.MinHeight=0;field.TextWrapping=TextWrapping.Wrap;
+        field.VerticalContentAlignment=VerticalAlignment.Center;
+        field.BorderThickness=new Thickness(0);
+        field.Background=Brushes.Transparent;field.Foreground=color("Ink");
 #if WINDOWS
-        double w=CanvasView.ActualWidth,h=CanvasView.ActualHeight;
+        field.Style=null;field.FocusVisualStyle=null;
+        field.FontFamily=new FontFamily("Segoe UI");
+        field.CaretBrush=color("Ink");
 #else
-        double w=CanvasView.Bounds.Width,h=CanvasView.Bounds.Height;
+        field.FontFamily=new FontFamily(OperatingSystem.IsWindows()?"Segoe UI":"sans-serif");
+        foreach(var key in new[]{"TextControlBackgroundFocused","TextControlBackgroundPointerOver","TextControlBorderBrushFocused"})
+            field.Resources[key]=Brushes.Transparent;
 #endif
-        field.Width=Math.Clamp(w-12,80,252);field.FontSize=14;
-        field.HorizontalAlignment=HorizontalAlignment.Left;field.VerticalAlignment=VerticalAlignment.Top;
-        double x=pos.X-field.Width/2,y=pos.Y-17+(create?48:0);
-        field.Margin=new Thickness(Math.Clamp(x,3,Math.Max(3,w-field.Width-4)),Math.Clamp(y,4,Math.Max(4,h-40)),0,0);
+        field.FontWeight=FontWeights.Bold;
+        Scene.EditingNode=id;
         int revision=Scene.State.Revision;
+        positionField=()=>{
+            if(Scene.State.Revision!=revision||Scene.Selected!=id){EndInline();return;}
+            var pos=Scene.Position(id);double scale=Scene.Scale;
+            field.Width=AnswerMap.Width*scale;field.Height=AnswerMap.Height*scale;
+            field.FontSize=AnswerMapScene.NodeFont(node)*scale;
+            field.Padding=new Thickness(AnswerMapScene.TextInset(Scene.State.Styles.GetValueOrDefault(id))*scale,
+                0,(node.Children.Count>0?32:11)*scale,0);
+            Canvas.SetLeft(field,pos.X-field.Width/2);
+            Canvas.SetTop(field,pos.Y-field.Height/2);
+        };
         void Save()
         {
             if(inlineName!=field)return;
             string title=field.Text?.Trim()??"";
             EndInline();
-            if(Scene.State.Revision!=revision||title==""||!create&&title==node.Title)return;
-            if(create)_=Scene.Edit(new("create",parent,Style:new(title)));
-            else
-            {
-                var old=Scene.State.Styles.GetValueOrDefault(id)??new();
-                _=Scene.Edit(new("style",id,Style:old with{Title=title}));
-            }
+            if(Scene.State.Revision!=revision||title==""||title==node.Title)return;
+            var old=Scene.State.Styles.GetValueOrDefault(id)??new();
+            _=Scene.Edit(new("style",id,Style:old with{Title=title}));
         }
         field.KeyDown+=(_,e)=>{
             if(e.Key==Key.Escape){e.Handled=true;EndInline();}
             if(e.Key==Key.Enter){e.Handled=true;Save();}
         };
         field.LostFocus+=(_,_)=>Save();
-        SetRow(field,1);Children.Add(field);field.Focus();field.SelectAll();
+        inlineLayer.Children.Add(field);positionField();CanvasView.InvalidateVisual();field.Focus();field.SelectAll();
     }
 }

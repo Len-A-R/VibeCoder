@@ -29,6 +29,12 @@ static class BoardChecks
             try{empty.Apply(back,bad);}catch(IOException){refused=true;}
             check(refused,"reject invalid editor operation");
         }
+        var insert=new AnswerMap("# Начало\n- Новый узел 1\n- Конец",DateTime.UnixEpoch,"Codex");
+        var added=insert.Apply(insert.Initial(),new("sibling",1));
+        check(insert.Edited(added).Nodes[0].Children.SequenceEqual([1,3,2])&&added.Styles[3].Title=="Новый узел 2","unique generated name in middle of source siblings");
+        var routed=insert.Apply(added,new("link",1,3,"направление",Route:new(2,4,new(10,20),new(-10,30))));
+        routed=insert.Apply(routed,new("relabel",1,3,"причина"));
+        check(routed.Links.Single() is {Label:"причина",Route.First.X:10},"preserve control points on link rename");
         var team=new AnswerMap("# Задача\n\n- Риск\n  - Потери\n- Проверка",DateTime.UnixEpoch,"Claude");
         var grouped=team.Apply(team.Initial(),new("group",Selection:[1,3],Label:"Условия"));
         grouped=team.Apply(grouped,new("move-set",Selection:[1,3],X:21,Y:17));

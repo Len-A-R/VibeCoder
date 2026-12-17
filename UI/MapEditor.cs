@@ -51,8 +51,8 @@ internal sealed partial class AnswerMapPane
                 case Key.F when ctrl:Find();break;
                 case Key.Z when ctrl:History(shift);break;
                 case Key.Y when ctrl:History(true);break;
-                case Key.Insert when Scene.Writable:NodeEditor(true);break;
-                case Key.F2 when Scene.Writable:NodeEditor(false);break;
+                case Key.Insert when Scene.Writable:Inline(Scene.Selected,true);break;
+                case Key.F2 when Scene.Writable:Inline(Scene.Selected,false);break;
                 case Key.B when ctrl&&shift&&Scene.Writable:GroupSheet();break;
                 case Key.Delete or Key.Back when Scene.Writable:RemoveSelection();break;
                 case Key.Tab when !ctrl&&Scene.Writable&&e.Source==CanvasView:Inline(Scene.Selected,true);break;
@@ -231,7 +231,7 @@ internal sealed partial class AnswerMapPane
             string text=title.Text?.Trim()??"";
             if(text==""&&(create||Scene.Map.Custom(node.Id))){feedback.Text="Введите название узла.";return;}
             if(!create&&!Scene.Map.Custom(node.Id)&&text==Scene.Map.Original.Nodes[node.Id].Title)text="";
-            var next=new MapStyle(text,comment.Text?.Trim()??"",tone,icon,region.Text?.Trim()??"");
+            var next=style with{Title=text,Comment=comment.Text?.Trim()??"",Color=tone,Icon=icon,Region=region.Text?.Trim()??""};
             _=CommitEdit(new(create?"create":"style",node.Id,Style:next),feedback);
         }
         var buttons=new WrapPanel();

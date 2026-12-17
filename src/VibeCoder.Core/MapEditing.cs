@@ -15,6 +15,14 @@ public sealed partial class MapState
             ids[id]=newBase+Parents.Count;
             Parents.Add(ids.GetValueOrDefault(parent,0));
         }
+        Serial=Math.Max(Serial,source.Serial);
+        foreach(var (id,after) in source.After)
+            if(ids.TryGetValue(id,out var mapped)&&ids.TryGetValue(after,out var previous))After[mapped]=previous;
+        foreach(var summary in source.Summaries)
+        {
+            var members=summary.Members.Where(ids.ContainsKey).Select(id=>ids[id]).ToArray();
+            if(members.Length>1)Summaries.Add(summary with{Members=members});
+        }
         foreach(int id in source.Excluded)if(ids.TryGetValue(id,out int excluded))Excluded.Add(excluded);
         foreach(var (id,style) in source.Styles)if(ids.TryGetValue(id,out int target))Styles[target]=style;
         foreach(var (id,point) in source.Offsets)if(ids.TryGetValue(id,out int target))Offsets[target]=point;
@@ -55,7 +63,11 @@ public sealed partial class AnswerMap
             int id=Nodes.Count;
             var title=state.Styles[id].Title;
             Nodes.Add(new(id,parent,p.Depth+1,parent==0?p.Children.Count:p.Group,0,0,title,title){SourceIndex=-1,Omitted=p.Omitted});
-            if(!p.Omitted)p.Children.Add(id);
+            if(!p.Omitted)
+            {
+                int at=state.After.TryGetValue(id,out var sibling)?p.Children.IndexOf(sibling):-1;
+                if(at<0)p.Children.Add(id);else p.Children.Insert(at+1,id);
+            }
         }
     }
 
@@ -103,6 +115,7 @@ public sealed partial class AnswerMap
         }
         if(state.Parents==null||state.Styles==null||state.Offsets==null||state.Links==null||state.Folded==null||state.Excluded==null)
             throw new IOException("Неполные данные карты.");
+        ValidateExtras(state);
         Require(state.Excluded.All(id=>id>0&&id<Nodes.Count));
         int count=Nodes.Count+state.Parents.Count;
         Require(count<=Limit&&state.Links.Count<=Limit&&(state.Arrangement is "auto" or "tree" or "vertical" or "outline"||MapStructures.Special(state.Arrangement)));
@@ -123,13 +136,13 @@ public sealed partial class AnswerMap
                 style.Region is not {Length:<=48}||style.Region.Any(char.IsControl)||style.Comment is not {Length:<=4000}||
                 style.Color is <0 or >6||style.Icon is <0 or >5)
                 throw new IOException("Проверьте заголовок, комментарий и оформление узла.");
-            size+=style.Title.Length+style.Region.Length+style.Comment.Length;
+            size+=style.Title.Length+style.Region.Length+style.Comment.Length+DetailSize(style.Details);
         }
         if(size>250000)throw new IOException("Слишком большой объём заметок в карте.");
         Require(state.Folded.All(Valid)&&state.Offsets.All(e=>Valid(e.Key)&&Math.Abs(e.Value.X)<=500000&&Math.Abs(e.Value.Y)<=500000));
         var pairs=new HashSet<(int,int)>();
         foreach(var link in state.Links)
-            Require(link!=null&&Valid(link.From)&&Valid(link.To)&&link.From!=link.To&&link.Label is {Length:<=100}&&
+            Require(link!=null&&ValidRoute(link.Route)&&Valid(link.From)&&Valid(link.To)&&link.From!=link.To&&link.Label is {Length:<=100}&&
                 !link.Label.Any(char.IsControl)&&pairs.Add((Math.Min(link.From,link.To),Math.Max(link.From,link.To))));
     }
 }

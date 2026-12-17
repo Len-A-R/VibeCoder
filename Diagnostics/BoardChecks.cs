@@ -57,6 +57,14 @@ internal static partial class SelfTest
         scene.Select(fix);await Layout();await Capture(w,"project-map");
         TextBox Input(string caption)=>Descendants<TextBox>(board).First(t=>AutomationProperties.GetName(t)==caption);
         await Click("Добавить дочерний узел");
+        Check(scene.Current.Title=="Новый узел 1"&&scene.Current.Parent==fix&&!Descendants<TextBox>(board).Any(),
+            "plus creates a named child immediately");
+        int fresh=scene.Selected;
+        board.Pane.Inline(fresh,true,true);await Layout();
+        Check(scene.Current.Title=="Новый узел 2"&&scene.Current.Parent==fix&&scene.Map.Nodes[fix].Children.Last()==scene.Selected,
+            "sibling appears immediately after the selected topic");
+        await scene.Undo();await Layout();
+        await Click("Свойства и комментарий");
         Input("Название узла").Text="Проверить повторную загрузку";
         Input("Комментарий").Text="Повторить запрос после сбоя сети.";
         Input("Область").Text="Контроль качества";
@@ -148,6 +156,16 @@ internal static partial class SelfTest
         Check(scene.SelectionCount==2,"touch selection can pick individual nodes");
         scene.ClearSelection();scene.QuickTitle(manual);await Layout();
         var inline=Input("Название на карте");
+        foreach(double scale in new[]{.78,1.15})
+        {
+            scene.Zoom(scale/scene.Scale);await Layout();
+            var center=scene.Position(manual);
+            Check(Math.Abs(inline.Width-AnswerMap.Width*scene.Scale)<.01&&Math.Abs(inline.Height-AnswerMap.Height*scene.Scale)<.01&&
+                Math.Abs(Canvas.GetLeft(inline)+inline.Width/2-center.X)<.01&&Math.Abs(Canvas.GetTop(inline)+inline.Height/2-center.Y)<.01&&
+                Math.Abs(inline.FontSize-13*scene.Scale)<.01&&inline.FontWeight==FontWeights.Bold,
+                "inline editor preserves bounds and type at scale "+scale);
+        }
+        scene.Select(manual,true);await Layout();await Capture(w,"map-rename");
         inline.Text="Проверить выгрузку";inline.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));await Layout();
         Check(scene.Current.Title=="Проверить выгрузку","edit title directly on map");
         await scene.Undo();await Layout();await scene.Undo();await Layout();await scene.Undo();await Layout();

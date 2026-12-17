@@ -16,11 +16,17 @@ public sealed record MapNode(int Id,int Parent,int Depth,int Group,int Start,int
     public bool Omitted {get;init;}
 }
 
-public sealed record MapLink(int From,int To,string Label,bool Ai=false);
+// Ports are automatic (0), top, right, bottom or left. Handles are relative to their port.
+public sealed record MapRoute(int Start=0,int End=0,MapPoint? First=null,MapPoint? Second=null);
+public sealed record MapLink(int From,int To,string Label,bool Ai=false,MapRoute? Route=null);
 public readonly record struct MapPoint(double X,double Y);
-public sealed record MapStyle(string Title="",string Comment="",int Color=0,int Icon=0,string Region="");
+public sealed record MapStyle(string Title="",string Comment="",int Color=0,int Icon=0,string Region="",MapDetails? Details=null);
+public sealed record MapAsset(string Id,string Name,string Kind);
+public sealed record MapDetails(string Tag="",string Zone="",int Minutes=0,int Progress=-1,string Checklist="",string Url="",
+    string Sticker="",string Illustration="",string Formula="",MapAsset[]? Media=null);
+public sealed record MapSummary(int[] Members,string Title);
 public sealed record MapEdit(string Action,int Node=0,int Target=0,string Label="",double X=0,double Y=0,
-    MapStyle? Style=null,MapState? Snapshot=null,int? Expected=null,int[]? Selection=null);
+    MapStyle? Style=null,MapState? Snapshot=null,int? Expected=null,int[]? Selection=null,MapRoute? Route=null);
 
 public sealed partial class MapState
 {
@@ -31,10 +37,13 @@ public sealed partial class MapState
     public List<MapLink> Links {get;set;}=[];
     public bool HideLinks {get;set;}
     public List<int> Parents {get;set;}=[];
+    public int Serial {get;set;}
+    public Dictionary<int,int> After {get;set;}=[];
+    public List<MapSummary> Summaries {get;set;}=[];
     public Dictionary<int,MapStyle> Styles {get;set;}=[];
     public string Arrangement {get;set;}="auto";
     public MapState Copy()=>new(){Revision=Revision,Folded=[..Folded],Excluded=[..Excluded],Offsets=new(Offsets),Links=[..Links],HideLinks=HideLinks,
-        Parents=[..Parents],Styles=new(Styles),Arrangement=Arrangement};
+        Parents=[..Parents],Styles=new(Styles),Arrangement=Arrangement,Serial=Serial,After=new(After),Summaries=[..Summaries]};
 }
 
 public sealed record MapSource(string Text,DateTime At,int Index=0)
@@ -215,6 +224,22 @@ public sealed partial class AnswerMap
             case "group" or "move-set" or "delete-set" or "color-set" or "icon-set":
                 copy=original.EditSelection(nodes,copy,edit);break;
             case "include":copy.Excluded.Clear();break;
+            case "child" or "sibling":
+                if(nodes.Count>=Limit)throw new IOException("Достигнут предел числа узлов.");
+                var used=nodes.Select(n=>n.Title.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                string name;
+                do
+                {
+                    if(copy.Serial>=int.MaxValue-1)copy.Serial=0;
+                    name="Новый узел "+(++copy.Serial);
+                }while(used.Contains(name));
+                int parent=edit.Action=="sibling"&&id>0?nodes[id].Parent:id;
+                if(id!=parent)copy.After[nodes.Count]=id;
+                copy.Parents.Add(parent);copy.Styles[nodes.Count]=new(name);
+                for(int p=parent;p>=0;p=nodes[p].Parent)copy.Folded.Remove(p);
+                break;
+            case "summary" or "zone" or "metadata":
+                ApplyDetails(copy,nodes,edit);break;
             case "create" when edit.Style!=null:
                 if(nodes.Count>=Limit)throw new IOException("Достигнут предел числа узлов.");
                 copy.Parents.Add(id);copy.Styles[nodes.Count]=edit.Style;
@@ -243,7 +268,13 @@ public sealed partial class AnswerMap
                 if(copy.Links.Any(x=>x.From==id&&x.To==edit.Target||x.From==edit.Target&&x.To==id))
                     throw new IOException("Эти узлы уже связаны.");
                 if(copy.Links.Count>=Limit)throw new IOException("Достигнут предел числа связей.");
-                copy.Links.Add(new(id,edit.Target,edit.Label.Trim(),edit.Action=="accept"));copy.HideLinks=false;break;
+                copy.Links.Add(new(id,edit.Target,edit.Label.Trim(),edit.Action=="accept",edit.Route));copy.HideLinks=false;break;
+            case "route" or "relabel":
+                int index=copy.Links.FindIndex(x=>x.From==id&&x.To==edit.Target);
+                if(index<0)throw new IOException("Связь уже удалена.");
+                var link=copy.Links[index];
+                copy.Links[index]=edit.Action=="route"?link with{Route=edit.Route}:link with{Label=edit.Label?.Trim()??""};
+                break;
             case "unlink":
                 if(copy.Links.RemoveAll(x=>x.From==id&&x.To==edit.Target)==0)throw new IOException("Связь уже удалена.");
                 break;

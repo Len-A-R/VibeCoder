@@ -53,7 +53,9 @@ internal sealed partial class AnswerMapPane:Grid
         CanvasView=new(scene,dark);
         InstallEditor();
         AutomationProperties.SetName(CanvasView,"Карта ответа. Ctrl-клик, Shift и стрелки выделяют узлы. Tab добавляет потомка, Enter — соседа, Ctrl+Enter открывает источник.");
-        var surface=new Border{BorderBrush=color("Edge"),BorderThickness=new Thickness(0,1,0,1),Child=CanvasView,ClipToBounds=true};
+        var stage=new Grid();stage.Children.Add(CanvasView);stage.Children.Add(inlineLayer);
+        scene.Redraw+=()=>positionField?.Invoke();
+        var surface=new Border{BorderBrush=color("Edge"),BorderThickness=new Thickness(0,1,0,1),Child=stage,ClipToBounds=true};
         SetRow(surface,1);Children.Add(surface);
         footer.Margin=new Thickness(10,6,10,7);
         var details=new ScrollViewer{Content=footer,MaxHeight=205,

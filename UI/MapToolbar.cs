@@ -89,7 +89,7 @@ internal sealed partial class AnswerMapPane
                 "Отметить выполненным или снять отметку",()=>{
                     if(!Blocked)_=Scene.Edit(new("icon-set",Target:AllDone()?0:1,Selection:Scene.Selection));
                 }));
-            primary.Children.Add(addTool=IconButton("M2 12H22M12 2V22","Добавить дочерний узел",()=>NodeEditor(true),false,17));
+            primary.Children.Add(addTool=IconButton("M2 12H22M12 2V22","Добавить дочерний узел",()=>Inline(Scene.Selected,true),false,17));
             var more=moreTool=IconButton("M2 7L11 16L20 7","Ещё действия",MoreActions,false,10);
             more.Width=more.MinWidth=20;primary.Children.Add(more);
             palette=primary;

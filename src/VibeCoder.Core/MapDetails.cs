@@ -1,0 +1,61 @@
+namespace VibeCoder;
+
+public sealed partial class AnswerMap
+{
+    static bool ValidRoute(MapRoute? route)
+    {
+        static bool Offset(MapPoint? point)=>point is not {} p||Math.Abs(p.X)<=500000&&Math.Abs(p.Y)<=500000;
+        return route==null||route.Start is >=0 and <=4&&route.End is >=0 and <=4&&Offset(route.First)&&Offset(route.Second);
+    }
+
+    static void ApplyDetails(MapState state,List<MapNode> nodes,MapEdit edit)
+    {
+        var ids=(edit.Selection??[edit.Node]).Distinct().Order().ToArray();
+        if(ids.Length is 0 or >Limit||ids.Any(id=>(uint)id>=nodes.Count||nodes[id].Omitted))throw new IOException("Повторите выделение.");
+        string text=edit.Label?.Trim()??"";
+        if(edit.Action=="summary")
+        {
+            if(ids.Length<2)throw new IOException("Выберите хотя бы два узла.");
+            state.Summaries.RemoveAll(s=>s.Members.Order().SequenceEqual(ids));
+            if(text!="")state.Summaries.Add(new(ids,text));
+            return;
+        }
+        foreach(int id in ids)
+        {
+            var style=state.Styles.GetValueOrDefault(id)??new();
+            var data=style.Details??new();
+            var value=edit.Style?.Details??new();
+            data=edit.Action=="zone"?data with{Zone=text}:edit.Target switch
+            {
+                1=>data with{Tag=value.Tag},
+                2=>data with{Progress=value.Progress,Minutes=value.Minutes},
+                _=>value
+            };
+            state.Styles[id]=style with{Details=data};
+        }
+    }
+
+    static bool Line(string? s,int max)=>s!=null&&s.Length<=max&&!s.Any(char.IsControl);
+    static int DetailSize(MapDetails? details)
+    {
+        if(details==null)return 0;
+        var d=details;
+        if(!Line(d.Tag,60)||!Line(d.Zone,48)||d.Progress is <-1 or >100||d.Minutes is <0 or >5256000||
+           d.Checklist is not {Length:<=8000}||!Line(d.Url,2048)||!Line(d.Sticker,24)||!Line(d.Illustration,48)||
+           !Line(d.Formula,512)||d.Url!=""&&(!Uri.TryCreate(d.Url,UriKind.Absolute,out var uri)||uri.Scheme is not ("http" or "https")))
+            throw new IOException("Проверьте параметры темы и адрес ссылки.");
+        if(d.Media!=null&&(d.Media.Length>12||d.Media.Any(a=>a==null||!Guid.TryParseExact(a.Id,"N",out _)||
+            !Line(a.Name,160)||a.Name.IndexOfAny(['/','\\',':'])>=0||a.Name is "" or "." or ".."||a.Kind is not ("file" or "image" or "audio"))))
+            throw new IOException("Некорректное вложение или превышен лимит 12 файлов на узел.");
+        return d.Tag.Length+d.Zone.Length+d.Checklist.Length+d.Formula.Length+d.Url.Length+(d.Media?.Length??0)*200;
+    }
+
+    void ValidateExtras(MapState state)
+    {
+        int count=Nodes.Count+state.Parents.Count;
+        if(state.After==null||state.Summaries==null||state.Serial<0||state.After.Any(x=>x.Key<Nodes.Count||x.Key>=count||x.Value<0||x.Value>=x.Key)||
+            state.Summaries.Count>256||state.Summaries.Any(s=>s==null||s.Members is not {Length:>=2 and <=Limit}||
+                s.Members.Any(id=>(uint)id>=count)||!Line(s.Title,120))||state.Summaries.Sum(s=>s.Members.Length)>10000)
+            throw new IOException("Некорректные данные сводки или порядка узлов.");
+    }
+}

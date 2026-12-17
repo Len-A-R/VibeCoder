@@ -26,6 +26,10 @@ internal sealed partial class AnswerMapScene
     }
     internal MapState State {get;private set;}
     internal int Selected {get;private set;}
+    internal int EditingNode=-1;
+    internal MapLink? EditingLink;
+    internal static float NodeFont(MapNode node)=>node.Depth==0?14:13;
+    internal static float TextInset(MapStyle? style)=>style?.Icon is >0?35:16;
     internal MapNode Current=>Map.Nodes[Selected];
     internal bool Linking {get;private set;}
     internal bool Saving {get;private set;}
@@ -183,12 +187,12 @@ internal sealed partial class AnswerMapScene
                 var stack=direction<0?redo:undo;
                 stack.Add(before);if(stack.Count>40)stack.RemoveAt(0);
             }
-            if(direction!=0||edit.Action is "delete" or "delete-set" or "create" or "fold" or "include")ResetSelection();
+            if(direction!=0||edit.Action is "delete" or "delete-set" or "create" or "child" or "sibling" or "fold" or "include")ResetSelection();
             if(edit.Action=="delete-set"){Selected=0;SelectionMode=fresh=false;}
             if(edit.Action=="delete")Selected=Map.Nodes[edit.Node].Parent;
-            if(edit.Action is "delete" or "delete-set" or "fold" or "restore" or "create")searchTarget=null;
+            if(edit.Action is "delete" or "delete-set" or "fold" or "restore" or "create" or "child" or "sibling")searchTarget=null;
             State=next;Map=Map.Original.Edited(next);
-            if(edit.Action=="create")Selected=Map.Nodes.Count-1;
+            if(edit.Action is "create" or "child" or "sibling")Selected=Map.Nodes.Count-1;
             if(edit.Action=="link")Selected=edit.Node;
         }
         catch(Exception ex){Error=ex.Message.Short(140);}
@@ -199,7 +203,16 @@ internal sealed partial class AnswerMapScene
             while(!centers.ContainsKey(Selected)&&Selected!=0)Selected=Map.Nodes[Selected].Parent;
             others.RemoveWhere(i=>!centers.ContainsKey(i)||i==Selected);
             if(edit.Action is "layout" or "arrange")Frame();
-            else if(edit.Action=="create"&&Error=="")Select(Selected,true);
+            else if(edit.Action is "create" or "child" or "sibling"&&Error=="")
+            {
+                if(fit)Frame(fitAll);
+                else
+                {
+                    var p=Position(Selected);
+                    if(p.X<W*Scale/2||p.Y<H*Scale/2||p.X>width-W*Scale/2||p.Y>height-H*Scale/2)Select(Selected,true);
+                    else Notify();
+                }
+            }
             else if(fit)Frame(fitAll);
             else Notify();
         }
@@ -480,7 +493,7 @@ internal sealed partial class AnswerMapScene
             paint.Color=tone;paint.StrokeWidth=3;
             canvas.DrawLine(box.Left+7,y-9,box.Left+7,y+9,paint);
             bool parent=n.Children.Count!=0&&!exporting;
-            float indent=16;
+            float indent=TextInset(style);
             if(style?.Icon is >0){DrawIcon(canvas,style.Icon,box.Left+22,y,tone);indent=35;}
             if(style?.Comment.Length>0)DrawComment(canvas,box.Right-12,box.Top+9,tone);
             if(parent)
@@ -490,7 +503,8 @@ internal sealed partial class AnswerMapScene
                 canvas.DrawCircle(cx,y,9,paint);canvas.DrawLine(cx-4,y,cx+4,y,paint);
                 if(State.Folded.Contains(id))canvas.DrawLine(cx,y-4,cx,y+4,paint);
             }
-            paint.Typeface=n.Depth<2||selected?bold.Value:regular.Value;paint.TextSize=n.Depth==0?14:13;
+            if(EditingNode==id)return;
+            paint.Typeface=n.Depth<2||selected?bold.Value:regular.Value;paint.TextSize=NodeFont(n);
             paint.Style=SKPaintStyle.Fill;paint.Color=ink;
             float available=W-(parent?32:11)-indent;
             string value=n.Title;
