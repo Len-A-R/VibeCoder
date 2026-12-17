@@ -83,7 +83,7 @@ internal sealed partial class AnswerMapPane
         actions.Children.Add(Tool("Отмена","Закрыть выбор ответов",Close));
         SetRow(actions,2);sheet.Children.Add(actions);
         bar.IsEnabled=false;CanvasView.IsEnabled=false;
-        SetRow(sheet,1);SetRowSpan(sheet,2);Children.Add(sheet);
+        SetRow(sheet,1);Children.Add(sheet);
     }
 
     void Done()
@@ -99,14 +99,14 @@ internal sealed partial class AnswerMapPane
     {
         if(Scene.Linking)Scene.ToggleLink();
         reviewing=true;
-        footer.Children.Clear();
-        footer.Children.Add(Label("Поиск связей   ·   "+engine.Caption,"Ink",true));
-        footer.Children.Add(Label($"Агент получит фрагменты {Scene.Map.Nodes.Count-1} узлов и номера существующих связей. "+
+        contextItems.Children.Clear();
+        contextItems.Children.Add(Label("Поиск связей   ·   "+engine.Caption,"Ink",true));
+        contextItems.Children.Add(Label($"Агент получит фрагменты {Scene.Map.Nodes.Count-1} узлов и номера существующих связей. "+
             "Отдельный запрос расходует токены. Вы сами выбираете, какие связи сохранить."));
         var actions=new WrapPanel();
         actions.Children.Add(Tool("Начать анализ","Начать анализ",()=>_=RunAnalysis(engine),true));
         actions.Children.Add(Tool("Отмена","Отменить анализ",Done));
-        footer.Children.Add(actions);
+        contextItems.Children.Add(actions);
     }
 
     bool previewing;
@@ -114,10 +114,10 @@ internal sealed partial class AnswerMapPane
     {
         if(Analyze==null||activeAnalysis!=null)return;
         using var cancel=activeAnalysis=new();
-        footer.Children.Clear();
-        footer.Children.Add(Label(engine.Agent+" ищет связи…","Brand",true));
-        footer.Children.Add(new ProgressBar{IsIndeterminate=true,Height=3,Margin=new Thickness(4,5,4,7)});
-        footer.Children.Add(Tool("Остановить","Остановить анализ",Done));
+        contextItems.Children.Clear();
+        contextItems.Children.Add(Label(engine.Agent+" ищет связи…","Brand",true));
+        contextItems.Children.Add(new ProgressBar{IsIndeterminate=true,Height=3,Margin=new Thickness(4,5,4,7)});
+        contextItems.Children.Add(Tool("Остановить","Остановить анализ",Done));
         try
         {
             var results=await Analyze(engine,cancel.Token);
@@ -140,9 +140,9 @@ internal sealed partial class AnswerMapPane
 
     void Message(string text,bool error=false)
     {
-        footer.Children.Clear();
-        footer.Children.Add(Label(text,error?"Error":"Ink"));
-        footer.Children.Add(Tool("Закрыть","Закрыть результат анализа",Done));
+        contextItems.Children.Clear();
+        contextItems.Children.Add(Label(text,error?"Error":"Ink"));
+        contextItems.Children.Add(Tool("Закрыть","Закрыть результат анализа",Done));
     }
 
     internal void Review(MapSuggestion[] results,int index)
@@ -151,15 +151,15 @@ internal sealed partial class AnswerMapPane
         var item=results[index];
         reviewing=true;previewing=true;
         Scene.Preview(new(item.From,item.To,item.Label));
-        footer.Children.Clear();
+        contextItems.Children.Clear();
         string Name(int id)
         {
             var node=Scene.Map.Nodes[id];
             return (node.SourceIndex>=0&&Scene.Map.Sources.Length>1?"№"+(node.SourceIndex+1)+" · ":"")+node.Title.Short(52);
         }
-        footer.Children.Add(Label($"Предложение ИИ   {index+1} / {results.Length}   ·   "+item.Label,"Brand",true));
-        footer.Children.Add(Label(Name(item.From)+"  →  "+Name(item.To),"Ink",true));
-        footer.Children.Add(Label(item.Reason));
+        contextItems.Children.Add(Label($"Предложение ИИ   {index+1} / {results.Length}   ·   "+item.Label,"Brand",true));
+        contextItems.Children.Add(Label(Name(item.From)+"  →  "+Name(item.To),"Ink",true));
+        contextItems.Children.Add(Label(item.Reason));
         var actions=new WrapPanel();
         async Task Accept()
         {
@@ -167,12 +167,12 @@ internal sealed partial class AnswerMapPane
             accepting=true;actions.IsEnabled=false;
             await Scene.Edit(new("accept",item.From,item.To,item.Label));
             accepting=false;actions.IsEnabled=true;
-            if(Scene.Error!=""){footer.Children.Add(Label(Scene.Error,"Error"));return;}
+            if(Scene.Error!=""){contextItems.Children.Add(Label(Scene.Error,"Error"));return;}
             Review(results,index+1);
         }
         actions.Children.Add(Tool("Принять","Принять предложенную связь",()=>_=Accept(),true));
         actions.Children.Add(Tool("Пропустить","Отклонить предложенную связь",()=>Review(results,index+1)));
         actions.Children.Add(Tool("Завершить","Завершить просмотр предложений",Done));
-        footer.Children.Add(actions);
+        contextItems.Children.Add(actions);
     }
 }

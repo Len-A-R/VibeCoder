@@ -75,7 +75,7 @@ internal sealed partial class AnswerMapScene
         if(!centers.TryGetValue(link.From,out var from)||!centers.TryGetValue(link.To,out var to))return null;
         var route=link.Route??new();
         int a=route.Start,b=route.End;
-        bool side=Math.Abs(from.X-to.X)>W+4;
+        bool side=Math.Abs(from.X-to.X)>(Card(link.From).Width+Card(link.To).Width)/2+4;
         int common=2;
         if(!side&&State.Summaries.Any(s=>s.Members.Contains(link.From)||s.Members.Contains(link.To)))
             common=(from.X+to.X)/2>=centers[0].X?4:2;
@@ -98,7 +98,7 @@ internal sealed partial class AnswerMapScene
         foreach(float t in new[]{.5f,.41f,.59f,.32f,.68f,.24f,.76f,.16f,.84f})
         {
             var p=curve.At(t);
-            if(!centers.Values.Any(n=>Math.Abs(n.X-p.X)<dx&&Math.Abs(n.Y-p.Y)<H/2+16))return p;
+            if(!centers.Any(n=>Math.Abs(n.Value.X-p.X)<dx+(Card(n.Key).Width-W)/2&&Math.Abs(n.Value.Y-p.Y)<Card(n.Key).Height/2+16))return p;
         }
         return curve.At(.5f);
     }

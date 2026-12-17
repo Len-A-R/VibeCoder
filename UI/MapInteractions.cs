@@ -25,6 +25,37 @@ internal sealed partial class AnswerMapScene
     }
     internal SKRect TitleBox(int id)=>InsideBox(id,Card(id).Title);
     internal float ViewHeight=>height;
+
+    // Prefer a free patch of canvas adjacent to the selection, never a neighbouring title.
+    internal MapPoint ActionPosition(float w,float h)
+    {
+        var card=Box(Selected);
+        var a=Screen(new(card.Left,card.Top));var b=Screen(new(card.Right,card.Bottom));
+        float maxX=Math.Max(4,width-w-4),maxY=Math.Max(4,height-h-4);
+        var avoid=new List<SKRect>();
+        foreach(var summary in State.Summaries)
+        {
+            var members=summary.Members.Where(centers.ContainsKey).Select(Box).ToArray();
+            if(members.Length<2)continue;
+            bool left=members.Average(b=>b.MidX)<centers[0].X;
+            float edge=left?members.Min(b=>b.Left):members.Max(b=>b.Right);
+            float top=members.Min(b=>b.Top),bottom=members.Max(b=>b.Bottom);
+            float pad=70+Math.Min(260,summary.Title.Length*8);
+            avoid.Add(new SKRect(left?edge-pad:edge,top,left?edge:edge+pad,bottom));
+        }
+        foreach(var (x,y) in new (float,float)[]{
+            (a.X,a.Y-h-6),(a.X,b.Y+6),(b.X+6,a.Y),(a.X-w-6,a.Y),(b.X+6,b.Y-h),(a.X-w-6,b.Y-h),
+            (maxX,6),(6,6),(6,maxY),(maxX,maxY)})
+        {
+            if(x<2||y<2||x>maxX||y>maxY)continue;
+            var l=World(x-2,y-2);var r=World(x+w+2,y+h+2);
+            var area=new SKRect(l.X,l.Y,r.X,r.Y);
+            if(!centers.Keys.Any(id=>Box(id).IntersectsWith(area))&&!State.Zones.Any(z=>ZoneCaption(z).IntersectsWith(area))&&
+               !avoid.Any(r=>r.IntersectsWith(area)))
+                return new(x,y);
+        }
+        return new(maxX,4);
+    }
     internal void Pan(double x,double y)
     {
         if(!double.IsFinite(x)||!double.IsFinite(y))return;

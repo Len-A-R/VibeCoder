@@ -59,11 +59,11 @@ internal sealed partial class AnswerMapScene
         else if(mode=="table")
         {
             float pitch=(float)MapStructures.RowPitch(State);
-            int depth=centers.Keys.Max(i=>Map.Nodes[i].Depth);
+            float end=centers.Keys.Max(i=>Box(i).Right)+14;
             (float Top,float Bottom) Cell(int id)
             {
-                var point=centers[id];
-                float top=(float)point.Y-pitch/2,bottom=top+pitch;
+                var actual=Box(id);
+                float margin=(pitch-H)/2,top=actual.Top-margin,bottom=actual.Bottom+margin;
                 bool leaf=true;
                 foreach(int child in Map.Nodes[id].Children)
                 {
@@ -71,8 +71,7 @@ internal sealed partial class AnswerMapScene
                     var span=Cell(child);leaf=false;
                     top=Math.Min(top,span.Top);bottom=Math.Max(bottom,span.Bottom);
                 }
-                var box=new SKRect((float)point.X-(float)MapStructures.TableColumn/2,top,
-                    (float)point.X+(.5f+(leaf?depth-Map.Nodes[id].Depth:0))*(float)MapStructures.TableColumn,bottom);
+                var box=new SKRect(actual.Left-14,top,leaf?end:actual.Right+14,bottom);
                 paint.Style=SKPaintStyle.Fill;paint.Color=color(Map.Nodes[id]).WithAlpha((byte)(id==0?22:10));
                 canvas.DrawRect(box,paint);paint.Style=SKPaintStyle.Stroke;paint.Color=ink.WithAlpha(65);paint.StrokeWidth=1;
                 canvas.DrawRect(box,paint);
@@ -85,9 +84,9 @@ internal sealed partial class AnswerMapScene
             var groups=centers.Where(p=>p.Key!=0).GroupBy(p=>Map.Nodes[p.Key].Group);
             foreach(var group in groups)
             {
-                var pts=group.Select(p=>p.Value).ToArray();
-                var bounds=new SKRect((float)pts.Min(p=>p.X)-W/2-13,(float)pts.Min(p=>p.Y)-H/2-13,
-                    (float)pts.Max(p=>p.X)+W/2+13,(float)pts.Max(p=>p.Y)+H/2+13);
+                var pts=group.Select(p=>Box(p.Key)).ToArray();
+                var bounds=new SKRect(pts.Min(p=>p.Left)-13,pts.Min(p=>p.Top)-13,
+                    pts.Max(p=>p.Right)+13,pts.Max(p=>p.Bottom)+13);
                 var tone=color(Map.Nodes[group.First().Key]);
                 paint.Color=tone.WithAlpha(15);paint.Style=SKPaintStyle.Fill;canvas.DrawRoundRect(bounds,14,14,paint);
                 paint.Color=tone.WithAlpha(92);paint.Style=SKPaintStyle.Stroke;paint.StrokeWidth=1;

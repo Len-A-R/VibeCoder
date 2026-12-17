@@ -148,7 +148,7 @@ internal sealed partial class AnswerMapPane
             Margin=new Thickness(10),VerticalAlignment=VerticalAlignment.Center};
         overlay=new Border{Background=new SolidColorBrush(Color.FromArgb(78,20,29,44)),Child=card};
         SetRowSpan(overlay,2);SetColumnSpan(overlay,2);Children.Add(overlay);
-        top.IsEnabled=false;CanvasView.IsEnabled=false;footer.IsEnabled=false;
+        top.IsEnabled=false;CanvasView.IsEnabled=false;contextItems.IsEnabled=false;
         close.Focus();return fields;
     }
 
@@ -156,7 +156,7 @@ internal sealed partial class AnswerMapPane
     {
         if(overlay==null||editorBusy)return;
         Children.Remove(overlay);overlay=null;
-        top.IsEnabled=true;CanvasView.IsEnabled=true;footer.IsEnabled=true;
+        top.IsEnabled=true;CanvasView.IsEnabled=true;contextItems.IsEnabled=true;
         CanvasView.Focus();
     }
 

@@ -61,7 +61,7 @@ internal sealed partial class AnswerMapPane
             var player=new MediaPlayer();
             player.MediaEnded+=(_,_)=>{if(Scene.Playing==asset.Id)StopAudio();};
             player.MediaFailed+=(_,_)=>{
-                if(Scene.Playing==asset.Id){StopAudio();footer.Children.Add(Label("Не удалось воспроизвести запись.","Error"));}
+                if(Scene.Playing==asset.Id){StopAudio();contextItems.Children.Add(Label("Не удалось воспроизвести запись.","Error"));}
             };
             stopAudio=player.Close;
             player.Open(new Uri(path));player.Play();
@@ -71,7 +71,7 @@ internal sealed partial class AnswerMapPane
 #endif
             Scene.Playing=asset.Id;CanvasView.InvalidateVisual();
         }
-        catch(Exception ex){StopAudio();footer.Children.Add(Label(ex.Message.Short(140),"Error"));}
+        catch(Exception ex){StopAudio();contextItems.Children.Add(Label(ex.Message.Short(140),"Error"));}
     }
 
     internal void ShowNote(int node)

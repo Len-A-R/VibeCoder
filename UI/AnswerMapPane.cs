@@ -21,7 +21,7 @@ internal sealed partial class AnswerMapPane:Grid
 {
     internal readonly AnswerMapScene Scene;
     internal readonly AnswerMapCanvas CanvasView;
-    readonly StackPanel footer=new();
+    readonly StackPanel contextItems=new();
     readonly WrapPanel bar=new(){Margin=new Thickness(7,5,7,5)};
     readonly Button zoom,links;
     readonly Action<MapNode>? question;
@@ -55,11 +55,11 @@ internal sealed partial class AnswerMapPane:Grid
         scene.Redraw+=()=>positionField?.Invoke();
         var surface=new Border{BorderBrush=color("Edge"),BorderThickness=new Thickness(0,1,0,1),Child=stage,ClipToBounds=true};
         SetRow(surface,1);Children.Add(surface);
-        var flyout=new Border{Child=footer,MaxWidth=390,Background=color("Paper"),CornerRadius=new CornerRadius(8),
+        var flyout=new Border{Child=contextItems,MaxWidth=390,Background=color("Paper"),CornerRadius=new CornerRadius(8),
             BorderBrush=color("Edge"),BorderThickness=new Thickness(1),Padding=new Thickness(3),Margin=new Thickness(8),
             VerticalAlignment=VerticalAlignment.Top,HorizontalAlignment=HorizontalAlignment.Left};
         flyout.SizeChanged+=(_,_)=>PlaceActions(flyout);
-        footer.LayoutUpdated+=(_,_)=>VisibleActions(flyout);
+        contextItems.LayoutUpdated+=(_,_)=>VisibleActions(flyout);
         scene.Redraw+=()=>PlaceActions(flyout);
         stage.Children.Insert(1,flyout);
         scene.ActivatePart+=ActivatePart;
@@ -121,7 +121,7 @@ internal sealed partial class AnswerMapPane:Grid
 
     void VisibleActions(Border flyout)
     {
-        bool visible=footer.Children.Count>0;
+        bool visible=contextItems.Children.Count>0;
 #if WINDOWS
         if(visible!=(flyout.Visibility==Visibility.Visible))flyout.Visibility=visible?Visibility.Visible:Visibility.Collapsed;
 #else
@@ -140,12 +140,8 @@ internal sealed partial class AnswerMapPane:Grid
         flyout.MaxWidth=Math.Max(90,Math.Min(390,Scene.ViewWidth-20));
         if(reviewing||Scene.Error!=""||Scene.ZoneMode||Scene.SelectionCount>1)
         {flyout.Margin=new Thickness(8);return;}
-        var box=Scene.Box(Scene.Selected);
-        var position=Scene.Screen(new(box.Left,box.Top));
-        double x=Math.Max(3,Math.Min(position.X,Scene.ViewWidth-w-5));
-        double y=position.Y-h-8;
-        if(y<3)y=Scene.Screen(new(box.Left,box.Bottom)).Y+7;
-        flyout.Margin=new Thickness(x,Math.Max(3,Math.Min(y,Scene.ViewHeight-h-4)),0,0);
+        var p=Scene.ActionPosition((float)w,(float)h);
+        flyout.Margin=new Thickness(p.X,p.Y,0,0);
     }
 
     internal void Refresh()
@@ -167,13 +163,13 @@ internal sealed partial class AnswerMapPane:Grid
         }
         if(detailState==key)return;
         detailState=key;
-        footer.Children.Clear();
-        if(Scene.Error!="")footer.Children.Add(Label(Scene.Error,"Error"));
-        if(Scene.ZoneMode){footer.Children.Add(Label("Протяните рамку зоны на карте. Esc — отмена.","Brand"));return;}
-        if(Scene.Linking){footer.Children.Add(Label("Выберите второй узел или порт.","Brand"));return;}
+        contextItems.Children.Clear();
+        if(Scene.Error!="")contextItems.Children.Add(Label(Scene.Error,"Error"));
+        if(Scene.ZoneMode){contextItems.Children.Add(Label("Протяните рамку зоны на карте. Esc — отмена.","Brand"));return;}
+        if(Scene.Linking){contextItems.Children.Add(Label("Выберите второй узел или порт.","Brand"));return;}
         if(Scene.SelectionCount>1){BatchTools();return;}
         if(Scene.SelectedArt!=null||Scene.ZoneSelection!=null||Scene.EdgeSelection!=null)return;
-        if(Scene.SelectionMode){footer.Children.Add(Label("Выберите узлы касаниями или рамкой.","Brand"));return;}
+        if(Scene.SelectionMode){contextItems.Children.Add(Label("Выберите узлы касаниями или рамкой.","Brand"));return;}
         if(n.SourceIndex>=0)
         {
             var actions=new WrapPanel();
@@ -181,7 +177,7 @@ internal sealed partial class AnswerMapPane:Grid
                 project?"Открыть источник":"Показать в ответе",Scene.ShowSource));
             if(question!=null)actions.Children.Add(IconButton("M3 4H21V16H11L6 20V16H3Z M9 10H15 M12 7V13",
                 "Добавить фрагмент к черновику вопроса",()=>question(n)));
-            footer.Children.Add(actions);
+            contextItems.Children.Add(actions);
         }
     }
 }

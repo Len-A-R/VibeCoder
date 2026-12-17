@@ -56,7 +56,7 @@ internal sealed partial class AnswerMapPane
         string hint=kind switch{
             "Сводка"=>"Текст рядом со скобкой для выбранных узлов",
             "Ярлык"=>"Короткая подпись под названием",
-            "Список дел"=>"Одна строка на дело. Выполненные пункты отмечаются внизу карты.",
+            "Список дел"=>"Одна строка на дело. Отмечайте пункты прямо в узле.",
             "Ссылка"=>"Веб-адрес HTTP или HTTPS",
             "Уравнение"=>"Введите формулу. Можно использовать знаки и индексы из палитры.",
             _=>Scene.Current.Title.Short(70)};
@@ -181,6 +181,6 @@ internal sealed partial class AnswerMapPane
             if(TopLevel.GetTopLevel(this) is {} top)await top.Launcher.LaunchUriAsync(uri);
 #endif
         }
-        catch(Exception ex){footer.Children.Add(Label(ex.Message.Short(140),"Error"));}
+        catch(Exception ex){contextItems.Children.Add(Label(ex.Message.Short(140),"Error"));}
     }
 }

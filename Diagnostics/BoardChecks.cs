@@ -242,6 +242,8 @@ internal static partial class SelfTest
         Check(scene.SelectedArt?.Art.Size>146,"scale image by dragging its corner handle");
         board.Pane.Properties();await Layout();await Capture(w,"object-properties");
         Check(Input("Размер объекта").Text!="146","object inspector follows selected picture");
+        Input("Размер объекта").Text="160";await Click("Применить к узлам");
+        Check(scene.SelectedArt?.Art.Size==160,"object remains selected after inspector edit");
         await Click("Скрыть панель карты");await Layout();
         void Transfer(int from,int to,int dock)
         {
@@ -265,6 +267,34 @@ internal static partial class SelfTest
         await scene.Edit(new("metadata",risk,Style:new(Details:new(Sticker:"★"))));
         await scene.Edit(new("metadata",Node("Неполный заказ"),Style:new(Details:new(Illustration:"Горы"))));
         scene.Frame();await Layout();await Capture(w,"map-objects");
+        Transfer(risk,manual,2);await Layout();
+        Check(scene.Card(manual).Items.Count==2&&scene.Card(risk).Items.Count==0,"drag sticker to a picture node");
+        await scene.Undo();await Layout();
+        int hills=Node("Неполный заказ");
+        Transfer(hills,risk,3);await Layout();
+        Check(scene.Card(risk).Items.Count==2&&scene.Card(hills).Items.Count==0,"transfer illustration without replacing sticker");
+        await scene.Undo();await Layout();
+        var info=scene.State.Styles[manual].Details!;
+        using var silent=new MemoryStream();
+        using(var audio=new BinaryWriter(silent,System.Text.Encoding.ASCII,true))
+        {
+            audio.Write("RIFF"u8);audio.Write(32036);audio.Write("WAVEfmt "u8);audio.Write(16);audio.Write((short)1);
+            audio.Write((short)1);audio.Write(8000);audio.Write(16000);audio.Write((short)2);audio.Write((short)16);
+            audio.Write("data"u8);audio.Write(32000);audio.Write(new byte[32000]);
+        }
+        silent.Position=0;
+        var recording=await MapMedia.Store(silent,"Заметка.wav","audio");
+        await scene.Edit(new("metadata",manual,Style:new(Details:info with{Media=[..info.Media!,recording],Url="https://example.org/"})));
+        var icons=scene.Card(manual).Buttons.Select(b=>b.Kind).ToArray();
+        Check(icons.Contains("url")&&icons.Contains("audio")&&icons.Contains("note"),"independent inline note, link, and audio targets");
+        scene.Frame();await Layout();await Capture(w,"map-contents");
+        var speaker=scene.InsideBox(manual,scene.Card(manual).Buttons.Single(b=>b.Kind=="audio").Box);
+        var play=scene.Screen(new(speaker.MidX,speaker.MidY));
+        scene.Press(play.X,play.Y);scene.Release(play.X,play.Y);
+        Check(scene.Playing==recording.Id,"tap audio icon to start playback");
+        scene.Press(play.X,play.Y);scene.Release(play.X,play.Y);
+        Check(scene.Playing==null,"tap audio again to stop");
+        await scene.Undo();await Layout();
         scene.Select(fix);await Layout();
         foreach(var format in AnswerMapScene.Formats)
         {

@@ -42,9 +42,9 @@ internal sealed partial class AnswerMapPane
             tools.Children.Add(Tool("Удалить","Удалить выделенные ветки",RemoveSelection));
         }
         tools.Children.Add(Tool("Снять выделение","Снять выделение · Esc",Scene.ClearSelection));
-        footer.Children.Add(tools);
-        if(Scene.Error!="")footer.Children.Add(Label(Scene.Error,"Error"));
-        footer.Children.Add(Label(string.Join("   ·   ",Scene.Selection.Take(6).Select(i=>Scene.Map.Nodes[i].Title.Short(30)))+
+        contextItems.Children.Add(tools);
+        if(Scene.Error!="")contextItems.Children.Add(Label(Scene.Error,"Error"));
+        contextItems.Children.Add(Label(string.Join("   ·   ",Scene.Selection.Take(6).Select(i=>Scene.Map.Nodes[i].Title.Short(30)))+
             (Scene.SelectionCount>6?"   …":"")));
     }
 

@@ -167,6 +167,7 @@ internal sealed partial class AnswerMapPane
         }
         if(Scene.State.Styles.GetValueOrDefault(Scene.Selected)?.Region is {Length:>0} region)
             Item("Выбрать группу · "+region,()=>Scene.Choose(Scene.State.Styles.Where(p=>p.Value.Region==region).Select(p=>p.Key),Scene.Selected));
+        if(Scene.EdgeSelection!=null)Item("Свойства связи",Properties);
         if(Scene.ZoneSelection!=null||Scene.ArtIndex>=0)
         {
             Item("Свойства объекта",Properties);

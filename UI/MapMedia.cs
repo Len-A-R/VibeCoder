@@ -65,10 +65,38 @@ internal sealed partial class AnswerMapScene
         foreach(var b in imageCache.Values)b?.Dispose();
         imageCache.Clear();
     }
+    static bool VectorSticker(SKCanvas canvas,SKRect rect,string value)
+    {
+        // Built-in stickers remain portable even without a symbol or emoji font.
+        var (shape,fill,rim)=value switch
+        {
+            "★"=>("M16 2 L20.3 11 30 12 23 19 24.7 29 16 24 7.3 29 9 19 2 12 11.7 11Z","FFC84A","CB7219"),
+            "♥"=>("M16 28 C14 27 2 19 2 11 C2 3 12 1 16 8 C20 1 30 3 30 11 C30 19 18 27 16 28Z","FF6885","AD355F"),
+            "✓"=>("M2 16L7 11L13 17L25 4L30 9L13 28Z","45C1A2","177466"),
+            "!"=>("M12 3H20L18 20H14Z M13 24H19V30H13Z","FF9260","BB5032"),
+            "?"=>("M6 10C7 -2 27 -1 27 10C27 16 19 17 19 21H13C13 13 21 14 21 10C21 6 13 6 12 11Z M13 25H19V30H13Z","9F89EF","6145BD"),
+            "☀"=>("M16 1L20 6L27 5L26 12L31 16L26 20L27 27L20 26L16 31L12 26L5 27L6 20L1 16L6 12L5 5L12 6Z","FFD755","E58933"),
+            "⚑"=>("M5 3H8V4C16 1 18 10 28 5V20C18 25 16 16 8 19V30H5Z","FF735A","BE432B"),
+            "◆"=>("M2 12L9 4H23L30 12L16 29Z","52C7FD","287BAA"),
+            "→"=>("M2 13H17V5L30 16L17 27V19H2Z","64ACFF","2C63C5"),
+            "✎"=>("M4 20L21 3L29 11L12 28L2 30Z","EFAD56","9C5C25"),
+            _=>("","","")
+        };
+        if(shape=="")return false;
+        using var path=SKPath.ParseSvgPathData(shape);
+        using var paint=new SKPaint{IsAntialias=true,Color=SKColors.White,StrokeJoin=SKStrokeJoin.Round,StrokeWidth=4,Style=SKPaintStyle.Stroke};
+        canvas.Save();canvas.Translate(rect.Left,rect.Top);canvas.Scale(rect.Width/32,rect.Height/32);
+        canvas.DrawPath(path,paint);paint.Color=SKColor.Parse("#"+fill);paint.Style=SKPaintStyle.Fill;canvas.DrawPath(path,paint);
+        paint.Color=SKColor.Parse("#"+rim);paint.Style=SKPaintStyle.Stroke;paint.StrokeWidth=1.35f;
+        canvas.DrawPath(path,paint);
+        canvas.Restore();return true;
+    }
+
     void DrawArt(SKCanvas canvas,MapDetails info,MapArt art,SKRect rect,SKColor tone)
     {
         if(art.Kind=="sticker")
         {
+            if(VectorSticker(canvas,rect,art.Value))return;
             using var sticker=new SKPaint{Color=tone,IsAntialias=true,Typeface=bold.Value,TextSize=rect.Height*.86f};
             var text=art.Value;
             var size=sticker.MeasureText(text);
@@ -110,8 +138,17 @@ internal sealed partial class AnswerMapScene
                 canvas.DrawLine(15,8,15,13,paint);canvas.DrawLine(6,13,24,13,paint);
                 canvas.DrawLine(6,13,6,18,paint);canvas.DrawLine(24,13,24,18,paint);break;
             default:
-                canvas.DrawCircle(21,6,4,paint);canvas.DrawLine(1,23,11,7,paint);canvas.DrawLine(11,7,22,23,paint);
-                canvas.DrawLine(17,15,22,12,paint);canvas.DrawLine(22,12,29,23,paint);canvas.DrawLine(1,23,29,23,paint);break;
+                paint.Style=SKPaintStyle.Fill;paint.Color=SKColor.Parse("#D9F0FF");
+                canvas.DrawRoundRect(SKRect.Create(0,0,30,26),4,4,paint);
+                paint.Color=SKColor.Parse("#FFBD56");canvas.DrawCircle(22,6,3.8f,paint);
+                void Shape(string path,string color)
+                {
+                    using var part=SKPath.ParseSvgPathData(path);paint.Color=SKColor.Parse(color);canvas.DrawPath(part,paint);
+                }
+                Shape("M6 23L21 10L30 20V22Q30 26 26 26H6Z","#80A8E9");
+                Shape("M0 21L11 5L26 26H4Q0 26 0 22Z","#4C77C3");
+                Shape("M6 12L11 5L16 12L12 10L10 12L9 10Z","#FFFFFF");
+                Shape("M0 20Q13 24 30 17V22Q30 26 26 26H4Q0 26 0 22Z","#31A794");break;
         }
         canvas.Restore();
     }
@@ -217,7 +254,7 @@ internal sealed partial class AnswerMapPane
             await using var source=File.OpenRead(path);await source.CopyToAsync(output);
 #endif
         }
-        catch(Exception ex){footer.Children.Add(Label(ex.Message.Short(),"Error"));}
+        catch(Exception ex){contextItems.Children.Add(Label(ex.Message.Short(),"Error"));}
     }
 
 #if WINDOWS

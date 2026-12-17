@@ -59,6 +59,7 @@ internal sealed partial class AnswerMapPane
             }
             else form.Children.Add(Label(art.Value));
             if(!Scene.Writable)return;
+            if(art.Kind!="image")form.Children.Add(Tool("Добавить ещё","Добавить объект",()=>InsertDetail(art.Kind=="sticker"?"Стикер":"Иллюстрация")));
             form.Children.Add(Label("Положение относительно текста"));
             var position=new ComboBox{ItemsSource=new[]{"Сверху","Справа","Снизу","Слева"},SelectedIndex=art.Side,Margin=new Thickness(3)};
             form.Children.Add(position);

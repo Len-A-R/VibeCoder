@@ -216,6 +216,8 @@ internal sealed partial class AnswerMapScene
             if(edit.Action=="delete")Selected=Map.Nodes[edit.Node].Parent;
             if(edit.Action is "delete" or "delete-set" or "fold" or "restore" or "create" or "child" or "sibling")searchTarget=null;
             ClearObject();State=next;Map=Map.Original.Edited(next);AfterLinkChange(edit);
+            if(edit.Action=="change-zone")ZoneSelection=edit.Zone?.Id;
+            if(edit.Action=="place-art"&&edit.Node==edit.Target&&Selected==edit.Node)ArtIndex=edit.Item;
             if(edit.Action is "create" or "child" or "sibling")Selected=Map.Nodes.Count-1;
             if(edit.Action=="link")Selected=edit.Node;
         }
@@ -375,7 +377,17 @@ internal sealed partial class AnswerMapScene
             return;
         }
         boxMode=false;
-        if(id<0){if(!dragged&&!Linking)ClearSelection();return;}
+        if(id<0)
+        {
+            if(!dragged&&!Linking)
+            {
+                ClearSelection();
+                var point=World(x,y);
+                if(Writable&&State.Zones.LastOrDefault(z=>ZoneRect(z).Contains(point.X,point.Y)) is {} zone)
+                {ZoneSelection=zone.Id;SelectionVersion++;Notify();ZoneName?.Invoke(zone);}
+            }
+            return;
+        }
         if(!centers.ContainsKey(id))return;
         if(dragged)
         {

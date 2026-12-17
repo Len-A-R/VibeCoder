@@ -48,8 +48,9 @@ internal sealed partial class AnswerMapScene
             string title=(style.Icon==0?"":Symbols[style.Icon]+" · ")+node.Title;
             if(style.Details is {} data)
             {
-                var details=string.Join(" · ",new[]{data.Zone,data.Tag,data.Progress>=0?TaskText(data):"",data.Formula,
-                    data.Checklist,data.Url,data.Sticker,data.Illustration}.Where(v=>v!=""));
+                var details=string.Join(" · ",new[]{data.Tag,data.Progress>=0?TaskText(data):"",data.Formula,
+                    data.Checklist,data.Url}.Concat(MapCard.Objects(data).Where(o=>o.Kind!="image").Select(o=>o.Value))
+                    .Concat((data.Media??[]).Select(a=>a.Name)).Where(v=>v!=""));
                 if(details!="")title+=" · "+details;
             }
             if(mermaid)
@@ -73,6 +74,11 @@ internal sealed partial class AnswerMapScene
             foreach(int child in node.Children)Write(Map.Nodes[child]);
         }
         Write(Map.Nodes[0]);
+        if(!mermaid&&State.Zones.Count>0)
+        {
+            output.AppendLine("\n## Зоны\n");
+            foreach(var zone in State.Zones)output.AppendLine("- "+Md(zone.Title));
+        }
         for(int i=0;i<State.Summaries.Count;i++)
         {
             var summary=State.Summaries[i];
