@@ -10,6 +10,14 @@ public partial class MainWindow
     string? dockFolder;
     int openRequest;
 
+    // A WPF Border rounds its own fill only. Keep opaque editors inside the same curve.
+    void ClipPaneContent(object sender,SizeChangedEventArgs e)
+    {
+        if(sender is not Grid {Parent:Border frame} panel)return;
+        var radius=Math.Max(0,frame.CornerRadius.TopLeft-frame.BorderThickness.Left);
+        panel.Clip=new RectangleGeometry(new Rect(e.NewSize),radius,radius);
+    }
+
     void CreateDock()
     {
         if(dockFolder!=null&&SameFolder(dockFolder,Pref.Folder))return;

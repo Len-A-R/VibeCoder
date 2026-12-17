@@ -14,6 +14,7 @@ public partial class App : Application
         ThemeAccent.Create(ThemeAccent.Parse(accentColor),dark).Apply(Current.Resources);
         foreach(var (key,light,night) in new (string,string,string)[]
         {
+            ("PaneEdge","#D9DFE4","#34393E"),
             ("Ink","#272C31","#E0E4E6"),("Muted","#666F79","#A4AFB5"),("Edge","#E4E7E9","#353B40"),
             ("Paper","#FFFFFF","#212529"),("Rail","#F8F9FA","#1C2023"),("Top","#F0F2F4","#181C1F"),
             ("Green","#277562","#8BD0C3"),

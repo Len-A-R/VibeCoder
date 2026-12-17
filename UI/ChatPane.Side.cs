@@ -32,6 +32,10 @@ internal sealed partial class ChatPane
             return;
         }
         ColumnDefinitions.Add(divider);ColumnDefinitions.Add(right);
+        var line=new Border{Width=1,HorizontalAlignment=HorizontalAlignment.Right,IsHitTestVisible=false,SnapsToDevicePixels=true};
+        line.SetResourceReference(Border.BackgroundProperty,"PaneEdge");
+        line.SetBinding(VisibilityProperty,new System.Windows.Data.Binding(nameof(Visibility)){Source=splitter});
+        SetColumn(line,1);Children.Add(line);
         SetColumn(splitter,1);Children.Add(splitter);
         splitter.DragCompleted+=(_,_)=>{
             d.SideFraction=Math.Clamp(right.ActualWidth/Math.Max(1,ActualWidth-divider.ActualWidth),.2,.8);

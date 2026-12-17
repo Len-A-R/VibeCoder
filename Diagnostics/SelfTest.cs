@@ -115,6 +115,7 @@ internal static partial class SelfTest
         Check(w.Dock.Layout!=null,"WPF startup");
         await WindowChromeChecks(w);
         if(Environment.GetCommandLineArgs().Contains("--chrome-only"))return;
+        if(Environment.GetCommandLineArgs().Contains("--frames-only")){await FrameChecks(w);return;}
         if(Environment.GetCommandLineArgs().Contains("--devices-only")){await DeviceChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--signals-only")){await SignalChecks(w);return;}
         if(Environment.GetCommandLineArgs().Contains("--access-only")){await AccessChecks(w,cancel);return;}
@@ -362,6 +363,7 @@ internal static partial class SelfTest
         await SignalChecks(w);
         if(File.Exists(Path.Combine(Out,"Server","VibeCoder.Server.exe")))await DeviceChecks(w,cancel);
         await ProjectChecks(w,cancel);
+        await FrameChecks(w);
         File.AppendAllText(Path.Combine(Out,"test-output.txt"),"Test data: "+App.DataDir+"\n");
     }
 
