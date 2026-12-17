@@ -81,8 +81,17 @@ public partial class MainWindow
         GitGroup.Working=>"Рабочая папка",_=>"Новые файлы"
     };
 
+    bool gitOffered;
     void ShowGitList(string term)
     {
+        if(WindowsComponents.Light&&!testing&&!gitOffered)
+        {
+            gitOffered=true;
+            if(WindowsComponents.VersionOf(ComponentKind.Git)==null)
+                Dispatcher.InvokeAsync(()=>{
+                    if(!stopping&&Pref.Category=="git"&&ComponentSetup.Ensure(this,ComponentKind.Git))RefreshGitList();
+                });
+        }
         if(gitFolder!=Pref.Folder)_=LoadGitList(Pref.Folder);
         GitToolbar.IsEnabled=gitStatus!=null&&!GitRunning;
         var state=(gitStatus,gitRefs,term,Pref.Dark,gitMessage);

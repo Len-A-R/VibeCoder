@@ -143,7 +143,8 @@ internal sealed record GitConfig
         return dirs.Where(Path.IsPathFullyQualified).Select(p=>Path.Combine(p,"git.exe"))
             .Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase);
     }
-    static readonly Lazy<string?> Automatic=new(()=>Installations().FirstOrDefault());
+    static Lazy<string?> Automatic=new(()=>Installations().FirstOrDefault());
+    internal static void RefreshInstallations()=>Automatic=new(()=>Installations().FirstOrDefault());
     internal string Program=>Executable!=""?Executable:Automatic.Value??
         throw new IOException("Git не найден. Укажите путь к Git в параметрах Git.");
     internal GitIdentity For(string folder)

@@ -28,6 +28,7 @@ public partial class MainWindow
     async void CreateRepository(bool clone)
     {
         if(!CanChangeGit){Info("Дождитесь завершения операции Git.");return;}
+        if(!ComponentSetup.Ensure(this,ComponentKind.Git))return;
         var dialog=new GitCreateWindow(this,clone);
         GitRunning=true;
         GitToolbar.IsEnabled=RepositoryButton.IsEnabled=false;

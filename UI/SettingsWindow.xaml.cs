@@ -17,6 +17,7 @@ internal partial class SettingsWindow : Window
     readonly Func<SignalChannels> finished,question;
     string accentColor=ThemeAccent.Default;
 
+    void ManageComponents(object sender,RoutedEventArgs args)=>ComponentSetup.Show(this);
     internal SettingsWindow(MainWindow owner,bool jira=false,string? apiAgent=null,bool git=false)
     {
         host=owner;

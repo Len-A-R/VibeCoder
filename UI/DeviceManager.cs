@@ -71,6 +71,7 @@ public partial class MainWindow
         async Task Enable(int mode,bool git,bool files)
         {
             if(starting||address.SelectedItem is not string ip)return;
+            if(!ComponentSetup.Ensure(dialog,ComponentKind.Sharing))return;
             starting=true;address.IsEnabled=invite.IsEnabled=false;
             try
             {

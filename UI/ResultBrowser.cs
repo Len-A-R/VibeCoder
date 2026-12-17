@@ -11,8 +11,17 @@ namespace VibeCoder;
 // A per-view synthetic origin. The document may only request the assets explicitly served here.
 internal sealed partial class ResultBrowser : Grid,IDisposable
 {
-    internal static readonly Lazy<Task<CoreWebView2Environment>> EnvironmentTask=new(()=>
-        CoreWebView2Environment.CreateAsync(App.BrowserRuntime,Path.Combine(App.DataDir,"WebView2")));
+    static Task<CoreWebView2Environment>? environment;
+    internal static Task<CoreWebView2Environment> EnvironmentTask
+    {
+        get
+        {
+            if(environment is {IsFaulted:false,IsCanceled:false})return environment;
+            if(WindowsComponents.VersionOf(ComponentKind.Browser)==null)
+                throw new InvalidOperationException("Установите WebView2 в разделе «Настройки → Компоненты».");
+            return environment=CoreWebView2Environment.CreateAsync(App.BrowserRuntime,Path.Combine(App.DataDir,"WebView2"));
+        }
+    }
     static readonly Lazy<byte[]> Mermaid=new(()=>ReadBundle("mermaid-12.4.1.js"));
     static readonly Lazy<byte[]> Charts=new(()=>ReadBundle("chart-4.6.3.js"));
     static readonly Lazy<string> Icons=new(()=>Encoding.UTF8.GetString(ReadBundle("lucide-1.92.0.js")));
@@ -55,7 +64,7 @@ internal sealed partial class ResultBrowser : Grid,IDisposable
         started=true;
         try
         {
-            var env=await EnvironmentTask.Value;
+            var env=await EnvironmentTask;
             if(disposed)return;
             var options=env.CreateCoreWebView2ControllerOptions();
             options.IsInPrivateModeEnabled=true;

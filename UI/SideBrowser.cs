@@ -74,7 +74,7 @@ internal sealed class SideBrowser : DockPanel,IDisposable
         started=true;
         try
         {
-            var env=await ResultBrowser.EnvironmentTask.Value;
+            var env=await ResultBrowser.EnvironmentTask;
             if(disposed)return;
             var options=env.CreateCoreWebView2ControllerOptions();
             options.ProfileName="VibeCoderPages";

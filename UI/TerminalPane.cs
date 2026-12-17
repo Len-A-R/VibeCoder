@@ -80,7 +80,7 @@ internal sealed class TerminalPane : Grid,IDisposable
         started=true;
         try
         {
-            var env=await ResultBrowser.EnvironmentTask.Value;
+            var env=await ResultBrowser.EnvironmentTask;
             if(disposed)return;
             var options=env.CreateCoreWebView2ControllerOptions();
             options.IsInPrivateModeEnabled=true;

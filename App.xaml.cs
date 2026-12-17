@@ -58,13 +58,20 @@ public partial class App : Application
             Theme(false);
             var window=new MainWindow(e.Args.FirstOrDefault(Directory.Exists),testing);
             MainWindow=window;
+            if(!testing)ComponentSetup.Startup();
+            else WindowsComponents.Prepare();
             if(testing)
             {
                 window.ShowInTaskbar=false;
                 window.Left=-12000;window.Top=-12000;
                 window.WindowStartupLocation=WindowStartupLocation.Manual;
                 window.Loaded+=async (_,_)=>{
-                    try { await SelfTest.Check(window);window.Close();Shutdown(0); }
+                    try
+                    {
+                        if(e.Args.Contains("--components-only"))await SelfTest.ComponentChecks(window);
+                        else await SelfTest.Check(window);
+                        window.Close();Shutdown(0);
+                    }
                     catch(Exception ex){ConsoleTest(ex);Shutdown(1);}
                 };
             }
