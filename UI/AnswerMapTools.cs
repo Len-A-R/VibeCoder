@@ -29,7 +29,7 @@ internal sealed partial class AnswerMapPane
             bar.Children.Insert(5,choose);
         }
         if(Scene.Writable&&Analyze!=null)
-            bar.Children.Insert(Math.Min(bar.Children.Count,6),Tool("Найти связи","Предложить связи с помощью ИИ",()=>{
+            bar.Children.Insert(sources==null?5:6,Tool("Найти связи","Предложить связи с помощью ИИ",()=>{
                 if(!Blocked)Confirm(engine());
             },true));
 #if WINDOWS

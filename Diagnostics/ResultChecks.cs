@@ -128,6 +128,14 @@ internal static partial class SelfTest
         if(!await WaitScript(mermaid,"!!document.querySelector('svg .node')"))
             throw new InvalidOperationException("Mermaid: "+await mermaid.Core!.ExecuteScriptAsync("document.body.innerText.slice(0,300)"));
         Check(true,"offline Mermaid SVG");
+        var tree=AnswerMap.Project("Карта",[],[]);
+        var test=tree.Apply(tree.Initial(),new("create",Style:new("Вариант \"А\"","Тест.",2,1,"Анализ")));
+        test=tree.Apply(test,new("create",Style:new("Вариант Б",Region:"Анализ")));
+        test=tree.Apply(test,new("link",1,2,"проверяет"));
+        var diagram=Encoding.UTF8.GetString(AnswerMapScene.Export(tree,test,"mmd"));
+        var exported=await Show(new("Карта проекта","mermaid",Source:diagram));
+        Check(await WaitScript(exported,"document.querySelectorAll('svg .node').length>=4 && document.querySelectorAll('svg .cluster').length>0"),
+            "Mermaid export renders in VibeCoder with nodes, comment, links and area");
         var mcp=await Show(new("MCP","mcp",Source:"""
            <script>window.onmessage=e=>{if(e.data.id===1)parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized'},'*');
            if(e.data.method==='ui/notifications/tool-result')document.body.innerText=e.data.params.content[0].text};

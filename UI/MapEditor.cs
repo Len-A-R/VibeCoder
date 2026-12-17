@@ -73,6 +73,7 @@ internal sealed partial class AnswerMapPane
     {
         if(findBar!=null)top.Children.Remove(findBar);
         findBar=null;search=null;searchCount=null;match=-1;
+        Scene.FindNode(null);
     }
     internal bool Dismiss()
     {
@@ -97,22 +98,22 @@ internal sealed partial class AnswerMapPane
         row.Children.Add(input);
         var actions=new StackPanel{Orientation=Orientation.Horizontal};
         actions.Children.Add(searchCount=Label("0"));
-        actions.Children.Add(Tool("‹","Предыдущее совпадение",()=>_=NextMatch(-1)));
-        actions.Children.Add(Tool("›","Следующее совпадение",()=>_=NextMatch(1)));
+        actions.Children.Add(Tool("‹","Предыдущее совпадение",()=>NextMatch(-1)));
+        actions.Children.Add(Tool("›","Следующее совпадение",()=>NextMatch(1)));
         actions.Children.Add(Tool("×","Закрыть поиск",()=>Dismiss()));
         SetColumn(actions,1);row.Children.Add(actions);
-        input.TextChanged+=(_,_)=>{match=-1;_=NextMatch(1);};
-        input.KeyDown+=(_,e)=>{if(e.Key==Key.Enter){e.Handled=true;_=NextMatch(1);}};
+        input.TextChanged+=(_,_)=>{match=-1;NextMatch(1);};
+        input.KeyDown+=(_,e)=>{if(e.Key==Key.Enter){e.Handled=true;NextMatch(1);}};
         top.Children.Add(row);input.Focus();
     }
-    async Task NextMatch(int step)
+    void NextMatch(int step)
     {
         if(searchCount==null||Blocked)return;
         var found=Scene.Search(search?.Text??"");
-        if(found.Length==0){searchCount.Text="0";return;}
+        if(found.Length==0){searchCount.Text="0";Scene.FindNode(null);return;}
         match=match<0&&step<0?found.Length-1:(match+step+found.Length)%found.Length;
         searchCount.Text=$"{match+1} / {found.Length}";
-        await Scene.Reveal(found[match]);
+        Scene.FindNode(found[match]);
     }
     TextBox Input(string caption,string value,int max)
     {

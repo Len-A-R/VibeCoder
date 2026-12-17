@@ -80,6 +80,8 @@ internal static partial class SelfTest
         Input("Поиск по узлам, комментариям и связям").Text="СБОЯ СЕТИ";await Layout();
         Check(scene.Selected==manual&&scene.Search("Уникальный индекс").Contains(fix),"search hidden comment and original text");
         await Click("Закрыть поиск");
+        Check(scene.State.Folded.Contains(fix)&&scene.Selected==fix,"search preserves folded branches");
+        await scene.Edit(new("fold",fix));scene.Select(manual);
         await Click("Раскладка и мини-карта");await Click("Сверху вниз");
         Check(scene.State.Arrangement=="vertical"&&scene.State.Offsets.Count==0,"switch to vertical layout");
         await Capture(w,"map-vertical");await scene.Undo();await Layout();

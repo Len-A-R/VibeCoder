@@ -154,7 +154,11 @@ public sealed partial class WorkspaceView
             FocusFolder("");
         else if(drawerOpen)TogglePanel();
         else if(primary is WorkspaceView view&&view.gallery.IsVisible)view.CloseGallery();
-        else if(primary is WorkspaceView {tab:0,filePane.IsVisible:true} chat)chat.CloseReference();
+        else if(primary is WorkspaceView {tab:Maps,detail.Child:BoardPanel {Pane:{} editor}}&&editor.Dismiss())return true;
+        else if(primary is WorkspaceView {tab:0,filePane.IsVisible:true} chat)
+        {
+            if(chat.filePane.Child is not AnswerMapPane map||!map.Dismiss())chat.CloseReference();
+        }
         else if(primary is WorkspaceView document&&document.repositoryView!=null)document.BackToOverview();
         else if(primary!=this)Activate(this);
         else if(tab!=HomePage)Home();

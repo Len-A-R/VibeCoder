@@ -106,12 +106,24 @@ internal sealed partial class AnswerMapScene
     internal void ToggleLink(){if(Writable){Linking=!Linking;Error="";Notify();}}
     internal void ShowSource()=>Jump?.Invoke(Current);
     MapLink? preview;
+    int? searchTarget;
+    internal void FindNode(int? id)
+    {
+        if(id!=null)Linking=false;
+        searchTarget=id;centers=Layout();
+        if(id is int node)Select(node,true);
+        else
+        {
+            while(Selected>0&&!centers.ContainsKey(Selected))Selected=Map.Nodes[Selected].Parent;
+            Select(Selected,true);
+        }
+    }
     (float Zoom,float X,float Y,bool Fit) beforePreview;
     Dictionary<int,MapPoint> Layout()
     {
-        if(preview==null)return Map.Layout(State,compact);
+        if(preview==null&&searchTarget==null)return Map.Layout(State,compact);
         var visible=State.Copy();
-        foreach(var id in new[]{preview.From,preview.To})
+        foreach(var id in preview!=null?new[]{preview.From,preview.To}:new[]{searchTarget!.Value})
             for(int p=Map.Nodes[id].Parent;p>=0;p=Map.Nodes[p].Parent)visible.Folded.Remove(p);
         return Map.Layout(visible,compact);
     }
@@ -136,7 +148,7 @@ internal sealed partial class AnswerMapScene
     {
         if(Saving||state.Revision<=State.Revision)return;
         pressed=null;
-        undo.Clear();redo.Clear();preview=null;Linking=false;
+        undo.Clear();redo.Clear();preview=null;searchTarget=null;Linking=false;
         State=state;Map=Map.Original.Edited(state);centers=Layout();
         if(Selected>=Map.Nodes.Count)Selected=0;
         while(!centers.ContainsKey(Selected)&&Selected!=0)Selected=Map.Nodes[Selected].Parent;
@@ -168,6 +180,7 @@ internal sealed partial class AnswerMapScene
                 stack.Add(before);if(stack.Count>40)stack.RemoveAt(0);
             }
             if(edit.Action=="delete")Selected=Map.Nodes[edit.Node].Parent;
+            if(edit.Action is "delete" or "fold" or "restore" or "create")searchTarget=null;
             State=next;Map=Map.Original.Edited(next);
             if(edit.Action=="create")Selected=Map.Nodes.Count-1;
             if(edit.Action=="link")Selected=edit.Node;
