@@ -64,7 +64,7 @@ internal sealed partial class AnswerMapScene
             text.Add(lines.Count(x=>x.TrimStart().StartsWith("[x] ",StringComparison.OrdinalIgnoreCase))+"/"+lines.Length);
         }
         if(d.Url!="")text.Add("↗");
-        if(d.Media!=null)text.Add("+"+d.Media.Length);
+        if(d.Media is {Length:>0})text.Add("+"+d.Media.Length);
         if(d.Formula!="")text.Add(d.Formula);
         return string.Join(" · ",text);
     }

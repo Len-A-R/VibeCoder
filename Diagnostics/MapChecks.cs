@@ -51,7 +51,11 @@ internal static partial class SelfTest
             scene.Press(p.X,p.Y);scene.Release(p.X,p.Y);
         }
         Check(scene.Map.Nodes.Count==10&&scene.Map.Source==answer,"live Markdown structure is mapped exactly");
-        Select(fix);Click(Tool(view,"Связать узлы"));Select(risk);
+        Select(fix);Click(Tool(view,"Связать узлы"));
+        scene.Hover(245,158);await Layout();
+        Check(scene.Linking&&scene.State.Links.Count==0,"follow pointer before committing the connection");
+        await Capture(w,"map-drawing");
+        Select(risk);
         await Layout();
         Check(scene.State.Links.Count==1&&!scene.Linking,"click on target immediately creates directed link");
         var link=scene.State.Links.Single();

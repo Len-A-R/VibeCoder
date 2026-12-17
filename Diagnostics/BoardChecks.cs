@@ -198,6 +198,14 @@ internal static partial class SelfTest
         board.Pane.InsertDetail("Уравнение");await Layout();Input("Уравнение").Text="x² + y² = 1";await Click("Применить к узлам");
         Check(scene.State.Styles[fix].Details!.Formula.Contains("²"),"attach equation");
         board.Pane.BatchColor();await Layout();await Capture(w,"map-palette");await Click("Зелёный");
+        var imageData=await File.ReadAllBytesAsync(Path.Combine(Out,"map-duration.png"),cancel);
+        var media=await MapMedia.Store(new MemoryStream(imageData),"map.png","image");
+        var attachment=await MapMedia.Store(new MemoryStream("README"u8.ToArray()),"plan.txt","file");
+        var detail=scene.State.Styles[manual].Details??new();
+        await scene.Edit(new("metadata",manual,Style:new(Details:detail with{Media=[media,attachment]})));
+        Check(File.Exists(MapMedia.FilePath(media)+".png")&&File.ReadAllText(MapMedia.FilePath(attachment))=="README",
+            "store local image with thumbnail and attachment separately");
+        await scene.Edit(new("route",fix,risk,Route:new(4,4,new(-80,-30),new(-74,12))));
         scene.Select(fix);await Layout();
         foreach(var format in AnswerMapScene.Formats)
         {
@@ -229,6 +237,9 @@ internal static partial class SelfTest
             var snapshot=(await phone.Call(new("list"),cancel)).State!;
             var loaded=await phone.Call(new("board-open",BoardId:id),cancel);
             Check(snapshot.Boards?.Single().Id==id&&loaded.Board?.Parts.Length==5,"load named Windows board from a linked client");
+            Check(loaded.Map!.Summaries.Single().Title=="Риски импорта"&&loaded.Map.Styles[fix].Details?.Progress==75&&
+                loaded.Map.Links.Single(l=>l.From==fix).Route?.First?.X==-80&&loaded.Map.Styles[manual].Details?.Media?.Length==2,
+                "linked client receives the summary, port geometry, task and media references");
             var remote=await phone.Call(new("board-edit",BoardId:id,Text:loaded.Board!.Stamp,Version:loaded.Board.Info.Version,
                 Map:new("move",risk,X:30,Y:12)),cancel);
             Check(remote.Map?.Offsets[risk].Y==12&&((BoardPanel)w.Dock.ActiveContent).Pane!.Scene.State.Offsets[risk].Y==12,"live Windows board receives device changes");
