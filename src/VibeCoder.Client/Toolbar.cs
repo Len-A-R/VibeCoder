@@ -1,0 +1,153 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using VibeCoder.Runtime;
+
+namespace VibeCoder.Client;
+
+public sealed partial class WorkspaceView
+{
+    void DrawToolbar()
+    {
+        if(host!=this||disposed)return;
+        var tools=Row();tools.Spacing=2;
+        var title=Row(Logo("vibe",phone?25:28),Single("VibeCoder",17,Ink,true));title.Spacing=9;
+        var brand=ToolButton(phone?Glyph(9,Ink,19):shellSize<2?Logo("vibe",28):title,phone?"Меню проекта":"Главная",phone?TogglePanel:Home);
+        var projects=Row();projects.Spacing=4;
+        Button? active=null;
+        if(!phone)
+        {
+            void Chip(string name,IWorkspace workspace)
+            {
+                bool current=workspace==service;
+                var text=Single(name,13,current?Accent:Muted,current);text.MaxWidth=162;
+                var button=ToolButton(text,name,()=>{if(service!=workspace)_=Run(()=>Use(workspace));},current);
+                button.Padding=new Thickness(12,7);button.BorderThickness=new Thickness(0,0,0,2);
+                button.BorderBrush=current?Accent:Brushes.Transparent;
+                projects.Children.Add(button);
+                if(current)active=button;
+            }
+            if(service is RemoteWorkspace remote&&remote.Projects is {} choices)
+                foreach(var choice in choices)Chip(choice.Name,remote.Select(choice.Id));
+            else foreach(var (folder,workspace) in folders)Chip(Path.GetFileName(folder),workspace);
+        }
+        var picker=ToolButton(Glyph(14,Muted,13),"Открытые проекты",ChooseProject);
+        var file=ToolButton(Glyph(11),device?"Подключить компьютер":"Открыть папку",device?()=>OpenSettings("server"):OpenFolder);
+        Control tabs;
+        if(phone)
+        {
+            var name=Single(state?.Project??"VibeCoder",14,Ink,true);
+            name.MaxWidth=Math.Max(54,Bounds.Width-283);
+            var projectButton=ToolButton(Row(Logo("vibe",22),name,Glyph(14,Muted,12)),"Проекты",ChooseProject);
+            projectButton.Padding=new Thickness(3,5);
+            projectButton.HorizontalAlignment=HorizontalAlignment.Left;
+            tabs=projectButton;
+        }
+        else
+        {
+            var plus=Row(file,picker);plus.Spacing=0;
+            tabs=Columns("*,Auto",Strip(projects),plus);
+            if(active!=null)active.Loaded+=(_,_)=>active.BringIntoView();
+        }
+        foreach(string name in Protocol.Agents)
+        {
+            var logo=Logo(name.ToLowerInvariant(),21);
+            var start=ToolButton(!phone&&shellSize==3?Row(logo,Single(name,13,Ink,true)):logo,
+                "Новый диалог "+name,()=>StartAgent(name));
+            start.IsEnabled=state?.Observer!=true;tools.Children.Add(start);
+        }
+        var note=ToolButton(!phone&&shellSize==3?Row(Glyph(1,Ink),Text("Заметка",13,Ink,true)):Glyph(1,Ink),
+            "Новая заметка · Ctrl+N",()=>{if(service==null)OpenSidebar(4);else NewTab(false,1,true);});
+        note.IsEnabled=state?.Observer!=true;tools.Children.Add(note);
+        if(!phone)
+        {
+            var running=state?.Chats.Count(c=>c.Busy)??0;
+            var agents=ToolButton(Row(Glyph(7,running>0?Accent:Muted),Single("Агенты"+(running>0?" · "+running:""),13,Ink)),
+                "Диспетчер агентов · Ctrl+M",()=>OpenSidebar(Running));
+            agents.IsEnabled=state!=null;tools.Children.Add(agents);
+            tools.Children.Add(ToolButton(Glyph(17),"Оформление",AppearanceMenu));
+        }
+        tools.Children.Add(ToolButton(Glyph(13,Ink),"Настройки",SettingsMenu));
+        if(phone&&Bounds.Width<380)
+            foreach(Button button in tools.Children)button.Padding=new Thickness(5,6);
+        var row=Columns("Auto,*,Auto",brand,tabs,tools);row.ColumnSpacing=phone?2:10;
+        header.Child=row;
+    }
+    void SettingsMenu()
+    {
+        var items=Stack();
+        void ItemButton(int glyph,string title,Action action)
+        {
+            var b=ToolButton(Row(Glyph(glyph,Accent),Text(title)),title,()=>{CloseChooser();action();});
+            b.HorizontalAlignment=b.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+            items.Children.Add(b);
+        }
+        ItemButton(17,"Оформление",AppearanceMenu);
+        ItemButton(13,"Агенты и Jira",()=>OpenSettings("settings"));
+        ItemButton(4,"Подключить компьютер",()=>OpenSettings("server"));
+        ItemButton(18,"Подключения",()=>OpenSidebar(4));
+        if(!device)
+        {
+            ItemButton(2,"Локальный Git",()=>OpenSettings("git-setup"));
+            if(local!=null||sharing!=null)ItemButton(4,"Диспетчер устройств",()=>OpenSettings("share"));
+        }
+        if(service!=null&&PortableApp.Notifications!=null)
+            ItemButton(7,subscription==null?"Включить уведомления":"Отключить уведомления",()=>_=Run(ToggleAlerts));
+        Choose("Настройки",items);
+    }
+    void DrawDocumentBar()
+    {
+        var strip=Row();strip.Spacing=0;
+        Button? active=null;
+        foreach(var page in pages)
+        {
+            var view=page as WorkspaceView;
+            bool shown=page==primary||wide&&page==secondary;
+            string title=view?.Caption()??"Терминал";
+            var label=Single(title,13,shown?Accent:Muted,shown);
+            label.MaxWidth=phone?125:190;
+            var icon=view?.tab==0?Logo(view.agent.ToLowerInvariant(),17):Glyph(view?.tab??16,shown?Accent:Muted,16);
+            var button=ToolButton(Row(icon,label),title,()=>Activate(page));
+            button.Padding=new Thickness(10,6,page==this?11:3,6);
+            var row=Row(button);row.Spacing=0;
+            if(page!=this)
+            {
+                var close=ToolButton(Glyph(15,Muted,11),"Закрыть вкладку",()=>CloseTab(page));
+                close.Padding=new Thickness(8,6);row.Children.Add(close);
+            }
+            var item=Box(row,shown?Paper:Brushes.Transparent,0);
+            item.CornerRadius=new CornerRadius(7,7,0,0);
+            item.BorderThickness=new Thickness(1,1,1,0);item.BorderBrush=shown?Divider:Brushes.Transparent;
+            item.Margin=new Thickness(1,3,1,0);
+            strip.Children.Add(item);
+            if(page==primary)active=button;
+        }
+        var actions=Row(addTab=ToolButton(Glyph(11,Ink),"Новая вкладка · Ctrl+T",ChooseTab));actions.Spacing=1;
+        addTab.IsEnabled=service!=null;
+        if(wide&&service!=null)
+            actions.Children.Add(ToolButton(Glyph(12,secondary==null?Muted:Accent),"Разделить или объединить панели",()=>{
+                if(secondary!=null){secondary=null;Mount();}
+                else if(pages.LastOrDefault(x=>x!=primary) is {} next)Activate(next,true);
+                else NewTab(true);
+            },secondary!=null));
+        if(!phone&&TerminalAvailable)actions.Children.Add(ToolButton(Glyph(16),"Терминал",()=>OpenTerminal(wide)));
+        var menu=ToolButton(Glyph(14,Muted,13),"Все вкладки",()=>{
+            var items=Stack();
+            foreach(var p in pages)
+            {
+                string text=p is WorkspaceView w?w.Caption():"Терминал";
+                var jump=ToolButton(Single(text),text,()=>{CloseChooser();Activate(p);},p==primary);
+                jump.HorizontalAlignment=HorizontalAlignment.Stretch;
+                items.Children.Add(jump);
+            }
+            Choose("Открытые вкладки",items);
+        });
+        actions.Children.Add(menu);
+        var grid=new Grid();
+        grid.Children.Add(new Border{Height=1,VerticalAlignment=VerticalAlignment.Bottom,Background=Divider});
+        grid.Children.Add(Columns("*,Auto",Strip(strip),actions));
+        tabBar.Padding=new Thickness(3,0,3,0);tabBar.Child=grid;
+        if(active!=null)active.Loaded+=(_,_)=>active.BringIntoView();
+    }
+}

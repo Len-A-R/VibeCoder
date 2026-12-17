@@ -44,10 +44,10 @@ public sealed partial class WorkspaceView
             Option(0,"Новый диалог","Codex, Claude или Kimi",()=>NewTab(false,0,true));
             Option(1,"Новая заметка","Редактор Markdown",()=>NewTab(false,1,true));
         }
-        Option(0,"Диалоги","Открыть переписку",()=>NewTab(false));
-        Option(1,"Заметки","Открыть список заметок",()=>NewTab(false,1));
-        Option(2,"Git",state.Mobile?"Требуется подключение к компьютеру":"Изменения и история коммитов",()=>NewTab(false,2));
-        Option(3,"Jira",state.Jira?"Задачи проекта":"Настройте Jira в разделе «Связь»",()=>NewTab(false,3));
+        Option(0,"Диалоги","Открыть переписку",()=>OpenSidebar(0));
+        Option(1,"Заметки","Открыть список заметок",()=>OpenSidebar(1));
+        Option(2,"Git",state.Mobile?"Требуется подключение к компьютеру":"Изменения и история коммитов",()=>ChooseSection(2));
+        Option(3,"Jira",state.Jira?"Задачи проекта":"Настройте Jira в разделе «Связь»",()=>ChooseSection(3));
         if(TerminalAvailable)Option(-1,"Терминал","Bash в папке проекта",()=>OpenTerminal(false));
         Choose("Новая вкладка",choices);
     }
@@ -57,15 +57,8 @@ public sealed partial class WorkspaceView
 
     void InitTabs()
     {
-        tabBar.BorderBrush=Divider;tabBar.BorderThickness=new Thickness(0,0,0,1);
-        pages.Add(this);primary=this;
-        var body=Rows("Auto,*",tabBar,workArea);body.RowSpacing=0;Content=body;
-        Grid.SetRowSpan(chooser,2);body.Children.Add(chooser);
-        chooser.KeyDown+=(_,e)=>{if(e.Key==Key.Escape){CloseChooser();e.Handled=true;}};
-        SizeChanged+=(_,e)=>{
-            var next=!compact&&e.NewSize.Width>=900;
-            if(next!=wide){wide=next;Mount();}
-        };
+        pages.Add(this);primary=this;tab=HomePage;
+        InitShell();
         Mount();
     }
     void ResetTabs()
@@ -75,14 +68,22 @@ public sealed partial class WorkspaceView
         pages.RemoveRange(1,pages.Count-1);primary=this;secondary=null;
         if(!disposed)Mount();
     }
-    void ConnectionsTab(){Activate(this);Navigate(4);}
-    WorkspaceView NewTab(bool split,int section=0,bool create=false)
+    void ConnectionsTab()
+    {
+        Activate(this);
+        Navigate(4);OpenSidebar(4);
+    }
+    WorkspaceView NewTab(bool split,int section=0,bool create=false,string? provider=null,string document="")
     {
         var next=new WorkspaceView(compact,"",data,this);
+        if(provider!=null)next.agent=provider;
         pages.Add(next);
-        next.Navigate(section);
-        if(create)next.Show("");
+        next.tab=section;
+        next.selected=document;
+        next.showDetail=create;
+        next.Compose();
         Activate(next,split);
+        if(!create)OpenSidebar(section);
         return next;
     }
     bool TerminalAvailable=>service!=null&&service==local&&(OperatingSystem.IsLinux()||OperatingSystem.IsMacOS());
@@ -106,6 +107,7 @@ public sealed partial class WorkspaceView
             primary=page;
             if(!wide)secondary=null;
         }
+        drawerOpen=false;
         Mount();
     }
     void CloseTab(Control page)
@@ -123,13 +125,6 @@ public sealed partial class WorkspaceView
         void Place(Control tab,int index)
         {
             var control=tab==this?surface:tab;
-            if(!compact)
-            {
-                // In split view the six-pixel splitter already provides the inner gap.
-                var inset=new Thickness(index==0?6:0,6,!pair||index==2?6:0,0);
-                if(tab is WorkspaceView pane)pane.layout.Margin=inset;
-                else control.Margin=new Thickness(inset.Left,inset.Top,inset.Right,6);
-            }
             Grid.SetColumn(control,index);grid.Children.Add(control);
             if(tab is WorkspaceView workspace&&workspace.ready.Task.IsCompleted)_=workspace.Refresh();
         }
@@ -139,15 +134,21 @@ public sealed partial class WorkspaceView
             grid.ColumnDefinitions[0].Width=new GridLength(ratio,GridUnitType.Star);
             grid.ColumnDefinitions[2].Width=new GridLength(1-ratio,GridUnitType.Star);
             grid.ColumnDefinitions[0].MinWidth=grid.ColumnDefinitions[2].MinWidth=345;
+            var rule=new Border{Width=1,HorizontalAlignment=HorizontalAlignment.Center,Background=Divider,IsHitTestVisible=false};
+            Grid.SetColumn(rule,1);grid.Children.Add(rule);
             var divider=new GridSplitter{Background=Brushes.Transparent,ResizeDirection=GridResizeDirection.Columns,
                 HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch};
             divider.DragCompleted+=(_,_)=>ratio=grid.ColumnDefinitions[0].ActualWidth/Math.Max(1,grid.Bounds.Width-6);
             Grid.SetColumn(divider,1);grid.Children.Add(divider);
             Place(secondary!,2);
         }
-        workArea.Child=grid;DrawTabs();
+        workArea.Child=grid;
+        if(primary is WorkspaceView current&&current.tab!=HomePage)section=current.tab;
+        if(section is 2 or 3&&(primary is not WorkspaceView currentPage||currentPage.tab!=section))section=0;
+        DrawTabs();DrawList();DrawShell();
     }
     string Caption()=>tab switch {
+        HomePage=>"Начало",
         0=>state?.Chats.FirstOrDefault(c=>c.Id==selected)?.Title??(showDetail?"Новый диалог":Labels[0]),
         1=>state?.Notes.FirstOrDefault(n=>n.Id==selected)?.Title??(showDetail?"Новая заметка":Labels[1]),
         2 or 3 when repositoryView!=null=>repositoryTitle,
@@ -156,57 +157,6 @@ public sealed partial class WorkspaceView
     void DrawTabs()
     {
         if(host!=this||disposed)return;
-        tabBar.IsVisible=service!=null;
-        if(!tabBar.IsVisible)return;
-        var strip=Row();strip.Spacing=4;
-        Button Small(object text,string tip,Action action)
-        {
-            var button=Click(text,action);
-            button.Padding=new Thickness(10,6);button.MinHeight=33;ToolTip.SetTip(button,tip);
-            return button;
-        }
-        Button? active=null;
-        foreach(var page in pages)
-        {
-            bool shown=page==primary||wide&&page==secondary;
-            string title=page is WorkspaceView view?view.Caption():"Терминал";
-            var label=Single(title,13,shown?Accent:Ink,true);label.MaxWidth=compact?109:162;
-            var button=Small(page is WorkspaceView w?Row(Symbol(w.tab,shown?Accent:Muted),label):Row(Text(">_",14,Accent,true),label),
-                title,()=>Activate(page));
-            button.Background=Brushes.Transparent;
-            var row=Row(button);row.Spacing=0;
-            if(page!=this)
-            {
-                var close=Small("×","Закрыть вкладку",()=>CloseTab(page));
-                close.Background=Brushes.Transparent;row.Children.Add(close);
-            }
-            strip.Children.Add(Box(row,shown?Tint:Raised,0,9));
-            if(page==primary)active=button;
-        }
-        var scroller=new ScrollViewer{Content=strip,HorizontalScrollBarVisibility=ScrollBarVisibility.Hidden,
-            VerticalScrollBarVisibility=ScrollBarVisibility.Disabled};
-        scroller.PointerWheelChanged+=(_,e)=>{
-            if(e.Delta.Y!=0)scroller.Offset=new Vector(scroller.Offset.X-e.Delta.Y*95,0);
-        };
-        var actions=Row(addTab=Small("+","Новая вкладка",ChooseTab));actions.Spacing=5;
-        if(wide)actions.Children.Add(Small(secondary==null?"◫  Разделить":"Одна панель","Открыть две вкладки рядом",()=>{
-            if(secondary!=null){secondary=null;Mount();}
-            else if(pages.LastOrDefault(x=>x!=primary) is {} next)Activate(next,true);
-            else NewTab(true);
-        }));
-        if(TerminalAvailable)actions.Children.Add(Small(">_","Терминал проекта",()=>OpenTerminal(wide)));
-        tabBar.Padding=new Thickness(9,6);
-        if(service is Runtime.RemoteWorkspace{Projects:not null}||service==local&&!device&&folders.Count>1)
-        {
-            var name=Single(state?.Project??"Проекты",13,Accent,true);
-            name.MaxWidth=compact||Bounds.Width<580?94:210;
-            var arrow=new Avalonia.Controls.Shapes.Path{Width=10,Height=6,Stroke=Accent,StrokeThickness=1.6,
-                StrokeLineCap=PenLineCap.Round,Data=Geometry.Parse("M1 1L5 5L9 1"),VerticalAlignment=VerticalAlignment.Center};
-            var button=Small(Row(name,arrow),"Открытые проекты",ChooseProject);
-            button.Background=Tint;
-            tabBar.Child=Columns("Auto,*,Auto",button,scroller,actions);
-        }
-        else tabBar.Child=Columns("*,Auto",scroller,actions);
-        if(active!=null)active.Loaded+=(_,_)=>active.BringIntoView();
+        DrawDocumentBar();
     }
 }

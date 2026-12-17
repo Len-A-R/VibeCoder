@@ -15,16 +15,6 @@ namespace VibeCoder.Client;
 public sealed partial class WorkspaceView : UserControl,IDisposable
 {
     static IBrush Color(string hex)=>Brush.Parse(hex);
-    static readonly IBrush BackgroundColor=Color("#14191D"),Panel=Color("#1B2126"),Raised=Color("#252D33"),
-        Divider=Color("#303940"),Ink=Color("#EFF3F6"),Muted=Color("#A5B0BB"),Accent=Color("#74DFCB"),
-        Tint=Color("#203D3A"),Warn=Color("#F3B87B");
-    static readonly string[] Labels=["Диалоги","Заметки","Git","Jira","Связь"];
-    static readonly string[] Icons=[
-        "M5 4H19Q21 4 21 6V16Q21 18 19 18H10L5 21V18Q3 18 3 16V6Q3 4 5 4 M7 9H17 M7 13H14",
-        "M6 3H18Q20 3 20 5V15L14 21H6Q4 21 4 19V5Q4 3 6 3ZM14 21V15H20M8 8H16M8 12H13",
-        "M6 3V15M9 18A3 3 0 1 1 3 18A3 3 0 1 1 9 18ZM21 6A3 3 0 1 1 15 6A3 3 0 1 1 21 6ZM18 9Q18 17 9 18",
-        "M10 4H6Q3 4 3 7V18Q3 21 6 21H17Q20 21 20 18V12M7 11L11 15L21 4",
-        "M9 5H5Q3 5 3 7V18H21V7Q21 5 19 5H15M8 21H16M12 2V12M8 9L12 13L16 9"];
     readonly bool device=OperatingSystem.IsAndroid()||OperatingSystem.IsIOS();
     readonly bool compact;
     readonly string data;
@@ -58,7 +48,9 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     static Control Logo(string name,int size)
     {
         var image=new Image{Source=Asset(name),Width=size,Height=size,Stretch=Stretch.Uniform};
-        return name=="kimi"?Box(image,Brushes.White,1,6):image;
+        if(name!="kimi")return image;
+        var mark=Box(image,Brushes.White,1,5);mark.Width=mark.Height=size+2;
+        return mark;
     }
     static Avalonia.Controls.Shapes.Path Symbol(int index,IBrush brush)=>new(){Data=Geometry.Parse(Icons[index]),Stroke=brush,
         StrokeThickness=1.6,Stretch=Stretch.Uniform,StrokeLineCap=PenLineCap.Round,Width=18,Height=18};
@@ -100,19 +92,19 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     static ScrollViewer Scroll(Control child)=>new(){Content=child,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
     static Button Click(object content,Action action,bool primary=false)
     {
-        var button=new Button{Content=content,Foreground=primary?BackgroundColor:Ink,Background=primary?Accent:Raised,
-            CornerRadius=new CornerRadius(9),FontSize=14,FontWeight=FontWeight.SemiBold,Padding=new Thickness(13,9),MinHeight=38,
+        var button=new Button{Content=content,Foreground=primary?Brushes.White:Ink,Background=primary?Solid:Raised,
+            CornerRadius=new CornerRadius(8),FontSize=13,FontWeight=FontWeight.Medium,Padding=new Thickness(12,7),MinHeight=34,
             HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center};
         button.Click+=(_,_)=>action();return button;
     }
     static TextBox Field(string hint,string value="",bool secret=false)=>new(){Text=value,Watermark=hint,PasswordChar=secret?'●':'\0',
-        Background=BackgroundColor,Foreground=Ink,CornerRadius=new CornerRadius(8),BorderBrush=Divider,Padding=new Thickness(11,9),MinHeight=40};
+        Background=Paper,Foreground=Ink,CornerRadius=new CornerRadius(8),BorderBrush=Divider,Padding=new Thickness(10,7),MinHeight=35};
     static TextBox Multiline(string hint,string value="")
     {
         var field=Field(hint,value);field.AcceptsReturn=true;field.TextWrapping=TextWrapping.Wrap;
         field.VerticalContentAlignment=VerticalAlignment.Top;return field;
     }
-    static ComboBox Select(IEnumerable<string> options,int index=0)=>new(){ItemsSource=options.ToArray(),SelectedIndex=index,HorizontalAlignment=HorizontalAlignment.Stretch,MinHeight=40};
+    static ComboBox Select(IEnumerable<string> options,int index=0)=>new(){ItemsSource=options.ToArray(),SelectedIndex=index,HorizontalAlignment=HorizontalAlignment.Stretch,MinHeight=35,Background=Raised,Foreground=Ink,BorderBrush=Divider,CornerRadius=new CornerRadius(8)};
     static Control Heading(string title,string subtitle)=>Stack(Text(title,21,Ink,true),Text(subtitle,13,Muted));
 
     public WorkspaceView(bool compact,string initial,string directory):this(compact,initial,directory,null){}
@@ -122,44 +114,34 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
         host=owner??this;
         data=directory==""?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VibeCoder","Portable"):Path.GetFullPath(directory);
         Platform.DataDirectory=data;Directory.CreateDirectory(data);
-        if(owner==null)Platform.ReadSecret=key=>secrets.GetValueOrDefault(key,"");
+        if(owner==null)
+        {
+            Platform.ReadSecret=key=>secrets.GetValueOrDefault(key,"");
+            ReadAppearance();
+        }
         Background=BackgroundColor;Foreground=Ink;FontSize=14;
-        header.Background=Panel;list.Background=Panel;detail.Background=BackgroundColor;nav.Background=BackgroundColor;
-        header.BorderBrush=Divider;header.BorderThickness=new Thickness(0,0,0,1);
-        header.Padding=new Thickness(16,12,16,11);
-        list.Padding=new Thickness(12,14);detail.Padding=new Thickness(18,16);
-        if(compact)
-        {
-            // Keep the full content width on phones.
-            nav.BorderBrush=Divider;nav.BorderThickness=new Thickness(0,1,0,0);
-        }
-        else
-        {
-            layout.RowSpacing=layout.ColumnSpacing=6;
-            foreach(var region in new[]{nav,list,detail})Frame(region);
-        }
-        notice.Margin=new Thickness(14,3);notice.TextTrimming=TextTrimming.CharacterEllipsis;notice.TextWrapping=TextWrapping.NoWrap;
-        var body=Rows("Auto,*,Auto",header,layout,notice);body.RowSpacing=0;
-        Grid.SetRowSpan(gallery,3);body.Children.Add(gallery);
-        surface=body;
+        list.Background=Brushes.Transparent;detail.Background=Brushes.Transparent;nav.Background=BackgroundColor;
+        list.Padding=new Thickness(11,12);detail.Padding=new Thickness(compact?12:18,13);
+        notice.Margin=new Thickness(10,2);notice.TextTrimming=TextTrimming.CharacterEllipsis;notice.TextWrapping=TextWrapping.NoWrap;
+        surface=new Grid{Background=Brushes.Transparent};surface.Children.Add(detail);surface.Children.Add(gallery);
         if(owner==null)InitTabs();
-        else {Content=surface;header.IsVisible=false;}
+        else {Background=Brushes.Transparent;Content=surface;}
+        narrow=compact;
         surface.SizeChanged+=(_,e)=>{
-            var small=compact||e.NewSize.Width<815;
+            var small=compact||e.NewSize.Width<605;
             if(small==narrow)return;
             narrow=small;
-            if(small&&(selected!=""||repositoryView!=null||tab==0&&message?.Text?.Length>0))showDetail=true;
-            Compose();
+            if(ready.Task.IsCompleted&&tab is 1 or HomePage)DrawDetail();
         };
-        timer.Tick+=async (_,_)=>{if(surface.IsEffectivelyVisible)await Refresh();};
+        timer.Tick+=async (_,_)=>{if(host==this||surface.IsEffectivelyVisible)await Refresh();};
         if(owner!=null)
         {
             service=owner.service;state=owner.state;version=owner.version;project=owner.project;
-            local=owner.local;direct=state?.Mobile==true;narrow=true;ready.TrySetResult();timer.Start();return;
+            local=owner.local;direct=state?.Mobile==true;ready.TrySetResult();timer.Start();return;
         }
         AttachedToVisualTree+=async (_,_)=>{
             if(ready.Task.IsCompleted)return;
-            narrow=compact||surface.Bounds.Width<815;
+            narrow=compact||surface.Bounds.Width<605;
             if(device)
             {
                 var app=Path.Combine(data,"Device");Directory.CreateDirectory(app);initial=app;
@@ -170,7 +152,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
                 if(File.Exists(path))initial=File.ReadAllText(path);
             }
             if(initial!=""&&Directory.Exists(initial))await Local(initial);
-            else {tab=4;Compose();}
+            else {tab=HomePage;section=4;Compose();}
             timer.Start();ready.TrySetResult();
         };
     }
@@ -190,7 +172,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
         }
         catch(Exception ex){tab=4;Compose();Notice(ex.Message,true);}
     }
-    void Notice(string message,bool error=false){notice.Foreground=error?Warn:Muted;notice.Text=message;}
+    void Notice(string message,bool error=false){host.notice.Foreground=error?Warn:Muted;host.notice.Text=message;host.notice.TextTrimming=TextTrimming.CharacterEllipsis;ToolTip.SetTip(host.notice,message);}
     async Task Use(IWorkspace next,Reply? cached=null)
     {
         int load=++useVersion;
@@ -222,10 +204,10 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
             if(!device)File.WriteAllText(Path.Combine(data,"last-folder"),project);
         }
         displayedProjects=initial.Projects??[];
-        service=next;state=initial.State;version=state.Version;tab=0;revision++;offline=false;
+        service=next;state=initial.State;version=state.Version;tab=HomePage;section=0;revision++;offline=false;
         direct=state.Mobile;
         selected=filter="";showDetail=false;
-        if(!narrow&&state.Chats.Length>0)selected=state.Chats[0].Id;
+        drawerOpen=false;
         if(change)Restore();else Compose();
         if(resumeAlerts)Subscribe(next);
         Notice(service==local?(device?"Локальное хранилище":project):"Подключено · "+state.Project);
@@ -277,10 +259,14 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
             if(tab==2&&old?.GitWrite!=snapshot.GitWrite){repositoryView=null;Compose();return;}
             if(tab==0)
             {
-                if(old?.Chats.Select(c=>(c.Id,c.Title,c.Status)).SequenceEqual(snapshot.Chats.Select(c=>(c.Id,c.Title,c.Status)))!=true)DrawList();
                 if(selected!="")await UpdateChat();
             }
-            if(tab==1)DrawList();
+            if(host==this&&old!=null&&(!old.Chats.Select(c=>(c.Id,c.Title,c.Status)).SequenceEqual(snapshot.Chats.Select(c=>(c.Id,c.Title,c.Status)))||!old.Notes.SequenceEqual(snapshot.Notes)))DrawList();
+            if(host==this)
+            {
+                if(tab==HomePage&&old!=null&&(!old.Notes.SequenceEqual(snapshot.Notes)||!old.Chats.Select(x=>(x.Id,x.Title,x.Status)).SequenceEqual(snapshot.Chats.Select(x=>(x.Id,x.Title,x.Status)))))DrawDetail();
+                if(old?.Chats.Count(c=>c.Busy)!=snapshot.Chats.Count(c=>c.Busy))DrawToolbar();
+            }
             var prompt=snapshot.Chats.FirstOrDefault(c=>c.Prompt!=null);
             if(prompt!=null)Notice("Нужен ответ · "+prompt.Title,true);
             else if(old?.Chats.Any(c=>c.Busy)==true&&!snapshot.Chats.Any(c=>c.Busy))Notice("Работа завершена");
@@ -301,7 +287,9 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     }
     internal async Task PreviewSection(string name)
     {
-        if(name=="device-projects")await CheckProjectSharing();
+        if(name.EndsWith("-dark")){ApplyPalette(true);name=name[..^5];}
+        if(name=="drawer"){section=0;drawerOpen=true;DrawList();DrawShell();}
+        else if(name=="device-projects")await CheckProjectSharing();
         else if(name=="devices"){Navigate(4);Show("share");}
         else if(name is "tab-menu" or "tab-note")
         {
@@ -319,12 +307,11 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
         else if(name=="split")
         {
             Navigate(1);Show("");
-            var other=NewTab(true);
-            other.Navigate(2);
+            NewTab(true,2);
         }
         else if(name=="terminal")
         {
-            Show("");
+            Navigate(0);Show("");
             var terminal=OpenTerminal(true);
             if(terminal!=null)await terminal.Check();
         }
@@ -353,53 +340,24 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     {
         if(index==4&&host!=this){host.ConnectionsTab();return;}
         tab=index;filter=selected="";showDetail=false;revision++;repositoryView=null;
+        if(host==this)section=index==HomePage?0:index;
         Compose();
     }
     void Compose()
     {
+        DrawDetail();
+        if(tab is 2 or 3)DrawRepositoryList();
+        if(host==this){DrawToolbar();DrawList();DrawShell();}else if(host.primary==this)host.DrawShell();
         host.DrawTabs();
-        layout.Children.Clear();
-        var name=state?.Project??"Рабочее пространство";
-        var mark=Row(Logo("vibe",29),Text("VibeCoder",17,Ink,true));
-        connectionLabel=Single("",12,Accent,true);UpdateConnectionLabel();
-        var hostLabel=Click(connectionLabel,()=>Navigate(4));
-        hostLabel.Padding=new Thickness(10,6);hostLabel.MinHeight=32;
-        header.Child=Columns("Auto,*,Auto",mark,Single(state!=null&&!narrow?" /   "+name:name,13,Muted),hostLabel);
-        layout.ColumnDefinitions=new ColumnDefinitions(narrow?"*":"158,296,*");
-        layout.RowDefinitions=new RowDefinitions(narrow?"*,Auto":"*");
-        var links=new UniformGrid{Rows=narrow?1:0,Columns=narrow?Labels.Length:1,
-            VerticalAlignment=VerticalAlignment.Top,Margin=new Thickness(5,9)};
-        for(int i=0;i<Labels.Length;i++)
-        {
-            int target=i;
-            var paint=i==tab?Accent:Muted;
-            var label=Text(Labels[i],narrow?11:14,paint,true);
-            label.HorizontalAlignment=HorizontalAlignment.Center;
-            var icon=Symbol(i,paint);icon.HorizontalAlignment=HorizontalAlignment.Center;
-            var group=narrow?Stack(icon,label):Row(icon,label);
-            if(narrow)group.Spacing=4;
-            var button=Click(group,()=>Navigate(target));
-            button.HorizontalAlignment=HorizontalAlignment.Stretch;
-            button.HorizontalContentAlignment=narrow?HorizontalAlignment.Center:HorizontalAlignment.Left;
-            button.Background=i==tab?Tint:Brushes.Transparent;button.Margin=new Thickness(2);
-            button.Padding=narrow?new Thickness(2,7):new Thickness(12,11);
-            button.IsEnabled=service!=null||i==4;
-            links.Children.Add(button);
-        }
-        nav.Child=links;
-        Grid.SetRow(nav,narrow?1:0);Grid.SetColumn(list,narrow?0:1);Grid.SetColumn(detail,narrow?0:2);
-        layout.Children.Add(nav);layout.Children.Add(list);layout.Children.Add(detail);
-        DrawList();DrawDetail();Visibility();
     }
     void Visibility()
     {
-        host.DrawTabs();
-        list.IsVisible=!narrow||!showDetail;
-        detail.IsVisible=!narrow||showDetail;
+        if(showDetail)host.drawerOpen=false;
+        host.DrawShell();host.DrawTabs();
     }
     Button Item(string title,string subtitle,Action action,bool active=false,string? agent=null)
     {
-        var lines=Stack(Single(title,14,Ink,true),Single(subtitle,12,Muted));lines.Spacing=4;
+        var lines=Stack(Single(title,13.5,Ink,true),Single(subtitle,12,Muted));lines.Spacing=4;
         var button=Click(agent==null?lines:Columns("Auto,*",Logo(agent.ToLowerInvariant(),21),lines),action);
         button.HorizontalAlignment=HorizontalAlignment.Stretch;button.HorizontalContentAlignment=HorizontalAlignment.Stretch;
         button.Padding=new Thickness(10,11);button.Background=active?Tint:Brushes.Transparent;
@@ -408,44 +366,23 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     void Show(string id)
     {
         selected=id;showDetail=true;revision++;
-        DrawList();DrawDetail();Visibility();
+        DrawDetail();host.DrawList();Visibility();
     }
     Control DetailHeading(string title,Control? action=null)
     {
-        Control back=narrow?Click("‹",()=>{showDetail=false;revision++;Visibility();DrawList();}):new Border();
-        return Columns("Auto,*,Auto",back,Single(title,17,Ink,true),action??new Border());
+        return Columns("*,Auto",Single(title,17,Ink,true),action??new Border());
     }
     void DrawList()
     {
-        if(tab==4){Connections();return;}
-        if(state==null)return;
-        if(tab is 2 or 3){DrawRepositoryList();return;}
-        var rows=new StackPanel{Spacing=3};
-        bool chats=tab==0;
-        var add=Click(chats?"+ Чат":"+ Заметка",()=>Show(""),true);
-        add.IsEnabled=!state.Observer;
-        var heading=Columns("*,Auto",Text(Labels[tab],19,Ink,true),add);
-        var search=Field("Поиск по названию",filter);
-        void Fill()
-        {
-            rows.Children.Clear();
-            if(chats)
-            {
-                foreach(var c in state.Chats.Where(c=>c.Title.Contains(filter,StringComparison.OrdinalIgnoreCase)))
-                    rows.Children.Add(Item(c.Title,c.Agent+"  ·  "+c.Status,()=>Show(c.Id),selected==c.Id,c.Agent));
-            }
-            else foreach(var n in state.Notes.Where(n=>(n.Title+" "+n.Body).Contains(filter,StringComparison.OrdinalIgnoreCase)))
-                rows.Children.Add(Item(n.Title,n.Body.ReplaceLineEndings(" ").Short(55),()=>Show(n.Id),selected==n.Id));
-            if(rows.Children.Count==0)
-                rows.Children.Add(Box(Text(filter!=""?"Совпадений нет":chats?"Откройте новый диалог с агентом.":"Запишите идею или план работы.",13,Muted),BackgroundColor));
-        }
-        search.TextChanged+=(_,_)=>{filter=search.Text??"";Fill();};
-        Fill();
-        list.Child=Rows("Auto,Auto,*",heading,search,Scroll(rows));
+        if(host!=this){host.DrawList();return;}
+        if(section==4){Connections();return;}
+        if(section is 2 or 3)return;
+        DrawLibrary();
     }
     void DrawDetail()
     {
         ClearThumbnails();chatPanel=null;
+        if(tab==HomePage){Welcome();return;}
         if(tab==4){Setup();return;}
         if(state==null)return;
         if(tab==0)Chat();

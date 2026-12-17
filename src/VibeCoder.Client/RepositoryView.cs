@@ -238,7 +238,7 @@ public sealed partial class WorkspaceView
         {
             for(int i=0;i<Math.Max(removed.Count,added.Count);i++)
             {
-                var left=i<removed.Count?Line(removed[i],Color("#FFB1AC"),Color("#41292D")):new Border();
+                var left=i<removed.Count?Line(removed[i],RemovedInk,Removed):new Border();
                 var right=i<added.Count?Line(added[i],Accent,Tint):new Border();
                 if(!narrow)patch.Children.Add(Columns("*,*",left,right));
                 else

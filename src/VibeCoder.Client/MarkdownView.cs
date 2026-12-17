@@ -56,8 +56,8 @@ public sealed partial class WorkspaceView
             {
                 if(token.Start>start)code.Inlines!.Add(source[start..token.Start]);
                 var ink=token.Style switch {
-                    "SyntaxComment"=>Muted,"SyntaxKeyword"=>Color("#C4A5FF"),"SyntaxString"=>Color("#B0E5A0"),
-                    "SyntaxNumber" or "SyntaxConstant"=>Warn,"SyntaxFunction"=>Color("#92CAFF"),_=>Accent
+                    "SyntaxComment"=>Muted,"SyntaxKeyword"=>Keyword,"SyntaxString"=>Quoted,
+                    "SyntaxNumber" or "SyntaxConstant"=>Warn,"SyntaxFunction"=>Function,_=>Accent
                 };
                 code.Inlines!.Add(new Avalonia.Controls.Documents.Run(source[token.Start..token.End]){Foreground=ink});
                 start=token.End;
@@ -65,7 +65,7 @@ public sealed partial class WorkspaceView
             if(start<source.Length)code.Inlines!.Add(source[start..]);
         }
         _=Run(Highlight);
-        return Box(Stack(Columns("*,Auto",Single(language??"Код",12,Muted,true),copy),code),BackgroundColor);
+        return Box(Stack(Columns("*,Auto",Single(language??"Код",12,Muted,true),copy),code),CodePaper);
     }
 
     Control Formatted(string source)

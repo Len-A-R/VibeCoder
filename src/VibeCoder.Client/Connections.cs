@@ -27,7 +27,7 @@ public sealed partial class WorkspaceView
             if(target!=service||disposed){await PortableApp.Notifications(false);return;}
             Subscribe(target);
         }
-        if(tab==4)DrawList();
+        if(section==4)DrawList();
     }
     void Subscribe(IWorkspace target)
     {
@@ -69,10 +69,10 @@ public sealed partial class WorkspaceView
             ToolTip.SetTip(forget,here?"Закрыть проект":"Отключить компьютер и забыть ключ сеанса");
             devices.Children.Add(Columns("*,Auto",item,forget));
         }
-        devices.Children.Add(Click("Подключить компьютер",()=>Show("server"),true));
+        devices.Children.Add(Click("Подключить компьютер",()=>OpenSettings("server"),true));
         if(!device)
         {
-            devices.Children.Add(Click("Создать или клонировать Git",()=>Show("git-setup")));
+            devices.Children.Add(Click("Создать или клонировать Git",()=>OpenSettings("git-setup")));
             devices.Children.Add(Click("Открыть папку",()=>_=Run(async ()=>{
                 var top=TopLevel.GetTopLevel(this);
                 if(top==null)return;
@@ -80,13 +80,13 @@ public sealed partial class WorkspaceView
                 if(folders.FirstOrDefault()?.TryGetLocalPath() is {} dir)await Local(dir);
             })));
         }
-        devices.Children.Add(Click("API и Jira",()=>Show("settings")));
+        devices.Children.Add(Click("API и Jira",()=>OpenSettings("settings")));
         if(service!=null&&PortableApp.Notifications!=null)
         {
             devices.Children.Add(Click(subscription==null?"Включить уведомления":"Отключить уведомления",()=>_=Run(ToggleAlerts)));
             devices.Children.Add(Text("Вопросы и завершение задач на выбранном устройстве.",12,Muted));
         }
-        if(!device&&(local!=null||sharing!=null))devices.Children.Add(Click(sharing==null?"Диспетчер устройств":"Устройства · доступ включён",()=>Show("share")));
+        if(!device&&(local!=null||sharing!=null))devices.Children.Add(Click(sharing==null?"Диспетчер устройств":"Устройства · доступ включён",()=>OpenSettings("share")));
         devices.Children.Add(Text("Ключи и строки подключения хранятся в памяти до выхода.",12,Muted));
         list.Child=Scroll(devices);
     }

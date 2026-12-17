@@ -59,7 +59,7 @@ public sealed partial class WorkspaceView
                 page.version="";
                 page.timer.Start();
             }
-            if(saved.Tab is 0 or 1)
+            if(saved.Tab is 0 or 1 or HomePage)
             {
                 tab=saved.Tab;selected=saved.Selected;showDetail=saved.Detail;filter=saved.Query;
             }
@@ -108,7 +108,7 @@ public sealed partial class WorkspaceView
         if(!displayedProjects.SequenceEqual(choices))
         {
             displayedProjects=choices;
-            DrawTabs();
+            DrawToolbar();DrawTabs();
             if(showPicker&&chooser.IsVisible)ChooseProject();
             foreach(var stale in parked.Keys.OfType<RemoteWorkspace>().Where(x=>x.Connection==target.Connection&&
                 choices.All(p=>p.Id!=x.ProjectId)).ToArray())Discard(stale);
