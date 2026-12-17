@@ -73,7 +73,7 @@ public sealed class MainActivity : AvaloniaMainActivity<PortableApp>
     protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
     {
         PortableApp.MapAudio=(path,done)=>{
-            var player=new Android.Media.MediaPlayer();
+            var player=new global::Android.Media.MediaPlayer();
             try
             {
                 player.Completion+=(_,_)=>done();
