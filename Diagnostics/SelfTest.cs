@@ -137,6 +137,7 @@ internal static partial class SelfTest
         if(Environment.GetCommandLineArgs().Contains("--queue-only")){await QueueChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--reading-only")){await ChatReadingChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--web-links-only")){await WebLinkChecks(w,cancel);return;}
+        if(Environment.GetCommandLineArgs().Contains("--source-only")){await SourceChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--frames-only")){await FrameChecks(w);return;}
         if(Environment.GetCommandLineArgs().Contains("--devices-only")){await DeviceChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--signals-only")){await SignalChecks(w);return;}

@@ -238,14 +238,18 @@ public partial class MainWindow
         var title=Text(Path.GetRelativePath(page.Folder,file)+"   ·   Только чтение",12,"Muted");
         title.Margin=new Thickness(15,0,15,8);
         int sequence=0;
+        var encoding=new FileEncodingPicker(Db);
+        encoding.EncodingChanged+=Refresh;
         async void Refresh()
         {
             int id=++sequence;
             try
             {
                 if(!Results.InDirectory(file,page.Folder))throw new IOException("Файл отсутствует в проекте.");
-                var text=await Task.Run(()=>ReadTextFile(file),lifetime.Token);
+                int codePage=encoding.ForFile(file);
+                var (text,actual)=await Task.Run(()=>Platform.ReadTextFile(file,codePage),lifetime.Token);
                 if(id!=sequence||!panel.IsLoaded)return;
+                encoding.Decoded(actual);
                 view.Children.Clear();
                 if(Path.GetExtension(file).Equals(".md",StringComparison.OrdinalIgnoreCase))
                     view.Children.Add(new MarkdownView(text){Margin=new Thickness(16)});
@@ -255,6 +259,7 @@ public partial class MainWindow
         }
         bar.Children.Add(Btn("Обновить",Refresh,"Tile"));
         bar.Children.Add(Btn("Копировать путь",()=>Clipboard.SetText(file)));
+        bar.Children.Add(encoding);
         if(Results.Format(file) is "html" or "svg" or "javascript" or "css" or "mermaid" or "chart")
             bar.Children.Add(Btn("Просмотр",()=>{if(Results.Local(file,page.Folder) is {} result)ResultTab(result,page);},"Tile"));
         panel.Place(bar);panel.Place(title);panel.Children.Add(view);

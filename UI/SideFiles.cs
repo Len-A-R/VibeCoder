@@ -12,6 +12,7 @@ internal sealed class SideFiles : DockPanel
     readonly TextBox search=Box();
     readonly TextBlock hint=Text("",12,"Muted");
     readonly Button back;
+    readonly FileEncodingPicker encoding;
     readonly Grid stage=new();
     CancellationTokenSource? loading;
     string current;
@@ -35,6 +36,9 @@ internal sealed class SideFiles : DockPanel
         back.FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
         bar.Place(back,Dock.Left);
         bar.Place(Btn("↻",Reload,"","Обновить"),Dock.Right);
+        encoding=new FileEncodingPicker(host.Db);
+        encoding.EncodingChanged+=Reload;
+        bar.Place(encoding,Dock.Right);
         search.ToolTip="Найти файл в проекте";search.FontSize=13;
         search.TextChanged+=(_,_)=>{if(IsLoaded)Reload();};
         bar.Children.Add(search);
@@ -83,6 +87,7 @@ internal sealed class SideFiles : DockPanel
         Cancel();loading=new();
         var token=loading.Token;var query=search.Text.Trim();var path=current;
         stage.Children.Clear();
+        encoding.Visibility=Visibility.Collapsed;
         back.IsEnabled=query!=""||!MainWindow.SameFolder(path,folder);
         hint.Text=query!=""?"Поиск в проекте":MainWindow.SameFolder(path,folder)?Path.GetFileName(folder):Path.GetRelativePath(folder,path);
         hint.ToolTip=path;
@@ -100,8 +105,11 @@ internal sealed class SideFiles : DockPanel
                 else if(media is {Media:true} or {Format:"pdf"})stage.Children.Add(new ResultPane(host,owner,media,true));
                 else
                 {
-                    var text=await Task.Run(()=>MainWindow.ReadTextFile(path),token);
+                    encoding.Visibility=Visibility.Visible;
+                    int codePage=encoding.ForFile(path);
+                    var (text,actual)=await Task.Run(()=>Platform.ReadTextFile(path,codePage),token);
                     if(token.IsCancellationRequested)return;
+                    encoding.Decoded(actual);
                     if(tab.FirstLine>0)ShowRange(new(tab.RelativeFile,tab.FirstLine,tab.LastLine),text);
                     else if(Path.GetExtension(path).Equals(".md",StringComparison.OrdinalIgnoreCase))
                         stage.Children.Add(new MarkdownView(text){Margin=new Thickness(15)});
