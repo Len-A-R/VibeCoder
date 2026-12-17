@@ -111,7 +111,7 @@ public partial class MainWindow
         var items=ProjectMaps.List(Db,Pref.Folder,true).Where(b=>b.Title.Contains(term,StringComparison.OrdinalIgnoreCase)).ToArray();
         foreach(var b in items)
         {
-            var caption=(b.Pinned?"Закреплена · ":"")+(Catalog.Find(Pref.Folder,b.Group) is {} group?group.Title+" · ":"")+"Источников "+b.Count;
+            var caption=(b.Pinned?"Закреплена · ":"")+"Источников "+b.Count+(Catalog.Find(Pref.Folder,b.Group) is {} group&&group.Title!=b.Title?" · "+group.Title:"");
             var button=Row(b.Title,caption,new Image{Source=TabIcon("diagram")},CurrentPage?.Id==b.Id,
                 ()=>Open(BoardPage(b)),b.Title+"\n"+caption,b.Pinned?"Brand":"Muted");
             var menu=new ContextMenu();

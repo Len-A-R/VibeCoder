@@ -39,6 +39,10 @@ static class BoardChecks
             check(choices.Length==4&&choices.All(c=>c.Groups.Contains(group)),"board chooser scoped by project and group");
             var a=(await control.Call(new("board-answers",Id:first.Id))).Options!.Single().Ref;
             var b=(await control.Call(new("board-answers",Id:second.Id))).Options!.Single().Ref;
+            await host.Call(new("map-edit",Id:first.Id,Text:a.Key,Map:new("move",1,X:7,Y:15)));
+            var copied=await host.Call(new("board-create",Title:"Из ответа",Sources:[a],MapKeys:[a.Key]));
+            check(copied.Map?.Offsets[2].Y==15,"preserve layout when converting answer to project map");
+            await host.Call(new("board-delete",BoardId:copied.Id,Version:copied.Board!.Info.Version,Accept:true));
             var add=new Request("board-create",Title:"Карта задачи",Sources:[a,b,new("note",note.Id)],ChatGroup:group);
             check((await viewer.Call(add)).Error!=""&&(await control.Call(add with {Sources=[new("note",foreign.Id)]})).Error!=""&&
                 (await control.Call(add with {Sources=[new("file","readme.md")]})).Error!="","board source and write rights enforced by host");
@@ -79,6 +83,7 @@ static class BoardChecks
         {
             var restored=await host.Call(new("board-open",BoardId:id));
             var view=restored.Board!;
+            check(view.Parts[3].Title.Contains("VC-7"),"restore Jira material on restart");
             check(view.Info.Title=="Проверка заказа"&&view.Info.Pinned&&view.Parts[1] is {Available:false}&&
                 !view.Parts[1].Text.Contains("Индекс"),"restore board on restart without exposing trashed replies");
             var to=view.Build().Nodes.Single(n=>n.Text=="Проверить").Id;

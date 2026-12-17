@@ -165,7 +165,15 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
                         p=>jobs.TryGetValue(p.Id,out var job)?job.Entries:Entries(p),files);
                     var result=library.Handle(request,observer,mapJobs,prefs,mobile,
                         request.Action=="board-analyze"&&documents.TryGetValue(request.Id,out var source)?overrideAgent?.Invoke(source.Agent):null);
-                    if(result.Error==""&&ProjectMaps.Modifies(request.Action))Changed();
+                    if(result.Error==""&&ProjectMaps.Modifies(request.Action))
+                    {
+                        if(request.Action is "board-create" or "board-append"&&result.Board is {} board)
+                        {
+                            var issues=board.Parts.Where(p=>p.Available&&p.Ref.Kind=="jira").Select(p=>documents[p.Ref.Id]).ToArray();
+                            if(issues.Length!=0)store.SaveBatch(issues);
+                        }
+                        Changed();
+                    }
                     return result;
                 }
                 if(catalog.Trash.Contains(request.Id)&&request.Action!="catalog")return new(Error:"Диалог удалён.");
@@ -196,7 +204,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
     {
         var known=documents.Values.Where(p=>p.Kind==Kind.Issue&&p.Site==prefs.Jira)
             .ToDictionary(p=>p.Ticket,StringComparer.OrdinalIgnoreCase);
-        var linked=catalog.In(folder).SelectMany(g=>g.Documents).ToHashSet();
+        var linked=catalog.In(folder).SelectMany(g=>g.Documents).Concat(ProjectMaps.IssueIds(store,folder)).ToHashSet();
         var result=new List<Issue>();
         var changed=new List<PageState>();
         foreach(var page in issues.DistinctBy(p=>p.Ticket,StringComparer.OrdinalIgnoreCase))

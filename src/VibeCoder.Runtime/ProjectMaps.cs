@@ -29,6 +29,14 @@ public sealed class ProjectMaps
     static string Hash(string value)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     static string Prefix(string folder)=>"project-maps/"+Hash(GitConfig.RootKey(folder))+"/";
     static string Token()=>Guid.NewGuid().ToString("N");
+    internal static IEnumerable<string> IssueIds(Store db,string folder)
+    {
+        var prefix=Prefix(folder);
+        foreach(var id in db.Layouts(prefix))
+            if(db.Get(prefix+id) is {} data&&JsonSerializer.Deserialize<Saved>(data) is {} doc)
+                foreach(var source in doc.Sources.Where(s=>s.Kind=="jira"))yield return source.Id;
+    }
+
     public static BoardInfo[] List(Store db,string folder,bool files)=>db.MapHeaders(Prefix(folder))
         .Select(s=>JsonSerializer.Deserialize<BoardInfo>(s)!).Where(b=>files||!b.Files)
         .OrderByDescending(b=>b.Pinned).ThenByDescending(b=>b.Updated).ToArray();
@@ -216,7 +224,11 @@ public sealed class ProjectMaps
         var map=view.Build();
         var anchors=Anchors(map,view.Parts);
         var state=Restore(saved,map,anchors);
-        if(adding)CopyLinks(saved.Sources.Length,view, map,state);
+        if(adding)
+        {
+            int imported=create?ImportAnswerMap(r.MapKeys,view,map,state):0;
+            CopyLinks(Math.Max(saved.Sources.Length,imported),view,map,state);
+        }
         if(jobAction)
         {
             if(provider==null||provider.Id!=r.Id)return new(Error:"Для анализа нужен доступ к агенту карты.");
@@ -235,6 +247,24 @@ public sealed class ProjectMaps
             view=view with{Info=info};
         }
         return new(id,Map:state,Board:action=="board-edit"?view with{Parts=[]}:view);
+    }
+
+    int ImportAnswerMap(string[]? keys,BoardView board,AnswerMap map,MapState state)
+    {
+        if(keys is not {Length:>0 and <=AnswerMap.SourceLimit}||keys.Length>board.Parts.Length)return 0;
+        var chat=board.Parts[0].Ref.Id;
+        var parts=board.Parts.Take(keys.Length).ToArray();
+        if(parts.Where((p,i)=>p.Ref.Kind!="answer"||p.Ref.Id!=chat||keys[i]!=p.Ref.Key).Any())return 0;
+        var original=AnswerMap.Create(parts.Select(p=>new MapSource(p.Text,p.At)).ToArray(),pages[chat].Agent);
+        var source=AnswerMaps.Load(db,chat,original);
+        // A single reply gains a synthetic root. Multi-reply maps already have that root.
+        int offset=keys.Length==1?1:0;
+        state.HideLinks=source.HideLinks;
+        foreach(var n in original.Nodes)state.Folded.Remove(n.Id+offset);
+        foreach(var n in source.Folded)state.Folded.Add(n+offset);
+        foreach(var (n,point) in source.Offsets)state.Offsets[n+offset]=point;
+        foreach(var link in source.Links)state.Links.Add(link with{From=link.From+offset,To=link.To+offset});
+        return keys.Length;
     }
 
     void CopyLinks(int oldCount,BoardView view,AnswerMap map,MapState state)

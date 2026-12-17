@@ -126,7 +126,12 @@ internal sealed partial class AnswerMapPane:Grid
         if(Scene.Error!="")footer.Children.Add(Label(Scene.Error,"Error"));
         if(Scene.Linking)footer.Children.Add(Label("Выберите второй узел на карте","Brand",true));
         else if(n.SourceIndex<0)footer.Children.Add(Label("Выберите ответ или его фрагмент на карте.","Muted",true));
-        else footer.Children.Add(Label((project?Scene.Map.Nodes[Scene.Map.Nodes[0].Children[n.SourceIndex]].Title.Short(50)+"  ·  ":Scene.Map.Keys==null?"":"Ответ №"+(n.SourceIndex+1)+"  ·  ")+
+        else if(project)
+        {
+            var branch=Scene.Map.Nodes[Scene.Map.Nodes[0].Children[n.SourceIndex]];
+            footer.Children.Add(Label(branch.Title.Short(65)+(n.Depth>2?"   ·   "+Scene.Map.Nodes[n.Parent].Title.Short(45):""),"Muted",true));
+        }
+        else footer.Children.Add(Label((Scene.Map.Keys==null?"":"Ответ №"+(n.SourceIndex+1)+"  ·  ")+
             (n.Parent<0?"Начало ответа":Scene.Map.Nodes[n.Parent].Title.Short(60)),"Muted",true));
         if(!Scene.State.HideLinks)
             foreach(var edge in Scene.Related)

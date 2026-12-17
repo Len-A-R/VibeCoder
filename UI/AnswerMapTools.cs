@@ -23,10 +23,10 @@ internal sealed partial class AnswerMapPane
         Analyze=analyze;
         if(sources!=null&&open!=null)
         {
-        var choose=Tool("Ответы · "+Scene.Map.Sources.Length,"Выбрать ответы для общей карты",()=>{
-            if(!reviewing&&!naming&&!Scene.Saving)PickAnswers(sources(),open);
-        });
-        bar.Children.Insert(5,choose);
+            var choose=Tool("Ответы · "+Scene.Map.Sources.Length,"Выбрать ответы для общей карты",()=>{
+                if(!reviewing&&!naming&&!Scene.Saving)PickAnswers(sources(),open);
+            });
+            bar.Children.Insert(5,choose);
         }
         if(Scene.Writable&&Analyze!=null)
             bar.Children.Insert(Math.Min(bar.Children.Count,6),Tool("Найти связи","Предложить связи с помощью ИИ",()=>{

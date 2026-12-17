@@ -124,7 +124,8 @@ internal sealed class BoardPanel:Grid
     async Task Change(string action,string title="",BoardRef[]? sources=null,bool accept=false)
     {
         var reply=await Fetch(new(action,BoardId:id,Title:title,ChatGroup:group,Sources:sources,
-            Version:doc?.Info.Version??"",Accept:accept));
+            Version:doc?.Info.Version??"",Accept:accept,
+            MapKeys:action=="board-create"&&initial.Length>0?initial.Select(x=>x.Key).ToArray():null));
         if(action=="board-delete"){changed(null);return;}
         Display(reply);
         changed(doc!.Info);
@@ -215,7 +216,7 @@ internal sealed class BoardPanel:Grid
     {
         choosing=true;
         var options=(await Fetch(new("board-options"))).Options??[];
-        var picked=initial.ToList();
+        var picked=doc==null?initial.ToList():new List<BoardRef>();
         var included=doc?.Parts.Select(x=>x.Ref).ToHashSet()??[];
         picked.RemoveAll(included.Contains);
         var head=new StackPanel();
@@ -230,7 +231,16 @@ internal sealed class BoardPanel:Grid
         else head.Children.Add(Label("Добавить в «"+doc.Info.Title+"»","Ink",true));
         var tabs=new WrapPanel();head.Children.Add(tabs);
         var search=Field("Поиск по названию");
+#if WINDOWS
+        var searchGrid=new Grid();
+        searchGrid.Children.Add(search);
+        var hint=Label("Поиск по названию");
+        hint.Margin=new Thickness(14,3,14,5);hint.IsHitTestVisible=false;searchGrid.Children.Add(hint);
+        search.TextChanged+=(_,_)=>hint.Visibility=search.Text==""?Visibility.Visible:Visibility.Collapsed;
+        head.Children.Add(searchGrid);
+#else
         head.Children.Add(search);
+#endif
         var path=new WrapPanel();head.Children.Add(path);
         string category="chat",selectedChat="",directory="";
         bool groupOnly=group!=""&&options.Any(o=>o.Groups.Contains(group));
@@ -238,18 +248,19 @@ internal sealed class BoardPanel:Grid
             if(doc==null&&string.IsNullOrWhiteSpace(name.Text)){notice.Text="Введите название карты.";return;}
             await Change(doc==null?"board-create":"board-append",name.Text??"",picked.ToArray());
         }),true);
+        var scroll=Scroll(list);
+        int request=0;
+        BoardOption[] rows=[];
         var count=Label("","Brand",true);
         footer.Children.Add(submit);footer.Children.Add(count);
         if(doc!=null)footer.Children.Add(ActionButton("Отмена",Reload));
+        else footer.Children.Add(ActionButton("Очистить выбор",()=>{picked.Clear();Count();Draw();}));
         void Count()
         {
             count.Text="Выбрано · "+picked.Count;
             submit.IsEnabled=picked.Count is >0 and <=100;
         }
         Count();
-        var scroll=Scroll(list);
-        int request=0;
-        BoardOption[] rows=[];
         void Draw()
         {
             list.Children.Clear();
