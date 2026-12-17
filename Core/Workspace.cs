@@ -162,6 +162,7 @@ public sealed class Preferences
     public string JiraAuth { get; set; } = "Windows";
     public Dictionary<string,string> Paths { get; set; } = [];
     public bool Dark { get; set; }
+    public bool WideChat { get; set; }
     public string AccentColor { get; set; } = Platform.DefaultAccent;
     public SignalChannels OnFinished { get; set; }
     public SignalChannels OnQuestion { get; set; }

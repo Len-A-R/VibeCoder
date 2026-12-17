@@ -58,6 +58,7 @@ internal sealed partial class ChatPane
         SideButton.VerticalAlignment=VerticalAlignment.Center;
         bar.Place(SideButton,System.Windows.Controls.Dock.Right);
         bar.Place(MaterialsButton,System.Windows.Controls.Dock.Right);
+        AddWidthButtons(bar);
         bar.Children.Add(header);
         main.Place(bar);
     }

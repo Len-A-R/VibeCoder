@@ -114,6 +114,7 @@ internal sealed partial class ChatPane : Grid
         controls.Children.Add(model);controls.Children.Add(effort);
         access=new AccessPicker(d);
         controls.Children.Add(access);
+        controls.Children.Add(Tokens);
         send=Btn("↑",async ()=>{if(d.Busy)d.Stop?.Cancel();else await Submit();},"Solid");
         send.ToolTip="Отправить · Enter";send.Width=36;send.Height=34;send.FontSize=17;send.Padding=new Thickness(0);send.Margin=new Thickness(4,0,0,0);send.VerticalAlignment=VerticalAlignment.Bottom;
         var commands=new DockPanel();
@@ -151,6 +152,7 @@ internal sealed partial class ChatPane : Grid
     },System.Windows.Threading.DispatcherPriority.ContextIdle);
     async void OnLoaded(object s,RoutedEventArgs e)
     {
+        host.ReadingWidthChanged-=ApplyWidth;host.ReadingWidthChanged+=ApplyWidth;ApplyWidth();
         d.PropertyChanged-=Changed;d.PropertyChanged+=Changed;
         d.History.CollectionChanged-=Append;d.History.CollectionChanged+=Append;
         Questions.Rebuild();
@@ -165,6 +167,7 @@ internal sealed partial class ChatPane : Grid
     }
     void OnUnloaded(object s,RoutedEventArgs e)
     {
+        host.ReadingWidthChanged-=ApplyWidth;
         Gallery?.Close();
         renderTimer.Stop();
         modelTimer.Stop();
@@ -454,8 +457,9 @@ internal sealed partial class ChatPane : Grid
         access.Update(loading);
         send.IsEnabled=!loading||d.Busy;
         send.Content=d.Busy?"■":"↑";send.ToolTip=d.Busy?"Остановить":"Отправить · Enter";
+        Tokens.ShowUsage(d.Usage);
         status.Text=loading?"Получение моделей…":d.Busy?(d.Waiting?"Требуется подтверждение":d.Activity):
-            (d.Direct?"API  ·  отдельная оплата":d.Status)+(d.Usage!=""?"   ·   "+d.Usage:"");
+            d.Direct?"API  ·  отдельная оплата":d.Status;
     }
     async void ProfileChanged(object sender,SelectionChangedEventArgs e)
     {
