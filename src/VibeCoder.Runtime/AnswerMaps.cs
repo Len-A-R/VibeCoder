@@ -17,9 +17,10 @@ public static class AnswerMaps
             {
                 if(db.Get("answer-map/"+chat+"/"+keys[i]) is not {} part)continue;
                 int start=map.Nodes[0].Children[i];
-                foreach(var link in JsonSerializer.Deserialize<MapState>(part)?.Links??[])
-                    if(state.Links.Count<AnswerMap.Limit)state.Links.Add(link with {From=start+link.From,To=start+link.To});
+                int end=i+1<keys.Length?map.Nodes[0].Children[i+1]:map.Nodes.Count;
+                if(JsonSerializer.Deserialize<MapState>(part) is {} source)state.Import(source,end-start,map.Nodes.Count,n=>n+start);
             }
+        map.Validate(state);
         return state;
     }
 

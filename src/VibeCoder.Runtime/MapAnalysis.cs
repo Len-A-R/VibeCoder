@@ -84,6 +84,7 @@ public static class MapAnalysis
     {
         var paths=new Dictionary<string,string>(settings.Paths);
         return Task.Run(async ()=>{
+            map=map.Edited(state);
             var input=Input(map,state);
             if(!Protocol.Agents.Contains(engine.Agent))throw new IOException("Этот агент недоступен.");
             if(testAgent==null&&engine.Direct&&Platform.ReadSecret(Api.Key(engine.Agent))=="")

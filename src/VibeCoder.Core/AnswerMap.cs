@@ -17,16 +17,22 @@ public sealed record MapNode(int Id,int Parent,int Depth,int Group,int Start,int
 
 public sealed record MapLink(int From,int To,string Label,bool Ai=false);
 public readonly record struct MapPoint(double X,double Y);
-public sealed record MapEdit(string Action,int Node=0,int Target=0,string Label="",double X=0,double Y=0);
+public sealed record MapStyle(string Title="",string Comment="",int Color=0,int Icon=0,string Region="");
+public sealed record MapEdit(string Action,int Node=0,int Target=0,string Label="",double X=0,double Y=0,
+    MapStyle? Style=null,MapState? Snapshot=null,int? Expected=null);
 
-public sealed class MapState
+public sealed partial class MapState
 {
     public int Revision {get;set;}
     public HashSet<int> Folded {get;set;}=[];
     public Dictionary<int,MapPoint> Offsets {get;set;}=[];
     public List<MapLink> Links {get;set;}=[];
     public bool HideLinks {get;set;}
-    public MapState Copy()=>new(){Revision=Revision,Folded=[..Folded],Offsets=new(Offsets),Links=[..Links],HideLinks=HideLinks};
+    public List<int> Parents {get;set;}=[];
+    public Dictionary<int,MapStyle> Styles {get;set;}=[];
+    public string Arrangement {get;set;}="auto";
+    public MapState Copy()=>new(){Revision=Revision,Folded=[..Folded],Offsets=new(Offsets),Links=[..Links],HideLinks=HideLinks,
+        Parents=[..Parents],Styles=new(Styles),Arrangement=Arrangement};
 }
 
 public sealed record MapSource(string Text,DateTime At,int Index=0)
@@ -36,12 +42,12 @@ public sealed record MapSource(string Text,DateTime At,int Index=0)
         Text.TrimStart(' ','#','\r','\n').Split('\n',2)[0].Trim().Short(85);
 }
 
-public sealed class AnswerMap
+public sealed partial class AnswerMap
 {
     public const int SourceLimit=12;
     public MapSource[] Sources {get;}
     public string[]? Keys=>Sources.Length>1?Sources.Select(s=>s.Key).ToArray():null;
-    public string Excerpt(MapNode n)=>n.Parent<0?n.Title:Sources[n.SourceIndex].Text.Substring(n.Start,n.Length).Short(4000);
+    public string Excerpt(MapNode n)=>n.Parent<0||n.SourceIndex<0?n.Title:Sources[n.SourceIndex].Text.Substring(n.Start,n.Length).Short(4000);
     public static string KeyForSet(string[] keys)=>keys.Length==1?keys[0]:
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("set1/"+string.Join("/",keys))));
 
@@ -56,8 +62,8 @@ public sealed class AnswerMap
 
     public static AnswerMap Project(string title,MapSource[] sources,string[] labels)
     {
-        if(sources.Length==0||sources.Length!=labels.Length||sources.Sum(x=>(long)x.Text.Length)>1_000_000)
-            throw new IOException("Для карты нужен хотя бы один материал. Общий объём до миллиона символов.");
+        if(sources.Length!=labels.Length||sources.Sum(x=>(long)x.Text.Length)>1_000_000)
+            throw new IOException("Объём карты ограничен миллионом символов.");
         return new AnswerMap(sources,"",title,labels);
     }
 
@@ -195,12 +201,31 @@ public sealed class AnswerMap
 
     public MapState Apply(MapState state,MapEdit edit)
     {
-        if((uint)edit.Node>=Nodes.Count)throw new IOException("Узел недоступен.");
+        if(edit.Expected!=null&&edit.Expected!=state.Revision)
+            throw new IOException("Карта изменилась на другом устройстве. Обновите карту.");
+        var original=Original;
+        var nodes=original.Edited(state).Nodes;
+        if((uint)edit.Node>=nodes.Count)throw new IOException("Узел недоступен.");
         var copy=state.Copy();
         int id=edit.Node;
         switch(edit.Action)
         {
-            case "fold" when Nodes[id].Children.Count>0:
+            case "create" when edit.Style!=null:
+                if(nodes.Count>=Limit)throw new IOException("Достигнут предел числа узлов.");
+                copy.Parents.Add(id);copy.Styles[nodes.Count]=edit.Style;
+                for(int p=id;p>=0;p=nodes[p].Parent)copy.Folded.Remove(p);
+                break;
+            case "style" when edit.Style!=null:
+                if(edit.Style==new MapStyle())copy.Styles.Remove(id);
+                else copy.Styles[id]=edit.Style;
+                break;
+            case "delete" when id>=original.Nodes.Count:
+                copy=copy.Removed(original.Nodes.Count,id);break;
+            case "arrange":
+                copy.Arrangement=edit.Label;copy.Offsets.Clear();break;
+            case "restore" when edit.Snapshot!=null&&edit.Expected!=null:
+                original.Validate(edit.Snapshot);copy=edit.Snapshot.Copy();break;
+            case "fold" when nodes[id].Children.Count>0:
                 if(!copy.Folded.Add(id))copy.Folded.Remove(id);
                 break;
             case "move" when Math.Abs(edit.X)<=500000&&Math.Abs(edit.Y)<=500000:
@@ -208,7 +233,7 @@ public sealed class AnswerMap
             case "layout":copy.Offsets.Clear();break;
             case "toggle":copy.HideLinks=!copy.HideLinks;break;
             case "expand":copy.Folded.Clear();break;
-            case "link" or "accept" when (uint)edit.Target<Nodes.Count&&edit.Target!=id:
+            case "link" or "accept" when (uint)edit.Target<nodes.Count&&edit.Target!=id:
                 if(edit.Label==null||edit.Label.Length>100||edit.Label.Any(char.IsControl))throw new IOException("Подпись связи должна быть короче 101 символа.");
                 if(copy.Links.Any(x=>x.From==id&&x.To==edit.Target||x.From==edit.Target&&x.To==id))
                     throw new IOException("Эти узлы уже связаны.");
@@ -219,15 +244,21 @@ public sealed class AnswerMap
                 break;
             default:throw new IOException("Недопустимое изменение карты.");
         }
-        copy.Revision++;
+        original.Validate(copy);
+        copy.Revision=checked(state.Revision+1);
         return copy;
     }
 
     // A horizontal tree bounds the canvas width by nesting depth, even for long answers.
     public Dictionary<int,MapPoint> Layout(MapState state,bool compact=false)
     {
+        var nodes=Edited(state).Nodes;
+        compact=state.Arrangement=="outline"||compact&&state.Arrangement=="auto";
+        bool vertical=state.Arrangement=="vertical";
         var centers=new Dictionary<int,MapPoint>();
         double row=0;
+        bool regions=state.Styles.Values.Any(s=>s.Region!="");
+        double gutter=regions?42:12;
         double Place(MapNode node)
         {
             var delta=state.Offsets.GetValueOrDefault(node.Id);
@@ -235,24 +266,25 @@ public sealed class AnswerMap
             {
                 var top=row;
                 centers[node.Id]=new(node.Depth*30+delta.X,row+delta.Y);
-                row+=Height+12;
-                if(!state.Folded.Contains(node.Id))foreach(int child in node.Children)Place(Nodes[child]);
+                row+=Height+gutter;
+                if(!state.Folded.Contains(node.Id))foreach(int child in node.Children)Place(nodes[child]);
                 return top;
             }
             double y;
             if(node.Children.Count==0||state.Folded.Contains(node.Id))
             {
-                y=row;row+=Height+12;
+                y=row;row+=vertical?Width+24:Height+gutter;
             }
             else
             {
-                double first=Place(Nodes[node.Children[0]]),last=first;
-                foreach(int child in node.Children.Skip(1))last=Place(Nodes[child]);
+                double first=Place(nodes[node.Children[0]]),last=first;
+                foreach(int child in node.Children.Skip(1))last=Place(nodes[child]);
                 y=(first+last)/2;
             }
-            centers[node.Id]=new(node.Depth*(Width+44)+delta.X,y+delta.Y);
+            centers[node.Id]=vertical?new(y+delta.X,node.Depth*(Height+64)+delta.Y):
+                new(node.Depth*(Width+44)+delta.X,y+delta.Y);
             return y;
         }
-        Place(Nodes[0]);return centers;
+        Place(nodes[0]);return centers;
     }
 }

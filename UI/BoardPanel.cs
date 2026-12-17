@@ -204,11 +204,12 @@ internal sealed class BoardPanel:Grid
                 var scene=Pane!.Scene;
                 jump(part,scene.Map.Nodes[scene.Map.Nodes[0].Children[Array.IndexOf(doc.Parts,part)]]);
             },true,part.Title));
-            if(writable&&doc.Parts.Length>1)line.Children.Add(ActionButton("Исключить…",()=>
+            if(writable)line.Children.Add(ActionButton("Исключить…",()=>
                 Confirm("Исключить «"+part.Title+"» и связи этой ветки из карты? Исходный материал сохранится.",
                     ()=>Change("board-remove",sources:[part.Ref],accept:true))));
             list.Children.Add(line);
         }
+        if(doc.Parts.Length==0)list.Children.Add(Label("В этой карте пока нет внешних источников."));
         content.Child=Frame(Label("Источники карты","Ink",true),Scroll(list),ActionButton("К карте",Reload));
     }
 
@@ -258,7 +259,8 @@ internal sealed class BoardPanel:Grid
         void Count()
         {
             count.Text="Выбрано · "+picked.Count;
-            submit.IsEnabled=picked.Count is >0 and <=100;
+            submit.IsEnabled=picked.Count is >0 and <=100||doc==null&&picked.Count==0;
+            if(doc==null)submit.Content=picked.Count==0?"Создать пустую карту":"Создать карту";
         }
         Count();
         void Draw()

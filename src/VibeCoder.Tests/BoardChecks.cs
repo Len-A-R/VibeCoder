@@ -7,6 +7,28 @@ static class BoardChecks
 {
     internal static async Task Run(string root,string folder,Action<bool,string> check)
     {
+        var empty=AnswerMap.Project("Идеи",[],[]);
+        var fresh=empty.Initial();
+        var annotated=empty.Apply(fresh,new("create",Style:new("Вариант","Текст",2,3,"Область")));
+        var nested=empty.Apply(annotated,new("create",1,Style:new("Дочерний")));
+        nested=empty.Apply(nested,new("link",0,2,"проверка"));
+        var model=empty.Edited(nested);
+        check(model.Nodes.Count==3&&model.Nodes[2].Parent==1&&empty.Nodes.Count==1,"independent custom tree on an empty board");
+        var vertical=model.Apply(nested,new("arrange",Label:"vertical"));
+        check(empty.Layout(vertical)[2].Y>empty.Layout(vertical)[1].Y&&empty.Layout(nested)[2].X>empty.Layout(nested)[1].X,
+            "automatic horizontal and vertical layouts");
+        var removed=model.Apply(vertical,new("delete",1));
+        check(removed.Parents.Count==0&&removed.Links.Count==0&&removed.Styles.Count==0,"remove manual subtree and its connections");
+        var back=empty.Apply(removed,new("restore",Snapshot:nested,Expected:removed.Revision));
+        check(back.Revision>removed.Revision&&back.Links.Count==1&&back.Styles[1].Region=="Область","restore editor snapshot with increasing revision");
+        foreach(var bad in new[]{new MapEdit("restore",Snapshot:nested,Expected:0),new MapEdit("delete",0),
+            new MapEdit("create",Style:new("")),new MapEdit("style",0,Style:new("A",Color:22)),
+            new MapEdit("restore",Snapshot:new MapState{Parents=[1],Styles=new(){[1]=new("cycle")}},Expected:back.Revision)})
+        {
+            bool refused=false;
+            try{empty.Apply(back,bad);}catch(IOException){refused=true;}
+            check(refused,"reject invalid editor operation");
+        }
         var path=Path.Combine(root,"board-fixture");
         var project=Directory.CreateDirectory(Path.Combine(path,"Project")).FullName;
         var prefs=new Preferences{Folder=project,Jira="https://test.invalid"};
@@ -43,6 +65,14 @@ static class BoardChecks
             var copied=await host.Call(new("board-create",Title:"Из ответа",Sources:[a],MapKeys:[a.Key]));
             check(copied.Map?.Offsets[2].Y==15,"preserve layout when converting answer to project map");
             await host.Call(new("board-delete",BoardId:copied.Id,Version:copied.Board!.Info.Version,Accept:true));
+            var draft=await control.Call(new("board-create",Title:"Новый план",Sources:[]));
+            var extra=await control.Call(new("board-edit",BoardId:draft.Id,Version:draft.Board!.Info.Version,Text:draft.Board.Stamp,
+                Map:new("create",0,Style:new("Задача","Проверить",3,2,"Этап"))));
+            var merged=await control.Call(new("board-append",BoardId:draft.Id,Version:extra.Board!.Info.Version,Sources:[a]));
+            var edited=merged.Board!.Build().Edited(merged.Map!);
+            check(edited.Nodes.Last().Title=="Задача"&&merged.Map!.Styles[edited.Nodes.Last().Id].Comment=="Проверить",
+                "preserve manual nodes and comments when appending source from another device");
+            await control.Call(new("board-delete",BoardId:draft.Id,Version:merged.Board.Info.Version,Accept:true));
             var add=new Request("board-create",Title:"Карта задачи",Sources:[a,b,new("note",note.Id)],ChatGroup:group);
             check((await viewer.Call(add)).Error!=""&&(await control.Call(add with {Sources=[new("note",foreign.Id)]})).Error!=""&&
                 (await control.Call(add with {Sources=[new("file","readme.md")]})).Error!="","board source and write rights enforced by host");

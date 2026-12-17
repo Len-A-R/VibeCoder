@@ -122,12 +122,8 @@ public sealed class ProjectMaps
         if(prior.Anchors.Length==0)return map.Initial();
         if(prior.Anchors.SequenceEqual(anchors))return prior.State.Copy();
         var ids=anchors.Select((k,i)=>(k,i)).ToDictionary(x=>x.k,x=>x.i);
-        bool Translate(int id,out int target)=>ids.TryGetValue(prior.Anchors[id],out target);
-        var state=new MapState{HideLinks=prior.State.HideLinks,Revision=prior.State.Revision};
-        foreach(var link in prior.State.Links)
-            if(Translate(link.From,out var a)&&Translate(link.To,out var b))state.Links.Add(link with{From=a,To=b});
-        foreach(var (id,delta) in prior.State.Offsets)if(Translate(id,out var target))state.Offsets[target]=delta;
-        foreach(var id in prior.State.Folded)if(Translate(id,out var mapped)&&map.Nodes[mapped].Children.Count>0)state.Folded.Add(mapped);
+        var state=new MapState{HideLinks=prior.State.HideLinks,Revision=prior.State.Revision,Arrangement=prior.State.Arrangement};
+        state.Import(prior.State,prior.Anchors.Length,anchors.Length,i=>ids.TryGetValue(prior.Anchors[i],out int target)?target:null);
         return state;
     }
 
@@ -187,7 +183,7 @@ public sealed class ProjectMaps
         if(action=="board-rename")info=info with {Title=name};
         var selected=saved.Sources.ToList();
         bool adding=create||action=="board-append";
-        if(adding)
+        if(adding&&!(create&&r.Sources is {Length:0}))
         {
             if(r.Sources is not {Length:>0 and <=100})return new(Error:"Выберите от 1 до 100 материалов за раз.");
             foreach(var s in r.Sources)
@@ -201,7 +197,6 @@ public sealed class ProjectMaps
         if(action=="board-remove")
         {
             if(!r.Accept||r.Sources is not [var remove]||!selected.Remove(remove))return new(Error:"Подтвердите исключение источника.");
-            if(selected.Count==0)return new(Error:"Добавьте другой материал перед удалением последнего.");
         }
         var parts=new List<BoardPart>();
         long total=0;
@@ -229,6 +224,7 @@ public sealed class ProjectMaps
             int imported=create?ImportAnswerMap(r.MapKeys,view,map,state):0;
             CopyLinks(Math.Max(saved.Sources.Length,imported),view,map,state);
         }
+        map.Validate(state);
         if(jobAction)
         {
             if(provider==null||provider.Id!=r.Id)return new(Error:"Для анализа нужен доступ к агенту карты.");
@@ -261,9 +257,8 @@ public sealed class ProjectMaps
         int offset=keys.Length==1?1:0;
         state.HideLinks=source.HideLinks;
         foreach(var n in original.Nodes)state.Folded.Remove(n.Id+offset);
-        foreach(var n in source.Folded)state.Folded.Add(n+offset);
-        foreach(var (n,point) in source.Offsets)state.Offsets[n+offset]=point;
-        foreach(var link in source.Links)state.Links.Add(link with{From=link.From+offset,To=link.To+offset});
+        state.Arrangement=source.Arrangement;
+        state.Import(source,original.Nodes.Count,map.Nodes.Count,n=>n+offset);
         return keys.Length;
     }
 
@@ -275,8 +270,7 @@ public sealed class ProjectMaps
             if(item.Ref.Kind!="answer")continue;
             var single=new AnswerMap(item.Text,item.At,pages[item.Ref.Id].Agent);
             int start=map.Nodes[0].Children[i];
-            foreach(var edge in AnswerMaps.Load(db,item.Ref.Id,single).Links)
-                if(state.Links.Count<AnswerMap.Limit)state.Links.Add(edge with{From=start+edge.From,To=start+edge.To});
+            state.Import(AnswerMaps.Load(db,item.Ref.Id,single),single.Nodes.Count,map.Nodes.Count,n=>n+start);
         }
     }
 }
