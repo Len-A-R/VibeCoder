@@ -12,6 +12,7 @@
     <Compile Include="../../UI/CodeTokens.cs" Link="CodeTokens.cs" />
     <Compile Include="../../UI/MapEditor.cs" Link="MapEditor.cs" />
     <Compile Include="../../UI/MapExport.cs" Link="MapExport.cs" />
+    <Compile Include="../../UI/MapStructureDrawing.cs" Link="MapStructureDrawing.cs" />
     <Compile Include="../../UI/MapPresentation.cs" Link="MapPresentation.cs" />
     <Compile Include="../../UI/AnswerMapScene.cs" Link="AnswerMapScene.cs" />
     <Compile Include="../../UI/AnswerMapCanvas.cs" Link="AnswerMapCanvas.cs" />

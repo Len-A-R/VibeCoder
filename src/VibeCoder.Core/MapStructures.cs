@@ -1,0 +1,160 @@
+namespace VibeCoder;
+
+// All structures use the same node coordinates for drawing, hit testing and export.
+public static class MapStructures
+{
+    const double W=AnswerMap.Width,H=AnswerMap.Height;
+    public const double TableColumn=W+28,FishSlope=.52;
+    public static double RowPitch(MapState state)=>H+(state.Styles.Values.Any(s=>s.Region!="")?46:22);
+    public static bool Special(string mode)=>mode is "mind" or "two-sided" or "timeline" or "fishbone" or "table" or "grid";
+    internal static Dictionary<int,MapPoint> Arrange(List<MapNode> nodes,MapState state)
+    {
+        var result=new Dictionary<int,MapPoint>();
+        var children=nodes.Select(n=>state.Folded.Contains(n.Id)?Array.Empty<int>():n.Children.ToArray()).ToArray();
+        // Source and manual children are always indexed after their parents.
+        int[] leaves=new int[nodes.Count],levels=new int[nodes.Count];
+        for(int i=nodes.Count-1;i>=0;i--)
+        {
+            leaves[i]=Math.Max(1,children[i].Sum(c=>leaves[c]));
+            levels[i]=children[i].Length==0?0:1+children[i].Max(c=>levels[c]);
+        }
+        var roots=children[0];
+        double dy=RowPitch(state);
+        void Put(int id,double x,double y)
+        {
+            var d=state.Offsets.GetValueOrDefault(id);
+            result[id]=new(x+d.X,y+d.Y);
+        }
+        void Across(int id,double x,double start,int side)
+        {
+            Put(id,x,(start+(leaves[id]-1)*.5)*dy);
+            foreach(int child in children[id])
+            {
+                Across(child,x+side*(W+58),start,side);
+                start+=leaves[child];
+            }
+        }
+        // A lane holds one primary topic and its descendants in reading order.
+        int Lane(int id,double x,double y,int sign)
+        {
+            Put(id,x,y);
+            int rows=1;
+            foreach(int child in children[id])rows+=Lane(child,x+19,y+sign*dy*rows,sign);
+            return rows;
+        }
+
+        Put(0,0,0);
+        if(roots.Length==0)return result;
+        switch(state.Arrangement)
+        {
+            case "mind":
+                var left=new List<int>();var right=new List<int>();
+                int l=0,r=0;
+                foreach(int child in roots)
+                {
+                    if(r<=l){right.Add(child);r+=leaves[child];}
+                    else {left.Add(child);l+=leaves[child];}
+                }
+                void Side(List<int> branch,int count,int sign)
+                {
+                    double start=-.5*(count-1);
+                    foreach(int child in branch)
+                    {
+                        Across(child,sign*(W+68),start,sign);
+                        start+=leaves[child];
+                    }
+                }
+                Side(right,r,1);Side(left,l,-1);
+                break;
+            case "two-sided":
+                // A vertical trunk between paired child subtrees. Each pair reserves
+                // the height of its taller subtree; single-child chains stay narrow.
+                double[] lhs=new double[nodes.Count],rhs=new double[nodes.Count],heights=new double[nodes.Count];
+                for(int i=nodes.Count-1;i>=0;i--)
+                {
+                    var kids=children[i];
+                    double h=dy+22;
+                    lhs[i]=rhs[i]=W/2;
+                    for(int j=0;j<kids.Length;j+=2)
+                    {
+                        int a=kids[j],b=j+1<kids.Length?kids[j+1]:a;
+                        if(kids.Length==1){lhs[i]=lhs[a];rhs[i]=rhs[a];}
+                        else
+                        {
+                            lhs[i]=Math.Max(lhs[i],lhs[a]+rhs[a]+32);
+                            if(a!=b)rhs[i]=Math.Max(rhs[i],lhs[b]+rhs[b]+32);
+                        }
+                        h+=Math.Max(heights[a],heights[b]);
+                    }
+                    heights[i]=h;
+                }
+                void Pair(int id,double x,double y)
+                {
+                    var kids=children[id];
+                    Put(id,x,y);y+=dy+22;
+                    for(int j=0;j<kids.Length;j+=2)
+                    {
+                        int a=kids[j],b=j+1<kids.Length?kids[j+1]:a;
+                        Pair(a,kids.Length==1?x:x-rhs[a]-32,y);
+                        if(a!=b)Pair(b,x+lhs[b]+32,y);
+                        y+=Math.Max(heights[a],heights[b]);
+                    }
+                }
+                Pair(0,0,0);
+                break;
+            case "table":
+                void Cells(int id,int first)
+                {
+                    Put(id,nodes[id].Depth*TableColumn,(first+(leaves[id]-1)*.5)*dy);
+                    foreach(int child in children[id]){Cells(child,first);first+=leaves[child];}
+                }
+                Cells(0,0);
+                break;
+            case "grid":
+                int cols=Math.Min(4,(int)Math.Ceiling(Math.Sqrt(roots.Length)));
+                if(roots.Length==3)cols=3;
+                double pitch=W+58+19*roots.Max(c=>levels[c]),top=dy+26;
+                for(int start=0;start<roots.Length;start+=cols)
+                {
+                    int rows=0;
+                    for(int col=0;col<cols&&start+col<roots.Length;col++)
+                        rows=Math.Max(rows,Lane(roots[start+col],(col-(cols-1)*.5)*pitch,top,1));
+                    top+=rows*dy+42;
+                }
+                break;
+            case "timeline":
+                double at=W+60;
+                for(int i=0;i<roots.Length;i++)
+                {
+                    int topic=roots[i],sign=i%2==0?-1:1;
+                    Lane(topic,at,sign*dy,sign);
+                    at+=W+54+19*levels[topic];
+                }
+                break;
+            case "fishbone":
+                double baseX=-W/2-52;
+                for(int i=0;i<roots.Length;i+=2)
+                {
+                    double next=baseX;
+                    for(int k=0;k<2&&i+k<roots.Length;k++)
+                    {
+                        int topic=roots[i+k],sign=k==0?-1:1;
+                        double reach=dy*(children[topic].Length==0?1:leaves[topic]+1);
+                        Put(topic,baseX-reach*FishSlope,sign*reach);
+                        int first=1;
+                        foreach(int child in children[topic])
+                        {
+                            double center=(first+(leaves[child]-1)*.5)*dy;
+                            double x=baseX-center*FishSlope-W/2-34;
+                            Across(child,x,sign>0?first:-(first+leaves[child]-1),-1);
+                            first+=leaves[child];
+                        }
+                        next=Math.Min(next,baseX-reach*FishSlope-W-60-Math.Max(0,levels[topic]-1)*(W+58));
+                    }
+                    baseX=next;
+                }
+                break;
+        }
+        return result;
+    }
+}

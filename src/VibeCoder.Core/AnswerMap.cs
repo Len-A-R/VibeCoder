@@ -258,6 +258,7 @@ public sealed partial class AnswerMap
     public Dictionary<int,MapPoint> Layout(MapState state,bool compact=false)
     {
         var nodes=Edited(state).Nodes;
+        if(MapStructures.Special(state.Arrangement))return MapStructures.Arrange(nodes,state);
         compact=state.Arrangement=="outline"||compact&&state.Arrangement=="auto";
         bool vertical=state.Arrangement=="vertical";
         var centers=new Dictionary<int,MapPoint>();

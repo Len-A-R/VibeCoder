@@ -1,0 +1,118 @@
+using SkiaSharp;
+
+namespace VibeCoder;
+
+internal sealed partial class AnswerMapScene
+{
+    // Draw the structure in map coordinates, including in the full-size image and PDF.
+    void Structure(SKCanvas canvas,SKColor ink,SKColor bg,Func<MapNode,SKColor> color)
+    {
+        if(centers.Count<2)return;
+        var mode=State.Arrangement;
+        using var paint=new SKPaint{IsAntialias=true,StrokeWidth=2,StrokeCap=SKStrokeCap.Round};
+        var root=centers[0];
+        float baseline=(float)root.Y;
+        var branches=Map.Nodes[0].Children.Where(centers.ContainsKey).ToArray();
+        if(mode is "fishbone" or "timeline")
+        {
+            bool fish=mode=="fishbone";
+            float Head(MapPoint p)=>(float)(p.X+Math.Abs(p.Y-baseline)*MapStructures.FishSlope);
+            float start=fish?branches.Min(id=>Head(centers[id]))-38:(float)root.X+W/2;
+            float end=fish?(float)root.X-W/2:branches.Max(id=>(float)centers[id].X)+66;
+            paint.Color=Mix(bg,ink,.58f);paint.StrokeWidth=3;
+            canvas.DrawLine(start,baseline,end,baseline,paint);
+            canvas.DrawLine(end,baseline,end-10,baseline-6,paint);
+            canvas.DrawLine(end,baseline,end-10,baseline+6,paint);
+            if(fish)
+            {
+                canvas.DrawLine(start,baseline,start-14,baseline-10,paint);
+                canvas.DrawLine(start,baseline,start-14,baseline+10,paint);
+            }
+            int order=0;
+            foreach(int id in branches)
+            {
+                var point=centers[id];float x=(float)point.X,y=(float)point.Y;
+                float baseX=fish?Head(point):x;
+                paint.Color=Mix(bg,color(Map.Nodes[id]),.85f);paint.StrokeWidth=2.6f;
+                canvas.DrawLine(baseX,baseline,x,y,paint);
+                if(fish)
+                {
+                    foreach(int child in Map.Nodes[id].Children)
+                    {
+                        if(!centers.TryGetValue(child,out var p))continue;
+                        float cy=(float)p.Y,join=baseX-Math.Abs(cy-baseline)*(float)MapStructures.FishSlope;
+                        paint.StrokeWidth=1.6f;
+                        canvas.DrawLine((float)p.X+W/2,cy,join,cy,paint);
+                        canvas.DrawCircle(join,cy,2.7f,paint);
+                    }
+                }
+                else
+                {
+                    string label=(++order).ToString();
+                    paint.TextSize=12;paint.Typeface=bold.Value;
+                    float r=Math.Max(12,paint.MeasureText(label)*.5f+6);
+                    canvas.DrawCircle(baseX,baseline,r,paint);
+                    paint.Color=bg;canvas.DrawText(label,baseX-paint.MeasureText(label)*.5f,baseline+4,paint);
+                }
+            }
+        }
+        else if(mode=="table")
+        {
+            float pitch=(float)MapStructures.RowPitch(State);
+            int depth=centers.Keys.Max(i=>Map.Nodes[i].Depth);
+            (float Top,float Bottom) Cell(int id)
+            {
+                var point=centers[id];
+                float top=(float)point.Y-pitch/2,bottom=top+pitch;
+                bool leaf=true;
+                foreach(int child in Map.Nodes[id].Children)
+                {
+                    if(!centers.ContainsKey(child))continue;
+                    var span=Cell(child);leaf=false;
+                    top=Math.Min(top,span.Top);bottom=Math.Max(bottom,span.Bottom);
+                }
+                var box=new SKRect((float)point.X-(float)MapStructures.TableColumn/2,top,
+                    (float)point.X+(.5f+(leaf?depth-Map.Nodes[id].Depth:0))*(float)MapStructures.TableColumn,bottom);
+                paint.Style=SKPaintStyle.Fill;paint.Color=color(Map.Nodes[id]).WithAlpha((byte)(id==0?22:10));
+                canvas.DrawRect(box,paint);paint.Style=SKPaintStyle.Stroke;paint.Color=ink.WithAlpha(65);paint.StrokeWidth=1;
+                canvas.DrawRect(box,paint);
+                return(top,bottom);
+            }
+            Cell(0);
+        }
+        else if(mode=="grid")
+        {
+            var groups=centers.Where(p=>p.Key!=0).GroupBy(p=>Map.Nodes[p.Key].Group);
+            foreach(var group in groups)
+            {
+                var pts=group.Select(p=>p.Value).ToArray();
+                var bounds=new SKRect((float)pts.Min(p=>p.X)-W/2-13,(float)pts.Min(p=>p.Y)-H/2-13,
+                    (float)pts.Max(p=>p.X)+W/2+13,(float)pts.Max(p=>p.Y)+H/2+13);
+                var tone=color(Map.Nodes[group.First().Key]);
+                paint.Color=tone.WithAlpha(15);paint.Style=SKPaintStyle.Fill;canvas.DrawRoundRect(bounds,14,14,paint);
+                paint.Color=tone.WithAlpha(92);paint.Style=SKPaintStyle.Stroke;paint.StrokeWidth=1;
+                canvas.DrawRoundRect(bounds,14,14,paint);
+            }
+        }
+    }
+
+    bool StructureEdge(SKCanvas canvas,SKPaint paint,int child,float x,float y,float a,float b)
+    {
+        var mode=State.Arrangement;
+        var depth=Map.Nodes[child].Depth;
+        if(mode=="table"||mode=="fishbone"&&depth<=2||mode is "timeline" or "grid"&&depth==1)return true;
+        if(mode=="two-sided")
+        {
+            canvas.DrawLine(x,y,x,b,paint);canvas.DrawLine(x,b,a,b,paint);
+            return true;
+        }
+        if(mode is "grid" or "timeline")
+        {
+            float spine=x-W/2+7;
+            canvas.DrawLine(spine,y,spine,b,paint);canvas.DrawLine(spine,b,a,b,paint);
+            return true;
+        }
+        if(mode=="mind")paint.StrokeWidth=depth==1?3.5f:2;
+        return false;
+    }
+}

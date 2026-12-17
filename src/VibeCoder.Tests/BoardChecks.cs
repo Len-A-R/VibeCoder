@@ -44,6 +44,18 @@ static class BoardChecks
             team.Nodes[0].Children.Count==2,"bulk removal protects sources and remaps surviving descendants and links");
         check(team.Layout(team.Apply(smaller,new("include"))).Count==5&&
             !MapAnalysis.Input(remaining,smaller).Contains("Потери"),"excluded branches stay out of AI requests until restored");
+        var plan=new AnswerMap("# План\n\n"+string.Join("\n",Enumerable.Range(1,10).Select(k=>
+            $"## Этап {k}\n- Контроль\n  - Запрос\n- Результат\n"+(k%2==0?"  - Дополнительно\n    - Тест\n":""))),DateTime.UnixEpoch,"Codex");
+        foreach(string layout in new[]{"mind","two-sided","table","grid","timeline","fishbone"})
+        {
+            var data=plan.Apply(new(),new("arrange",Label:layout));
+            var points=plan.Layout(data);
+            bool collision=points.Any(a=>points.Any(b=>a.Key<b.Key&&Math.Abs(a.Value.X-b.Value.X)<AnswerMap.Width&&Math.Abs(a.Value.Y-b.Value.Y)<AnswerMap.Height));
+            check(points.Count==plan.Nodes.Count&&!collision&&points.SequenceEqual(plan.Layout(data,true)),layout+" positions nested topics without overlap on desktop and phone");
+            if(layout=="mind")check(points[0]==new MapPoint(0,0)&&points.Values.Any(p=>p.X<0)&&points.Values.Any(p=>p.X>0),"centered mind map");
+            if(layout=="timeline")check(plan.Nodes[0].Children.Select(id=>points[id].X).SequenceEqual(plan.Nodes[0].Children.Select(id=>points[id].X).Order()),"timeline follows source order");
+            check(plan.Layout(plan.Apply(data,new("fold",0))).Count==1,layout+" folded root");
+        }
         var path=Path.Combine(root,"board-fixture");
         var project=Directory.CreateDirectory(Path.Combine(path,"Project")).FullName;
         var prefs=new Preferences{Folder=project,Jira="https://test.invalid"};

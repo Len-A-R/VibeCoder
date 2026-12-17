@@ -105,7 +105,7 @@ public sealed partial class AnswerMap
             throw new IOException("Неполные данные карты.");
         Require(state.Excluded.All(id=>id>0&&id<Nodes.Count));
         int count=Nodes.Count+state.Parents.Count;
-        Require(count<=Limit&&state.Links.Count<=Limit&&state.Arrangement is "auto" or "tree" or "vertical" or "outline");
+        Require(count<=Limit&&state.Links.Count<=Limit&&(state.Arrangement is "auto" or "tree" or "vertical" or "outline"||MapStructures.Special(state.Arrangement)));
         bool Valid(int id)=>(uint)id<count;
         var depth=new int[state.Parents.Count];
         for(int i=0;i<state.Parents.Count;i++)

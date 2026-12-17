@@ -68,6 +68,7 @@ internal sealed partial class AnswerMapScene
         double x0=centers.Values.Min(p=>p.X)-W/2,x1=centers.Values.Max(p=>p.X)+W/2;
         double y0=centers.Values.Min(p=>p.Y)-H/2,y1=centers.Values.Max(p=>p.Y)+H/2;
         if(!State.HideLinks&&State.Links.Count!=0)x1+=68;
+        if(State.Arrangement is "table" or "grid"){x0-=15;x1+=15;y0-=23;y1+=23;}
         if(State.Styles.Values.Any(s=>s.Region!="")){x0-=12;x1+=12;y0-=30;y1+=10;}
         float minimum=all?.0001f:compact?.94f:.70f;
         Scale=Math.Clamp((float)Math.Min((width-28)/(x1-x0),(height-32)/(y1-y0)),minimum,1.12f);
@@ -278,6 +279,7 @@ internal sealed partial class AnswerMapScene
         using var paint=new SKPaint{IsAntialias=true,Color=Mix(bg,ink,.10f)};
         if(!exporting)for(float x=tx%21;x<width;x+=21)for(float y=ty%21;y<height;y+=21)canvas.DrawCircle(x,y,.9f,paint);
         canvas.Translate(tx,ty);canvas.Scale(Scale);
+        if(MapStructures.Special(State.Arrangement))Structure(canvas,ink,bg,ColorFor);
         DrawRegions(canvas,dark,ink);
         paint.Style=SKPaintStyle.Stroke;paint.StrokeCap=SKStrokeCap.Round;
         void Connect(int a,int b,bool link,bool proposed=false)
@@ -288,6 +290,7 @@ internal sealed partial class AnswerMapScene
             paint.Color=link?palette[2].WithAlpha((byte)(selected?255:154)):Mix(bg,ColorFor(Map.Nodes[b]),selected?.83f:.45f);
             if(proposed)paint.Color=palette[3];
             paint.StrokeWidth=proposed?2.8f:selected?2.3f:1.55f;
+            if(!link&&StructureEdge(canvas,paint,b,ax,ay,bx,by))return;
             using var curve=new SKPath();
             if(State.Arrangement=="vertical"&&!link&&by>ay+H)
             {
