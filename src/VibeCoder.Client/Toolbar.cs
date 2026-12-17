@@ -88,13 +88,9 @@ public sealed partial class WorkspaceView
         note.IsEnabled=state?.Observer!=true;tools.Children.Add(note);
         if(!phone)
         {
-            var running=state?.Chats.Count(c=>c.Busy)??0;
-            var agents=ToolButton(Row(Glyph(7,running>0?Accent:Muted),Single("Агенты"+(running>0?" · "+running:""),13,Ink)),
-                "Диспетчер агентов · Ctrl+M",()=>OpenSidebar(Running));
-            agents.IsEnabled=state!=null;tools.Children.Add(agents);
             tools.Children.Add(ToolButton(Glyph(17),"Оформление",AppearanceMenu));
         }
-        if(!portrait)tools.Children.Add(ToolButton(Glyph(13,Ink),"Настройки",SettingsMenu));
+        if(phone&&!portrait)tools.Children.Add(ToolButton(Glyph(13,Ink),"Настройки",SettingsMenu));
         if(phone&&Bounds.Width<380)
             foreach(Button button in tools.Children)button.Padding=new Thickness(5,6);
         var row=Columns("Auto,*,Auto",brand,tabs,tools);row.ColumnSpacing=phone?2:10;

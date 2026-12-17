@@ -15,7 +15,8 @@ public sealed partial class WorkspaceView
     static bool dark;
     static int accentIndex;
     static readonly string[] Accents=["#226F66","#21834F","#0785B8","#2966D3","#5654C7","#9245C4","#C1377D","#B14C27"];
-    sealed record Appearance(bool Dark=false,int AccentIndex=0,bool Folded=false,double Width=266,string[]? Stars=null);
+    bool wideChat;
+    sealed record Appearance(bool Dark=false,int AccentIndex=0,bool Folded=false,double Width=266,string[]? Stars=null,bool WideChat=false);
     void ReadAppearance()
     {
         Appearance? appearance=null;
@@ -28,13 +29,14 @@ public sealed partial class WorkspaceView
         appearance??=new();
         stars.UnionWith(appearance.Stars??[]);
         collapsed=appearance.Folded;
+        wideChat=appearance.WideChat;
         sidebarWidth=Math.Clamp(appearance.Width,218,440);
         accentIndex=Math.Clamp(appearance.AccentIndex,0,Accents.Length-1);
         ApplyPalette(appearance.Dark);
     }
     void SaveAppearance()
     {
-        try{File.WriteAllText(Path.Combine(data,"appearance.json"),JsonSerializer.Serialize(new Appearance(dark,accentIndex,collapsed,sidebarWidth,stars.ToArray())));}
+        try{File.WriteAllText(Path.Combine(data,"appearance.json"),JsonSerializer.Serialize(new Appearance(dark,accentIndex,collapsed,sidebarWidth,stars.ToArray(),wideChat)));}
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){Notice("Не удалось сохранить оформление.",true);}
     }
     static void ApplyPalette(bool night)

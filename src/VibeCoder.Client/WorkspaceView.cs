@@ -322,6 +322,22 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
             ]);
         }
         else if(name=="drawer"){section=0;drawerOpen=true;DrawList();DrawShell();}
+        else if(name is "reading" or "reading-source")
+        {
+            if(state==null)throw new IOException("Откройте проект для проверки.");
+            var sample=new Runtime.Conversation("preview","Codex","Авто","Анализ проекта","Ответ готов","",false,false,false,DateTime.Now,null);
+            state=state with {Chats=[sample]};
+            tab=0;showDetail=true;selected=sample.Id;Compose();
+            await Dispatcher.UIThread.InvokeAsync(()=>{},DispatcherPriority.Background);
+            chatPanel!.Children.Clear();
+            RenderChatEntries(chatPanel,[
+                new("Вы","Проверь структуру проекта.",DateTime.Now),
+                new("Codex","Проверка завершена.\n\n[Readme.md, строки 2–3](Readme.md#L2)\n\n## Результат\n\nОбновите описание запуска.",DateTime.Now,
+                    Progress:"Изучаю структуру проекта.")],sample.Id,revision,[]);
+            SetTokenUsage("184235 / 828400 токенов");
+            Notice("Локальный проект");
+            if(name=="reading-source")ShowReference(new("Readme.md",2,3));
+        }
         else if(name=="device-projects")await CheckProjectSharing();
         else if(name=="devices"){Navigate(4);Show("share");}
         else if(name is "tab-menu" or "tab-note")

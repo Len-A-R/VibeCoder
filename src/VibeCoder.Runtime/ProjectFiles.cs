@@ -20,12 +20,18 @@ public static class ProjectFiles
         try
         {
             string relative=command.Text;
+            if(command.Action=="read-reference"&&Path.IsPathFullyQualified(relative))
+            {
+                if(relative.StartsWith("//")||relative.StartsWith(@"\\")||!Results.InDirectory(relative,root))
+                    return new(Error:"Ссылка за пределами проекта.");
+                relative=Path.GetRelativePath(root,relative).Replace(Path.DirectorySeparatorChar,'/');
+            }
             if(relative.Length>2048||relative!=""&&!relative.Split('/').All(Segment))
                 return new(Error:"Недопустимый путь к файлу.");
             if(Path.IsPathRooted(relative))return new(Error:"Недопустимый путь.");
             string current=relative==""?root:Path.GetFullPath(relative,root);
             if(!Results.InDirectory(current,root))return new(Error:"Путь вне проекта или содержит ссылку.");
-            if(command.Action=="read-file")
+            if(command.Action is "read-file" or "read-reference")
             {
                 if(!File.Exists(current)||File.GetAttributes(current).HasFlag(FileAttributes.System))return new(Error:"Файл недоступен.");
                 var info=new FileInfo(current);

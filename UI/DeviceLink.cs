@@ -83,7 +83,7 @@ public partial class MainWindow
                     }
                     catch(IOException ex){return new(Error:ex.Message);}
                 case "find-messages":return new(Hits:Protocol.Find(chats.Where(x=>window.Catalog.Section(x.MainChat??x)==ChatSection.Dialogs),request.Text).ToArray());
-                case "folder" or "read-file":return await ProjectFiles.Read(folder,request,rights.Files,cancel);
+                case "folder" or "read-file" or "read-reference":return await ProjectFiles.Read(folder,request,rights.Files,cancel);
                 case "models":return await WorkspaceService.Models(request,window.Pref.ForFolder(folder),cancel);
                 case "list":
                     string version=epoch+"-"+window.session.DeviceRevision+"-"+rights.Mode+"-"+rights.Git+"-"+rights.Files;
@@ -98,7 +98,7 @@ public partial class MainWindow
                     return new(State:new Snapshot(Path.GetFileName(folder),version,tools,conversations,notes,
                         edit,window.Pref.Jira!="",false,observer,rights.Git,rights.Files,window.Catalog.DescribeProject(folder,pages,observer,window.Pref.Jira)));
                 case "chat" when doc!=null:
-                    return new(doc.Id,Messages:Materials.Messages(doc.History.TakeLast(200).ToArray(),folder),Live:doc.Live,
+                    return new(doc.Id,Messages:Materials.Messages(doc.History.TakeLast(200).ToArray(),folder),Live:ChatText.Clean(doc.Live),Usage:doc.Usage,
                         Inputs:observer||!Permitted(doc)?null:InputList.From(doc));
                 case "input" when doc!=null&&Permitted(doc):
                     if(request.Input?.Action=="resume")

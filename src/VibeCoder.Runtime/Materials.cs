@@ -53,7 +53,7 @@ public static class Materials
         if(entry.File!=null)Add(entry.File,true);
         foreach(var item in entry.ExtraImages??[])Add(item,true);
         foreach(var item in entry.ImportedPictures??[])Add(item,true);
-        var text=AsyncQuestions.Display(entry);
+        var text=entry.Commentary?"":ChatText.Answer(entry);
         if(entry.Role!="Вы"&&entry.Role!="Система"&&entry.Text.Length>0)
         {
             var extracted=Results.Extract(text,folder);
@@ -61,12 +61,13 @@ public static class Materials
             if(extracted.Files.All(f=>files.ContainsValue(f)))text=extracted.Text;
         }
         var descriptions=files.Select(pair=>new Material(pair.Key,Path.GetFileName(pair.Value.Name),pair.Value.Format)).ToArray();
-        return new(folder,new(entry.Role,text,entry.At,descriptions.Length>0?descriptions:null),files);
+        var progress=ChatText.Progress(entry);
+        return new(folder,new(entry.Role,text,entry.At,descriptions.Length>0?descriptions:null,progress==""?null:progress),files);
     }
     static Catalog Lookup(Entry entry,string folder)
     {
         var catalog=cache.GetValue(entry,e=>Build(e,folder));
-        return catalog.Root==folder?catalog:Build(entry,folder);
+        return catalog.Root==folder&&(catalog.Message.Progress!=null||ChatText.Offset(entry)==0)?catalog:Build(entry,folder);
     }
     public static Message[] Messages(Entry[] history,string folder)=>history.Select(e=>Lookup(e,folder).Message).ToArray();
     public static Reply Read(Entry[] history,string folder,string key)

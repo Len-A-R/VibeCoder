@@ -153,6 +153,7 @@ public sealed partial class WorkspaceView
             FocusFolder("");
         else if(drawerOpen)TogglePanel();
         else if(primary is WorkspaceView view&&view.gallery.IsVisible)view.CloseGallery();
+        else if(primary is WorkspaceView {tab:0,filePane.IsVisible:true} chat)chat.CloseReference();
         else if(primary is WorkspaceView document&&document.repositoryView!=null)document.BackToOverview();
         else if(primary!=this)Activate(this);
         else if(tab!=HomePage)Home();
@@ -221,9 +222,11 @@ public sealed partial class WorkspaceView
         }
         else
         {
-            foreach(int i in categories)rail.Children.Add(Link(i));
+            foreach(int i in categories)if(i!=Running)rail.Children.Add(Link(i));
             var fold=ToolButton(Glyph(!collapsed?10:9),"Боковая панель · Ctrl+B",TogglePanel);fold.Width=40;
-            var ends=Stack(Link(4),Link(HomePage));ends.Spacing=2;
+            var settingsButton=ToolButton(Glyph(13,Muted,19),"Настройки",SettingsMenu);
+            settingsButton.Width=settingsButton.Height=40;
+            var ends=Stack(Link(4),Link(HomePage),Link(Running),settingsButton);ends.Spacing=2;
             nav.Child=Rows("Auto,*,Auto",fold,Scroll(rail),ends);
             nav.Padding=new Thickness(4);nav.Width=50;nav.HorizontalAlignment=HorizontalAlignment.Left;
         }

@@ -90,6 +90,13 @@ try
         Check((await host.Call(new("list"))).State!.Browse&&(await host.Call(new("folder"))).Entries!.Single().Path==Path.GetFileName(name),
             "local file browser hides Git internals");
         Check((await host.Call(new("read-file",Text:Path.GetFileName(name)))).Live.Contains("after"),"read file in selected project");
+        Check((await host.Call(new("read-reference",Text:name))).Live.Contains("after")&&
+            (await host.Call(new("read-reference",Text:Path.Combine(root,"other.md")))).Error!=""&&
+            (await observer.Call(new("read-reference",Text:name))).Error!="","chat links respect the file grant and project boundary");
+        var progress="Проверяю файлы.\n\n";
+        var projected=Materials.Messages([new Entry("Codex",progress+"Ответ\n:codex-file-citation{path=\"notes.md\"}",DateTime.Now)
+            {AnswerStart=progress.Length}],folder).Single();
+        Check(projected.Text=="Ответ"&&projected.Progress==progress.Trim(),"project progress separately and omit citation markers");
         foreach(var invalidPath in new[]{"../hidden","folder/../hidden",".git/config",Path.GetFullPath(name)})
             Check((await host.Call(new("read-file",Text:invalidPath))).Error!="","reject unsafe file path");
         if(OperatingSystem.IsLinux())

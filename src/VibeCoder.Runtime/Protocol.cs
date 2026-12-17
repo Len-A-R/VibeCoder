@@ -24,7 +24,7 @@ public sealed record InputList(PendingInput[] Items,bool Sending)
         return new(doc.Id,Error:error,Inputs:From(doc));
     }
 }
-public sealed record Message(string Role,string Text,DateTime At,Material[]? Files=null);
+public sealed record Message(string Role,string Text,DateTime At,Material[]? Files=null,string? Progress=null);
 public sealed record Question(string Key,string Title,string[] Options,bool Multiple,bool Secret,string Header="",string[]? Hints=null)
 {
     internal static Question From(AgentQuestion q)=>new(q.Key,q.Title,q.Choices.Select(x=>x.Label).ToArray(),
@@ -57,7 +57,7 @@ public sealed record ConversationHit(string Chat,string Text,DateTime At);
 public sealed record ProjectChoice(string Id,string Name);
 public sealed record Reply(string Id="",string Error="",Snapshot? State=null,Message[]? Messages=null,string Live="",
     string Branch="",Change[]? Changes=null,Revision[]? Revisions=null,Issue[]? Issues=null,string Diff="",ModelInfo[]? Models=null,
-    AgentEvent[]? Events=null,RepoInfo? Repo=null,ConflictView? Conflict=null,byte[]? Data=null,ProjectChoice[]? Projects=null,string ProjectId="",bool Revoked=false,ProjectEntry[]? Entries=null,ConversationHit[]? Hits=null,InputList? Inputs=null);
+    AgentEvent[]? Events=null,RepoInfo? Repo=null,ConflictView? Conflict=null,byte[]? Data=null,ProjectChoice[]? Projects=null,string ProjectId="",bool Revoked=false,ProjectEntry[]? Entries=null,ConversationHit[]? Hits=null,InputList? Inputs=null,string Usage="");
 
 public interface IProjectEndpoint
 {
@@ -75,7 +75,7 @@ public interface IWorkspace : IAsyncDisposable
 public static class Protocol
 {
     public const string Route="/v1/workspace";
-    public static bool ReadAction(string action)=>action is "list" or "chat" or "material" or "find-messages" or "folder" or "read-file" or "git" or "diff" or "jira" or "watch" or "history" or "commit-files" or "commit-diff";
+    public static bool ReadAction(string action)=>action is "list" or "chat" or "material" or "find-messages" or "folder" or "read-file" or "read-reference" or "git" or "diff" or "jira" or "watch" or "history" or "commit-files" or "commit-diff";
     internal static ConversationHit? Match(string id,IEnumerable<Entry> entries,string input)
     {
         if(input.Length is <1 or >256)return null;

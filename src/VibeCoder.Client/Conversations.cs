@@ -166,7 +166,7 @@ public sealed partial class WorkspaceView
             compose.Child=Stack(inputPanel,Attach(pictures,box,status,submit));
         }
         var chatLayout=Rows("Auto,Auto,*,Auto,Auto",ChatHeading(active),new Border{Height=1,Background=Divider},scroll,approval,compose);
-        chatLayout.RowSpacing=compact?5:10;detail.Child=chatLayout;
+        chatLayout.RowSpacing=compact?5:10;MountReading(chatLayout);
         wasBusy=false;
         if(active!=null)_=Run(UpdateChat);
         else if(activity!=null)
@@ -187,7 +187,8 @@ public sealed partial class WorkspaceView
         panel.Children.Clear();turns.Clear();
         var all=galleryItems=(reply.Messages??[]).SelectMany(m=>m.Files??[]).ToArray();
         RenderChatEntries(panel,reply.Messages??[],current.Id,view,all);
-        if(reply.Live!="")panel.Children.Add(Formatted(reply.Live));
+        if(reply.Live!="")panel.Children.Add(Formatted(ChatText.Clean(reply.Live),ShowReference));
+        SetTokenUsage(reply.Usage);
         if(current.Busy&&current.Prompt==null)panel.Children.Add(Row(
             new ProgressBar{IsIndeterminate=true,Width=44,Height=3,Foreground=Accent},Text(current.Agent+" работает…",13,Muted)));
         if(end)Dispatcher.UIThread.Post(()=>scroll?.ScrollToEnd(),DispatcherPriority.Background);

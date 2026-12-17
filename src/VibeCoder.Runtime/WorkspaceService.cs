@@ -130,7 +130,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
                     if(documents.TryGetValue(request.Id,out var doc)&&doc.Access!=AgentAccess.ReadOnly)
                         return new(Error:"На устройстве нет права управления этим агентом.");
             }
-            if(request.Action is "folder" or "read-file")return await ProjectFiles.Read(folder,request,!mobile&&(local||request.Rights?.Files==true),cancel);
+            if(request.Action is "folder" or "read-file" or "read-reference")return await ProjectFiles.Read(folder,request,!mobile&&(local||request.Rights?.Files==true),cancel);
             if(request.Action=="models"&&(!mobile||request.Direct))return await Models(request,prefs,cancel);
             if(!mobile&&Repository.Handles(request.Action))
             {
@@ -256,7 +256,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         if(!documents.TryGetValue(id,out var doc)||doc.Kind!=Kind.Chat)return new(Error:"Диалог не найден.");
         var history=jobs.TryGetValue(id,out var job)?job.Entries:Entries(doc);
         return request.Action=="material"?Materials.Read(history,folder,request.Text):
-            new(id,Messages:Materials.Messages(history,folder),Live:job?.Live??"",
+            new(id,Messages:Materials.Messages(history,folder),Live:ChatText.Clean(job?.Live??""),Usage:doc.Usage,
                 Inputs:observer||request.Rights is {Edit:false}&&doc.Access!=AgentAccess.ReadOnly?null:InputList.From(doc));
     }
 

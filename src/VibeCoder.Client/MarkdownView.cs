@@ -13,11 +13,21 @@ namespace VibeCoder.Client;
 public sealed partial class WorkspaceView
 {
     static readonly MarkdownPipeline markdown=new MarkdownPipelineBuilder().DisableHtml().Build();
-    static Control RichText(LeafBlock block,double size=14,bool heading=false)
+    static Control RichText(LeafBlock block,double size=14,bool heading=false,Action<SourceLink>? jump=null)
     {
         var label=new SelectableTextBlock{Foreground=Ink,FontSize=size,LineHeight=size*1.52,TextWrapping=TextWrapping.Wrap};
         void Add(Markdig.Syntax.Inlines.Inline node,bool bold=false,bool italic=false,bool link=false)
         {
+            if(jump!=null&&node is LinkInline {IsImage:false} reference)
+            {
+                var name=string.Concat(reference.Descendants().Select(x=>x switch{LiteralInline l=>l.Content.ToString(),CodeInline c=>c.Content,_=>""}));
+                if(SourceLink.Parse(reference.Url,name) is {} target)
+                {
+                    var button=ToolButton(Text("↗ "+target.Caption(name),size,Accent,true),target.Path,()=>jump(target));
+                    button.MinHeight=0;button.Padding=new Thickness(0);button.MaxWidth=460;
+                    label.Inlines!.Add(new InlineUIContainer{Child=button});return;
+                }
+            }
             if(node is ContainerInline group)
             {
                 foreach(var child in group)Add(child,bold||node is EmphasisInline{DelimiterCount:2},
@@ -68,15 +78,15 @@ public sealed partial class WorkspaceView
         return Box(Stack(Columns("*,Auto",Single(language??"Код",12,Muted,true),copy),code),CodePaper);
     }
 
-    Control Formatted(string source)
+    Control Formatted(string source,Action<SourceLink>? jump=null)
     {
         if(source.Length>120_000)return Paragraph(source);
         try
         {
             Control Render(Block block)=>block switch {
-                HeadingBlock h=>RichText(h,Math.Max(15,24-2*h.Level),true),
+                HeadingBlock h=>RichText(h,Math.Max(15,24-2*h.Level),true,jump),
                 CodeBlock b=>Snippet(b.Lines.ToString(),(b as FencedCodeBlock)?.Info),
-                LeafBlock b when b.Inline!=null=>RichText(b),
+                LeafBlock b when b.Inline!=null=>RichText(b,jump:jump),
                 ThematicBreakBlock=>new Border{Height=1,Background=Divider},
                 QuoteBlock q=>Box(Stack(q.Select(Render).ToArray()),Raised),
                 ListBlock list=>Stack(list.Select((item,index)=>Columns("Auto,*",
