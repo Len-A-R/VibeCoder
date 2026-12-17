@@ -1,6 +1,6 @@
 param(
     [ValidateSet('Windows','WindowsOffline','WindowsFolder','Linux','Android','iOS','macOS','All')][string]$Target='All',
-    [string]$Output='dist\0.9.10',
+    [string]$Output,
     [string]$AndroidSdk=$env:ANDROID_HOME,
     [string]$Jdk=$env:JAVA_HOME
 )
@@ -8,6 +8,11 @@ $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 Push-Location -LiteralPath $root
 try {
+    if(!$Output){
+        $project=if($Target -like 'Windows*' -or ($Target -eq 'All' -and $IsWindows)){'VibeCoder.csproj'}else{'src/Directory.Build.props'}
+        $version=([xml](Get-Content -LiteralPath $project -Raw)).SelectSingleNode('//Version').InnerText
+        $Output=Join-Path 'dist' $version
+    }
     $out=[IO.Path]::GetFullPath($Output,$root)
     function Invoke-VibeDotNet([string[]]$Arguments){
         & dotnet @Arguments
