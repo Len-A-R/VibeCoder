@@ -97,7 +97,7 @@ internal sealed partial class AnswerMapScene
             if(Selected!=id)LinkRequested?.Invoke(Selected,id);
             Notify();return;
         }
-        Selected=id;Error="";
+        ResetSelection();Selected=id;Error="";
         if(center)
         {
             fit=false;Scale=Math.Max(.85f,Scale);
@@ -150,7 +150,7 @@ internal sealed partial class AnswerMapScene
     {
         if(Saving||state.Revision<=State.Revision)return;
         pressed=null;
-        undo.Clear();redo.Clear();preview=null;searchTarget=null;Linking=false;
+        undo.Clear();redo.Clear();preview=null;searchTarget=null;Linking=false;ResetSelection();
         State=state;Map=Map.Original.Edited(state);centers=Layout();
         if(Selected>=Map.Nodes.Count)Selected=0;
         while(!centers.ContainsKey(Selected)&&Selected!=0)Selected=Map.Nodes[Selected].Parent;
@@ -181,8 +181,10 @@ internal sealed partial class AnswerMapScene
                 var stack=direction<0?redo:undo;
                 stack.Add(before);if(stack.Count>40)stack.RemoveAt(0);
             }
+            if(direction!=0||edit.Action is "delete" or "delete-set" or "create" or "fold" or "include")ResetSelection();
+            if(edit.Action=="delete-set"){Selected=0;SelectionMode=fresh=false;}
             if(edit.Action=="delete")Selected=Map.Nodes[edit.Node].Parent;
-            if(edit.Action is "delete" or "fold" or "restore" or "create")searchTarget=null;
+            if(edit.Action is "delete" or "delete-set" or "fold" or "restore" or "create")searchTarget=null;
             State=next;Map=Map.Original.Edited(next);
             if(edit.Action=="create")Selected=Map.Nodes.Count-1;
             if(edit.Action=="link")Selected=edit.Node;
@@ -193,6 +195,7 @@ internal sealed partial class AnswerMapScene
             Saving=false;
             centers=Layout();
             while(!centers.ContainsKey(Selected)&&Selected!=0)Selected=Map.Nodes[Selected].Parent;
+            others.RemoveWhere(i=>!centers.ContainsKey(i)||i==Selected);
             if(edit.Action is "layout" or "arrange")Frame();
             else if(edit.Action=="create"&&Error=="")Select(Selected,true);
             else if(fit)Frame(false);
@@ -214,12 +217,78 @@ internal sealed partial class AnswerMapScene
         foreach(var id in centers.Keys)if(Inside(Position(id)))return id;
         return -1;
     }
-    internal void Press(double x,double y)
+    readonly HashSet<int> others=[];
+    int anchor=-1;
+    bool additive,range,boxMode,fresh;
+    MapPoint corner;
+    Dictionary<int,MapPoint> moving=[];
+    internal bool SelectionMode {get;private set;}
+    internal int[] Selection=>[Selected,..others.Order()];
+    internal int SelectionCount=>1+others.Count;
+    internal int SelectionVersion {get;private set;}
+    internal event Action<int>? Quick;
+    internal void QuickTitle(int id)
+    {
+        if(!Writable||Saving||Linking||preview!=null||!centers.ContainsKey(id))return;
+        Select(id);Quick?.Invoke(id);
+    }
+    void ResetSelection()
+    {
+        others.Clear();anchor=-1;SelectionVersion++;
+    }
+    internal void SelectionTool()
+    {
+        if(Saving||preview!=null)return;
+        Linking=false;SelectionMode=!SelectionMode;fresh=SelectionMode;
+        if(!SelectionMode)ResetSelection();
+        SelectionVersion++;Notify();
+    }
+    internal void ClearSelection()
+    {
+        SelectionMode=fresh=Linking=false;ResetSelection();Notify();
+    }
+    internal void Choose(IEnumerable<int> ids,int lead=-1)
+    {
+        var set=ids.Where(centers.ContainsKey).ToHashSet();
+        if(set.Count==0){ClearSelection();return;}
+        Selected=set.Contains(lead)?lead:set.Min();
+        others.Clear();others.UnionWith(set);others.Remove(Selected);
+        fresh=false;Error="";SelectionVersion++;Notify();
+    }
+    int[] VisibleOrder()
+    {
+        var ids=new List<int>();
+        void Visit(int id)
+        {
+            if(!centers.ContainsKey(id))return;
+            ids.Add(id);
+            foreach(int child in Map.Nodes[id].Children)Visit(child);
+        }
+        Visit(0);return ids.ToArray();
+    }
+    internal void SelectAll()=>Choose(VisibleOrder().Where(i=>i>0),Selected);
+    void Extend(int id)
+    {
+        if(anchor<0||!centers.ContainsKey(anchor))anchor=Selected;
+        var ids=VisibleOrder();
+        int a=Array.IndexOf(ids,anchor),b=Array.IndexOf(ids,id);
+        Choose(ids.Skip(Math.Min(a,b)).Take(Math.Abs(a-b)+1),id);
+    }
+    internal void Press(double x,double y,bool toggle=false,bool shift=false)
     {
         if(Overview&&NavigateOverview(x,y,false)){pressed=-2;return;}
         int id=Hit(x,y);pressed=id;dragged=false;
-        down=new(x,y);origin=new(tx,ty);
-        if(id>=0)original=centers[id];
+        down=corner=new(x,y);origin=new(tx,ty);
+        additive=toggle;range=shift;
+        boxMode=id<0&&(SelectionMode||toggle||shift)&&!Linking&&preview==null;
+        moving.Clear();
+        if(id>=0)
+        {
+            original=centers[id];
+            if(others.Count>0&&(id==Selected||others.Contains(id)))
+                foreach(int item in Selection)moving[item]=centers[item];
+            else moving[id]=original;
+        }
     }
     internal void Move(double x,double y)
     {
@@ -227,37 +296,84 @@ internal sealed partial class AnswerMapScene
         if(id==-2){NavigateOverview(x,y,true);return;}
         double dx=x-down.X,dy=y-down.Y;
         if(!dragged&&Math.Abs(dx)+Math.Abs(dy)<5)return;
-        dragged=true;fit=false;
+        dragged=true;
+        if(boxMode){corner=new(x,y);Redraw?.Invoke();return;}
+        fit=false;
         if(id<0||!Writable||Linking||Saving||preview!=null){tx=(float)(origin.X+dx);ty=(float)(origin.Y+dy);}
-        else centers[id]=new(original.X+dx/Scale,original.Y+dy/Scale);
+        else foreach(var (item,pos) in moving)centers[item]=new(pos.X+dx/Scale,pos.Y+dy/Scale);
         Redraw?.Invoke();
     }
-    internal void CancelDrag(){pressed=null;centers=Layout();Redraw?.Invoke();}
+    internal void CancelDrag(){pressed=null;boxMode=false;centers=Layout();Redraw?.Invoke();}
+    SKRect Rectangle()=>new((float)Math.Min(down.X,corner.X),(float)Math.Min(down.Y,corner.Y),
+        (float)Math.Max(down.X,corner.X),(float)Math.Max(down.Y,corner.Y));
+    void DrawSelection(SKCanvas canvas,float density,SKColor accent)
+    {
+        canvas.Save();canvas.Scale(density);
+        using var paint=new SKPaint{IsAntialias=true,Color=accent.WithAlpha(40)};
+        var bounds=Rectangle();canvas.DrawRect(bounds,paint);
+        paint.Style=SKPaintStyle.Stroke;paint.Color=accent;paint.StrokeWidth=1.4f;
+        canvas.DrawRect(bounds,paint);canvas.Restore();
+    }
     internal void Release(double x,double y)
     {
         if(pressed is not int id)return;
         pressed=null;
-        if(id<0||!centers.ContainsKey(id)||preview!=null)return;
+        if(id==-2||preview!=null)return;
+        if(boxMode&&dragged)
+        {
+            boxMode=false;corner=new(x,y);anchor=-1;
+            var bounds=Rectangle();
+            var set=centers.Keys.Where(i=>{
+                var pos=Position(i);
+                return bounds.IntersectsWith(SKRect.Create((float)pos.X-W*Scale/2,(float)pos.Y-H*Scale/2,W*Scale,H*Scale));
+            }).ToArray();
+            Choose(additive?Selection.Concat(set):set);
+            return;
+        }
+        boxMode=false;
+        if(id<0){if(!dragged&&!Linking)ClearSelection();return;}
+        if(!centers.ContainsKey(id))return;
         if(dragged)
         {
             if(!Writable||Linking||Saving)return;
+            if(moving.Count>1)
+            {
+                _=Edit(new("move-set",Selection:moving.Keys.ToArray(),X:centers[id].X-original.X,Y:centers[id].Y-original.Y));
+                return;
+            }
             var delta=State.Offsets.GetValueOrDefault(id);
-            Selected=id;
+            Selected=id;ResetSelection();
             _=Edit(new("move",id,X:delta.X+centers[id].X-original.X,Y:delta.Y+centers[id].Y-original.Y));
             return;
         }
         if(Hit(x,y)!=id)return;
+        if(!Linking&&range){Extend(id);return;}
+        if(!Linking&&(additive||SelectionMode))
+        {
+            anchor=-1;
+            if(fresh&&!additive){Choose([id],id);return;}
+            var set=Selection.ToHashSet();
+            if(!set.Add(id)&&set.Count>1)set.Remove(id);
+            Choose(set,id);return;
+        }
         if(!Linking&&Map.Nodes[id].Children.Count>0&&x>Position(id).X+(W/2-36)*Scale)
         {
-            Selected=id;_=Edit(new("fold",id));return;
+            Selected=id;ResetSelection();_=Edit(new("fold",id));return;
         }
         Select(id);
     }
-    internal void Step(int delta)
+    internal void Step(int delta,bool extend=false)
     {
         if(preview!=null)return;
-        var ids=centers.Keys.Order().ToArray();
-        Select(ids[Math.Clamp(Array.IndexOf(ids,Selected)+delta,0,ids.Length-1)],true);
+        var ids=VisibleOrder();
+        int id=ids[Math.Clamp(Array.IndexOf(ids,Selected)+delta,0,ids.Length-1)];
+        if(!extend){Select(id,true);return;}
+        Extend(id);
+        var p=Position(id);
+        if(p.X<0||p.X>width||p.Y<0||p.Y>height)
+        {
+            tx+=(float)(width/2-p.X);ty+=(float)(height/2-p.Y);fit=false;Redraw?.Invoke();
+        }
     }
 
     static readonly SKColor[] light=[new(36,99,191),new(17,126,108),new(131,81,176),new(184,103,30),new(178,61,103)];
@@ -338,7 +454,7 @@ internal sealed partial class AnswerMapScene
             if(tx+(x+W/2)*Scale<0||ty+(y+H/2)*Scale<0||tx+(x-W/2)*Scale>width||ty+(y-H/2)*Scale>height)return;
             var n=Map.Nodes[id];var tone=ColorFor(n);
             var box=new SKRect(x-W/2,y-H/2,x+W/2,y+H/2);
-            bool selected=!exporting&&Selected==id;
+            bool selected=!exporting&&(Selected==id||others.Contains(id));
             var style=State.Styles.GetValueOrDefault(id);
             paint.Style=SKPaintStyle.Fill;
             paint.Color=Mix(paper,tone,id==0?.18f:selected?.14f:n.Depth==1?.075f:0);
@@ -349,6 +465,11 @@ internal sealed partial class AnswerMapScene
             if(proposed)paint.Color=palette[3];
             paint.StrokeWidth=proposed||selected?2.4f:1.2f;
             canvas.DrawRoundRect(box,11,11,paint);
+            if(selected&&SelectionCount>1)
+            {
+                paint.Color=palette[0];paint.StrokeWidth=2;
+                canvas.DrawRoundRect(new SKRect(box.Left-3,box.Top-3,box.Right+3,box.Bottom+3),13,13,paint);
+            }
             paint.Color=tone;paint.StrokeWidth=3;
             canvas.DrawLine(box.Left+7,y-9,box.Left+7,y+9,paint);
             bool parent=n.Children.Count!=0&&!exporting;
@@ -383,5 +504,6 @@ internal sealed partial class AnswerMapScene
         Node(Selected);
         canvas.Restore();
         if(Overview&&!exporting)DrawOverview(canvas,density,ink,paper,palette[1]);
+        if(boxMode&&dragged)DrawSelection(canvas,density,palette[0]);
     }
 }

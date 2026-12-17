@@ -82,10 +82,66 @@ internal static partial class SelfTest
         await Click("Закрыть поиск");
         Check(scene.State.Folded.Contains(fix)&&scene.Selected==fix,"search preserves folded branches");
         await scene.Edit(new("fold",fix));scene.Select(manual);
-        await Click("Раскладка и мини-карта");await Click("Сверху вниз");
+        var newModes=AnswerMapPane.Structures.Take(6).ToArray();
+        await Click("Раскладка и мини-карта");
+        foreach(var mode in newModes)
+        {
+            await Click(mode.Title);await Layout();
+            Check(scene.State.Arrangement==mode.Key,"switch map to "+mode.Key);
+            await Capture(w,"map-"+mode.Key);
+            var shot=AnswerMapScene.Export(scene.Map,scene.State,"png");
+            File.WriteAllBytes(Path.Combine(Out,"structure-"+mode.Key+".png"),shot);
+            await scene.Undo();await Layout();
+        }
+        await Click("Сверху вниз");
         Check(scene.State.Arrangement=="vertical"&&scene.State.Offsets.Count==0,"switch to vertical layout");
         await Capture(w,"map-vertical");await scene.Undo();await Layout();
         Check(scene.State.Offsets[fix].X==14&&scene.State.Arrangement=="auto","undo layout restores offsets");
+        await Click("Интеллект-карта");await Layout();
+        var layer=board.Pane!.CanvasView;
+        scene.Select(fix);await Layout();
+        var firstPoint=scene.Position(manual);
+        scene.Press(firstPoint.X,firstPoint.Y,true);scene.Release(firstPoint.X,firstPoint.Y);
+        await Layout();
+        Check(scene.SelectionCount==2&&scene.Selection.Contains(fix),"Ctrl-click selects several cards");
+        await Click("Объединить в область · Ctrl+Shift+B");
+        Input("Название группы").Text="Правила импорта";
+        await Click("Сохранить группу");
+        Check(scene.State.Styles[manual].Region=="Правила импорта"&&scene.State.Styles[fix].Region=="Правила импорта",
+            "one boundary edit for two selected nodes");
+        await Click("Стиль выделения");await Layout();await Capture(w,"map-multi");
+        var prev=scene.State;
+        var point=scene.Position(fix);scene.Press(point.X,point.Y);
+        scene.Move(point.X+17,point.Y+18);scene.Release(point.X+17,point.Y+18);
+        await Layout();
+        Check(scene.SelectionCount==2&&scene.State.Offsets[fix]==scene.State.Offsets[manual],"drag selected set in a single transaction");
+        await scene.Undo();await Layout();
+        Check(scene.State.Offsets.Count==prev.Offsets.Count,"undo group move in one step");
+        scene.Select(fix);scene.Step(1,true);await Layout();
+        Check(scene.SelectionCount==2&&scene.Selection.Contains(manual),"extend selection in visible tree order");
+        await Click("Удалить выделенные ветки");await Click("Подтвердить удаление выделения");
+        Check(scene.Map.Nodes[fix].Omitted&&scene.State.Parents.Count==0&&scene.State.Links.Count==0&&second.History.Single().Text.Contains("Уникальный индекс"),
+            "bulk delete mixed source and custom trees without changing the chat");
+        await scene.Undo();await Layout();
+        Check(!scene.Map.Nodes[fix].Omitted&&scene.State.Parents.Count==1&&scene.State.Links.Count==2,"undo restores complete mixed selection");
+        scene.Select(fix);await Layout();
+        var p1=scene.Position(fix);var p2=scene.Position(manual);
+        double x1=Math.Min(p1.X,p2.X)-110*scene.Scale,x2=Math.Max(p1.X,p2.X)+110*scene.Scale;
+        double y1=Math.Min(p1.Y,p2.Y)-32*scene.Scale,y2=Math.Max(p1.Y,p2.Y)+32*scene.Scale;
+        scene.Press(x1,y1,false,true);scene.Move(x2,y2);scene.Release(x2,y2);await Layout();
+        Check(scene.Selection.Contains(fix)&&scene.Selection.Contains(manual),"drag rectangle around the selected cards");
+        scene.ClearSelection();
+        await Click("Выделить несколько узлов или протянуть рамку");
+        foreach(int node in new[]{fix,manual})
+        {
+            var p=scene.Position(node);scene.Press(p.X,p.Y);scene.Release(p.X,p.Y);await Layout();
+        }
+        Check(scene.SelectionCount==2,"touch selection can pick individual nodes");
+        scene.ClearSelection();scene.QuickTitle(manual);await Layout();
+        var inline=Input("Название на карте");
+        inline.Text="Проверить выгрузку";inline.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));await Layout();
+        Check(scene.Current.Title=="Проверить выгрузку","edit title directly on map");
+        await scene.Undo();await Layout();await scene.Undo();await Layout();await scene.Undo();await Layout();
         await Click("Раскладка и мини-карта");await Click("Мини-карта");
         scene.Frame();await Layout();await Capture(w,"map-editor");
         Check(scene.Overview,"show overview navigator");

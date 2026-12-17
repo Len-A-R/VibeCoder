@@ -28,7 +28,12 @@ internal sealed class AnswerMapCanvas:FrameworkElement
 #if WINDOWS
         SizeChanged+=(_,e)=>scene.Resize(e.NewSize.Width,e.NewSize.Height);
         MouseLeftButtonDown+=(_,e)=>{
-            var p=e.GetPosition(this);Focus();CaptureMouse();down=true;scene.Press(p.X,p.Y);e.Handled=true;
+            var p=e.GetPosition(this);Focus();e.Handled=true;
+            var mods=Keyboard.Modifiers;
+            if(e.ClickCount==2&&mods==ModifierKeys.None&&!scene.SelectionMode&&scene.Hit(p.X,p.Y) is int target&&target>=0)
+            {scene.QuickTitle(target);return;}
+            CaptureMouse();down=true;
+            scene.Press(p.X,p.Y,mods.HasFlag(ModifierKeys.Control),mods.HasFlag(ModifierKeys.Shift));
         };
         MouseMove+=(_,e)=>{
             var p=e.GetPosition(this);
@@ -46,7 +51,11 @@ internal sealed class AnswerMapCanvas:FrameworkElement
         SizeChanged+=(_,e)=>scene.Resize(e.NewSize.Width,e.NewSize.Height);
         PointerPressed+=(_,e)=>{
             if(down)return;
-            var p=e.GetPosition(this);Focus();e.Pointer.Capture(this);down=true;scene.Press(p.X,p.Y);e.Handled=true;
+            var p=e.GetPosition(this);Focus();e.Handled=true;
+            if(e.ClickCount==2&&e.KeyModifiers==KeyModifiers.None&&!scene.SelectionMode&&scene.Hit(p.X,p.Y) is int target&&target>=0)
+            {scene.QuickTitle(target);return;}
+            e.Pointer.Capture(this);down=true;
+            scene.Press(p.X,p.Y,(e.KeyModifiers&(KeyModifiers.Control|KeyModifiers.Meta))!=0,e.KeyModifiers.HasFlag(KeyModifiers.Shift));
         };
         PointerMoved+=(_,e)=>{
             if(!down||e.Pointer.Captured!=this)return;
@@ -61,13 +70,22 @@ internal sealed class AnswerMapCanvas:FrameworkElement
         DetachedFromVisualTree+=(_,_)=>{pixels?.Dispose();pixels=null;};
 #endif
         KeyDown+=(_,e)=>{
+#if WINDOWS
+            bool shift=Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+            bool ctrl=Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+#else
+            bool shift=e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+            bool ctrl=(e.KeyModifiers&(KeyModifiers.Control|KeyModifiers.Meta))!=0;
+#endif
             switch(e.Key)
             {
                 case Key.Escape when scene.Linking:scene.ToggleLink();break;
-                case Key.Enter:scene.ShowSource();break;
+                case Key.Escape when scene.SelectionMode||scene.SelectionCount>1:scene.ClearSelection();break;
+                case Key.A when ctrl:scene.SelectAll();break;
+                case Key.Enter when ctrl||!scene.Writable:scene.ShowSource();break;
                 case Key.Space when scene.Current.Children.Count>0:_=scene.Edit(new("fold",scene.Selected));break;
-                case Key.Down:case Key.Right:scene.Step(1);break;
-                case Key.Up:case Key.Left:scene.Step(-1);break;
+                case Key.Down:case Key.Right:scene.Step(1,shift);break;
+                case Key.Up:case Key.Left:scene.Step(-1,shift);break;
                 default:return;
             }
             e.Handled=true;

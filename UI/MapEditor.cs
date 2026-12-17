@@ -33,6 +33,7 @@ internal sealed partial class AnswerMapPane
             bar.Children.Add(undoButton=Tool("↶","Отменить действие · Ctrl+Z",()=>History(false)));
             bar.Children.Add(redoButton=Tool("↷","Повторить действие · Ctrl+Y",()=>History(true)));
         }
+        SelectionToolbar();
         bar.Children.Add(Tool("Поиск","Найти на карте · Ctrl+F",Find));
         bar.Children.Add(Tool("Вид","Раскладка и мини-карта",ShowView));
         bar.Children.Add(Tool("Экспорт","Экспортировать карту",ExportMenu));
@@ -55,14 +56,17 @@ internal sealed partial class AnswerMapPane
                 case Key.Y when ctrl:History(true);break;
                 case Key.Insert when Scene.Writable:NodeEditor(true);break;
                 case Key.F2 when Scene.Writable:NodeEditor(false);break;
-                case Key.Delete when Scene.Writable&&Scene.Map.Custom(Scene.Selected):ConfirmDelete(Scene.Selected);break;
+                case Key.B when ctrl&&shift&&Scene.Writable:GroupSheet();break;
+                case Key.Delete or Key.Back when Scene.Writable:RemoveSelection();break;
+                case Key.Tab when !ctrl&&Scene.Writable&&e.Source==CanvasView:Inline(Scene.Selected,true);break;
+                case Key.Enter when !ctrl&&Scene.Writable&&e.Source==CanvasView:Inline(Scene.Selected,true,true);break;
                 default:return;
             }
             e.Handled=true;
         };
     }
 
-    bool Blocked=>naming||reviewing||editorBusy||overlay!=null||Scene.Saving;
+    bool Blocked=>naming||reviewing||editorBusy||overlay!=null||inlineName!=null||Scene.Saving;
     void History(bool redo)
     {
         if(Blocked||!Scene.Writable)return;
@@ -78,7 +82,9 @@ internal sealed partial class AnswerMapPane
     internal bool Dismiss()
     {
         if(editorBusy)return true;
+        if(inlineName!=null){EndInline();return true;}
         if(overlay!=null){CloseOverlay();return true;}
+        if(findBar==null&&inspector!=null){HideView();return true;}
         if(findBar==null)return false;
         ToggleSearchOff();CanvasView.Focus();return true;
     }
@@ -144,7 +150,7 @@ internal sealed partial class AnswerMapPane
             BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(13),MaxWidth=480,
             Margin=new Thickness(10),VerticalAlignment=VerticalAlignment.Center};
         overlay=new Border{Background=new SolidColorBrush(Color.FromArgb(78,20,29,44)),Child=card};
-        SetRowSpan(overlay,3);Children.Add(overlay);
+        SetRowSpan(overlay,3);SetColumnSpan(overlay,2);Children.Add(overlay);
         top.IsEnabled=false;CanvasView.IsEnabled=false;footer.IsEnabled=false;
         close.Focus();return fields;
     }
@@ -253,28 +259,6 @@ internal sealed partial class AnswerMapPane
             else error.Text="Карта изменилась. Выберите узел заново.";
         },true));
         buttons.Children.Add(Tool("Отмена","Оставить ветку",CloseOverlay));form.Children.Add(buttons);
-    }
-
-    void ShowView()
-    {
-        if(Blocked)return;
-        var form=Sheet("Вид карты");
-        if(Scene.Writable)
-        {
-            form.Children.Add(Label("Автоматическая раскладка","Ink",true));
-            var buttons=new WrapPanel();var error=Label("","Error");
-            foreach(var (mode,title) in new[]{("auto","Авто"),("tree","Слева направо"),("vertical","Сверху вниз"),("outline","Список")})
-                buttons.Children.Add(Tool(title,title,()=>_=CommitEdit(new("arrange",Label:mode),error),Scene.State.Arrangement==mode));
-            form.Children.Add(buttons);
-            form.Children.Add(Label("При выборе раскладки ручные смещения сбросятся. Действие можно отменить."));
-            form.Children.Add(error);
-        }
-        var row=new WrapPanel();
-        row.Children.Add(Tool(Scene.Overview?"Скрыть мини-карту":"Показать мини-карту","Мини-карта",()=>{
-            Scene.ToggleOverview();CloseOverlay();
-        },true));
-        form.Children.Add(row);
-        form.Children.Add(Label("Нажмите или потяните на мини-карте, чтобы перейти к другой ветке."));
     }
 
     void ExportMenu()

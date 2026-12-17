@@ -29,11 +29,18 @@ internal sealed partial class AnswerMapPane:Grid
     readonly Func<string,Brush> color;
     bool naming;
     readonly bool project;
-    (int Id,int Revision,bool Linking,string Error)? detailState;
+    (int Id,int Revision,bool Linking,string Error,int SelectionVersion)? detailState;
 
     internal AnswerMapPane(AnswerMapScene scene,Func<bool> dark,Func<string,Brush> color,
         Func<MapNode,Element> excerpt,Action<MapNode> jump,Action<MapNode>? question,Action? close=null,Action? expand=null,bool project=false)
     {
+        ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+        ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+#if WINDOWS
+        SizeChanged+=(_,_)=>{if(ActualWidth<760)HideView();};
+#else
+        SizeChanged+=(_,_)=>{if(Bounds.Width<760)HideView();};
+#endif
         this.project=project;Scene=scene;this.color=color;this.excerpt=excerpt;this.question=question;
         RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
         RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
@@ -48,7 +55,7 @@ internal sealed partial class AnswerMapPane:Grid
         if(close!=null)bar.Children.Add(Tool("×","Закрыть карту",close));
         CanvasView=new(scene,dark);
         InstallEditor();
-        AutomationProperties.SetName(CanvasView,"Карта ответа. Стрелки выбирают узел, пробел сворачивает ветку, Enter открывает фрагмент.");
+        AutomationProperties.SetName(CanvasView,"Карта ответа. Ctrl-клик, Shift и стрелки выделяют узлы. Tab добавляет потомка, Enter — соседа, Ctrl+Enter открывает источник.");
         var surface=new Border{BorderBrush=color("Edge"),BorderThickness=new Thickness(0,1,0,1),Child=CanvasView,ClipToBounds=true};
         SetRow(surface,1);Children.Add(surface);
         footer.Margin=new Thickness(10,6,10,7);
@@ -112,18 +119,32 @@ internal sealed partial class AnswerMapPane:Grid
         links.Background=Scene.State.HideLinks?Brushes.Transparent:color("Tint");
         if(undoButton!=null)undoButton.IsEnabled=Scene.CanUndo&&!reviewing&&!naming;
         if(redoButton!=null)redoButton.IsEnabled=Scene.CanRedo&&!reviewing&&!naming;
+        UpdateInspector();
         if(naming||reviewing)return;
         var n=Scene.Current;
-        var key=(n.Id,Scene.State.Revision,Scene.Linking,Scene.Error);
+        var key=(n.Id,Scene.State.Revision,Scene.Linking,Scene.Error,Scene.SelectionVersion);
+        if(selectButton!=null)
+        {
+            selectButton.Background=Scene.SelectionMode?color("Tint"):Brushes.Transparent;
+            selectButton.Foreground=color(Scene.SelectionMode?"Brand":"Ink");
+            selectButton.Content=Scene.SelectionMode?"Готово":"Выделить";
+        }
         if(detailState==key)return;
         detailState=key;
         footer.Children.Clear();
+        if(Scene.SelectionCount>1){BatchTools();return;}
+        if(Scene.SelectionMode)footer.Children.Add(Label("Касайтесь узлов по очереди или протяните рамку на свободном месте.","Brand"));
         var actions=new WrapPanel();
         if(n.SourceIndex>=0)actions.Children.Add(Tool(project?"К источнику ↗":"К ответу ↗",project?"Открыть источник":"Показать в ответе",Scene.ShowSource,true));
         if(Scene.Writable&&!Scene.Linking)
         {
             actions.Children.Add(Tool("+ Узел","Добавить дочерний узел",()=>NodeEditor(true),true));
             actions.Children.Add(Tool("Изменить","Изменить узел",()=>NodeEditor(false)));
+            if(n.Id!=0)actions.Children.Add(Tool("Удалить","Убрать ветку с карты",RemoveSelection));
+            if(Scene.State.Excluded.Count>0)actions.Children.Add(Tool("Вернуть ветки","Вернуть исключённые ветки источников",()=>_=Scene.Edit(new("include"))));
+            if(Scene.State.Styles.GetValueOrDefault(n.Id)?.Region is {Length:>0} region)
+                actions.Children.Add(Tool("Выбрать группу","Выделить область "+region,()=>Scene.Choose(
+                    Scene.State.Styles.Where(p=>p.Value.Region==region).Select(p=>p.Key),n.Id)));
         }
         if(Scene.Writable)actions.Children.Add(Tool(Scene.Linking?"Отменить":"Связать","Выбрать второй узел для связи",Scene.ToggleLink,Scene.Linking));
         if(n.SourceIndex>=0&&question!=null)actions.Children.Add(Tool("Уточнить","Добавить фрагмент к черновику вопроса",()=>question(n)));
