@@ -59,7 +59,7 @@ public sealed partial class WorkspaceView
         scroll.PointerWheelChanged+=(_,e)=>{if(e.Delta.Y!=0)scroll.Offset=new Vector(scroll.Offset.X-e.Delta.Y*90,0);};
         return scroll;
     }
-    readonly Border sideSlot=new(),documents=new(),bottomBar=new(),shade=new(){Background=Color("#63080D11")};
+    readonly Border sideSlot=new(),documents=new(),bottomBar=new(),phoneBar=new();
     readonly GridSplitter handle=new(){Background=Brushes.Transparent,ResizeDirection=GridResizeDirection.Columns,
         HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch};
     bool phone,collapsed,drawerOpen;
@@ -77,9 +77,22 @@ public sealed partial class WorkspaceView
         Frame(documents);tabBar.Background=BackgroundColor;
         tabBar.CornerRadius=new CornerRadius(8,8,0,0);
         layout.Margin=new Thickness(6,0,6,0);
-        var root=Rows("Auto,*,Auto",header,layout,bottomBar);root.RowSpacing=0;
-        Grid.SetRowSpan(chooser,3);root.Children.Add(chooser);Content=root;
-        shade.PointerPressed+=(_,e)=>{drawerOpen=false;DrawShell();e.Handled=true;};
+        phoneBar.Background=BackgroundColor;phoneBar.BorderBrush=Divider;
+        phoneBar.BorderThickness=new Thickness(0,1,0,0);phoneBar.Padding=new Thickness(5,3);
+        var root=Rows("Auto,*,Auto,Auto",header,layout,bottomBar,phoneBar);root.RowSpacing=0;
+        Grid.SetRowSpan(chooser,4);root.Children.Add(chooser);Content=root;
+        if(compact)AttachedToVisualTree+=(_,_)=>{
+            if(TopLevel.GetTopLevel(this) is {} top)top.BackRequested+=(_,args)=>{
+                if(chooser.IsVisible)CloseChooser();
+                else if(drawerOpen)TogglePanel();
+                else if(primary is WorkspaceView view&&view.gallery.IsVisible)view.CloseGallery();
+                else if(primary is WorkspaceView document&&document.repositoryView!=null)document.BackToOverview();
+                else if(primary!=this)Activate(this);
+                else if(tab!=HomePage)Home();
+                else return;
+                args.Handled=true;
+            };
+        };
         handle.DragCompleted+=(_,_)=>{sidebarWidth=Math.Clamp(sideSlot.Bounds.Width,218,440);SaveAppearance();};
         SizeChanged+=(_,e)=>{
             var width=e.NewSize.Width;
@@ -88,7 +101,6 @@ public sealed partial class WorkspaceView
             var resize=level!=shellSize||phone!=(level==0)||wide!=split;
             phone=level==0;wide=split;shellSize=level;
             if(resize){drawerOpen=false;Mount();}
-            if(phone)sideSlot.MaxWidth=Math.Max(215,width-64);
             DrawToolbar();
         };
         KeyDown+=(_,e)=>{
@@ -113,7 +125,7 @@ public sealed partial class WorkspaceView
     }
     void TogglePanel()
     {
-        if(phone)drawerOpen=!drawerOpen;
+        if(phone){drawerOpen=!drawerOpen;if(drawerOpen)DrawList();}
         else {collapsed=!collapsed;SaveAppearance();}
         DrawShell();
     }
@@ -139,19 +151,37 @@ public sealed partial class WorkspaceView
     {
         if(host!=this||disposed)return;
         var rail=new StackPanel{Spacing=3};
+        int[] categories=[0,Files,2,1,3,Stars,Running,SearchPage];
         Button Link(int index)
         {
-            bool active=section==index&&(phone?drawerOpen:!collapsed);
+            bool active=section==index&&(phone?drawerOpen||primary is WorkspaceView {tab:not HomePage}:!collapsed);
             bool waiting=index==Running&&state?.Chats.Any(x=>x.Prompt!=null)==true;
             var b=ToolButton(Glyph(index==Files?19:index,waiting?Warn:active?Accent:Muted,19),Labels[index],()=>ChooseSection(index),active);
-            b.Width=b.Height=40;b.IsEnabled=state!=null||index is 4 or HomePage;
+            if(phone)
+            {
+                b.HorizontalAlignment=HorizontalAlignment.Stretch;b.Height=44;
+                b.Margin=new Thickness(1,0);b.Padding=new Thickness(0);
+            }
+            else b.Width=b.Height=40;
+            b.IsEnabled=state!=null||index is 4 or HomePage;
             return b;
         }
-        foreach(int i in new[]{0,Files,2,1,3,Stars,Running,SearchPage})rail.Children.Add(Link(i));
-        var fold=ToolButton(Glyph(phone||!collapsed?10:9),"Боковая панель · Ctrl+B",TogglePanel);fold.Width=40;
-        var ends=Stack(Link(4),Link(HomePage));ends.Spacing=2;
-        nav.Child=Rows("Auto,*,Auto",fold,Scroll(rail),ends);
-        nav.Padding=new Thickness(4);nav.Width=50;nav.HorizontalAlignment=HorizontalAlignment.Left;
+        if(phone)DrawToolbar();
+        phoneBar.IsVisible=phone;
+        if(phone)
+        {
+            var buttons=new UniformGrid{Rows=1,Columns=categories.Length};
+            foreach(int i in categories)buttons.Children.Add(Link(i));
+            phoneBar.Child=buttons;
+        }
+        else
+        {
+            foreach(int i in categories)rail.Children.Add(Link(i));
+            var fold=ToolButton(Glyph(!collapsed?10:9),"Боковая панель · Ctrl+B",TogglePanel);fold.Width=40;
+            var ends=Stack(Link(4),Link(HomePage));ends.Spacing=2;
+            nav.Child=Rows("Auto,*,Auto",fold,Scroll(rail),ends);
+            nav.Padding=new Thickness(4);nav.Width=50;nav.HorizontalAlignment=HorizontalAlignment.Left;
+        }
         sideSlot.Child=null;
         var active=primary as WorkspaceView;
         if(active?.tab!=section&&wide&&secondary is WorkspaceView other&&other.tab==section)active=other;
@@ -159,16 +189,10 @@ public sealed partial class WorkspaceView
         else sideSlot.Child=list;
         layout.Children.Clear();
         bool visible=phone?drawerOpen:!collapsed;
-        nav.IsVisible=!phone||drawerOpen;sideSlot.IsVisible=visible;
-        sideSlot.MaxWidth=phone?Math.Max(215,Bounds.Width-64):440;
-        layout.ColumnDefinitions=new ColumnDefinitions(phone?"50,6,*,Auto":visible?"50,6,266,6,*":"50,6,*");
-        if(phone)
-        {
-            layout.ColumnDefinitions[2].MaxWidth=340;
-            layout.ColumnDefinitions[3].Width=new GridLength(1,GridUnitType.Star);
-            layout.ColumnDefinitions[2].Width=new GridLength(Math.Clamp(Bounds.Width-106,218,340));
-        }
-        else if(visible)
+        nav.IsVisible=!phone;sideSlot.IsVisible=visible;
+        sideSlot.MaxWidth=phone?double.PositiveInfinity:440;
+        layout.ColumnDefinitions=new ColumnDefinitions(phone?"*":visible?"50,6,266,6,*":"50,6,*");
+        if(!phone&&visible)
         {
             var side=layout.ColumnDefinitions[2];
             side.MinWidth=218;side.MaxWidth=Math.Min(440,Math.Max(218,Bounds.Width-(wide&&secondary!=null?785:505)));
@@ -176,9 +200,10 @@ public sealed partial class WorkspaceView
         }
         void Place(Control control,int column,int span=1)
         {Grid.SetColumn(control,column);Grid.SetColumnSpan(control,span);layout.Children.Add(control);}
-        Place(documents,phone?0:visible?4:2,phone?4:1);
-        if(phone&&drawerOpen)Place(shade,0,4);
-        Place(nav,0);Place(sideSlot,2);
+        documents.IsVisible=!phone||!drawerOpen;
+        Place(documents,phone?0:visible?4:2);
+        if(!phone)Place(nav,0);
+        Place(sideSlot,phone?0:2);
         if(visible&&!phone)Place(handle,3);
         if(bottomBar.Child!=null){UpdateConnectionLabel();return;}
         connectionLabel=Single("",11.5,Muted,true);UpdateConnectionLabel();

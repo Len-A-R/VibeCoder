@@ -13,7 +13,7 @@ public sealed partial class WorkspaceView
         if(host!=this||disposed)return;
         var tools=Row();tools.Spacing=2;
         var title=Row(Logo("vibe",phone?25:28),Single("VibeCoder",17,Ink,true));title.Spacing=9;
-        var brand=ToolButton(phone?Glyph(9,Ink,19):shellSize<2?Logo("vibe",28):title,phone?"Меню проекта":"Главная",phone?TogglePanel:Home);
+        var brand=ToolButton(phone?Glyph(drawerOpen?10:9,Ink,19):shellSize<2?Logo("vibe",28):title,phone?"Меню проекта":"Главная",phone?TogglePanel:Home);
         var projects=Row();projects.Spacing=4;
         Button? active=null;
         if(!phone)
@@ -38,10 +38,10 @@ public sealed partial class WorkspaceView
         if(phone)
         {
             var name=Single(state?.Project??"VibeCoder",14,Ink,true);
-            name.MaxWidth=Math.Max(54,Bounds.Width-283);
-            var projectButton=ToolButton(Row(Logo("vibe",22),name,Glyph(14,Muted,12)),"Проекты",ChooseProject);
+            var projectLabel=Columns("Auto,*,Auto",Logo("vibe",22),name,Glyph(14,Muted,11));projectLabel.ColumnSpacing=5;
+            var projectButton=ToolButton(projectLabel,"Проекты",ChooseProject);
             projectButton.Padding=new Thickness(3,5);
-            projectButton.HorizontalAlignment=HorizontalAlignment.Left;
+            projectButton.HorizontalAlignment=projectButton.HorizontalContentAlignment=HorizontalAlignment.Stretch;
             tabs=projectButton;
         }
         else
@@ -83,6 +83,7 @@ public sealed partial class WorkspaceView
             b.HorizontalAlignment=b.HorizontalContentAlignment=HorizontalAlignment.Stretch;
             items.Children.Add(b);
         }
+        if(phone)ItemButton(HomePage,"Начало",Home);
         ItemButton(17,"Оформление",AppearanceMenu);
         ItemButton(13,"Агенты и Jira",()=>OpenSettings("settings"));
         ItemButton(4,"Подключить компьютер",()=>OpenSettings("server"));
