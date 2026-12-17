@@ -37,6 +37,7 @@ public sealed partial class WorkspaceView
         foreach(var item in thumbnails.Values)item.Dispose();
         thumbnails.Clear();
     }
+    Action<bool>? arrangeComposer;
     Control Attach(List<byte[]> files,TextBox editor,TextBlock status,Button send)
     {
         var strip=Row();strip.Spacing=6;
@@ -97,8 +98,20 @@ public sealed partial class WorkspaceView
         var selected=new ScrollViewer{Content=strip,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility=ScrollBarVisibility.Disabled};
         editor.BorderThickness=new Thickness(0);editor.Background=Brushes.Transparent;editor.Padding=new Thickness(6,5);
-        var composer=Stack(selected,tools,editor,actions);composer.Spacing=3;
-        return Frame(Box(composer,Paper,9));
+        var line=new Grid();
+        line.Children.Add(editor);line.Children.Add(actions);
+        var composer=Stack(selected,tools,line);composer.Spacing=3;
+        var frame=Frame(Box(composer,Paper,9));
+        arrangeComposer=shortView=>{
+            line.ColumnDefinitions=new ColumnDefinitions(shortView?"*,Auto":"*");
+            line.RowDefinitions=new RowDefinitions(shortView?"Auto":"Auto,Auto");
+            Grid.SetRow(actions,shortView?0:1);Grid.SetColumn(actions,shortView?1:0);
+            status.IsVisible=!shortView;
+            editor.MinHeight=shortView?35:67;editor.MaxHeight=shortView?60:144;
+            frame.Padding=new Thickness(shortView?3:9);
+        };
+        arrangeComposer(compact&&surface.Bounds.Height<300);
+        return frame;
     }
     void AddMaterials(StackPanel entry,string id,Material[] files,Material[] all,int view)
     {

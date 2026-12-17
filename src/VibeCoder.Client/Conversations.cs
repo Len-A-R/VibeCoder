@@ -148,7 +148,8 @@ public sealed partial class WorkspaceView
             };
             compose.Child=Attach(pictures,box,status,submit);
         }
-        detail.Child=Rows("Auto,Auto,*,Auto,Auto",ChatHeading(active),new Border{Height=1,Background=Divider},scroll,approval,compose);
+        var chatLayout=Rows("Auto,Auto,*,Auto,Auto",ChatHeading(active),new Border{Height=1,Background=Divider},scroll,approval,compose);
+        chatLayout.RowSpacing=compact?5:10;detail.Child=chatLayout;
         wasBusy=false;
         if(active!=null)_=Run(UpdateChat);
         else if(activity!=null)
@@ -231,7 +232,7 @@ public sealed partial class WorkspaceView
         }
         prompts.Children.Add(Row(Click("Отклонить",()=>_=Run(()=>Answer(false))),
             Click(responses.Count>0?"Ответить":"Разрешить",()=>_=Run(()=>Answer(true)),true)));
-        var questions=Scroll(prompts);questions.MaxHeight=Math.Clamp(surface.Bounds.Height*.64,188,430);
+        var questions=Scroll(prompts);questions.MaxHeight=Math.Clamp(surface.Bounds.Height-110,70,430);
         approval.Child=Box(questions,Raised);
     }
 

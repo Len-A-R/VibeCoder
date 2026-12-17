@@ -128,6 +128,14 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
         else {Background=Brushes.Transparent;Content=surface;}
         narrow=compact;
         surface.SizeChanged+=(_,e)=>{
+            if(compact)
+            {
+                bool limited=e.NewSize.Height<300;
+                detail.Padding=limited?new Thickness(10,4):new Thickness(12,13);
+                arrangeComposer?.Invoke(limited);
+                if(approval?.Child is Border {Child:ScrollViewer questions})
+                    questions.MaxHeight=Math.Max(70,e.NewSize.Height-110);
+            }
             var small=compact||e.NewSize.Width<605;
             if(small==narrow)return;
             narrow=small;
@@ -406,7 +414,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     }
     void DrawDetail()
     {
-        ClearThumbnails();chatPanel=null;
+        ClearThumbnails();chatPanel=null;arrangeComposer=null;
         if(tab==HomePage){Welcome();return;}
         if(tab==4){Setup();return;}
         if(state==null)return;
