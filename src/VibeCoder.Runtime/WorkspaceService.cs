@@ -255,7 +255,12 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         var id=request.Id;
         if(!documents.TryGetValue(id,out var doc)||doc.Kind!=Kind.Chat)return new(Error:"Диалог не найден.");
         var history=jobs.TryGetValue(id,out var job)?job.Entries:Entries(doc);
-        if(request.Action is "map" or "map-edit")return AnswerMaps.Handle(store,doc,history,request,observer);
+        if(request.Action is "map" or "map-edit")
+        {
+            var result=AnswerMaps.Handle(store,doc,history,request,observer);
+            if(request.Action=="map-edit"&&result.Map!=null)Changed();
+            return result;
+        }
         return request.Action=="material"?Materials.Read(history,folder,request.Text):
             new(id,Messages:Materials.Messages(history,folder),Live:ChatText.Clean(job?.Live??""),Usage:doc.Usage,
                 Inputs:observer||request.Rights is {Edit:false}&&doc.Access!=AgentAccess.ReadOnly?null:InputList.From(doc));

@@ -49,7 +49,7 @@ public sealed partial class WorkspaceView
     void MountReading(Grid layout)
     {
         fileRequest++;
-        readingLayout=layout;
+        mapExpanded=false;readingLayout=layout;
         filePane=new Border{IsVisible=false,Background=Paper};
         readingHost=Columns("*,0",layout,filePane);
         readingHost.ColumnSpacing=0;detail.Child=readingHost;
@@ -60,7 +60,7 @@ public sealed partial class WorkspaceView
     {
         if(readingHost==null||readingLayout==null||filePane==null)return;
         bool open=filePane.IsVisible;
-        bool split=open&&readingHost.Bounds.Width>=700;
+        bool split=open&&!mapExpanded&&readingHost.Bounds.Width>=700;
         readingLayout.IsVisible=!open||split;
         readingLayout.Margin=new Thickness(0,0,split?10:0,0);
         readingHost.ColumnDefinitions[0].Width=split?new GridLength(55,GridUnitType.Star):open?new GridLength(0):GridLength.Star;
@@ -72,12 +72,13 @@ public sealed partial class WorkspaceView
     void CloseReference()
     {
         if(filePane==null)return;
-        fileRequest++;filePane.IsVisible=false;filePane.Child=null;ArrangeReading();
+        fileRequest++;mapExpanded=false;filePane.IsVisible=false;filePane.Child=null;ArrangeReading();
     }
 
     void ShowReference(SourceLink target)=>_=Run(async ()=>{
         if(state?.Browse!=true){Notice("Для просмотра нужен доступ к файлам проекта на компьютере.",true);return;}
         if(filePane==null)return;
+        mapExpanded=false;
         int request=++fileRequest;
         var panel=new Border{Child=Text("Загрузка…",13,Muted)};
         var close=ToolButton(Glyph(15),"Вернуться к диалогу",CloseReference);

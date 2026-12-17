@@ -29,7 +29,7 @@ public sealed partial class WorkspaceView
     void Chat()
     {
         if(state==null||state.Tools.Length==0)return;
-        galleryItems=[];turns.Clear();message=null;activity=null;submit=null;
+        galleryItems=[];turns.Clear();mapBodies.Clear();message=null;activity=null;submit=null;
         var active=state.Chats.FirstOrDefault(x=>x.Id==selected);
         if(active!=null){agent=active.Agent;direct=active.Direct;}
         else if(state.Mobile)direct=true;
@@ -184,9 +184,15 @@ public sealed partial class WorkspaceView
         var reply=await Call(new("chat",Id:current.Id));
         if(reply==null||view!=revision||panel!=chatPanel)return;
         bool end=scroll.Extent.Height-scroll.Viewport.Height-scroll.Offset.Y<64;
-        panel.Children.Clear();turns.Clear();
+        panel.Children.Clear();turns.Clear();mapBodies.Clear();
         var all=galleryItems=(reply.Messages??[]).SelectMany(m=>m.Files??[]).ToArray();
         RenderChatEntries(panel,reply.Messages??[],current.Id,view,all);
+        if(filePane?.Child is AnswerMapPane mapPane&&filePane.IsVisible)
+        {
+            var update=await Call(new("map",Id:current.Id,Text:mapPane.Scene.Map.Key));
+            if(disposed||view!=revision||panel!=chatPanel)return;
+            if(update?.Map is {} stateUpdate)mapPane.Scene.UpdateState(stateUpdate);
+        }
         if(reply.Live!="")panel.Children.Add(Formatted(ChatText.Clean(reply.Live),ShowReference));
         SetTokenUsage(reply.Usage);
         if(current.Busy&&current.Prompt==null)panel.Children.Add(Row(

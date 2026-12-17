@@ -12,7 +12,7 @@ namespace VibeCoder.Client;
 
 public sealed partial class WorkspaceView
 {
-    static readonly MarkdownPipeline markdown=new MarkdownPipelineBuilder().DisableHtml().Build();
+    static readonly MarkdownPipeline markdown=new MarkdownPipelineBuilder().UsePreciseSourceLocation().DisableHtml().Build();
     static Control RichText(LeafBlock block,double size=14,bool heading=false,Action<SourceLink>? jump=null)
     {
         var label=new SelectableTextBlock{Foreground=Ink,FontSize=size,LineHeight=size*1.52,TextWrapping=TextWrapping.Wrap};
@@ -78,12 +78,28 @@ public sealed partial class WorkspaceView
         return Box(Stack(Columns("*,Auto",Single(language??"Код",12,Muted,true),copy),code),CodePaper);
     }
 
-    Control Formatted(string source,Action<SourceLink>? jump=null)
+    Control Formatted(string source,Action<SourceLink>? jump=null,MapNode? highlight=null)
     {
-        if(source.Length>120_000)return Paragraph(source);
+        Control Fallback()
+        {
+            if(highlight==null)return Paragraph(source);
+            var part=Box(Paragraph(source.Substring(highlight.Start,highlight.Length)),Tint,6);
+            var lines=Stack(Paragraph(source[..highlight.Start]),part,Paragraph(source[(highlight.Start+highlight.Length)..]));
+            Dispatcher.UIThread.Post(()=>part.BringIntoView(),DispatcherPriority.Background);
+            return lines;
+        }
+        if(source.Length>120_000)return Fallback();
         try
         {
-            Control Render(Block block)=>block switch {
+            Control? anchor=null;
+            Control Render(Block block)
+            {
+                var content=Make(block);
+                if(anchor==null&&highlight!=null&&block is LeafBlock&&block.Span.Start>=highlight.Start&&
+                    block.Span.Start<highlight.Start+highlight.Length)return anchor=Box(content,Tint,6);
+                return content;
+            }
+            Control Make(Block block)=>block switch {
                 HeadingBlock h=>RichText(h,Math.Max(15,24-2*h.Level),true,jump),
                 CodeBlock b=>Snippet(b.Lines.ToString(),(b as FencedCodeBlock)?.Info),
                 LeafBlock b when b.Inline!=null=>RichText(b,jump:jump),
@@ -95,9 +111,16 @@ public sealed partial class WorkspaceView
                 _=>Paragraph(source[block.Span.Start..(block.Span.End+1)])
             };
             var doc=Markdown.Parse(source,markdown);
-            return doc.Count>400?Paragraph(source):Render(doc);
+            if(doc.Count>400)return Fallback();
+            var view=Render(doc);
+            if(highlight!=null)
+            {
+                if(anchor==null)return Fallback();
+                Dispatcher.UIThread.Post(()=>anchor.BringIntoView(),DispatcherPriority.Background);
+            }
+            return view;
         }
-        catch(Exception ex) when(ex is not OutOfMemoryException){return Paragraph(source);}
+        catch(Exception ex) when(ex is not OutOfMemoryException){return Fallback();}
     }
 
     Control NoteBody(TextBox text)

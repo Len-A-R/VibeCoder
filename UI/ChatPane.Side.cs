@@ -75,7 +75,7 @@ internal sealed partial class ChatPane
         {
             if(Workspace==null)
             {
-                Workspace=new SideWorkspace(host,d,_=>ArrangeSide()){OpenSource=OpenSource};
+                Workspace=new SideWorkspace(host,d,_=>ArrangeSide()){OpenSource=OpenSource,MainPane=this};
                 SetColumn(Workspace,2);Children.Add(Workspace);
             }
             Workspace.Visibility=Visibility.Visible;

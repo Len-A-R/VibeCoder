@@ -159,7 +159,7 @@ internal sealed partial class ChatPane : Grid
         Questions.Rebuild();
         if(selected>=0)fromEnd=Math.Max(0,d.History.Count-selected-PageSize);
         Render();State();UpdateFollowUps();
-        _=RestoreAnswerBoundaries();
+        if(!checkedLog)AnswerRecovery=RestoreAnswerBoundaries();
         if(d.MainChat==null)
         {
             UpdateSide(false);
@@ -168,6 +168,7 @@ internal sealed partial class ChatPane : Grid
         }
     }
     bool checkedLog;
+    internal Task AnswerRecovery {get;private set;}=Task.CompletedTask;
     async Task RestoreAnswerBoundaries()
     {
         if(checkedLog||d.Agent!="Codex"||d.Direct||!Guid.TryParseExact(d.Session,"D",out _))return;
@@ -264,6 +265,7 @@ internal sealed partial class ChatPane : Grid
     {
         thread.Children.Clear();
         prompts.Clear();
+        answerViews.Clear();
         thread.Margin=new Thickness(Questions.Count>0?39:22,14,22,10);
         if(d.History.Count==0&&d.MainChat!=null)
         {
@@ -388,6 +390,12 @@ internal sealed partial class ChatPane : Grid
                 :block.SelectionLength>0?block.SelectedText:entry.Text;
             var actions=new WrapPanel();
             actions.Children.Add(Btn("Копировать",()=>Clipboard.SetText(Selection())));
+            if(markdown!=null&&entry.Role==d.Agent&&!entry.Commentary&&!string.IsNullOrWhiteSpace(display)&&
+                !(index==d.History.Count-1&&d.PendingSurvey!=null&&d.ActiveSurvey==null))
+            {
+                answerViews[index]=markdown;
+                actions.Children.Add(MapButton(index,entry,display));
+            }
             actions.Children.Add(MenuButton("В заметку",()=>{
                 var options=new List<(string,Action)>{("Создать заметку",()=>host.Note(Selection(),d.Ticket,d.Title.Short(48)))};
                 foreach(var note in host.Pages.Where(x=>x.Kind==Kind.Note&&x.Folder==d.Folder).OrderByDescending(x=>x.Updated))

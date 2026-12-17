@@ -27,6 +27,7 @@ internal sealed class AnswerMapPane:Grid
     readonly Func<MapNode,Element> excerpt;
     readonly Func<string,Brush> color;
     bool naming;
+    (int Id,int Revision,bool Linking,string Error)? detailState;
 
     internal AnswerMapPane(AnswerMapScene scene,Func<bool> dark,Func<string,Brush> color,
         Func<MapNode,Element> excerpt,Action<MapNode> jump,Action<MapNode>? question,Action? close=null,Action? expand=null)
@@ -79,7 +80,7 @@ internal sealed class AnswerMapPane:Grid
         FontSize=12.5,FontWeight=strong?FontWeights.SemiBold:FontWeights.Normal,Foreground=color(brush),Margin=new Thickness(3,3,3,3)};
     void NameLink(int from,int to)
     {
-        naming=true;footer.Children.Clear();
+        naming=true;detailState=null;footer.Children.Clear();
         footer.Children.Add(Label(Scene.Map.Nodes[from].Title.Short(48)+" → "+Scene.Map.Nodes[to].Title.Short(48),"Ink",true));
         footer.Children.Add(Label("Подпись связи · необязательно"));
         var field=new TextBox{MaxLength=100,Margin=new Thickness(3,3,3,5)};
@@ -110,6 +111,9 @@ internal sealed class AnswerMapPane:Grid
         links.Background=Scene.State.HideLinks?Brushes.Transparent:color("Tint");
         if(naming)return;
         var n=Scene.Current;
+        var key=(n.Id,Scene.State.Revision,Scene.Linking,Scene.Error);
+        if(detailState==key)return;
+        detailState=key;
         footer.Children.Clear();
         var actions=new WrapPanel();
         actions.Children.Add(Tool("К ответу ↗","Показать в ответе",Scene.ShowSource,true));

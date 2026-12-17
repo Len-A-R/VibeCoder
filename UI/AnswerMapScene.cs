@@ -21,7 +21,7 @@ internal sealed class AnswerMapScene
     readonly Func<MapEdit,Task<MapState>> save;
     Dictionary<int,MapPoint> centers;
     float width,height,tx,ty;
-    bool fit=true,dragged;
+    bool fit=true,dragged,compact;
     int? pressed;
     MapPoint down,original,origin;
     internal AnswerMapScene(AnswerMap map,MapState state,bool writable,Func<MapEdit,Task<MapState>> save)
@@ -36,6 +36,11 @@ internal sealed class AnswerMapScene
     internal void Resize(double w,double h)
     {
         if(w<=0||h<=0)return;
+        if(compact!=(w<455))
+        {
+            compact=w<455;fit=true;
+            centers=Map.Layout(State,compact);
+        }
         if(!fit){tx+=((float)w-width)/2;ty+=((float)h-height)/2;}
         width=(float)w;height=(float)h;
         if(fit)Frame(false);else Redraw?.Invoke();
@@ -45,13 +50,14 @@ internal sealed class AnswerMapScene
         fit=true;
         double x0=centers.Values.Min(p=>p.X)-W/2,x1=centers.Values.Max(p=>p.X)+W/2;
         double y0=centers.Values.Min(p=>p.Y)-H/2,y1=centers.Values.Max(p=>p.Y)+H/2;
-        Scale=Math.Clamp((float)Math.Min((width-36)/(x1-x0),(height-36)/(y1-y0)),all?.12f:.78f,1.12f);
+        if(!State.HideLinks&&State.Links.Count!=0)x1+=68;
+        Scale=Math.Clamp((float)Math.Min((width-28)/(x1-x0),(height-32)/(y1-y0)),all?.12f:compact?.94f:.70f,1.12f);
         tx=(float)(width/2-(x0+x1)*Scale/2);
         ty=(float)(height/2-(y0+y1)*Scale/2);
         if(!all)
         {
-            if((x1-x0)*Scale>width-36)tx=(float)(16-x0*Scale);
-            if((y1-y0)*Scale>height-36)ty=(float)(14-y0*Scale);
+            if((x1-x0)*Scale>width-28)tx=(float)(14-x0*Scale);
+            if((y1-y0)*Scale>height-32)ty=(float)(14-y0*Scale);
         }
         Notify();
     }
@@ -81,6 +87,14 @@ internal sealed class AnswerMapScene
     }
     internal void ToggleLink(){if(Writable){Linking=!Linking;Error="";Notify();}}
     internal void ShowSource()=>Jump?.Invoke(Current);
+    internal void UpdateState(MapState state)
+    {
+        if(Saving||state.Revision<=State.Revision)return;
+        pressed=null;
+        State=state;centers=Map.Layout(State,compact);
+        while(!centers.ContainsKey(Selected)&&Selected!=0)Selected=Map.Nodes[Selected].Parent;
+        if(fit)Frame(false);else Notify();
+    }
     internal IEnumerable<MapLink> Related=>State.Links.Where(e=>e.From==Selected||e.To==Selected);
     internal async Task Edit(MapEdit edit)
     {
@@ -97,10 +111,10 @@ internal sealed class AnswerMapScene
         finally
         {
             Saving=false;
-            centers=Map.Layout(State);
+            centers=Map.Layout(State,compact);
             while(!centers.ContainsKey(Selected)&&Selected!=0)Selected=Map.Nodes[Selected].Parent;
             if(edit.Action=="layout")Frame();
-            else if(fit&&edit.Action is "fold" or "expand")Frame(false);
+            else if(fit)Frame(false);
             else Notify();
         }
     }
@@ -135,7 +149,7 @@ internal sealed class AnswerMapScene
         else centers[id]=new(original.X+dx/Scale,original.Y+dy/Scale);
         Redraw?.Invoke();
     }
-    internal void CancelDrag(){pressed=null;centers=Map.Layout(State);Redraw?.Invoke();}
+    internal void CancelDrag(){pressed=null;centers=Map.Layout(State,compact);Redraw?.Invoke();}
     internal void Release(double x,double y)
     {
         if(pressed is not int id)return;
@@ -189,7 +203,12 @@ internal sealed class AnswerMapScene
             paint.Color=link?palette[2].WithAlpha((byte)(selected?255:154)):Mix(bg,ColorFor(Map.Nodes[b]),selected?.83f:.45f);
             paint.StrokeWidth=selected?2.3f:1.55f;
             using var curve=new SKPath();
-            if(Math.Abs(ax-bx)>W)
+            if(compact&&!link&&bx>ax&&by>ay+H)
+            {
+                ax+=12-W/2;bx-=W/2;
+                curve.MoveTo(ax,ay+H/2);curve.LineTo(ax,by-8);curve.QuadTo(ax,by,bx,by);
+            }
+            else if(Math.Abs(ax-bx)>W)
             {
                 float side=Math.Sign(bx-ax);
                 ax+=side*W/2;bx-=side*W/2;

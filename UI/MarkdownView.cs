@@ -26,6 +26,7 @@ internal sealed partial class MarkdownView : RichTextBox
     internal Action<ResultFile>? OpenNoteImage {get;set;}
     readonly Dictionary<string,BitmapSource> noteImages=[];
     readonly List<Image> visibleImages=[];
+    readonly List<(int Start,int End,Block Element)> anchors=[];
 
     internal Action<SourceLink>? OpenSource {get;set;}
     internal MarkdownView(string text="",bool embedded=false,Action<SourceLink>? openSource=null)
@@ -60,6 +61,7 @@ internal sealed partial class MarkdownView : RichTextBox
         colorWork?.Dispose();
         colorWork=null;
         visibleImages.Clear();
+        anchors.Clear();
         pending.Clear();
         var offset=VerticalOffset;
         var document=new FlowDocument {FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI"),
@@ -95,7 +97,9 @@ internal sealed partial class MarkdownView : RichTextBox
                     double size=h.Level switch {1=>26,2=>21,3=>18,_=>16};
                     var heading=new Paragraph{FontSize=size,LineHeight=size*1.35,FontWeight=FontWeights.SemiBold,
                         Margin=new Thickness(0,output.Count==0?0:12,0,9),Tag=h.Level};
-                    Inlines(heading.Inlines,h.Inline);output.Add(heading);continue;
+                    Inlines(heading.Inlines,h.Inline);output.Add(heading);
+                    if(OpenSource!=null)anchors.Add((h.Span.Start,h.Span.End,heading));
+                    continue;
                 case CodeBlock code:
                     var source=code.Lines.ToString().TrimEnd('\r','\n');
                     var para=new Paragraph(new Run(source))
@@ -156,7 +160,19 @@ internal sealed partial class MarkdownView : RichTextBox
             }
             target.Margin=new Thickness(0,0,0,tight?2:10);
             output.Add(target);
+            if(OpenSource!=null&&b is LeafBlock)anchors.Add((b.Span.Start,b.Span.End,target));
         }
+    }
+
+    internal void RevealNode(MapNode node,ScrollViewer viewport)
+    {
+        var target=anchors.FirstOrDefault(b=>b.Start>=node.Start&&b.Start<node.Start+node.Length).Element
+            ??anchors.FirstOrDefault(b=>b.Start<=node.Start&&b.End>=node.Start).Element??Document.Blocks.FirstBlock;
+        if(target==null)return;
+        IsInactiveSelectionHighlightEnabled=true;
+        Selection.Select(target.ContentStart,target.ContentEnd);
+        var rect=target.ContentStart.GetCharacterRect(LogicalDirection.Forward);
+        if(!rect.IsEmpty)viewport.ScrollToVerticalOffset(viewport.VerticalOffset+TranslatePoint(rect.TopLeft,viewport).Y-35);
     }
 
     double ImageWidth=>Math.Max(32,ActualWidth-Padding.Left-Padding.Right-25);

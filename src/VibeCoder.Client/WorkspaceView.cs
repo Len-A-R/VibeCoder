@@ -322,7 +322,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
             ]);
         }
         else if(name=="drawer"){section=0;drawerOpen=true;DrawList();DrawShell();}
-        else if(name is "reading" or "reading-source")
+        else if(name is "reading" or "reading-source" or "answer-map")
         {
             if(state==null)throw new IOException("Откройте проект для проверки.");
             var sample=new Runtime.Conversation("preview","Codex","Авто","Анализ проекта","Ответ готов","",false,false,false,DateTime.Now,null);
@@ -337,6 +337,19 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
             SetTokenUsage("184235 / 828400 токенов");
             Notice("Локальный проект");
             if(name=="reading-source")ShowReference(new("Readme.md",2,3));
+            if(name=="answer-map")
+            {
+                chatPanel.Children.Clear();
+                var answer=new Runtime.Message("Codex","# Импорт заказов\n\n## Риски\n\n- Дубли заказов\n- Неполный заказ\n\n"+
+                    "## Решения\n\n- Уникальный индекс\n- Транзакция\n\n## Проверки\n\n- Повторный импорт\n- Сбой при записи",DateTime.Now);
+                RenderChatEntries(chatPanel,[answer],sample.Id,revision,[]);
+                var map=new AnswerMap(answer.Text,answer.At,answer.Role);
+                var layout=map.Apply(map.Initial(),new("link",5,2,"устраняет"));
+                layout=map.Apply(layout,new("link",8,5,"проверяет"));
+                var scene=new AnswerMapScene(map,layout,true,edit=>Task.FromResult(layout=map.Apply(layout,edit)));
+                scene.Select(5);
+                DisplayMap(answer,scene);
+            }
         }
         else if(name=="device-projects")await CheckProjectSharing();
         else if(name=="devices"){Navigate(4);Show("share");}

@@ -4,7 +4,7 @@ using System.Windows.Threading;
 
 namespace VibeCoder;
 
-internal sealed class SideWorkspace : DockPanel
+internal sealed partial class SideWorkspace : DockPanel
 {
     readonly MainWindow host;
     readonly PageState owner;
@@ -172,7 +172,8 @@ internal sealed class SideWorkspace : DockPanel
         {
             case SideKind.Chat:
                 var chat=host.CreateSideChat(owner,tab);
-                return new ChatPane(host,chat){DataContext=chat,ParentFile=OpenSource,ParentPage=ShowPage};
+                return new ChatPane(host,chat){DataContext=chat,ParentFile=OpenSource,ParentPage=ShowPage,ParentWorkspace=this};
+            case SideKind.AnswerMap:return BuildMap(tab);
             case SideKind.Browser when tab.Address!="":
                 var browser=(SideBrowser)host.LiveSide(tab,()=>new SideBrowser(tab));
                 browser.TitleChanged+=RefreshHeaders;
@@ -238,6 +239,7 @@ internal sealed class SideWorkspace : DockPanel
             question:"Боковой чат",
         SideKind.Terminal=>"PowerShell",
         SideKind.Files=>tab.RelativeFile==""?"Файлы":Path.GetFileName(tab.RelativeFile),
+        SideKind.AnswerMap=>tab.Caption==""?"Карта ответа":tab.Caption,
         SideKind.Browser=>tab.Caption,
         _=>"Новая вкладка"
     };
@@ -249,7 +251,7 @@ internal sealed class SideWorkspace : DockPanel
         {
             var row=new DockPanel();
             var icon=Text(tab.Chat?.Busy==true?"●":tab.Kind switch{
-                SideKind.Start=>"\uE710",SideKind.Chat=>"\uE8BD",SideKind.Files=>"\uE8B7",SideKind.Browser=>"\uE774",_=>"\uE756"
+                SideKind.Start=>"\uE710",SideKind.Chat=>"\uE8BD",SideKind.Files=>"\uE8B7",SideKind.Browser=>"\uE774",SideKind.AnswerMap=>"\uE8FD",_=>"\uE756"
             },12,tab.Chat?.Busy==true?"Brand":"Muted");
             if(tab.Chat?.Busy!=true)icon.FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
             FrameworkElement symbol=tab.Chat is {} page?ChatActivityRing.Wrap(Logo(page.Agent,15),page,16):icon;

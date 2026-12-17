@@ -120,6 +120,14 @@ public sealed partial class WorkspaceView
             Action("Копировать",()=>_=Run(async ()=>{
                 if(TopLevel.GetTopLevel(this)?.Clipboard is {} clipboard){await clipboard.SetTextAsync(m.Text);Notice("Скопировано");}
             }));
+            if(m.Role==agent&&!string.IsNullOrWhiteSpace(m.Text))
+            {
+                var button=ToolButton(Row(Glyph(2,Accent,14),Single("Карта",12,Accent,true)),"Карта ответа",
+                    ()=>_=Run(()=>OpenAnswerMap(chat,m)));
+                button.Padding=new Thickness(5,3);button.MinHeight=27;
+                actions.Children.Add(button);
+                mapBodies[m.At]=body;
+            }
             if(state?.Observer==false)
             {
                 Action("В заметку",()=>host.NoteFrom(m.Text.Split('\n')[0].Short(64),m.Text));
