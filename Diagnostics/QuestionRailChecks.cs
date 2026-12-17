@@ -57,7 +57,7 @@ internal static partial class SelfTest
         KeyPress(Key.Home);KeyPress(Key.Enter);
         await Layout();
         Check(rail.ActiveEntry==0&&HasQuestion("Вопрос 0")&&!HasQuestion("Вопрос 61")&&viewer.VerticalOffset<100,
-            "first question opens the oldest page");
+            $"first question opens the oldest page ({rail.ActiveEntry}, {HasQuestion("Вопрос 0")}, {HasQuestion("Вопрос 61")}, {viewer.VerticalOffset})");
         rail.Preview(19);rail.Go();await Layout();
         Check(rail.ActiveEntry==38&&HasQuestion("Ответ 19"),"navigate to the end of an old page");
         rail.Preview(28);rail.Go();await Layout();

@@ -212,6 +212,7 @@ public partial class MainWindow
         {
             icon=Logo(d.Agent,18);
             if(d.Agent=="Kimi"&&Pref.Dark)icon=new Border{Child=icon,Background=Brushes.White,CornerRadius=new CornerRadius(4),Height=18};
+            icon=ChatActivityRing.Wrap(icon,d,18);
         }
         else if(d.Kind==Kind.Result)icon=new Image{Source=TabIcon(ResultType(d.Result).Symbol)};
         else

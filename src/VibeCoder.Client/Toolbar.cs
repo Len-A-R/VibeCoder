@@ -8,6 +8,32 @@ namespace VibeCoder.Client;
 
 public sealed partial class WorkspaceView
 {
+    Control ChatLogo(string agent,string id,int size)
+    {
+        var logo=Logo(agent.ToLowerInvariant(),size);
+        var chat=state?.Chats.FirstOrDefault(c=>c.Id==id);
+        if(chat==null)return logo;
+        bool waiting=chat.Prompt!=null||chat.Status=="Нужен ответ";
+        if(!chat.Busy&&!waiting)return logo;
+        var grid=new Grid{Width=size,Height=size,VerticalAlignment=VerticalAlignment.Center};
+        grid.Children.Add(logo);
+        if(waiting)
+        {
+            grid.Children.Add(new Border{Background=Warn,Width=13,Height=13,CornerRadius=new CornerRadius(7),
+                VerticalAlignment=VerticalAlignment.Top,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,-4,-4,0),
+                Child=new TextBlock{Text="?",FontSize=10,Foreground=Brushes.White,HorizontalAlignment=HorizontalAlignment.Center}});
+            return grid;
+        }
+        var spin=new RotateTransform();
+        var arc=new Avalonia.Controls.Shapes.Path{Data=Geometry.Parse("M11 1 A10 10 0 0 1 21 11"),Width=22,Height=22,
+            Margin=new Thickness(-4),Stroke=Accent,StrokeThickness=2,StrokeLineCap=PenLineCap.Round,
+            RenderTransform=spin,RenderTransformOrigin=RelativePoint.Center};
+        var ticker=new Avalonia.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(33)};
+        ticker.Tick+=(_,_)=>spin.Angle=Environment.TickCount64%1050*360d/1050;
+        arc.AttachedToVisualTree+=(_,_)=>ticker.Start();
+        arc.DetachedFromVisualTree+=(_,_)=>ticker.Stop();
+        grid.Children.Add(arc);return grid;
+    }
     void DrawToolbar()
     {
         if(host!=this||disposed)return;
@@ -108,7 +134,7 @@ public sealed partial class WorkspaceView
             string title=view?.Caption()??"Терминал";
             var label=Single(title,13,shown?Accent:Muted,shown);
             label.MaxWidth=phone?125:190;
-            var icon=view?.tab==0?Logo(view.agent.ToLowerInvariant(),17):Glyph(view?.tab==Files?19:view?.tab??16,shown?Accent:Muted,16);
+            var icon=view?.tab==0?ChatLogo(view.agent,view.selected,17):Glyph(view?.tab==Files?19:view?.tab??16,shown?Accent:Muted,16);
             var button=ToolButton(Row(icon,label),title,()=>Activate(page));
             button.Padding=new Thickness(10,6,page==this?11:3,6);
             var row=Row(button);row.Spacing=0;

@@ -1,4 +1,5 @@
 <Window x:Class="VibeCoder.MainWindow"
+ xmlns:local="clr-namespace:VibeCoder"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:ad="clr-namespace:AvalonDock;assembly=AvalonDock"
  xmlns:ac="clr-namespace:AvalonDock.Controls;assembly=AvalonDock"
@@ -89,7 +90,10 @@
   </Style>
   <DataTemplate x:Key="TabLabel">
     <DockPanel VerticalAlignment="Center" IsHitTestVisible="False">
-      <Image Source="{Binding IconSource}" Width="17" Height="17" Margin="0,0,7,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+      <Grid Width="17" Height="17" Margin="0,0,7,0">
+       <Image Source="{Binding IconSource}" RenderOptions.BitmapScalingMode="HighQuality"/>
+       <local:ChatActivityRing DataContext="{Binding Content.DataContext}"/>
+      </Grid>
       <TextBlock Text="{Binding Title}" FontWeight="Medium" FontSize="13" TextTrimming="CharacterEllipsis"/>
     </DockPanel>
   </DataTemplate>

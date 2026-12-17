@@ -210,7 +210,8 @@ internal sealed class SideWorkspace : DockPanel
                 SideKind.Start=>"\uE710",SideKind.Chat=>"\uE8BD",SideKind.Files=>"\uE8B7",SideKind.Browser=>"\uE774",_=>"\uE756"
             },12,tab.Chat?.Busy==true?"Brand":"Muted");
             if(tab.Chat?.Busy!=true)icon.FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
-            icon.Margin=new Thickness(0,0,7,0);row.Place(icon,Dock.Left);
+            FrameworkElement symbol=tab.Chat is {} page?ChatActivityRing.Wrap(Logo(page.Agent,15),page,16):icon;
+            symbol.Margin=new Thickness(0,0,7,0);row.Place(symbol,Dock.Left);
             var label=Text(Title(tab),12.5,tab==Current?"Ink":"Muted",tab==Current);
             label.TextWrapping=TextWrapping.NoWrap;label.TextTrimming=TextTrimming.CharacterEllipsis;
             row.Children.Add(label);

@@ -116,6 +116,14 @@ internal static partial class SelfTest
             w.Navigation.Children.OfType<DockPanel>().Count(b=>b.Tag==note||b.Tag==issue)==2,"group links are unique, visible and persistent");
         Check(!ChatCatalog.CanLink(note,other,w.Pref.Jira)&&!ChatCatalog.CanLink(issue,project,"other"),"group links scoped by folder and Jira site");
         await Capture(w,"folder-materials");
+        w.Open(one);await Layout();
+        var ring=Descendants<ChatActivityRing>((ChatPane)w.Dock.ActiveContent).First(x=>x.DataContext==one);
+        one.Busy=true;await Layout();
+        Check(ring.Working&&Descendants<ChatActivityRing>(RowFor(one)).Any(x=>x.Working),"chat and sidebar icons animate while busy");
+        one.Waiting=true;await Layout();
+        Check(!ring.Working&&ring.Waiting,"question replaces the moving icon");
+        one.Waiting=false;one.Busy=false;await Layout();
+        Check(!ring.Working&&!ring.Waiting,"chat icon returns to idle");
         w.Search.Text=issue.Ticket;await Layout();
         var linkRow=w.Navigation.Children.OfType<DockPanel>().Single(b=>b.Tag==issue);
         Click(linkRow.Children.OfType<Button>().Last());await Layout();

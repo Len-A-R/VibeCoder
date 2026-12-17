@@ -109,7 +109,7 @@ public sealed partial class WorkspaceView
         });
         pin.Padding=new Thickness(6);pin.VerticalAlignment=VerticalAlignment.Center;
         var title=Stack(Single(doc.Title,13.5,Ink,true),Single(doc.Subtitle,12,Muted));title.Spacing=3;
-        var icon=doc.Agent!=""?Logo(doc.Agent.ToLowerInvariant(),18):Glyph(1,Warn,17);
+        var icon=doc.Agent!=""?ChatLogo(doc.Agent,doc.Id,18):Glyph(1,Warn,17);
         var button=ToolButton(Columns("Auto,*",icon,title),doc.Title,()=>OpenDocument(doc.Type,doc.Id),
             primary is WorkspaceView v&&v.selected==doc.Id);
         button.HorizontalAlignment=button.HorizontalContentAlignment=HorizontalAlignment.Stretch;

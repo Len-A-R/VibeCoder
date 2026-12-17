@@ -53,7 +53,8 @@ public sealed partial class WorkspaceView
         if(state?.Library is not {} library)return false;
         if(previous?.Library is {} old&&old.Groups.SequenceEqual(library.Groups)&&old.Trash.SequenceEqual(library.Trash)&&
            (old.Links??[]).SequenceEqual(library.Links??[])&&
-           previous.Chats.Select(c=>(c.Id,c.Title,c.Info)).SequenceEqual(state.Chats.Select(c=>(c.Id,c.Title,c.Info))))return false;
+           previous.Chats.Select(c=>(c.Id,c.Title,c.Info,c.Busy,c.Prompt!=null,c.Status)).SequenceEqual(
+               state.Chats.Select(c=>(c.Id,c.Title,c.Info,c.Busy,c.Prompt!=null,c.Status))))return false;
         var current=ChatViewState;
         if(current.Focus!=""&&current.Focus!=ChatEdit.Loose&&!library.Groups.Any(f=>f.Id==current.Focus))current.Focus="";
         current.Hidden.RemoveWhere(id=>id!=ChatEdit.Loose&&library.Groups.All(f=>f.Id!=id));
