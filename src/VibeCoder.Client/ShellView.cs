@@ -53,8 +53,9 @@ public sealed partial class WorkspaceView
                 e.Handled=true;
             };
             var title=Columns("*,Auto",Single(project,13,Accent,true),Click("Очистить",()=>output.Text=""));
-            Content=Box(Rows("Auto,*,Auto",title,log,
-                Columns("*,Auto,Auto",input,Click("Ctrl+C",()=>_=Write("\x03")),Click("↵",Send,true))),BackgroundColor,16);
+            Content=Frame(Box(Rows("Auto,*,Auto",title,log,
+                Columns("*,Auto,Auto",input,Click("Ctrl+C",()=>_=Write("\x03")),Click("↵",Send,true))),BackgroundColor,15));
+            Margin=new Thickness(6);
             shell=Process.Start(info)??throw new IOException("Не удалось открыть терминал.");
             timer.Tick+=(_,_)=>Flush();timer.Start();
             _=Read(shell.StandardOutput);_=Read(shell.StandardError);

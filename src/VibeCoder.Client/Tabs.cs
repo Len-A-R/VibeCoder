@@ -57,6 +57,7 @@ public sealed partial class WorkspaceView
 
     void InitTabs()
     {
+        tabBar.BorderBrush=Divider;tabBar.BorderThickness=new Thickness(0,0,0,1);
         pages.Add(this);primary=this;
         var body=Rows("Auto,*",tabBar,workArea);body.RowSpacing=0;Content=body;
         Grid.SetRowSpan(chooser,2);body.Children.Add(chooser);
@@ -122,6 +123,13 @@ public sealed partial class WorkspaceView
         void Place(Control tab,int index)
         {
             var control=tab==this?surface:tab;
+            if(!compact)
+            {
+                // In split view the six-pixel splitter already provides the inner gap.
+                var inset=new Thickness(index==0?6:0,6,!pair||index==2?6:0,0);
+                if(tab is WorkspaceView pane)pane.layout.Margin=inset;
+                else control.Margin=new Thickness(inset.Left,inset.Top,inset.Right,6);
+            }
             Grid.SetColumn(control,index);grid.Children.Add(control);
             if(tab is WorkspaceView workspace&&workspace.ready.Task.IsCompleted)_=workspace.Refresh();
         }
@@ -131,7 +139,7 @@ public sealed partial class WorkspaceView
             grid.ColumnDefinitions[0].Width=new GridLength(ratio,GridUnitType.Star);
             grid.ColumnDefinitions[2].Width=new GridLength(1-ratio,GridUnitType.Star);
             grid.ColumnDefinitions[0].MinWidth=grid.ColumnDefinitions[2].MinWidth=345;
-            var divider=new GridSplitter{Background=Divider,ResizeDirection=GridResizeDirection.Columns,
+            var divider=new GridSplitter{Background=Brushes.Transparent,ResizeDirection=GridResizeDirection.Columns,
                 HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch};
             divider.DragCompleted+=(_,_)=>ratio=grid.ColumnDefinitions[0].ActualWidth/Math.Max(1,grid.Bounds.Width-6);
             Grid.SetColumn(divider,1);grid.Children.Add(divider);

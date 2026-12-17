@@ -70,6 +70,13 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     }
     static Border Box(Control child,IBrush? bg=null,double padding=12,double radius=12)=>new(){Child=child,
         Background=bg??Panel,Padding=new Thickness(padding),CornerRadius=new CornerRadius(radius)};
+    static Border Frame(Border panel)
+    {
+        panel.BorderBrush=Divider;
+        panel.BorderThickness=new Thickness(1);
+        panel.CornerRadius=new CornerRadius(9);
+        return panel;
+    }
     static StackPanel Stack(params Control[] controls)
     {
         var panel=new StackPanel{Spacing=10};foreach(var control in controls)panel.Children.Add(control);return panel;
@@ -118,7 +125,19 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
         if(owner==null)Platform.ReadSecret=key=>secrets.GetValueOrDefault(key,"");
         Background=BackgroundColor;Foreground=Ink;FontSize=14;
         header.Background=Panel;list.Background=Panel;detail.Background=BackgroundColor;nav.Background=BackgroundColor;
-        header.Padding=new Thickness(16,12);list.Padding=new Thickness(12,14);detail.Padding=new Thickness(18,16);
+        header.BorderBrush=Divider;header.BorderThickness=new Thickness(0,0,0,1);
+        header.Padding=new Thickness(16,12,16,11);
+        list.Padding=new Thickness(12,14);detail.Padding=new Thickness(18,16);
+        if(compact)
+        {
+            // Keep the full content width on phones.
+            nav.BorderBrush=Divider;nav.BorderThickness=new Thickness(0,1,0,0);
+        }
+        else
+        {
+            layout.RowSpacing=layout.ColumnSpacing=6;
+            foreach(var region in new[]{nav,list,detail})Frame(region);
+        }
         notice.Margin=new Thickness(14,3);notice.TextTrimming=TextTrimming.CharacterEllipsis;notice.TextWrapping=TextWrapping.NoWrap;
         var body=Rows("Auto,*,Auto",header,layout,notice);body.RowSpacing=0;
         Grid.SetRowSpan(gallery,3);body.Children.Add(gallery);
