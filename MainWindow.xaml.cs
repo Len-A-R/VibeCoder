@@ -84,7 +84,12 @@ public partial class MainWindow : Window
         if(WindowState==WindowState.Maximized)SystemCommands.RestoreWindow(this);
         else SystemCommands.MaximizeWindow(this);
     }
-    void CloseWindow(object sender,RoutedEventArgs e)=>SystemCommands.CloseWindow(this);
+    void CloseWindow(object sender,RoutedEventArgs e)
+    {
+        if(this!=session.Main||TrayIcon==null){SystemCommands.CloseWindow(this);return;}
+        if(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))ExitSession();
+        else TrayIcon.Hide();
+    }
 
     internal void ApplyTheme()
     {
@@ -250,6 +255,13 @@ public partial class MainWindow : Window
     void ClosingApp(object? s,CancelEventArgs e)
     {
         if(stopping)return;
+        if(!exitConfirmed&&this==session.Main&&TrayIcon is {} tray&&!Dispatcher.HasShutdownStarted&&!App.EndingSession)
+        {
+            e.Cancel=true;
+            bool exit=Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+            Dispatcher.InvokeAsync(()=>{if(!stopping){if(exit)ExitSession();else tray.Hide();}});
+            return;
+        }
         bool last=session.Windows.Count==1;
         if(last&&!exitConfirmed&&Conversations.Any(d=>d.Busy)&&!ConfirmAgentShutdown())
         {e.Cancel=true;return;}

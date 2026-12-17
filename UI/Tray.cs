@@ -16,6 +16,7 @@ internal sealed class Tray : IDisposable
     static extern bool SetForegroundWindow(nint hwnd);
     WindowState last=WindowState.Normal;
     bool closed;
+    readonly HashSet<MainWindow> taskbar=[];
     Action? onNotice;
 
     public Tray(MainWindow host)
@@ -64,12 +65,22 @@ internal sealed class Tray : IDisposable
     {
         if(closed||!host.IsVisible||!host.IsEnabled)return;
         if(host.WindowState!=WindowState.Minimized)last=host.WindowState;
-        foreach(var window in host.ProjectWindows.ToArray())window.Hide();
+        host.Flush();
+        foreach(var window in host.ProjectWindows.ToArray())
+        {
+            window.Hide();
+            if(window.ShowInTaskbar){taskbar.Add(window);window.ShowInTaskbar=false;}
+        }
     }
     public void Show()
     {
         if(closed)return;
-        foreach(var window in host.ProjectWindows.ToArray())if(!window.IsVisible)window.Show();
+        foreach(var window in host.ProjectWindows.ToArray())
+        {
+            if(taskbar.Remove(window))window.ShowInTaskbar=true;
+            if(!window.IsVisible)window.Show();
+        }
+        taskbar.Clear();
         if(host.WindowState==WindowState.Minimized)host.WindowState=last;
         host.Activate();
         host.Focus();

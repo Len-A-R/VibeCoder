@@ -130,6 +130,7 @@ public partial class MainWindow
         if(!testing&&session.Main==this&&TrayIcon==null)
         {
             TrayIcon=new Tray(this);
+            CloseWindowButton.ToolTip="Скрыть в трей · Shift + щелчок — выйти";
             TrayIcon.RememberState();
         }
     }

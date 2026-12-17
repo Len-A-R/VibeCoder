@@ -115,6 +115,24 @@ internal static partial class SelfTest
         Check(w.Dock.Layout!=null,"WPF startup");
         await WindowChromeChecks(w);
         if(Environment.GetCommandLineArgs().Contains("--chrome-only"))return;
+        if(Environment.GetCommandLineArgs().Contains("--tray-only"))
+        {
+            using var tray=w.TrayIcon=new Tray(w);
+            try
+            {
+                w.ShowInTaskbar=true;
+                w.CloseWindowButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(!w.IsVisible&&!w.ShowInTaskbar,"close button hides the main window from the taskbar");
+                tray.Show();
+                Check(w.IsVisible&&w.ShowInTaskbar,"tray click restores the main window and taskbar entry");
+                w.Close();
+                await w.Dispatcher.InvokeAsync(()=>{},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                Check(!w.IsVisible&&!w.ShowInTaskbar,"system close also hides without shutting down");
+                tray.Show();
+            }
+            finally{w.TrayIcon=null;w.ShowInTaskbar=false;}
+            return;
+        }
         if(Environment.GetCommandLineArgs().Contains("--chat-folders-only")){await ChatFolderChecks(w);return;}
         if(Environment.GetCommandLineArgs().Contains("--frames-only")){await FrameChecks(w);return;}
         if(Environment.GetCommandLineArgs().Contains("--devices-only")){await DeviceChecks(w,cancel);return;}
