@@ -51,7 +51,8 @@ internal sealed class AnswerMapScene
         double x0=centers.Values.Min(p=>p.X)-W/2,x1=centers.Values.Max(p=>p.X)+W/2;
         double y0=centers.Values.Min(p=>p.Y)-H/2,y1=centers.Values.Max(p=>p.Y)+H/2;
         if(!State.HideLinks&&State.Links.Count!=0)x1+=68;
-        Scale=Math.Clamp((float)Math.Min((width-28)/(x1-x0),(height-32)/(y1-y0)),all?.12f:compact?.94f:.70f,1.12f);
+        float minimum=all?.0001f:compact?.94f:.70f;
+        Scale=Math.Clamp((float)Math.Min((width-28)/(x1-x0),(height-32)/(y1-y0)),minimum,1.12f);
         tx=(float)(width/2-(x0+x1)*Scale/2);
         ty=(float)(height/2-(y0+y1)*Scale/2);
         if(!all)
@@ -64,7 +65,7 @@ internal sealed class AnswerMapScene
     internal void Zoom(double factor,double? x=null,double? y=null)
     {
         float cx=(float)(x??width/2),cy=(float)(y??height/2);
-        float scale=Math.Clamp((float)(Scale*factor),.12f,2.4f);
+        float scale=Math.Clamp((float)(Scale*factor),Math.Min(.12f,Scale),2.4f);
         tx=cx-(cx-tx)*scale/Scale;ty=cy-(cy-ty)*scale/Scale;
         Scale=scale;fit=false;Notify();
     }

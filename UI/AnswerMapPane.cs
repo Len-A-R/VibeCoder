@@ -105,7 +105,7 @@ internal sealed class AnswerMapPane:Grid
 
     internal void Refresh()
     {
-        zoom.Content=Math.Round(Scene.Scale*100)+"%";
+        zoom.Content=Scene.Scale<.01?"<1%":Math.Round(Scene.Scale*100)+"%";
         links.Content="Связи · "+Scene.State.Links.Count;
         links.Foreground=color(Scene.State.HideLinks?"Muted":"Brand");
         links.Background=Scene.State.HideLinks?Brushes.Transparent:color("Tint");

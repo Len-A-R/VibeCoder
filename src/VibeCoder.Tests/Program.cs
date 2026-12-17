@@ -57,6 +57,10 @@ try
         Check(rejectedMap,"invalid map operation rejected");
     }
     Check(new AnswerMap("Простой ответ",DateTime.UnixEpoch,"Kimi").Nodes.Count==2,"plain text fallback");
+    var large=new AnswerMap("# Ответ\n"+string.Join("\n",Enumerable.Range(1,30).Select(i=>$"## Раздел {i}\n- Пункт {i}\n  - Детали {i}")),DateTime.UtcNow,"Claude");
+    var small=large.Initial();
+    Check(large.Nodes.Count==91&&large.Layout(small).Count==31&&large.Layout(large.Apply(small,new("expand")),true).Count==91,
+        "long responses start folded and expand in a compact layout");
     var wifi=DeviceAddress.Describe(IPAddress.Parse("192.168.0.147"),"Wi-Fi","Realtek",NetworkInterfaceType.Wireless80211,true);
     var wsl=DeviceAddress.Describe(IPAddress.Parse("172.27.48.1"),"vEthernet (WSL (Hyper-V firewall))","Hyper-V",NetworkInterfaceType.Ethernet,false);
     var vbox=DeviceAddress.Describe(IPAddress.Parse("192.168.56.1"),"Ethernet 2","VirtualBox Host-Only Ethernet Adapter",NetworkInterfaceType.Ethernet,false);

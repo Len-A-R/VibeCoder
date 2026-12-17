@@ -126,7 +126,7 @@ public sealed partial class WorkspaceView
                     ()=>_=Run(()=>OpenAnswerMap(chat,m)));
                 button.Padding=new Thickness(5,3);button.MinHeight=27;
                 actions.Children.Add(button);
-                mapBodies[m.At]=body;
+                mapBodies[(m.At,m.Text)]=body;
             }
             if(state?.Observer==false)
             {

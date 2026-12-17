@@ -9,7 +9,7 @@ namespace VibeCoder.Client;
 public sealed partial class WorkspaceView
 {
     bool mapExpanded;
-    readonly Dictionary<DateTime,Border> mapBodies=[];
+    readonly Dictionary<(DateTime At,string Text),Border> mapBodies=[];
     async Task OpenAnswerMap(string chat,Message answer)
     {
         if(service==null||state==null||selected!=chat||filePane==null)return;
@@ -34,7 +34,7 @@ public sealed partial class WorkspaceView
         IBrush BrushFor(string key)=>key switch{"Paper"=>Paper,"Ink"=>Ink,"Tint"=>Tint,"Brand"=>Accent,"Edge"=>Divider,"Error"=>Red,_=>Muted};
         void Jump(MapNode node)
         {
-            if(!mapBodies.TryGetValue(answer.At,out var body)){Notice("Ответ больше не виден в этом диалоге.",true);return;}
+            if(!mapBodies.TryGetValue((answer.At,answer.Text),out var body)){Notice("Ответ больше не виден в этом диалоге.",true);return;}
             if(mapExpanded||readingLayout?.IsVisible!=true)CloseReference();
             var section=Formatted(answer.Text,ShowReference,node);
             body.Child=section;
