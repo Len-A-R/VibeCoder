@@ -12,6 +12,9 @@
     <ApplicationIcon>Assets/vibe.ico</ApplicationIcon>
     <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;dist/**;tools/**;src/**</DefaultItemExcludes>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(VibeLight)'=='true'">
+    <DefineConstants>$(DefineConstants);VIBE_LIGHT</DefineConstants>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(VibePortable)'=='true'">
     <DefineConstants>$(DefineConstants);VIBE_PORTABLE</DefineConstants>
     <SelfContained>true</SelfContained>

@@ -48,8 +48,10 @@ public partial class App : Application
         }
         try
         {
-#if VIBE_PORTABLE
+#if VIBE_PORTABLE || VIBE_LIGHT
             if(!testing)DataDir=Path.Combine(Path.GetDirectoryName(Environment.ProcessPath!)!,"VibeCoder.Data");
+#endif
+#if VIBE_PORTABLE
             PreparePortable();
 #endif
             Directory.CreateDirectory(DataDir);
