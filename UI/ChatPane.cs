@@ -431,6 +431,15 @@ internal sealed partial class ChatPane : Grid
     }
 
     internal Action<SourceLink>? ParentFile {get;init;}
+    internal Action<Uri>? ParentPage {get;init;}
+    internal void OpenWeb(Uri uri,ModifierKeys modifiers,Action<Uri> external)
+    {
+        if(modifiers.HasFlag(ModifierKeys.Control)){external(uri);return;}
+        if(ParentPage!=null){ParentPage(uri);return;}
+        d.SideOpen=true;
+        Workspace?.ShowPage(uri);
+    }
+
     void OpenSource(SourceLink target)
     {
         if(ParentFile!=null){ParentFile(target);return;}

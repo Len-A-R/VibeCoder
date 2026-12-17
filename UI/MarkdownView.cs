@@ -234,9 +234,7 @@ internal sealed partial class MarkdownView : RichTextBox
                         local.Inlines.Add(name);
                         var full=target.Caption(caption);
                         if(full.Length>caption.Length)local.Inlines.Add(new Run(full[caption.Length..]));
-                        local.AddHandler(FrameworkElement.RequestBringIntoViewEvent,
-                            new RequestBringIntoViewEventHandler(BringSourceIntoView));
-                        local.Click+=(_,_)=>NavigateSource(local,target);
+                        BindChatLink(local,_=>OpenSource?.Invoke(target));
                         inline=local;
                     }
                     else inline=Link(name,link.Url);
@@ -249,7 +247,17 @@ internal sealed partial class MarkdownView : RichTextBox
             if(inline!=null)result.Add(inline);
         }
     }
-    void BringSourceIntoView(object sender,RequestBringIntoViewEventArgs e)
+    void BindChatLink(Hyperlink link,Action<ChatPane> navigate)
+    {
+        link.AddHandler(FrameworkElement.RequestBringIntoViewEvent,
+            new RequestBringIntoViewEventHandler(BringLinkIntoView));
+        link.Click+=(_,e)=>{
+            e.Handled=true;
+            NavigateChatLink(link,navigate);
+        };
+    }
+
+    void BringLinkIntoView(object sender,RequestBringIntoViewEventArgs e)
     {
         if(sender is not Hyperlink link||e.TargetObject!=link||!e.TargetRect.IsEmpty)return;
         // On mouse-down the inner RichTextBox scroll viewer translates a focused
@@ -261,13 +269,14 @@ internal sealed partial class MarkdownView : RichTextBox
         if(!rect.IsEmpty)BringIntoView(rect);
     }
 
-    void NavigateSource(Hyperlink link,SourceLink target)
+    void NavigateChatLink(Hyperlink link,Action<ChatPane> navigate)
     {
         // Opening the side pane can reflow thousands of lines above the link.
         // Anchor to the text itself, not the old pixel offset of the whole reply.
         DependencyObject? parent=VisualTreeHelper.GetParent(this);
         while(parent!=null&&parent is not ChatPane)parent=VisualTreeHelper.GetParent(parent);
-        if(parent is not ChatPane chat||!IsVisible){OpenSource?.Invoke(target);return;}
+        if(parent is not ChatPane chat)return;
+        if(!IsVisible){navigate(chat);return;}
         var viewport=chat.ConversationScroll;
         var document=Document;
         double LinkTop()
@@ -276,7 +285,7 @@ internal sealed partial class MarkdownView : RichTextBox
             return rect.IsEmpty?double.NaN:TranslatePoint(rect.TopLeft,chat).Y;
         }
         double y=LinkTop(),width=ActualWidth;
-        OpenSource?.Invoke(target);
+        navigate(chat);
         if(!double.IsFinite(y))return;
         Dispatcher.InvokeAsync(()=>{
             if(!IsVisible||!IsLoaded||Document!=document||Math.Abs(width-ActualWidth)<.5||!chat.IsAncestorOf(this))return;
@@ -286,15 +295,26 @@ internal sealed partial class MarkdownView : RichTextBox
         },System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
-    static Inline Link(Inline label,string? url)
+    static void OpenExternal(Uri uri)
     {
-        if(!Uri.TryCreate(url,UriKind.Absolute,out var uri)||uri.Scheme is not ("http" or "https"))return label;
+        try{Process.Start(new ProcessStartInfo(uri.AbsoluteUri){UseShellExecute=true});}
+        catch(System.ComponentModel.Win32Exception ex){MessageBox.Show(ex.Message,"Ссылка");}
+    }
+
+    Inline Link(Inline label,string? url)
+    {
+        if(!Uri.TryCreate(url,UriKind.Absolute,out var uri)||uri.Scheme is not ("http" or "https")||
+            uri.Host==""||uri.UserInfo!=""||url.Contains('\\')||url.Any(char.IsControl))return label;
+        if(OpenSource!=null)
+        {
+            // A chat click has one destination. Do not also trigger WPF's NavigateUri handler.
+            var web=new Hyperlink(label){Tag=uri,Foreground=Paint("Brand"),
+                ToolTip=uri.AbsoluteUri+"\nОткрыть справа · Ctrl + щелчок — во внешнем браузере"};
+            BindChatLink(web,chat=>chat.OpenWeb(uri,Keyboard.Modifiers,OpenExternal));
+            return web;
+        }
         var link=new Hyperlink(label){NavigateUri=uri,ToolTip=uri.AbsoluteUri,Foreground=Paint("Brand")};
-        link.RequestNavigate+=(_,e)=>{
-            e.Handled=true;
-            try{Process.Start(new ProcessStartInfo(uri.AbsoluteUri){UseShellExecute=true});}
-            catch(System.ComponentModel.Win32Exception ex){MessageBox.Show(ex.Message,"Ссылка");}
-        };
+        link.RequestNavigate+=(_,e)=>{e.Handled=true;OpenExternal(uri);};
         return link;
     }
 }

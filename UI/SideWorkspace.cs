@@ -19,15 +19,39 @@ internal sealed class SideWorkspace : DockPanel
     internal FrameworkElement? ActiveView=>Current==null?null:views.GetValueOrDefault(Current);
     internal bool Expanded {get;private set;}
     internal Action<SourceLink>? OpenSource {get;init;}
+    SideTab NewDestination()
+    {
+        if(Current?.Kind==SideKind.Start&&ActiveView is SideStart start&&start.Query.Text=="")
+        {
+            var blank=Current;
+            DropView(blank);
+            return blank;
+        }
+        var tab=new SideTab();
+        owner.SideTabs.Add(tab);
+        return tab;
+    }
+
+    internal void ShowPage(Uri uri)
+    {
+        var address=uri.AbsoluteUri;
+        var tab=owner.SideTabs.FirstOrDefault(t=>!t.Closed&&t.Kind==SideKind.Browser&&t.Address==address);
+        if(tab==null)
+        {
+            tab=NewDestination();
+            tab.Kind=SideKind.Browser;tab.Address=address;tab.Caption=uri.Host;
+        }
+        Select(tab,false);
+        host.Changed(owner);
+    }
+
     internal void ShowSource(SourceLink source)
     {
         var tab=owner.SideTabs.FirstOrDefault(t=>!t.Closed&&t.Kind==SideKind.Files&&
             string.Equals(t.RelativeFile,source.Path,StringComparison.OrdinalIgnoreCase));
         if(tab==null)
         {
-            if(Current?.Kind==SideKind.Start&&ActiveView is SideStart start&&start.Query.Text=="")
-            {tab=Current;DropView(tab);}
-            else {tab=new SideTab();owner.SideTabs.Add(tab);}
+            tab=NewDestination();
             tab.Kind=SideKind.Files;tab.RelativeFile=source.Path;
         }
         tab.FirstLine=source.First;tab.LastLine=source.Last;
@@ -148,7 +172,7 @@ internal sealed class SideWorkspace : DockPanel
         {
             case SideKind.Chat:
                 var chat=host.CreateSideChat(owner,tab);
-                return new ChatPane(host,chat){DataContext=chat,ParentFile=OpenSource};
+                return new ChatPane(host,chat){DataContext=chat,ParentFile=OpenSource,ParentPage=ShowPage};
             case SideKind.Browser when tab.Address!="":
                 var browser=(SideBrowser)host.LiveSide(tab,()=>new SideBrowser(tab));
                 browser.TitleChanged+=RefreshHeaders;
