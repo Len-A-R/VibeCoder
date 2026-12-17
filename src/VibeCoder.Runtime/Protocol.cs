@@ -3,7 +3,7 @@ namespace VibeCoder.Runtime;
 // Only these projections go over the wire. The database, process settings, CLI IDs and keys stay on the host.
 public sealed record Request(string Action,string Id="",string Text="",string Title="",string Agent="Codex",
     string Model="",string Effort="",bool Direct=false,bool Edit=false,string Version="",string QuestionId="",
-    bool Accept=false,Dictionary<string,string[]>? Answers=null,GitAction? Git=null,byte[][]? Images=null,string ProjectId="",DeviceClaim? Device=null,ChatEdit? Catalog=null,string ChatGroup="",string Ticket="",InputEdit? Input=null,MapEdit? Map=null,string[]? MapKeys=null)
+    bool Accept=false,Dictionary<string,string[]>? Answers=null,GitAction? Git=null,byte[][]? Images=null,string ProjectId="",DeviceClaim? Device=null,ChatEdit? Catalog=null,string ChatGroup="",string Ticket="",InputEdit? Input=null,MapEdit? Map=null,string[]? MapKeys=null,BoardRef[]? Sources=null,string BoardId="")
 {
     [System.Text.Json.Serialization.JsonIgnore] public DeviceRights? Rights {get;init;}
 }
@@ -52,12 +52,12 @@ public sealed record ConflictView(string Token,string Encoding,bool LeftDeleted,
 public sealed record RepoInfo(string Version,string[] Local,string[] Remote,string[] Tags,string[] Stashes,string[] Servers,bool CanWrite,string Tracking,string Operation);
 public sealed record Tool(string Agent,bool Cli,bool Api);
 public sealed record Snapshot(string Project,string Version,Tool[] Tools,Conversation[] Chats,Note[] Notes,
-    bool AllowChanges,bool Jira,bool Mobile,bool Observer,bool GitWrite=false,bool Browse=false,ChatLibrary? Library=null);
+    bool AllowChanges,bool Jira,bool Mobile,bool Observer,bool GitWrite=false,bool Browse=false,ChatLibrary? Library=null,BoardInfo[]? Boards=null);
 public sealed record ConversationHit(string Chat,string Text,DateTime At);
 public sealed record ProjectChoice(string Id,string Name);
 public sealed record Reply(string Id="",string Error="",Snapshot? State=null,Message[]? Messages=null,string Live="",
     string Branch="",Change[]? Changes=null,Revision[]? Revisions=null,Issue[]? Issues=null,string Diff="",ModelInfo[]? Models=null,
-    AgentEvent[]? Events=null,RepoInfo? Repo=null,ConflictView? Conflict=null,byte[]? Data=null,ProjectChoice[]? Projects=null,string ProjectId="",bool Revoked=false,ProjectEntry[]? Entries=null,ConversationHit[]? Hits=null,InputList? Inputs=null,string Usage="",MapState? Map=null,MapSuggestion[]? Suggestions=null);
+    AgentEvent[]? Events=null,RepoInfo? Repo=null,ConflictView? Conflict=null,byte[]? Data=null,ProjectChoice[]? Projects=null,string ProjectId="",bool Revoked=false,ProjectEntry[]? Entries=null,ConversationHit[]? Hits=null,InputList? Inputs=null,string Usage="",MapState? Map=null,MapSuggestion[]? Suggestions=null,BoardView? Board=null,BoardOption[]? Options=null,BoardInfo[]? Boards=null);
 
 public interface IProjectEndpoint
 {
@@ -75,7 +75,7 @@ public interface IWorkspace : IAsyncDisposable
 public static class Protocol
 {
     public const string Route="/v1/workspace";
-    public static bool ReadAction(string action)=>action is "list" or "chat" or "map" or "material" or "find-messages" or "folder" or "read-file" or "read-reference" or "git" or "diff" or "jira" or "watch" or "history" or "commit-files" or "commit-diff";
+    public static bool ReadAction(string action)=>action is "list" or "chat" or "board-list" or "board-open" or "board-options" or "board-answers" or "map" or "material" or "find-messages" or "folder" or "read-file" or "read-reference" or "git" or "diff" or "jira" or "watch" or "history" or "commit-files" or "commit-diff";
     internal static ConversationHit? Match(string id,IEnumerable<Entry> entries,string input)
     {
         if(input.Length is <1 or >256)return null;

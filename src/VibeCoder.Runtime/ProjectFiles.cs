@@ -15,7 +15,7 @@ public static class ProjectFiles
         return Task.Run(()=>ReadCore(root,command,cancel),cancel);
     }
 
-    static Reply ReadCore(string root,Request command,CancellationToken cancel)
+    internal static Reply ReadCore(string root,Request command,CancellationToken cancel)
     {
         try
         {

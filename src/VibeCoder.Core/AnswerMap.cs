@@ -54,10 +54,17 @@ public sealed class AnswerMap
         return sources.Length==1?new AnswerMap(sources[0],agent):new AnswerMap(sources,agent);
     }
 
-    AnswerMap(MapSource[] sources,string agent)
+    public static AnswerMap Project(string title,MapSource[] sources,string[] labels)
     {
-        Sources=sources;Source="";Key=KeyForSet(Keys!);
-        var title="Общая карта · "+sources.Length;
+        if(sources.Length==0||sources.Length!=labels.Length||sources.Sum(x=>(long)x.Text.Length)>1_000_000)
+            throw new IOException("Для карты нужен хотя бы один материал. Общий объём до миллиона символов.");
+        return new AnswerMap(sources,"",title,labels);
+    }
+
+    AnswerMap(MapSource[] sources,string agent,string? name=null,string[]? labels=null)
+    {
+        Sources=sources;Source="";Key=KeyForSet(sources.Select(s=>s.Key).ToArray());
+        var title=name??"Общая карта · "+sources.Length;
         Nodes.Add(new(0,-1,0,-1,0,0,title,title){SourceIndex=-1});
         for(int i=0;i<sources.Length;i++)
         {
@@ -69,7 +76,9 @@ public sealed class AnswerMap
                 int parent=n.Id==0?0:start+n.Parent;
                 var label=n.Id==0?"№"+(i+1)+" · "+(n.Length==part.Source.Length&&n.Title=="Ответ · "+agent?
                     sources[i].At.ToLocalTime().ToString("HH:mm"):n.Title):n.Title;
-                var copy=new MapNode(start+n.Id,parent,n.Depth+1,i,n.Start,n.Length,label,n.Text){SourceIndex=i};
+                if(n.Id==0&&labels!=null)label=labels[i];
+                var copy=new MapNode(start+n.Id,parent,n.Depth+1,i,n.Start,n.Length,label,
+                    n.Id==0&&labels!=null?label:n.Text){SourceIndex=i};
                 Nodes.Add(copy);Nodes[parent].Children.Add(copy.Id);
             }
         }

@@ -158,6 +158,16 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
             lock(gate)
             {
                 if(disposed)return new(Error:"Служба остановлена.");
+                if(ProjectMaps.Handles(request.Action))
+                {
+                    bool files=!mobile&&(local||request.Rights?.Files==true);
+                    var library=new ProjectMaps(store,folder,prefs.Jira,catalog,documents.Values,
+                        p=>jobs.TryGetValue(p.Id,out var job)?job.Entries:Entries(p),files);
+                    var result=library.Handle(request,observer,mapJobs,prefs,mobile,
+                        request.Action=="board-analyze"&&documents.TryGetValue(request.Id,out var source)?overrideAgent?.Invoke(source.Agent):null);
+                    if(result.Error==""&&ProjectMaps.Modifies(request.Action))Changed();
+                    return result;
+                }
                 if(catalog.Trash.Contains(request.Id)&&request.Action!="catalog")return new(Error:"Диалог удалён.");
                 return request.Action switch
                 {
@@ -235,7 +245,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         var tools=Protocol.Agents.Select(name=>new Tool(name,!mobile&&(overrideAgent!=null||AgentProcess.Resolve(name,prefs)!=""),
             Platform.ReadSecret(Api.Key(name))!="")).ToArray();
         return new(State:new(mobile?"На устройстве":new DirectoryInfo(folder).Name,stamp,tools,chats,notes,allowChanges&&rights?.Edit!=false,prefs.Jira!="",mobile,observer,rights?.Git==true,!mobile&&(local||rights?.Files==true),
-            catalog.DescribeProject(folder,documents.Values,observer,prefs.Jira)));
+            catalog.DescribeProject(folder,documents.Values,observer,prefs.Jira),ProjectMaps.List(store,folder,!mobile&&(local||rights?.Files==true))));
     }
 
     Reply Input(Request request)

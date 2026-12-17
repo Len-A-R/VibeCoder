@@ -104,6 +104,17 @@ public sealed class Store : IDisposable
         using var cmd = Command("INSERT OR REPLACE INTO prefs VALUES ($k,$v)",key,value);
         cmd.ExecuteNonQuery();
     }
+    internal void Forget(string key)
+    {
+        using var cmd=Command("DELETE FROM prefs WHERE id=$k",key);
+        cmd.ExecuteNonQuery();
+    }
+    internal IEnumerable<string> MapHeaders(string prefix)
+    {
+        using var cmd=Command("SELECT json_extract(data,'$.Info') FROM prefs WHERE instr(id,$k)=1",prefix);
+        using var rows=cmd.ExecuteReader();
+        while(rows.Read())yield return rows.GetString(0);
+    }
     public List<string> Layouts(string prefix)
     {
         using var cmd=Command("SELECT id FROM prefs WHERE instr(id,$k)=1 ORDER BY id",prefix);

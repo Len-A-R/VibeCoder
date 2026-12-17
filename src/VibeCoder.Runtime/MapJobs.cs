@@ -16,7 +16,7 @@ public sealed class MapJobs:IDisposable
     }
 
     public Reply Handle(Store store,PageState chat,Entry[] history,Request request,Preferences settings,
-        bool observer,bool mobile=false,IAgent? testAgent=null)
+        bool observer,bool mobile=false,IAgent? testAgent=null,AnswerMap? board=null,MapState? boardState=null)
     {
         if(observer||request.Rights is {Observer:true}||request.Rights is {Edit:false}&&chat.Access!=AgentAccess.ReadOnly)
             return new(Error:"Недостаточно прав для запуска анализа.");
@@ -38,8 +38,8 @@ public sealed class MapJobs:IDisposable
         if(current is {Result.IsCompleted:false})return new(Error:"Анализ уже выполняется. Дождитесь его завершения.");
         try
         {
-            var map=AnswerMaps.Resolve(chat,history,request);
-            var state=AnswerMaps.Load(store,chat.Id,map);
+            var map=board??AnswerMaps.Resolve(chat,history,request);
+            var state=boardState??AnswerMaps.Load(store,chat.Id,map);
             foreach(var prior in completed.Values.Where(v=>v.Until<DateTime.UtcNow).ToArray())Release(prior.Job);
             if(current!=null)
             {
@@ -66,14 +66,16 @@ public sealed class MapJobs:IDisposable
         foreach(var prior in completed.Values.ToArray())Release(prior.Job);
     }
 
-    public static async Task<MapSuggestion[]> RequestSuggestions(IWorkspace service,string chat,AnswerMap map,MapEngine engine,CancellationToken cancel)
+    public static async Task<MapSuggestion[]> RequestSuggestions(IWorkspace service,string chat,AnswerMap map,MapEngine engine,CancellationToken cancel,BoardView? board=null)
     {
-        var request=new Request("map-analyze",Id:chat,Text:map.Key,MapKeys:map.Keys,Agent:engine.Agent,
+        string prefix=board==null?"map-":"board-";
+        var request=new Request(prefix+"analyze",Id:chat,Text:board?.Stamp??map.Key,MapKeys:board==null?map.Keys:null,
+            BoardId:board?.Info.Id??"",Agent:engine.Agent,
             Model:engine.Model,Direct:engine.Direct,Accept:true);
         var started=await service.Call(request,cancel);
         if(started.Error!="")throw new IOException(started.Error);
         if(started.Id=="")throw new IOException("Обновите VibeCoder на компьютере для анализа карты.");
-        var poll=new Request("map-poll",Id:chat,Text:map.Key,QuestionId:started.Id);
+        var poll=request with {Action=prefix+"poll",QuestionId=started.Id,Accept=false};
         try
         {
             while(true)
@@ -88,7 +90,7 @@ public sealed class MapJobs:IDisposable
         catch
         {
             using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(3));
-            try{await service.Call(poll with {Action="map-stop"},timeout.Token);}catch(Exception){}
+            try{await service.Call(poll with {Action=prefix+"stop"},timeout.Token);}catch(Exception){}
             throw;
         }
     }

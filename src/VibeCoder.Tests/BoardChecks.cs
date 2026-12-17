@@ -1,0 +1,92 @@
+using System.Net;
+using VibeCoder;
+using VibeCoder.Runtime;
+using VibeCoder.Server;
+
+static class BoardChecks
+{
+    internal static async Task Run(string root,string folder,Action<bool,string> check)
+    {
+        var path=Path.Combine(root,"board-fixture");
+        var project=Directory.CreateDirectory(Path.Combine(path,"Project")).FullName;
+        var prefs=new Preferences{Folder=project,Jira="https://test.invalid"};
+        var first=new PageState{Agent="Codex",Kind=Kind.Chat,Folder=project,Title="Структура"};
+        first.Add("Вы","Вопрос");first.Add("Codex","# Проверка\n\n- Риск");
+        var second=new PageState{Agent="Claude",Kind=Kind.Chat,Folder=project,Title="Решение"};
+        second.Add("Claude","# Результат\n\n- Индекс");
+        var note=new PageState{Kind=Kind.Note,Title="План",Folder=project,Body="- Проверить"};
+        var issue=new PageState{Kind=Kind.Issue,Site=prefs.Jira,Ticket="VC-7",Title="Заказ",Folder=project,Body="Повторный ввод"};
+        var foreign=new PageState{Kind=Kind.Note,Folder=folder,Title="Скрытая заметка"};
+        File.WriteAllText(Path.Combine(project,"readme.md"),"# Документация\n\n- Инструкция");
+        string group;
+        using(var db=new Store(WorkspaceService.Storage(path,project)))
+        {
+            db.SaveBatch([first,second,note,issue,foreign]);
+            var catalog=ChatCatalog.Load(db);
+            group=catalog.Create(project,"Задача").Id;
+            catalog.Move(first,group);catalog.Move(second,group);
+            catalog.Link(project,group,note,prefs.Jira,true);catalog.Link(project,group,issue,prefs.Jira,true);
+            catalog.Save(db);
+        }
+        string id;
+        await using(var host=new WorkspaceService(path,prefs))
+        await using(var server=new WorkspaceServer(host,IPAddress.Loopback,0))
+        {
+            await server.Start();
+            await using var control=new RemoteWorkspace(server.Connection());
+            await using var viewer=new RemoteWorkspace(server.Connection(true));
+            var choices=(await control.Call(new("board-options"))).Options!;
+            check(choices.Length==4&&choices.All(c=>c.Groups.Contains(group)),"board chooser scoped by project and group");
+            var a=(await control.Call(new("board-answers",Id:first.Id))).Options!.Single().Ref;
+            var b=(await control.Call(new("board-answers",Id:second.Id))).Options!.Single().Ref;
+            var add=new Request("board-create",Title:"Карта задачи",Sources:[a,b,new("note",note.Id)],ChatGroup:group);
+            check((await viewer.Call(add)).Error!=""&&(await control.Call(add with {Sources=[new("note",foreign.Id)]})).Error!=""&&
+                (await control.Call(add with {Sources=[new("file","readme.md")]})).Error!="","board source and write rights enforced by host");
+            var result=await control.Call(add);
+            if(result.Board==null)throw new IOException(result.Error);
+            id=result.Id;
+            var view=result.Board;
+            check(view.Parts.Length==3&&view.Parts[0].Title.Contains("Codex")&&view.Parts[1].Title.Contains("Claude"),
+                "combine replies from multiple agents");
+            var open=new Request("board-open",BoardId:id);
+            var map=view.Build();
+            int risk=map.Nodes.Single(x=>x.Text=="Риск").Id;
+            int test=map.Nodes.Single(x=>x.Text=="Проверить").Id;
+            var edit=open with {Action="board-edit",Map=new("link",risk,test,"проверяется"),Text=view.Stamp,Version=view.Info.Version};
+            var linked=await control.Call(edit);
+            check(linked.Map?.Links.Count==1&&(await control.Call(edit)).Error!="","stale changes cannot overwrite board");
+            var moved=await control.Call(edit with {Map=new("move",test,X:34,Y:-9),Version=linked.Board!.Info.Version});
+            var append=open with {Action="board-append",Sources=[a,new("jira",issue.Id)],Version=moved.Board!.Info.Version};
+            var extended=await control.Call(append);
+            check(extended.Board?.Parts.Length==4&&extended.Map?.Links.Single().To==test&&extended.Map.Offsets[test].X==34,
+                "append Jira without duplicating answers or losing layout");
+            var pinned=await control.Call(open with {Action="board-pin",Accept=true,Version=extended.Board!.Info.Version});
+            check((await viewer.Call(open)).Board?.Info.Pinned==true&&
+                (await viewer.Call(open with {Action="board-rename",Version=pinned.Board!.Info.Version,Title="x"})).Error!="","shared pin and read-only viewer");
+            var renamed=await host.Call(open with {Action="board-rename",Version=pinned.Board!.Info.Version,Title="Проверка заказа"});
+            check((await host.Call(append with {Sources=[new("file","../secret")],Version=renamed.Board!.Info.Version})).Error!="",
+                "block traversal in map file references");
+            var withFile=await host.Call(append with {Sources=[new("file","readme.md")],Version=renamed.Board.Info.Version});
+            check(withFile.Board?.Parts.Length==5&&(await control.Call(open)).Error!=""&&
+                (await viewer.Call(new("list"))).State!.Boards!.Length==0,"hide file maps when file grant is absent");
+        }
+        using(var db=new Store(WorkspaceService.Storage(path,project)))
+        {
+            note.Body="- Подготовить\n- Проверить";db.Save(note);
+            var catalog=ChatCatalog.Load(db);catalog.SetSection(second,ChatSection.Trash);catalog.Save(db);
+        }
+        await using(var host=new WorkspaceService(path,prefs))
+        {
+            var restored=await host.Call(new("board-open",BoardId:id));
+            var view=restored.Board!;
+            check(view.Info.Title=="Проверка заказа"&&view.Info.Pinned&&view.Parts[1] is {Available:false}&&
+                !view.Parts[1].Text.Contains("Индекс"),"restore board on restart without exposing trashed replies");
+            var to=view.Build().Nodes.Single(n=>n.Text=="Проверить").Id;
+            check(restored.Map!.Links.Single().To==to&&restored.Map.Offsets[to].Y==-9,"reattach links after inserting note paragraphs");
+            var remove=new Request("board-delete",BoardId:id,Version:view.Info.Version);
+            check((await host.Call(remove)).Error!=""&&(await host.Call(remove with {Accept=true})).Error==""&&
+                (await host.Call(new("list"))).State!.Boards!.Length==0&&(await host.Call(new("chat",Id:first.Id))).Messages!.Length==2,
+                "deleting a named map requires confirmation and leaves sources intact");
+        }
+    }
+}

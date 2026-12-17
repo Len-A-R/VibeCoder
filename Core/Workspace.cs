@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 
 namespace VibeCoder;
 
-public enum Kind { Chat, Note, Issue, Monitor, Guide, Library, Git, Result, ProjectFile, GitGraph }
+public enum Kind { Chat, Note, Issue, Monitor, Guide, Library, Git, Result, ProjectFile, GitGraph, ProjectMap }
 public enum AgentAccess { ReadOnly, Ask, AutoReview, Full }
 [Flags] public enum SignalChannels { Off=0, Sound=1, Windows=2 }
 public sealed record Entry(string Role, string Text, DateTime At, bool ExcludeFromApi=false,ResultFile? File=null)

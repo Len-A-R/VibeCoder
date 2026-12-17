@@ -1,0 +1,252 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace VibeCoder.Runtime;
+
+// Only the host resolves references. The stored document contains no chat or file contents.
+public sealed record BoardRef(string Kind,string Id,string Key="");
+public sealed record BoardInfo(string Id,string Title,string Group,bool Pinned,int Count,string Version,DateTime Updated,bool Files);
+public sealed record BoardOption(BoardRef Ref,string Title,string Detail,string[] Groups);
+public sealed record BoardPart(BoardRef Ref,string Title,string Text,DateTime At,bool Available=true);
+public sealed record BoardView(BoardInfo Info,BoardPart[] Parts,string Stamp,MapEngine? Engine,string AgentChat)
+{
+    public AnswerMap Build()=>AnswerMap.Project(Info.Title,Parts.Select(p=>new MapSource(p.Text,p.At)).ToArray(),
+        Parts.Select(p=>p.Title).ToArray());
+}
+
+public sealed class ProjectMaps
+{
+    sealed record Saved(BoardInfo Info,BoardRef[] Sources,string[] Anchors,MapState State);
+    readonly Store db;
+    readonly string folder,site;
+    readonly ChatCatalog catalog;
+    readonly Dictionary<string,PageState> pages;
+    readonly Func<PageState,Entry[]> entries;
+    readonly bool files;
+    readonly Dictionary<string,BoardPart[]> answers=[];
+
+    static string Hash(string value)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+    static string Prefix(string folder)=>"project-maps/"+Hash(GitConfig.RootKey(folder))+"/";
+    static string Token()=>Guid.NewGuid().ToString("N");
+    public static BoardInfo[] List(Store db,string folder,bool files)=>db.MapHeaders(Prefix(folder))
+        .Select(s=>JsonSerializer.Deserialize<BoardInfo>(s)!).Where(b=>files||!b.Files)
+        .OrderByDescending(b=>b.Pinned).ThenByDescending(b=>b.Updated).ToArray();
+
+    internal ProjectMaps(Store db,string folder,string site,ChatCatalog catalog,IEnumerable<PageState> project,
+        Func<PageState,Entry[]> entries,bool files)
+    {
+        this.db=db;this.folder=folder;this.site=site;this.catalog=catalog;this.entries=entries;this.files=files;
+        var root=GitConfig.RootKey(folder);
+        pages=project.Where(p=>p.Kind is Kind.Chat or Kind.Note or Kind.Issue&&
+            !string.IsNullOrEmpty(p.Folder)&&GitConfig.RootKey(p.Folder)==root&&
+            (p.Kind!=Kind.Issue||site!=""&&site==p.Site)&&!catalog.Trash.Contains((p.MainChat??p).Id))
+            .DistinctBy(p=>p.Id).ToDictionary(p=>p.Id);
+    }
+
+    BoardOption[] Options()
+    {
+        var groups=catalog.In(folder).ToArray();
+        return pages.Values.OrderByDescending(p=>p.Updated).Select(p=>{
+            string kind=p.Kind switch{Kind.Chat=>"chat",Kind.Issue=>"jira",_=>"note"};
+            string[] ids=p.Kind==Kind.Chat?[catalog.GroupOf(p.MainChat??p)]:
+                groups.Where(g=>g.Documents.Contains(p.Id)||p.Kind==Kind.Issue&&p.Ticket!=""&&p.Ticket==g.Ticket).Select(g=>g.Id).ToArray();
+            var caption=p.Kind==Kind.Issue?p.Ticket+" · "+p.Title:p.Title;
+            var names=groups.Where(g=>ids.Contains(g.Id)).Select(g=>g.Title);
+            return new BoardOption(new(kind,p.Id),caption,string.Join(" · ",names.Prepend(p.Kind==Kind.Chat?p.Agent:
+                p.Kind==Kind.Note?"Заметка":"Jira")),ids);
+        }).ToArray();
+    }
+
+    BoardPart[] Answers(PageState page)
+    {
+        if(answers.TryGetValue(page.Id,out var cached))return cached;
+        var messages=Materials.Messages(entries(page).Where(e=>e.Role==page.Agent&&!e.Commentary).ToArray(),folder);
+        return answers[page.Id]=messages.Where(m=>!string.IsNullOrWhiteSpace(m.Text)).Select(m=>{
+            var source=new MapSource(m.Text,m.At);
+            string title=m.Text.TrimStart(' ','#','\r','\n').Split('\n',2)[0].Trim().Short(68);
+            return new BoardPart(new("answer",page.Id,source.Key),page.Agent+" · "+title,m.Text,m.At);
+        }).DistinctBy(x=>x.Ref).ToArray();
+    }
+
+    BoardPart? Resolve(BoardRef source)
+    {
+        if(source.Kind=="file")
+        {
+            if(!files)throw new IOException("Для этой карты требуется доступ к файлам проекта.");
+            var file=ProjectFiles.ReadCore(folder,new("read-file",Text:source.Id),default);
+            if(file.Error!=""||file.Data!=null||file.Live.Contains('\0'))return null;
+            var body=file.Live;
+            if(!source.Id.EndsWith(".md",StringComparison.OrdinalIgnoreCase)&&!source.Id.EndsWith(".markdown",StringComparison.OrdinalIgnoreCase))
+                body="~~~~"+Path.GetExtension(source.Id).TrimStart('.')+"\n"+body+"\n~~~~";
+            return new(source,"Файл · "+Path.GetFileName(source.Id),body,DateTime.UnixEpoch);
+        }
+        if(!pages.TryGetValue(source.Id,out var page))return null;
+        return source.Kind switch
+        {
+            "answer" when page.Kind==Kind.Chat=>Answers(page).FirstOrDefault(p=>p.Ref==source),
+            "note" when page.Kind==Kind.Note=>new(source,"Заметка · "+page.Title,
+                string.IsNullOrWhiteSpace(page.Body)?"Пустая заметка":page.Body,page.Updated),
+            "jira" when page.Kind==Kind.Issue=>new(source,page.Ticket+" · "+page.Title,
+                string.Join("\n\n",new[]{page.Status,page.Body}.Where(x=>!string.IsNullOrWhiteSpace(x))).Trim() is {Length:>0} text?text:page.Title,page.Updated),
+            _=>null
+        };
+    }
+
+    // Keep nodes addressed by their source, parent and text. A new paragraph must never
+    // silently transfer an old link to a different paragraph that occupies its row.
+    static string[] Anchors(AnswerMap map,BoardPart[] parts)
+    {
+        var anchors=new string[map.Nodes.Count];anchors[0]="root";
+        var seen=new Dictionary<string,int>();
+        foreach(var n in map.Nodes.Skip(1))
+        {
+            if(n.Parent==0){anchors[n.Id]=Hash(JsonSerializer.Serialize(parts[n.SourceIndex].Ref));continue;}
+            string fingerprint=Hash(anchors[n.Parent]+"\n"+n.Text);
+            int i=seen.GetValueOrDefault(fingerprint);seen[fingerprint]=i+1;
+            anchors[n.Id]=fingerprint+"."+i;
+        }
+        return anchors;
+    }
+
+    static MapState Restore(Saved prior,AnswerMap map,string[] anchors)
+    {
+        if(prior.Anchors.Length==0)return map.Initial();
+        if(prior.Anchors.SequenceEqual(anchors))return prior.State.Copy();
+        var ids=anchors.Select((k,i)=>(k,i)).ToDictionary(x=>x.k,x=>x.i);
+        bool Translate(int id,out int target)=>ids.TryGetValue(prior.Anchors[id],out target);
+        var state=new MapState{HideLinks=prior.State.HideLinks,Revision=prior.State.Revision};
+        foreach(var link in prior.State.Links)
+            if(Translate(link.From,out var a)&&Translate(link.To,out var b))state.Links.Add(link with{From=a,To=b});
+        foreach(var (id,delta) in prior.State.Offsets)if(Translate(id,out var target))state.Offsets[target]=delta;
+        foreach(var id in prior.State.Folded)if(Translate(id,out var mapped)&&map.Nodes[mapped].Children.Count>0)state.Folded.Add(mapped);
+        return state;
+    }
+
+    public static bool Modifies(string action)=>action is "board-create" or "board-append" or "board-edit" or "board-pin"
+        or "board-rename" or "board-delete" or "board-remove";
+    public static bool Handles(string action)=>action is "board-list" or "board-options" or "board-answers" or "board-create"
+        or "board-open" or "board-append" or "board-edit" or "board-pin" or "board-rename" or "board-delete"
+        or "board-analyze" or "board-poll" or "board-stop" or "board-remove";
+
+    internal Reply Handle(Request request,bool observer,MapJobs jobs,Preferences prefs,bool mobile=false,IAgent? agent=null)
+    {
+        try{return Dispatch(request,observer,jobs,prefs,mobile,agent);}
+        catch(Exception ex) when(ex is IOException or ArgumentException or JsonException or UnauthorizedAccessException)
+        {return new(Error:ex.Message.Short());}
+    }
+    Reply Dispatch(Request r,bool observer,MapJobs jobs,Preferences prefs,bool mobile,IAgent? agent)
+    {
+        string action=r.Action;
+        if(!Handles(action)||observer&&!Protocol.ReadAction(action))return new(Error:"Доступно только чтение.");
+        if(action=="board-list")return new(Boards:List(db,folder,files));
+        if(action=="board-options")return new(Options:Options());
+        if(action=="board-answers")
+        {
+            if(!pages.TryGetValue(r.Id,out var chat)||chat.Kind!=Kind.Chat)return new(Error:"Диалог недоступен.");
+            return new(Options:Answers(chat).Reverse().Select(a=>new BoardOption(a.Ref,a.Title,a.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm"),[])).ToArray());
+        }
+        var name=r.Title?.Trim()??"";
+        if(action is "board-create" or "board-rename"&&(name.Length is 0 or >100||name.Any(char.IsControl)))
+            return new(Error:"Введите название карты до 100 символов.");
+        bool create=action=="board-create";
+        string id=create?"board-"+Token():r.BoardId;
+        if(id is not {Length:38}||!id.StartsWith("board-",StringComparison.Ordinal)||!Guid.TryParseExact(id[6..],"N",out _))
+            return new(Error:"Некорректный идентификатор карты.");
+        string key=Prefix(folder)+id;
+        Saved saved;
+        if(create)
+        {
+            if(r.ChatGroup!=""&&catalog.Find(folder,r.ChatGroup)==null)return new(Error:"Группа уже недоступна.");
+            saved=new(new(id,name,r.ChatGroup,false,0,"",DateTime.UtcNow,false),[],[],new());
+        }
+        else
+        {
+            if(db.Get(key) is not {} json||JsonSerializer.Deserialize<Saved>(json) is not {} found||found.Info.Files&&!files)
+                return new(Error:"Карта недоступна. Проверьте проект и права на чтение файлов.");
+            saved=found;
+        }
+        bool jobAction=action is "board-analyze" or "board-poll" or "board-stop";
+        if(!create&&action!="board-open"&&!jobAction&&saved.Info.Version!=r.Version)
+            return new(Error:"Карта уже изменилась. Обновите её и повторите действие.");
+        if(action=="board-delete")
+        {
+            if(!r.Accept)return new(Error:"Подтвердите удаление карты.");
+            db.Forget(key);return new(id);
+        }
+        var info=saved.Info;
+        if(action=="board-pin")info=info with {Pinned=r.Accept};
+        if(action=="board-rename")info=info with {Title=name};
+        var selected=saved.Sources.ToList();
+        bool adding=create||action=="board-append";
+        if(adding)
+        {
+            if(r.Sources is not {Length:>0 and <=100})return new(Error:"Выберите от 1 до 100 материалов за раз.");
+            foreach(var s in r.Sources)
+            {
+                if(s==null||s.Id is not {Length:>0 and <=2048}||s.Kind is not ("answer" or "jira" or "note" or "file")||
+                   (s.Kind=="answer"?s.Key is not {Length:64}:s.Key!=""))return new(Error:"Недопустимый источник.");
+                if(!selected.Contains(s))selected.Add(s);
+            }
+            if(selected.Count==saved.Sources.Length)return new(Error:"Эти материалы уже добавлены.");
+        }
+        if(action=="board-remove")
+        {
+            if(!r.Accept||r.Sources is not [var remove]||!selected.Remove(remove))return new(Error:"Подтвердите исключение источника.");
+            if(selected.Count==0)return new(Error:"Добавьте другой материал перед удалением последнего.");
+        }
+        var parts=new List<BoardPart>();
+        long total=0;
+        foreach(var source in selected)
+        {
+            var part=Resolve(source);
+            if(part==null&&!saved.Sources.Contains(source))throw new IOException("Материал недоступен. Выберите ответ, заметку, задачу Jira или текстовый файл проекта.");
+            part??=new(source,"Источник недоступен","Источник удалён или доступ к нему закрыт.",DateTime.UnixEpoch,false);
+            total+=part.Text.Length;
+            if(total>1_000_000)throw new IOException("Материалы превышают один миллион символов.");
+            parts.Add(part);
+        }
+        string stamp=Hash(string.Join('|',parts.Select(p=>Hash(p.Title+"\n"+p.Text))));
+        if(action is "board-edit" or "board-analyze"&&r.Text!=stamp)return new(Error:"Источники изменились. Обновите карту.");
+        PageState? provider=parts.Where(p=>p.Available&&p.Ref.Kind=="answer").Select(p=>pages[p.Ref.Id])
+            .FirstOrDefault(c=>r.Rights==null||c.Access==AgentAccess.ReadOnly||r.Rights.Edit&&c.Access==AgentAccess.Ask);
+        var engine=provider==null||observer?null:MapEngine.For(provider);
+        info=info with{Count=parts.Count,Files=parts.Any(p=>p.Ref.Kind=="file")};
+        var view=new BoardView(info,parts.ToArray(),stamp,engine,provider?.Id??"");
+        var map=view.Build();
+        var anchors=Anchors(map,view.Parts);
+        var state=Restore(saved,map,anchors);
+        if(adding)CopyLinks(saved.Sources.Length,view, map,state);
+        if(jobAction)
+        {
+            if(provider==null||provider.Id!=r.Id)return new(Error:"Для анализа нужен доступ к агенту карты.");
+            return jobs.Handle(db,provider,[],r with {Action=action.Replace("board-","map-"),Text=id+":"+r.Text},
+                prefs,observer,mobile,agent,map,state);
+        }
+        if(action=="board-edit")
+        {
+            if(r.Map==null)throw new IOException("Укажите действие на карте.");
+            state=map.Apply(state,r.Map);
+        }
+        if(action!="board-open")
+        {
+            info=info with{Version=Token(),Updated=DateTime.UtcNow};
+            db.Set(key,JsonSerializer.Serialize(new Saved(info,selected.ToArray(),anchors,state)));
+            view=view with{Info=info};
+        }
+        return new(id,Map:state,Board:action=="board-edit"?view with{Parts=[]}:view);
+    }
+
+    void CopyLinks(int oldCount,BoardView view,AnswerMap map,MapState state)
+    {
+        for(int i=oldCount;i<view.Parts.Length;i++)
+        {
+            var item=view.Parts[i];
+            if(item.Ref.Kind!="answer")continue;
+            var single=new AnswerMap(item.Text,item.At,pages[item.Ref.Id].Agent);
+            int start=map.Nodes[0].Children[i];
+            foreach(var edge in AnswerMaps.Load(db,item.Ref.Id,single).Links)
+                if(state.Links.Count<AnswerMap.Limit)state.Links.Add(edge with{From=start+edge.From,To=start+edge.To});
+        }
+    }
+}
