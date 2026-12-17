@@ -8,7 +8,9 @@ internal static partial class SelfTest
     static async Task ModelChecks(MainWindow w,CancellationToken cancel)
     {
         string[] versions=["0.99.0","0.179.0-alpha.1","0.170.0","0.177.4",""];
-        Check(CodexInstall.Select(versions,x=>x)=="0.177.4","newest stable CLI by numeric version");
+        Check(CodexInstall.Select(versions,x=>x)=="0.179.0-alpha.1","newer Desktop CLI takes precedence over an outdated stable catalog");
+        Check(CodexInstall.Select(["0.178.0-alpha.5","0.178.0-alpha.10"],x=>x)=="0.178.0-alpha.10","compare Desktop update numbers numerically");
+        Check(CodexInstall.Select(["0.178.0-alpha.10","0.178.0"],x=>x)=="0.178.0","prefer stable for the same version");
         Check(CodexInstall.Select(["bundled","other"],_=>"")=="bundled","CLI fallback when version unavailable");
         var custom=new Preferences();
         custom.Paths["Codex"]=Path.Combine(App.DataDir,"custom","codex.exe");

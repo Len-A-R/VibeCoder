@@ -38,8 +38,12 @@ internal static class CodexInstall
             string tag=version(path).Trim();
             var parts=tag.Split('+')[0].Split('-',2);
             bool valid=Version.TryParse(parts[0],out var number);
-            return (path,stable:valid&&parts.Length==1,number);
-        }).OrderByDescending(x=>x.stable).ThenByDescending(x=>x.number).Select(x=>x.path).FirstOrDefault();
+            // Desktop can ship the current model catalog in an alpha while Programs still has an older stable CLI.
+            int revision=0;
+            if(valid&&parts.Length==2)int.TryParse(parts[1].Split('.').Last(),out revision);
+            return (path,number,stable:valid&&parts.Length==1,revision);
+        }).OrderByDescending(x=>x.number).ThenByDescending(x=>x.stable).ThenByDescending(x=>x.revision)
+          .Select(x=>x.path).FirstOrDefault();
     }
 
     static string ReadVersion(string path)
