@@ -91,6 +91,12 @@ internal static partial class SelfTest
         {
             await Click(mode.Title);await Layout();
             Check(scene.State.Arrangement==mode.Key,"switch map to "+mode.Key);
+            var reopened=new AnswerMapScene(scene.Map,scene.State,false,_=>throw new NotSupportedException());
+            reopened.Resize(360,325);
+            Check(scene.Map.Layout(scene.State,true).Keys.All(id=>{
+                var p=reopened.Position(id);
+                return p.X>=91*reopened.Scale&&p.X<=360-91*reopened.Scale&&p.Y>=27*reopened.Scale&&p.Y<=325-27*reopened.Scale;
+            }),"saved structure fits narrow window "+mode.Key);
             await Capture(w,"map-"+mode.Key);
             var shot=AnswerMapScene.Export(scene.Map,scene.State,"png");
             File.WriteAllBytes(Path.Combine(Out,"structure-"+mode.Key+".png"),shot);

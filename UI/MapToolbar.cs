@@ -103,7 +103,9 @@ internal sealed partial class AnswerMapPane
         top.Children.Add(header);Children.Add(top);
         topicCount=Label("","Muted");
         zoomTools.Children.Add(topicCount);
-        zoomTools.Children.Add(IconButton("M3 12H21","Уменьшить",()=>Scene.Zoom(1/1.2),false,12));
+        var minus=Tool("−","Уменьшить",()=>Scene.Zoom(1/1.2));
+        minus.Width=minus.MinWidth=32;minus.Margin=new Thickness(0);minus.Padding=new Thickness(3);
+        zoomTools.Children.Add(minus);
         zoomTools.Children.Add(zoom);
         zoomTools.Children.Add(IconButton("M3 12H21M12 3V21","Увеличить",()=>Scene.Zoom(1.2),false,12));
         zoomTools.Children.Add(IconButton("M2 9V2H9 M15 2H22V9 M22 15V22H15 M9 22H2V15","Показать всю карту",()=>Scene.Frame()));

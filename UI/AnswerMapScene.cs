@@ -44,6 +44,7 @@ internal sealed partial class AnswerMapScene
     internal AnswerMapScene(AnswerMap map,MapState state,bool writable,Func<MapEdit,Task<MapState>> save)
     {
         Map=map.Edited(state);State=state;Writable=writable;this.save=save;
+        fitAll=MapStructures.Special(state.Arrangement);
         centers=map.Layout(state);
         Selected=Map.Nodes[0].Children.FirstOrDefault();
         if(!centers.ContainsKey(Selected))Selected=0;
@@ -151,6 +152,7 @@ internal sealed partial class AnswerMapScene
         if(Saving||state.Revision<=State.Revision)return;
         pressed=null;
         undo.Clear();redo.Clear();preview=null;searchTarget=null;Linking=false;ResetSelection();
+        if(state.Arrangement!=State.Arrangement)fit=fitAll=true;
         State=state;Map=Map.Original.Edited(state);centers=Layout();
         if(Selected>=Map.Nodes.Count)Selected=0;
         while(!centers.ContainsKey(Selected)&&Selected!=0)Selected=Map.Nodes[Selected].Parent;
@@ -463,12 +465,17 @@ internal sealed partial class AnswerMapScene
             paint.Color=selected?tone:!exporting&&active.Contains(id)&&!State.HideLinks?palette[2]:n.Depth<2?Mix(tone,edge,.35f):edge;
             bool proposed=preview?.From==id||preview?.To==id;
             if(proposed)paint.Color=palette[3];
-            paint.StrokeWidth=proposed||selected?2.4f:1.2f;
+            bool multiple=selected&&SelectionCount>1;
+            if(multiple)paint.Color=palette[0];
+            paint.StrokeWidth=multiple?3:proposed||selected?2.4f:1.2f;
             canvas.DrawRoundRect(box,11,11,paint);
-            if(selected&&SelectionCount>1)
+            if(multiple)
             {
-                paint.Color=palette[0];paint.StrokeWidth=2;
-                canvas.DrawRoundRect(new SKRect(box.Left-3,box.Top-3,box.Right+3,box.Bottom+3),13,13,paint);
+                paint.Style=SKPaintStyle.Fill;
+                canvas.DrawCircle(box.Left+6,box.Top+5,7,paint);
+                paint.Style=SKPaintStyle.Stroke;paint.Color=paper;paint.StrokeWidth=1.6f;
+                canvas.DrawLine(box.Left+3,box.Top+5,box.Left+5,box.Top+7,paint);
+                canvas.DrawLine(box.Left+5,box.Top+7,box.Left+9,box.Top+3,paint);
             }
             paint.Color=tone;paint.StrokeWidth=3;
             canvas.DrawLine(box.Left+7,y-9,box.Left+7,y+9,paint);
