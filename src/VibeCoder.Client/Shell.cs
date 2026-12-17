@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Platform;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -81,6 +82,31 @@ public sealed partial class WorkspaceView
         phoneBar.BorderThickness=new Thickness(0,1,0,0);phoneBar.Padding=new Thickness(5,3);
         var root=Rows("Auto,*,Auto,Auto",header,layout,bottomBar,phoneBar);root.RowSpacing=0;
         Grid.SetRowSpan(chooser,4);root.Children.Add(chooser);Content=root;
+        if(device)AttachedToVisualTree+=(_,_)=>{
+            if(TopLevel.GetTopLevel(this) is not {} top||top.InputPane is not {} keyboard)return;
+            void Inset(double height)
+            {
+                double offset=height>0?height+4:0;
+                if(keyboardOpen&&offset==0)keyboardClosed=Environment.TickCount64;
+                keyboardOpen=offset>0;
+                root.Margin=new Thickness(0,0,0,Math.Min(offset,Math.Max(0,Bounds.Height-110)));
+                bool shortView=keyboardOpen&&Bounds.Height-offset<330;
+                phoneBar.IsVisible=phone&&!keyboardOpen;
+                bottomBar.IsVisible=!keyboardOpen;
+                header.IsVisible=tabBar.IsVisible=!shortView;
+            }
+            void Sync()
+            {
+                if(PortableApp.KeyboardHeight is {} read)Inset(read());
+                else Inset(keyboard.State==InputPaneState.Open?keyboard.OccludedRect.Height:0);
+            }
+            keyboard.StateChanged+=(_,_)=>{
+                Sync();
+                DispatcherTimer.RunOnce(Sync,TimeSpan.FromMilliseconds(325));
+            };
+            SizeChanged+=(_,_)=>Dispatcher.UIThread.Post(Sync);
+            if(PortableApp.KeyboardHeight!=null)timer.Tick+=(_,_)=>Sync();
+        };
         if(compact&&!OperatingSystem.IsAndroid())AttachedToVisualTree+=(_,_)=>{
             if(TopLevel.GetTopLevel(this) is {} top)top.BackRequested+=(_,args)=>args.Handled=GoBack();
         };
@@ -117,8 +143,11 @@ public sealed partial class WorkspaceView
         };
         DrawToolbar();
     }
+    bool keyboardOpen;
+    long keyboardClosed;
     public bool GoBack()
     {
+        if(keyboardOpen||keyboardClosed>0&&Environment.TickCount64-keyboardClosed<400)return true;
         if(chooser.IsVisible)CloseChooser();
         else if(drawerOpen)TogglePanel();
         else if(primary is WorkspaceView view&&view.gallery.IsVisible)view.CloseGallery();
@@ -172,7 +201,7 @@ public sealed partial class WorkspaceView
             return b;
         }
         if(phone)DrawToolbar();
-        phoneBar.IsVisible=phone;
+        phoneBar.IsVisible=phone&&!keyboardOpen;
         if(phone)
         {
             var buttons=new UniformGrid{Rows=1,Columns=portrait?6:categories.Length};

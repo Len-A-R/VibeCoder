@@ -13,6 +13,11 @@ public sealed class PortableApp : Application
     public static string[] Arguments {get;set;}=[];
     public static Func<bool,Task<bool>>? Notifications {get;set;}
     public static Action<Runtime.AgentEvent>? Alert {get;set;}
+    public static Func<double>? KeyboardHeight {get;set;}
+    public static void EndInput()
+    {
+        if(mobileView!=null&&mobileView.TryGetTarget(out var view))TopLevel.GetTopLevel(view)?.FocusManager?.ClearFocus();
+    }
     public static Func<bool>? Portrait {get;set;}
     static WeakReference<WorkspaceView>? mobileView;
     public static bool Back()=>mobileView!=null&&mobileView.TryGetTarget(out var view)&&view.GoBack();

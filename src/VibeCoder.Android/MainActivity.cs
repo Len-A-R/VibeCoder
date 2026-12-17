@@ -17,13 +17,17 @@ public sealed class MainActivity : AvaloniaMainActivity<PortableApp>
     public override bool DispatchKeyEvent(KeyEvent? e)
     {
         if(e?.KeyCode!=Keycode.Back)return base.DispatchKeyEvent(e);
-        if(e.Action==KeyEventActions.Up&&!e.IsCanceled)
-        {
-            if(OperatingSystem.IsAndroidVersionAtLeast(30)&&Window?.DecorView.RootWindowInsets?.IsVisible(WindowInsets.Type.Ime())==true)
-                Window.InsetsController?.Hide(WindowInsets.Type.Ime());
-            else if(!PortableApp.Back())MoveTaskToBack(true);
-        }
+        if(e.Action==KeyEventActions.Up&&!e.IsCanceled)HandleNavigation();
         return true;
+    }
+    void HandleNavigation()
+    {
+        if(OperatingSystem.IsAndroidVersionAtLeast(30)&&Window?.DecorView.RootWindowInsets?.IsVisible(WindowInsets.Type.Ime())==true)
+        {
+            PortableApp.EndInput();
+            Window.InsetsController?.Hide(WindowInsets.Type.Ime());
+        }
+        else if(!PortableApp.Back())MoveTaskToBack(true);
     }
     sealed class Navigation(MainActivity owner):AndroidX.Activity.OnBackPressedCallback(true)
     {
@@ -39,13 +43,19 @@ public sealed class MainActivity : AvaloniaMainActivity<PortableApp>
     {
         public void OnBackInvoked()
         {
-            if(!PortableApp.Back())owner.MoveTaskToBack(true);
+            owner.HandleNavigation();
         }
     }
     SystemBack? back;
     protected override void OnCreate(global::Android.OS.Bundle? savedInstanceState)
     {
         PortableApp.Portrait=()=>Resources?.Configuration?.Orientation!=global::Android.Content.Res.Orientation.Landscape;
+        if(OperatingSystem.IsAndroidVersionAtLeast(30))PortableApp.KeyboardHeight=()=>{
+            if(!OperatingSystem.IsAndroidVersionAtLeast(30)||Window?.DecorView.RootWindowInsets is not {} insets||
+                !insets.IsVisible(WindowInsets.Type.Ime()))return 0;
+            var height=insets.GetInsets(WindowInsets.Type.Ime()).Bottom-insets.GetInsets(WindowInsets.Type.NavigationBars()).Bottom;
+            return Math.Max(0,height)/(Resources?.DisplayMetrics?.Density??1);
+        };
         base.OnCreate(savedInstanceState);
         if(OperatingSystem.IsAndroidVersionAtLeast(33))
         {
