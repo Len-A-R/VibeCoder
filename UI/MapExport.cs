@@ -70,7 +70,7 @@ internal sealed partial class AnswerMapScene
         if(mermaid)
         {
             int number=0;
-            foreach(var region in State.Styles.Where(p=>p.Value.Region!="").GroupBy(p=>p.Value.Region))
+            foreach(var region in State.Styles.Where(p=>!Map.Nodes[p.Key].Omitted&&p.Value.Region!="").GroupBy(p=>p.Value.Region))
             {
                 output.AppendLine($"  subgraph g{++number} [\"{Quote(region.Key)}\"]");
                 foreach(var item in region)output.AppendLine($"    n{item.Key}");
@@ -93,7 +93,7 @@ internal sealed partial class AnswerMapScene
         foreach(var edge in State.Links)legend.Add(Map.Nodes[edge.From].Title+"  →  "+Map.Nodes[edge.To].Title+
             (edge.Label==""?"":"   ·   "+edge.Label)+(edge.Ai?" (ИИ)":""));
         foreach(var (id,style) in State.Styles)
-            if(style.Comment!="")legend.Add(Map.Nodes[id].Title+"   ·   "+style.Comment.ReplaceLineEndings(" "));
+            if(!Map.Nodes[id].Omitted&&style.Comment!="")legend.Add(Map.Nodes[id].Title+"   ·   "+style.Comment.ReplaceLineEndings(" "));
         width=Math.Max(x1-x0,legend.Count==0?0:660);height=y1-y0;tx=-x0;ty=-y0;
         using var paint=new SKPaint{IsAntialias=true,Color=new SKColor(44,59,80),Typeface=regular.Value,TextSize=14};
         var lines=new List<string>();

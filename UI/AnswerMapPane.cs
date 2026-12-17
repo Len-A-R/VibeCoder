@@ -136,7 +136,7 @@ internal sealed partial class AnswerMapPane:Grid
         else if(n.SourceIndex<0)footer.Children.Add(Label(Scene.Map.Nodes.Count==1?"Нажмите «+ Узел» для создания первой ветки.":"Начало карты","Muted",true));
         else if(project)
         {
-            var branch=Scene.Map.Nodes[Scene.Map.Nodes[0].Children[n.SourceIndex]];
+            var branch=Scene.Map.Nodes[Scene.Map.Original.Nodes[0].Children[n.SourceIndex]];
             footer.Children.Add(Label(branch.Title.Short(65)+(n.Depth>2?"   ·   "+Scene.Map.Nodes[n.Parent].Title.Short(45):""),"Muted",true));
         }
         else footer.Children.Add(Label((Scene.Map.Keys==null?"":"Ответ №"+(n.SourceIndex+1)+"  ·  ")+

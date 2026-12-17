@@ -4,17 +4,18 @@ public sealed partial class MapState
 {
     // Document nodes occupy the prefix. User nodes follow, in creation order.
     // Copy every reference through the same translation when that prefix changes.
-    internal void Import(MapState source,int oldBase,int newBase,Func<int,int?> resolve,int? remove=null)
+    internal void Import(MapState source,int oldBase,int newBase,Func<int,int?> resolve,HashSet<int>? remove=null)
     {
         var ids=new Dictionary<int,int>();
         for(int i=0;i<oldBase;i++)if(resolve(i) is int target)ids[i]=target;
         for(int i=0;i<source.Parents.Count;i++)
         {
             int id=oldBase+i,parent=source.Parents[i];
-            if(id==remove||remove.HasValue&&!ids.ContainsKey(parent))continue;
+            if(remove!=null&&(remove.Contains(id)||!ids.ContainsKey(parent)))continue;
             ids[id]=newBase+Parents.Count;
             Parents.Add(ids.GetValueOrDefault(parent,0));
         }
+        foreach(int id in source.Excluded)if(ids.TryGetValue(id,out int excluded))Excluded.Add(excluded);
         foreach(var (id,style) in source.Styles)if(ids.TryGetValue(id,out int target))Styles[target]=style;
         foreach(var (id,point) in source.Offsets)if(ids.TryGetValue(id,out int target))Offsets[target]=point;
         foreach(int id in source.Folded)if(ids.TryGetValue(id,out int target))Folded.Add(target);
@@ -26,7 +27,7 @@ public sealed partial class MapState
     internal MapState Removed(int baseCount,int id)
     {
         var next=new MapState{HideLinks=HideLinks,Arrangement=Arrangement};
-        next.Import(this,baseCount,baseCount,n=>n,id);
+        next.Import(this,baseCount,baseCount,n=>n,[id]);
         return next;
     }
 }
@@ -43,20 +44,56 @@ public sealed partial class AnswerMap
         {
             var title=state.Styles.GetValueOrDefault(node.Id)?.Title;
             var copy=new MapNode(node.Id,node.Parent,node.Depth,node.Group,node.Start,node.Length,
-                string.IsNullOrEmpty(title)?node.Title:title,node.Text){SourceIndex=node.SourceIndex};
-            copy.Children.AddRange(node.Children);Nodes.Add(copy);
+                string.IsNullOrEmpty(title)?node.Title:title,node.Text){SourceIndex=node.SourceIndex,
+                    Omitted=state.Excluded.Contains(node.Id)||node.Parent>=0&&Nodes[node.Parent].Omitted};
+            Nodes.Add(copy);
+            if(!copy.Omitted&&node.Parent>=0)Nodes[node.Parent].Children.Add(node.Id);
         }
         foreach(int parent in state.Parents)
         {
             var p=Nodes[parent];
             int id=Nodes.Count;
             var title=state.Styles[id].Title;
-            Nodes.Add(new(id,parent,p.Depth+1,parent==0?p.Children.Count:p.Group,0,0,title,title){SourceIndex=-1});
-            p.Children.Add(id);
+            Nodes.Add(new(id,parent,p.Depth+1,parent==0?p.Children.Count:p.Group,0,0,title,title){SourceIndex=-1,Omitted=p.Omitted});
+            if(!p.Omitted)p.Children.Add(id);
         }
     }
 
-    public AnswerMap Edited(MapState state)=>state.Styles.Count==0&&state.Parents.Count==0?Original:new(Original,state);
+    public AnswerMap Edited(MapState state)=>state.Styles.Count==0&&state.Parents.Count==0&&state.Excluded.Count==0?Original:new(Original,state);
+
+    MapState EditSelection(List<MapNode> nodes,MapState next,MapEdit edit)
+    {
+        if(edit.Selection is not {Length:>0 and <=Limit} selection||
+           selection.Any(id=>(uint)id>=nodes.Count||nodes[id].Omitted))throw new IOException("Недоступный узел в выделении.");
+        var ids=selection.ToHashSet();
+        if(edit.Action=="delete-set")
+        {
+            if(ids.Contains(0))throw new IOException("Корень карты удалить нельзя.");
+            // Source references remain stable. Only manual branches have to be compacted.
+            foreach(var node in nodes)
+                if(ids.Contains(node.Parent))ids.Add(node.Id);
+            var result=new MapState{HideLinks=next.HideLinks,Arrangement=next.Arrangement};
+            result.Import(next,Nodes.Count,Nodes.Count,n=>ids.Contains(n)?null:n,ids);
+            result.Excluded.UnionWith(next.Excluded);
+            foreach(int id in ids)if(id<Nodes.Count&&!ids.Contains(nodes[id].Parent))result.Excluded.Add(id);
+            return result;
+        }
+        foreach(int id in ids)
+        {
+            if(edit.Action=="move-set")
+            {
+                var old=next.Offsets.GetValueOrDefault(id);
+                next.Offsets[id]=new(old.X+edit.X,old.Y+edit.Y);
+            }
+            else
+            {
+                var style=next.Styles.GetValueOrDefault(id)??new();
+                next.Styles[id]=edit.Action=="color-set"?style with{Color=edit.Target}:
+                    style with{Region=edit.Label?.Trim()??""};
+            }
+        }
+        return next;
+    }
 
     internal void Validate(MapState state)
     {
@@ -64,8 +101,9 @@ public sealed partial class AnswerMap
         {
             if(!ok)throw new IOException("Некорректная правка карты. Проверьте узел и повторите действие.");
         }
-        if(state.Parents==null||state.Styles==null||state.Offsets==null||state.Links==null||state.Folded==null)
+        if(state.Parents==null||state.Styles==null||state.Offsets==null||state.Links==null||state.Folded==null||state.Excluded==null)
             throw new IOException("Неполные данные карты.");
+        Require(state.Excluded.All(id=>id>0&&id<Nodes.Count));
         int count=Nodes.Count+state.Parents.Count;
         Require(count<=Limit&&state.Links.Count<=Limit&&state.Arrangement is "auto" or "tree" or "vertical" or "outline");
         bool Valid(int id)=>(uint)id<count;

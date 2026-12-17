@@ -23,7 +23,7 @@ public static class MapAnalysis
     internal static string Input(AnswerMap map,MapState state)
     {
         if(map.Nodes.Count<3)throw new IOException("Слишком мало узлов. Добавьте к карте ещё один ответ.");
-        var nodes=map.Nodes.Skip(1).Select(n=>new {id=n.Id,parent=n.Parent,answer=n.SourceIndex+1,
+        var nodes=map.Nodes.Skip(1).Where(n=>!n.Omitted).Select(n=>new {id=n.Id,parent=n.Parent,answer=n.SourceIndex+1,
             text=n.Text.Trim().Short(240)});
         var existing=state.Links.Select(l=>new[]{l.From,l.To});
         var json=JsonSerializer.Serialize(new{nodes,existing},Encoding);
@@ -63,7 +63,7 @@ public static class MapAnalysis
                 {
                     id=0;
                     return item.TryGetProperty(key,out var p)&&p.ValueKind==JsonValueKind.Number&&p.TryGetInt32(out id)
-                        &&id>0&&id<map.Nodes.Count;
+                        &&id>0&&id<map.Nodes.Count&&!map.Nodes[id].Omitted;
                 }
                 string Field(string key)=>item.TryGetProperty(key,out var p)&&p.ValueKind==JsonValueKind.String?p.GetString()!.Trim():"";
                 if(item.ValueKind!=JsonValueKind.Object||!Id("from",out var a)||!Id("to",out var b)||

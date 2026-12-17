@@ -19,6 +19,7 @@ internal sealed partial class AnswerMapScene
         bool Match(string? s)=>s?.Contains(filter,StringComparison.OrdinalIgnoreCase)==true;
         var connected=State.Links.Where(l=>Match(l.Label)).SelectMany(l=>new[]{l.From,l.To}).ToHashSet();
         return Map.Nodes.Where(n=>{
+            if(n.Omitted)return false;
             var style=State.Styles.GetValueOrDefault(n.Id);
             return Match(n.Title)||Match(n.Text)||Match(style?.Comment)||Match(style?.Region)||connected.Contains(n.Id);
         }).Select(n=>n.Id).ToArray();

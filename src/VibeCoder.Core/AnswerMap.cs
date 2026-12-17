@@ -13,25 +13,27 @@ public sealed record MapNode(int Id,int Parent,int Depth,int Group,int Start,int
 {
     public List<int> Children {get;}=[];
     public int SourceIndex {get;init;}
+    public bool Omitted {get;init;}
 }
 
 public sealed record MapLink(int From,int To,string Label,bool Ai=false);
 public readonly record struct MapPoint(double X,double Y);
 public sealed record MapStyle(string Title="",string Comment="",int Color=0,int Icon=0,string Region="");
 public sealed record MapEdit(string Action,int Node=0,int Target=0,string Label="",double X=0,double Y=0,
-    MapStyle? Style=null,MapState? Snapshot=null,int? Expected=null);
+    MapStyle? Style=null,MapState? Snapshot=null,int? Expected=null,int[]? Selection=null);
 
 public sealed partial class MapState
 {
     public int Revision {get;set;}
     public HashSet<int> Folded {get;set;}=[];
+    public HashSet<int> Excluded {get;set;}=[];
     public Dictionary<int,MapPoint> Offsets {get;set;}=[];
     public List<MapLink> Links {get;set;}=[];
     public bool HideLinks {get;set;}
     public List<int> Parents {get;set;}=[];
     public Dictionary<int,MapStyle> Styles {get;set;}=[];
     public string Arrangement {get;set;}="auto";
-    public MapState Copy()=>new(){Revision=Revision,Folded=[..Folded],Offsets=new(Offsets),Links=[..Links],HideLinks=HideLinks,
+    public MapState Copy()=>new(){Revision=Revision,Folded=[..Folded],Excluded=[..Excluded],Offsets=new(Offsets),Links=[..Links],HideLinks=HideLinks,
         Parents=[..Parents],Styles=new(Styles),Arrangement=Arrangement};
 }
 
@@ -205,11 +207,14 @@ public sealed partial class AnswerMap
             throw new IOException("Карта изменилась на другом устройстве. Обновите карту.");
         var original=Original;
         var nodes=original.Edited(state).Nodes;
-        if((uint)edit.Node>=nodes.Count)throw new IOException("Узел недоступен.");
+        if((uint)edit.Node>=nodes.Count||nodes[edit.Node].Omitted)throw new IOException("Узел недоступен.");
         var copy=state.Copy();
         int id=edit.Node;
         switch(edit.Action)
         {
+            case "group" or "move-set" or "delete-set" or "color-set":
+                copy=original.EditSelection(nodes,copy,edit);break;
+            case "include":copy.Excluded.Clear();break;
             case "create" when edit.Style!=null:
                 if(nodes.Count>=Limit)throw new IOException("Достигнут предел числа узлов.");
                 copy.Parents.Add(id);copy.Styles[nodes.Count]=edit.Style;
@@ -233,7 +238,7 @@ public sealed partial class AnswerMap
             case "layout":copy.Offsets.Clear();break;
             case "toggle":copy.HideLinks=!copy.HideLinks;break;
             case "expand":copy.Folded.Clear();break;
-            case "link" or "accept" when (uint)edit.Target<nodes.Count&&edit.Target!=id:
+            case "link" or "accept" when (uint)edit.Target<nodes.Count&&edit.Target!=id&&!nodes[edit.Target].Omitted:
                 if(edit.Label==null||edit.Label.Length>100||edit.Label.Any(char.IsControl))throw new IOException("Подпись связи должна быть короче 101 символа.");
                 if(copy.Links.Any(x=>x.From==id&&x.To==edit.Target||x.From==edit.Target&&x.To==id))
                     throw new IOException("Эти узлы уже связаны.");

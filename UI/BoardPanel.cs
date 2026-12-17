@@ -202,7 +202,7 @@ internal sealed class BoardPanel:Grid
             line.Children.Add(ActionButton(part.Title.Short(42),()=>{
                 if(!part.Available){notice.Text="Источник недоступен.";return;}
                 var scene=Pane!.Scene;
-                jump(part,scene.Map.Nodes[scene.Map.Nodes[0].Children[Array.IndexOf(doc.Parts,part)]]);
+                jump(part,scene.Map.Original.Nodes[scene.Map.Original.Nodes[0].Children[Array.IndexOf(doc.Parts,part)]]);
             },true,part.Title));
             if(writable)line.Children.Add(ActionButton("Исключить…",()=>
                 Confirm("Исключить «"+part.Title+"» и связи этой ветки из карты? Исходный материал сохранится.",

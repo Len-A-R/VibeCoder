@@ -29,6 +29,21 @@ static class BoardChecks
             try{empty.Apply(back,bad);}catch(IOException){refused=true;}
             check(refused,"reject invalid editor operation");
         }
+        var team=new AnswerMap("# Задача\n\n- Риск\n  - Потери\n- Проверка",DateTime.UnixEpoch,"Claude");
+        var grouped=team.Apply(team.Initial(),new("group",Selection:[1,3],Label:"Условия"));
+        grouped=team.Apply(grouped,new("move-set",Selection:[1,3],X:21,Y:17));
+        grouped=team.Apply(grouped,new("create",1,Style:new("Комментарий")));
+        grouped=team.Apply(grouped,new("create",3,Style:new("Сохранить")));
+        grouped=team.Apply(grouped,new("link",3,5,"Проверить"));
+        check(grouped.Styles[1].Region==grouped.Styles[3].Region&&grouped.Offsets[3].X==21&&grouped.Offsets[1].Y==17,
+            "a single group edit applies to all selected nodes");
+        var smaller=team.Apply(grouped,new("delete-set",Selection:[1,2,4,4]));
+        var remaining=team.Edited(smaller);
+        check(smaller.Excluded.SetEquals([1])&&remaining.Nodes[1].Omitted&&remaining.Nodes[2].Omitted&&
+            !team.Layout(smaller).ContainsKey(2)&&smaller.Styles[4].Title=="Сохранить"&&smaller.Links.Single().To==4&&
+            team.Nodes[0].Children.Count==2,"bulk removal protects sources and remaps surviving descendants and links");
+        check(team.Layout(team.Apply(smaller,new("include"))).Count==5&&
+            !MapAnalysis.Input(remaining,smaller).Contains("Потери"),"excluded branches stay out of AI requests until restored");
         var path=Path.Combine(root,"board-fixture");
         var project=Directory.CreateDirectory(Path.Combine(path,"Project")).FullName;
         var prefs=new Preferences{Folder=project,Jira="https://test.invalid"};
