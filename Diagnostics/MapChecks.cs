@@ -51,7 +51,7 @@ internal static partial class SelfTest
             scene.Press(p.X,p.Y);scene.Release(p.X,p.Y);
         }
         Check(scene.Map.Nodes.Count==10&&scene.Map.Source==answer,"live Markdown structure is mapped exactly");
-        Select(fix);Click(Tool(view,"Выбрать второй узел для связи"));Select(risk);
+        Select(fix);Click(Tool(view,"Связать узлы"));Select(risk);
         await Layout();
         Descendants<TextBox>(view).Single().Text="устраняет";
         Click(Tool(view,"Создать связь"));await Layout();

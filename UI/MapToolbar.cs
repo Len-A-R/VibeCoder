@@ -18,8 +18,9 @@ internal sealed partial class AnswerMapPane
     readonly Grid header=new();
     readonly Grid bottom=new();
     readonly StackPanel zoomTools=new(){Orientation=Orientation.Horizontal};
-    Border? palette,zoomStrip;
-    Button? connectTool,groupTool,styleTool,doneTool,addTool;
+    StackPanel? palette;
+    Border? zoomStrip;
+    Button? connectTool,groupTool,styleTool,doneTool,addTool,moreTool;
     TextBlock? topicCount;
 
     // Draw the same stroke icons at native resolution in WPF and Avalonia.
@@ -38,7 +39,7 @@ internal sealed partial class AnswerMapPane
         return b;
     }
 
-    Border Floating(StackPanel line)
+    Border ZoomBar(StackPanel line)
     {
         var frame=new Border{Child=line,CornerRadius=new CornerRadius(10),BorderBrush=color("Edge"),
             BorderThickness=new Thickness(1),Background=color("Paper"),Padding=new Thickness(4,3,4,3),
@@ -69,7 +70,7 @@ internal sealed partial class AnswerMapPane
         header.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
         header.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
         header.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
-        header.Margin=new Thickness(6,7,6,6);
+        header.Margin=new Thickness(7,6,7,6);
         bar.Margin=new Thickness(0);bar.VerticalAlignment=utilities.VerticalAlignment=VerticalAlignment.Center;
         header.Children.Add(bar);header.Children.Add(utilities);SetColumn(utilities,2);
         if(Scene.Writable)
@@ -88,9 +89,11 @@ internal sealed partial class AnswerMapPane
                     if(!Blocked)_=Scene.Edit(new("icon-set",Target:AllDone()?0:1,Selection:Scene.Selection));
                 }));
             primary.Children.Add(addTool=IconButton("M2 12H22M12 2V22","Добавить дочерний узел",()=>NodeEditor(true),false,17));
-            var more=IconButton("M2 7L11 16L20 7","Ещё действия",MoreActions,false,10);
+            var more=moreTool=IconButton("M2 7L11 16L20 7","Ещё действия",MoreActions,false,10);
             more.Width=more.MinWidth=20;primary.Children.Add(more);
-            palette=Floating(primary);SetColumn(palette,1);header.Children.Add(palette);
+            palette=primary;
+            primary.HorizontalAlignment=HorizontalAlignment.Center;primary.VerticalAlignment=VerticalAlignment.Center;
+            SetColumn(primary,1);header.Children.Add(primary);
         }
         utilities.Children.Add(IconButton("M2 10A8 8 0 1 0 18 10A8 8 0 1 0 2 10 M16 16L22 22","Найти на карте · Ctrl+F",Find));
         utilities.Children.Add(IconButton("M3 15V20H21V15 M12 2V15M7 10L12 15L17 10","Экспортировать карту",ExportMenu));
@@ -104,7 +107,7 @@ internal sealed partial class AnswerMapPane
         zoomTools.Children.Add(IconButton("M3 12H21M12 3V21","Увеличить",()=>Scene.Zoom(1.2),false,12));
         zoomTools.Children.Add(IconButton("M2 9V2H9 M15 2H22V9 M22 15V22H15 M9 22H2V15","Показать всю карту",()=>Scene.Frame()));
         zoomTools.Children.Add(IconButton("M1 3H23V21H1Z M5 7H14V14H5Z M17 17H20","Переключить мини-карту",Scene.ToggleOverview));
-        zoomStrip=Floating(zoomTools);zoomStrip.Margin=new Thickness(6,4,10,7);
+        zoomStrip=ZoomBar(zoomTools);zoomStrip.Margin=new Thickness(6,4,10,7);
         zoomStrip.HorizontalAlignment=HorizontalAlignment.Right;
         bottom.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
         bottom.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
@@ -122,7 +125,7 @@ internal sealed partial class AnswerMapPane
 #else
         var width=header.Bounds.Width;
 #endif
-        bool narrow=width<730;
+        bool narrow=width<664;
         if(palette!=null)
         {
             SetColumn(palette,narrow?0:1);SetColumnSpan(palette,narrow?3:1);
@@ -152,16 +155,43 @@ internal sealed partial class AnswerMapPane
     void MoreActions()
     {
         if(Blocked)return;
-        var panel=Sheet("Действия с узлами");
-        void Item(string label,Action action)=>panel.Children.Add(Tool(label,label,()=>{CloseOverlay();action();}));
+        var choices=new List<(string Title,Action Run)>();
+        void Item(string label,Action action)=>choices.Add((label,action));
         if(Scene.SelectionCount==1)
         {
             Item("Быстро добавить потомка · Tab",()=>Inline(Scene.Selected,true));
             Item("Добавить соседний узел · Enter",()=>Inline(Scene.Selected,true,true));
             Item("Переименовать на карте",()=>Inline(Scene.Selected,false));
         }
+        if(Scene.State.Styles.GetValueOrDefault(Scene.Selected)?.Region is {Length:>0} region)
+            Item("Выбрать группу · "+region,()=>Scene.Choose(Scene.State.Styles.Where(p=>p.Value.Region==region).Select(p=>p.Key),Scene.Selected));
         Item("Выделить все ветки · Ctrl+A",Scene.SelectAll);
+        if(Scene.State.Folded.Count>0)Item("Раскрыть все ветки",()=>_=Scene.Edit(new("expand")));
+        if(Scene.State.Offsets.Count>0)Item("Сбросить ручные смещения",()=>_=Scene.Edit(new("layout")));
         if(Scene.Selection.Any(id=>id!=0))Item("Удалить выделение · Delete",RemoveSelection);
         if(Scene.State.Excluded.Count>0)Item("Вернуть исключённые ветки",()=>_=Scene.Edit(new("include")));
+#if !WINDOWS
+        if(OperatingSystem.IsAndroid()||OperatingSystem.IsIOS())
+        {
+            var panel=Sheet("Действия с узлами");
+            foreach(var option in choices)
+                panel.Children.Add(Tool(option.Title,option.Title,()=>{CloseOverlay();option.Run();}));
+            return;
+        }
+#endif
+        var menu=new ContextMenu();
+        foreach(var option in choices)
+        {
+            var item=new MenuItem{Header=option.Title};
+            item.Click+=(_,_)=>option.Run();
+            menu.Items.Add(item);
+        }
+#if WINDOWS
+        menu.PlacementTarget=moreTool;menu.Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen=true;
+#else
+        menu.Placement=Avalonia.Controls.PlacementMode.Bottom;
+        menu.Open(moreTool!);
+#endif
     }
 }

@@ -65,12 +65,12 @@ internal static partial class SelfTest
         int manual=scene.Selected;
         Check(scene.Map.Custom(manual)&&scene.State.Styles[manual] is {Icon:1,Color:2,Region:"Контроль качества"},
             "create user node with comment, icon, colour and area");
-        await Click("Изменить узел");Input("Название узла").Text="Проверить повтор";await Click("Сохранить узел");
+        await Click("Свойства и комментарий");Input("Название узла").Text="Проверить повтор";await Click("Сохранить узел");
         await Click("Отменить действие · Ctrl+Z");
         Check(scene.Current.Title=="Проверить повторную загрузку","undo rename");
         await Click("Повторить действие · Ctrl+Y");
         Check(scene.Current.Title=="Проверить повтор","redo rename");
-        await Click("Изменить узел");await Click("Удалить ветку");await Click("Подтвердить удаление ветки");
+        await Click("Свойства и комментарий");await Click("Удалить ветку");await Click("Подтвердить удаление ветки");
         Check(scene.State.Parents.Count==0&&scene.Selected==fix,"delete only manual nodes");
         await scene.Undo();await Layout();
         Check(scene.Current.Id==manual&&scene.State.Styles[manual].Comment.Contains("сети"),"undo deletion with metadata");
@@ -98,7 +98,7 @@ internal static partial class SelfTest
         await Capture(w,"map-vertical");await scene.Undo();await Layout();
         Check(scene.State.Offsets[fix].X==14&&scene.State.Arrangement=="auto","undo layout restores offsets");
         await Click("Интеллект-карта");await Layout();
-        var layer=board.Pane!.CanvasView;
+        Check(!Descendants<Button>(board).Any(b=>b.Content as string is "+ Узел" or "Изменить" or "Выбрать группу" or "Связать" or "Удалить"),"single selection has no duplicate action row");
         scene.Select(fix);await Layout();
         var firstPoint=scene.Position(manual);
         scene.Press(firstPoint.X,firstPoint.Y,true);scene.Release(firstPoint.X,firstPoint.Y);

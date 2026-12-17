@@ -132,25 +132,13 @@ internal sealed partial class AnswerMapPane:Grid
         if(Scene.SelectionMode)footer.Children.Add(Label("Касайтесь узлов по очереди или протяните рамку на свободном месте.","Brand"));
         var actions=new WrapPanel();
         if(n.SourceIndex>=0)actions.Children.Add(Tool(project?"К источнику ↗":"К ответу ↗",project?"Открыть источник":"Показать в ответе",Scene.ShowSource,true));
-        if(Scene.Writable&&!Scene.Linking)
-        {
-            actions.Children.Add(Tool("+ Узел","Новый узел с оформлением",()=>NodeEditor(true),true));
-            actions.Children.Add(Tool("Изменить","Изменить узел",()=>NodeEditor(false)));
-            if(n.Id!=0)actions.Children.Add(Tool("Удалить","Убрать ветку с карты",RemoveSelection));
-            if(Scene.State.Excluded.Count>0)actions.Children.Add(Tool("Вернуть ветки","Вернуть исключённые ветки источников",()=>_=Scene.Edit(new("include"))));
-            if(Scene.State.Styles.GetValueOrDefault(n.Id)?.Region is {Length:>0} region)
-                actions.Children.Add(Tool("Выбрать группу","Выделить область "+region,()=>Scene.Choose(
-                    Scene.State.Styles.Where(p=>p.Value.Region==region).Select(p=>p.Key),n.Id)));
-        }
-        if(Scene.Writable)actions.Children.Add(Tool(Scene.Linking?"Отменить":"Связать","Выбрать второй узел для связи",Scene.ToggleLink,Scene.Linking));
         if(n.SourceIndex>=0&&question!=null)actions.Children.Add(Tool("Уточнить","Добавить фрагмент к черновику вопроса",()=>question(n)));
-        if(Scene.State.Folded.Count>0)actions.Children.Add(Tool("Раскрыть всё","Раскрыть все ветки",()=>_=Scene.Edit(new("expand"))));
-        if(Scene.Writable&&Scene.State.Offsets.Count>0)actions.Children.Add(Tool("Разложить","Вернуть узлы на исходные места",()=>_=Scene.Edit(new("layout"))));
-        footer.Children.Add(actions);
+        if(!Scene.Writable&&Scene.State.Folded.Count>0)actions.Children.Add(Tool("Раскрыть всё","Раскрыть все ветки",()=>_=Scene.Edit(new("expand"))));
+        if(actions.Children.Count!=0)footer.Children.Add(actions);
         if(Scene.Error!="")footer.Children.Add(Label(Scene.Error,"Error"));
         if(Scene.Linking)footer.Children.Add(Label("Выберите второй узел на карте","Brand",true));
         else if(Scene.Map.Custom(n.Id))footer.Children.Add(Label("Свой узел   ·   "+Scene.Map.Nodes[n.Parent].Title.Short(60),"Muted",true));
-        else if(n.SourceIndex<0)footer.Children.Add(Label(Scene.Map.Nodes.Count==1?"Нажмите «+ Узел» для создания первой ветки.":"Начало карты","Muted",true));
+        else if(n.SourceIndex<0)footer.Children.Add(Label(Scene.Map.Nodes.Count==1?"Нажмите «＋» вверху, чтобы добавить первую ветку.":"Начало карты","Muted",true));
         else if(project)
         {
             var branch=Scene.Map.Nodes[Scene.Map.Original.Nodes[0].Children[n.SourceIndex]];
