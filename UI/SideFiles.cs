@@ -66,15 +66,10 @@ internal sealed class SideFiles : DockPanel
     }
     void ShowRange(SourceLink location,string text)
     {
-        var source=Box(text,true);
-        source.IsReadOnly=true;source.IsInactiveSelectionHighlightEnabled=true;
-        source.FontFamily=new FontFamily("Cascadia Mono, Consolas");source.FontSize=14;
-        source.TextWrapping=TextWrapping.NoWrap;source.HorizontalScrollBarVisibility=ScrollBarVisibility.Auto;
-        source.BorderThickness=new Thickness(0);source.Margin=new Thickness(64,0,0,0);
-        source.Background=Brushes.Transparent;source.Padding=new Thickness(3,0,3,0);
-        source.SelectionBrush=Paint("Brand");source.SelectionOpacity=.32;
         hint.Text=location.Location+"   ·   "+tab.RelativeFile;
-        stage.Children.Add(new SourceLines(source,location));
+        var lines=new SourceLines(text,location);
+        stage.Children.Add(lines);
+        var source=lines.Editor;
         if(location.Selection(source.Text) is not {} selection){hint.Text="Строка не найдена · "+location.Location;return;}
         source.Select(selection.Start,selection.Length);
         source.Dispatcher.InvokeAsync(()=>{

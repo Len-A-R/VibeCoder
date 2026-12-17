@@ -13,6 +13,7 @@ internal sealed class FileEncodingPicker:ComboBox
     internal FileEncodingPicker(Store db)
     {
         store=db;
+        SetResourceReference(StyleProperty,typeof(ComboBox));
         ItemsSource=choices;SelectedIndex=0;
         FontSize=12;Width=116;VerticalAlignment=VerticalAlignment.Center;
         Margin=new Thickness(5,0,1,0);ToolTip="Кодировка просмотра";

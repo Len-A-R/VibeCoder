@@ -37,10 +37,26 @@ internal static partial class SelfTest
         await WaitForRepo(()=>Editor()?.SelectedText.Contains("Проверено")==true&&Editor()!.GetFirstVisibleLineIndex()>2000,
             "changing encoding restores the line in view",cancel);
         Check(Editor()!.SelectedText.Split('\n').Length==4&&File.ReadAllBytes(file).SequenceEqual(bytes),"decoding leaves source bytes untouched");
+        await WaitForRepo(()=>Descendants<SourceLines>(side).Any(v=>v.Colors.Any(t=>t.Style=="SyntaxKeyword")),
+            "SQL highlighted in a long source file opened at a line range",cancel);
+        var styles=Descendants<SourceLines>(side).Single().Colors.Select(t=>t.Style).ToHashSet();
+        Check(styles.IsSupersetOf(["SyntaxKeyword","SyntaxString","SyntaxComment","SyntaxNumber"]),
+            "SQL styles for keywords, comments, strings and numbers: "+string.Join(",",styles));
         await Capture(w,"source-encoding");
+        var shortFile=Path.Combine(folder,"fix_orders.sql");
+        const string shortSql="[headline]\r\n[script]\r\n-- Проверка поставки\r\nDECLARE @OrderId INT = 42;\r\n"+
+            "EXEC dbo.CheckOrder @OrderId;\r\nUPDATE Orders SET Status = 'Проверено'\r\nWHERE Id = @OrderId;";
+        File.WriteAllText(shortFile,shortSql,Encoding.GetEncoding(1251));
+        space.ShowSource(new("fix_orders.sql"));
+        await WaitForRepo(()=>space.ActiveView is SideFiles small&&Descendants<SourceLines>(small).Any(v=>
+            v.Editor.Text==shortSql&&v.Colors.Any(t=>t.Style=="SyntaxKeyword")&&v.Colors.Any(t=>t.Style=="SyntaxComment")),
+            "mixed header and SQL script without a line anchor uses syntax colors",cancel);
+        await Capture(w,"source-sql");
         w.OpenFile(file);
         await WaitForRepo(()=>Descendants<FileEncodingPicker>((FrameworkElement)w.Dock.ActiveContent).Any(x=>x.CodePage==1251),
             "file tab shares encoding choice for this file",cancel);
+        await WaitForRepo(()=>Descendants<SourceLines>((FrameworkElement)w.Dock.ActiveContent).Any(v=>v.Colors.Count>0),
+            "ordinary file tab highlights SQL",cancel);
         w.OpenFile(other);
         await WaitForRepo(()=>Descendants<FileEncodingPicker>((FrameworkElement)w.Dock.ActiveContent).Any(x=>x.CodePage==0),
             "other files retain automatic decoding",cancel);

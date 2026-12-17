@@ -220,6 +220,7 @@ public partial class MainWindow
     internal static FrameworkElement SourcePreview(string file,string text)
     {
         var language=Syntax(file);
+        if(language=="sql")return new SourceLines(text,new SourceLink(file));
         if(language!=""&&text.Length is >0 and <100000)
         {
             var fence="~~~";while(text.Contains(fence))fence+="~";
