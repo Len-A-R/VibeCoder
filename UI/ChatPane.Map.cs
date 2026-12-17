@@ -57,13 +57,13 @@ internal sealed partial class SideWorkspace
                 pane.Scene.UpdateState(state);
     }
 
-    internal void ShowMap(PageState source,int index,string key)
+    internal void ShowMap(PageState source,int index,string key,string[]? keys=null)
     {
         var tab=owner.SideTabs.FirstOrDefault(t=>t.Kind==SideKind.AnswerMap&&t.MapChat==source.Id&&t.MapKey==key);
         if(tab==null)
         {
             tab=NewDestination();
-            tab.Kind=SideKind.AnswerMap;tab.MapChat=source.Id;tab.MapIndex=index;tab.MapKey=key;
+            tab.Kind=SideKind.AnswerMap;tab.MapChat=source.Id;tab.MapIndex=index;tab.MapKey=key;tab.MapKeys=keys;
         }
         Select(tab,false);host.Changed(owner);
     }
@@ -88,14 +88,20 @@ internal sealed partial class SideWorkspace
         if(chat==null||tab.MapIndex<0||tab.MapIndex>=chat.History.Count||
             chat.History[tab.MapIndex] is not {} entry||entry.Role!=chat.Agent||entry.Commentary)
             return Text("Исходный ответ недоступен.",13,"Muted");
-        tab.Caption="Карта · "+entry.At.ToString("HH:mm");
+        tab.Caption=tab.MapKeys is {} group?$"Общая карта · {group.Length}":"Карта · "+entry.At.ToString("HH:mm");
+        MapSource Source(Entry item,int index)=>new(ChatPicture.Parts(item,chat.Agent,chat.Folder).Text,item.At,index);
+        MapSource[] Options()=>chat.History.Select((item,index)=>(item,index))
+            .Where(x=>x.item.Role==chat.Agent&&!x.item.Commentary&&!string.IsNullOrWhiteSpace(x.item.Text)&&
+                !(x.index==chat.History.Count-1&&chat.PendingSurvey!=null&&chat.ActiveSurvey==null))
+            .Select(x=>Source(x.item,x.index)).Where(x=>!string.IsNullOrWhiteSpace(x.Text))
+            .DistinctBy(x=>x.Key).ToArray();
         async Task BuildAsync()
         {
             try
             {
                 if(chat==owner&&MainPane!=null)await MainPane.AnswerRecovery;
-                var display=ChatPicture.Parts(entry,chat.Agent,chat.Folder).Text;
-                var map=await Task.Run(()=>new AnswerMap(display,entry.At,chat.Agent));
+                MapSource[] sources=tab.MapKeys is {} keys?Options().Where(s=>keys.Contains(s.Key)).ToArray():[Source(entry,tab.MapIndex)];
+                var map=await Task.Run(()=>AnswerMap.Create(sources,chat.Agent));
                 if(!views.ContainsKey(tab))return;
                 if(!IsLoaded){panel.Loaded+=OnLoaded;return;}
                 if(map.Key!=tab.MapKey)throw new IOException("Ответ изменился. Откройте карту из сообщения заново.");
@@ -105,9 +111,17 @@ internal sealed partial class SideWorkspace
                     return Task.FromResult(state);
                 });
                 panel.Padding=new Thickness(0);
-                panel.Child=new AnswerMapPane(scene,()=>host.Pref.Dark,Paint,
-                    n=>new MarkdownView(n.Parent<0?n.Title:map.Source.Substring(n.Start,n.Length).Short(4000),true,OpenSource),
-                    n=>ReturnTo(chat)?.RevealAnswer(tab.MapIndex,n),chat.ReadOnlyHistory?null:n=>ReturnTo(chat)?.AskAbout(n));
+                var view=new AnswerMapPane(scene,()=>host.Pref.Dark,Paint,
+                    n=>new MarkdownView(map.Excerpt(n),true,OpenSource),
+                    n=>ReturnTo(chat)?.RevealAnswer(map.Sources[n.SourceIndex].Index,n),chat.ReadOnlyHistory?null:n=>ReturnTo(chat)?.AskAbout(n));
+                view.Configure(Options,selection=>{
+                    var ids=selection.Select(s=>s.Key).ToArray();
+                    ShowMap(chat,selection[0].Index,AnswerMap.KeyForSet(ids),ids.Length==1?null:ids);
+                },()=>MapEngine.For(chat),(engine,cancel)=>{
+                    if(engine!=MapEngine.For(chat))throw new IOException("Модель изменилась. Запустите анализ заново.");
+                    return MapAnalysis.Analyze(map,scene.State,engine,host.Pref,cancel);
+                });
+                panel.Child=view;
             }
             catch(Exception ex){panel.Child=Text("Карта недоступна. "+ex.Message.Short(),13,"Error");}
         }

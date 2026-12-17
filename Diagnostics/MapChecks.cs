@@ -96,6 +96,45 @@ internal static partial class SelfTest
                 (await phone.Call(new("map",Id:chat.Id,Text:scene.Map.Key),cancel)).Map?.Links.Count==1,
                 "Windows edit invalidates connected device snapshot");
         }
+        var firstMap=(AnswerMapPane)((Border)work.ActiveView!).Child;
+        chat.Add("Вы","Как проверить импорт?");
+        chat.Add("Codex","# Проверка импорта\n\n- Повторить загрузку заказа\n- Проверить откат");
+        await Layout();
+        Click(Tool(firstMap,"Выбрать ответы для общей карты"));await Layout();
+        var answers=Descendants<CheckBox>(firstMap).ToArray();
+        Check(answers.Length==2&&answers.Count(b=>b.IsChecked==true)==1,"choose only agent replies from this conversation");
+        var other=answers.Single(b=>b.IsChecked!=true);
+        other.IsChecked=true;other.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+        Click(Tool(firstMap,"Открыть карту выбранных ответов"));await Layout();
+        await WaitForRepo(()=>work.ActiveView is Border {Child:AnswerMapPane p}&&p.Scene.Map.Sources.Length==2,"combine two replies",cancel);
+        var shared=(AnswerMapPane)((Border)work.ActiveView!).Child;
+        var both=shared.Scene;
+        int from=both.Map.Nodes.Single(n=>n.Title=="Повторить загрузку заказа").Id;
+        int to=both.Map.Nodes.Single(n=>n.Title=="Уникальный индекс").Id;
+        Check(both.State.Links.Count==1&&both.Map.Sources[1].Index==4,"preserve individual links in group map");
+        int calls=0;
+        shared.Analyze=(engine,ct)=>{
+            calls++;
+            return Task.FromResult<MapSuggestion[]>([new(from,to,"проверяет","Повторная загрузка позволяет проверить, что индекс блокирует дубли."),
+                new(from+1,to+1,"проверяет","Откат проверяет целостность заказа при сбое.")]);
+        };
+        Click(Tool(shared,"Предложить связи с помощью ИИ"));await Layout();
+        Check(calls==0,"analysis requires explicit confirmation");
+        Click(Tool(shared,"Начать анализ"));await Layout();
+        Check(calls==1&&both.State.Links.Count==1,"suggestions do not mutate saved map");
+        await Capture(w,"map-review");
+        Click(Tool(shared,"Принять предложенную связь"));await Layout();
+        Click(Tool(shared,"Отклонить предложенную связь"));await Layout();
+        Check(both.State.Links.Count==2&&both.State.Links.Last().Ai&&reloaded.State.Links.Count==1,
+            "accept one proposal and decline another independently");
+        both.Frame();both.Select(from);await Layout();
+        await Capture(w,"combined-map");
+        w.Flush();
+        Check(w.Db.Load().Single(d=>d.Id==chat.Id).SideTabs.Last().MapKeys?.Length==2,"persist source keys for group map tab");
+        Click(Tool(shared,"Показать в ответе"));await Layout();
+        Check(Descendants<MarkdownView>(pane.ConversationScroll).Any(m=>m.Selection.Text.Contains("Повторить загрузку заказа")),
+            "jump into second answer in combined map");
+        work.Close(work.Current!);
         work.NewTab();Click(((SideStart)work.ActiveView!).Chat);await Layout();
         var side=pane.SidePane!;
         var inner=work.Current!.Chat!;

@@ -17,11 +17,12 @@ using FontWeights=Avalonia.Media.FontWeight;
 
 namespace VibeCoder;
 
-internal sealed class AnswerMapPane:Grid
+internal sealed partial class AnswerMapPane:Grid
 {
     internal readonly AnswerMapScene Scene;
     internal readonly AnswerMapCanvas CanvasView;
     readonly StackPanel footer=new();
+    readonly WrapPanel bar=new(){Margin=new Thickness(7,5,7,5)};
     readonly Button zoom,links;
     readonly Action<MapNode>? question;
     readonly Func<MapNode,Element> excerpt;
@@ -37,7 +38,6 @@ internal sealed class AnswerMapPane:Grid
         RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
         RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
         Background=color("Paper");ClipToBounds=true;
-        var bar=new WrapPanel{Margin=new Thickness(7,5,7,5)};
         bar.Children.Add(Tool("−","Уменьшить",()=>Scene.Zoom(1/1.2)));
         bar.Children.Add(zoom=Tool("100%","Масштаб 100%",()=>Scene.Zoom(1/Scene.Scale)));
         bar.Children.Add(Tool("+","Увеличить",()=>Scene.Zoom(1.2)));
@@ -54,7 +54,7 @@ internal sealed class AnswerMapPane:Grid
         var details=new ScrollViewer{Content=footer,MaxHeight=205,
             VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         SetRow(details,2);Children.Add(details);
-        scene.Jump+=jump;
+        scene.Jump+=n=>{if(n.SourceIndex>=0&&!reviewing)jump(n);};
         scene.LinkRequested+=NameLink;
         scene.Changed+=Refresh;
         Refresh();
@@ -109,28 +109,30 @@ internal sealed class AnswerMapPane:Grid
         links.Content="Связи · "+Scene.State.Links.Count;
         links.Foreground=color(Scene.State.HideLinks?"Muted":"Brand");
         links.Background=Scene.State.HideLinks?Brushes.Transparent:color("Tint");
-        if(naming)return;
+        if(naming||reviewing)return;
         var n=Scene.Current;
         var key=(n.Id,Scene.State.Revision,Scene.Linking,Scene.Error);
         if(detailState==key)return;
         detailState=key;
         footer.Children.Clear();
         var actions=new WrapPanel();
-        actions.Children.Add(Tool("К ответу ↗","Показать в ответе",Scene.ShowSource,true));
+        if(n.SourceIndex>=0)actions.Children.Add(Tool("К ответу ↗","Показать в ответе",Scene.ShowSource,true));
         if(Scene.Writable)actions.Children.Add(Tool(Scene.Linking?"Отменить":"Связать","Выбрать второй узел для связи",Scene.ToggleLink,Scene.Linking));
-        if(question!=null)actions.Children.Add(Tool("Уточнить","Добавить фрагмент к черновику вопроса",()=>question(n)));
+        if(n.SourceIndex>=0&&question!=null)actions.Children.Add(Tool("Уточнить","Добавить фрагмент к черновику вопроса",()=>question(n)));
         if(Scene.State.Folded.Count>0)actions.Children.Add(Tool("Раскрыть всё","Раскрыть все ветки",()=>_=Scene.Edit(new("expand"))));
         if(Scene.Writable&&Scene.State.Offsets.Count>0)actions.Children.Add(Tool("Разложить","Вернуть узлы на исходные места",()=>_=Scene.Edit(new("layout"))));
         footer.Children.Add(actions);
         if(Scene.Error!="")footer.Children.Add(Label(Scene.Error,"Error"));
         if(Scene.Linking)footer.Children.Add(Label("Выберите второй узел на карте","Brand",true));
-        else footer.Children.Add(Label(n.Parent<0?"Начало ответа":Scene.Map.Nodes[n.Parent].Title.Short(60),"Muted",true));
+        else if(n.SourceIndex<0)footer.Children.Add(Label("Выберите ответ или его фрагмент на карте.","Muted",true));
+        else footer.Children.Add(Label((Scene.Map.Keys==null?"":"Ответ №"+(n.SourceIndex+1)+"  ·  ")+
+            (n.Parent<0?"Начало ответа":Scene.Map.Nodes[n.Parent].Title.Short(60)),"Muted",true));
         if(!Scene.State.HideLinks)
             foreach(var edge in Scene.Related)
             {
                 var other=edge.From==n.Id?edge.To:edge.From;
                 var line=new WrapPanel();
-                var title=(edge.From==n.Id?"→ ":"← ")+(edge.Label==""?"":edge.Label+" · ")+Scene.Map.Nodes[other].Title;
+                var title=(edge.Ai?"ИИ · ":"")+(edge.From==n.Id?"→ ":"← ")+(edge.Label==""?"":edge.Label+" · ")+Scene.Map.Nodes[other].Title;
                 line.Children.Add(Tool(title.Short(29),title,()=>_=Scene.Reveal(other),true));
                 if(Scene.Writable)line.Children.Add(Tool("×","Удалить связь",()=>_=Scene.Edit(new("unlink",edge.From,edge.To))));
                 footer.Children.Add(line);

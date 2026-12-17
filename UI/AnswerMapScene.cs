@@ -39,7 +39,7 @@ internal sealed class AnswerMapScene
         if(compact!=(w<455))
         {
             compact=w<455;fit=true;
-            centers=Map.Layout(State,compact);
+            centers=Layout();
         }
         if(!fit){tx+=((float)w-width)/2;ty+=((float)h-height)/2;}
         width=(float)w;height=(float)h;
@@ -88,11 +88,35 @@ internal sealed class AnswerMapScene
     }
     internal void ToggleLink(){if(Writable){Linking=!Linking;Error="";Notify();}}
     internal void ShowSource()=>Jump?.Invoke(Current);
+    MapLink? preview;
+    Dictionary<int,MapPoint> Layout()
+    {
+        if(preview==null)return Map.Layout(State,compact);
+        var visible=State.Copy();
+        foreach(var id in new[]{preview.From,preview.To})
+            for(int p=Map.Nodes[id].Parent;p>=0;p=Map.Nodes[p].Parent)visible.Folded.Remove(p);
+        return Map.Layout(visible,compact);
+    }
+    internal void Preview(MapLink? link)
+    {
+        pressed=null;preview=link;centers=Layout();
+        if(link==null)
+        {
+            while(!centers.ContainsKey(Selected))Selected=Map.Nodes[Selected].Parent;
+            Frame(false);return;
+        }
+        var a=centers[link.From];var b=centers[link.To];
+        fit=false;
+        Scale=Math.Clamp((float)Math.Min((width-28)/(Math.Abs(a.X-b.X)+W+55),(height-24)/(Math.Abs(a.Y-b.Y)+H)),.02f,1.1f);
+        tx=(float)(width/2-((a.X+b.X)/2+18)*Scale);
+        ty=(float)(height/2-(a.Y+b.Y)/2*Scale);
+        Notify();
+    }
     internal void UpdateState(MapState state)
     {
         if(Saving||state.Revision<=State.Revision)return;
         pressed=null;
-        State=state;centers=Map.Layout(State,compact);
+        State=state;centers=Layout();
         while(!centers.ContainsKey(Selected)&&Selected!=0)Selected=Map.Nodes[Selected].Parent;
         if(fit)Frame(false);else Notify();
     }
@@ -112,7 +136,7 @@ internal sealed class AnswerMapScene
         finally
         {
             Saving=false;
-            centers=Map.Layout(State,compact);
+            centers=Layout();
             while(!centers.ContainsKey(Selected)&&Selected!=0)Selected=Map.Nodes[Selected].Parent;
             if(edit.Action=="layout")Frame();
             else if(fit)Frame(false);
@@ -146,16 +170,16 @@ internal sealed class AnswerMapScene
         double dx=x-down.X,dy=y-down.Y;
         if(!dragged&&Math.Abs(dx)+Math.Abs(dy)<5)return;
         dragged=true;fit=false;
-        if(id<0||!Writable||Linking||Saving){tx=(float)(origin.X+dx);ty=(float)(origin.Y+dy);}
+        if(id<0||!Writable||Linking||Saving||preview!=null){tx=(float)(origin.X+dx);ty=(float)(origin.Y+dy);}
         else centers[id]=new(original.X+dx/Scale,original.Y+dy/Scale);
         Redraw?.Invoke();
     }
-    internal void CancelDrag(){pressed=null;centers=Map.Layout(State,compact);Redraw?.Invoke();}
+    internal void CancelDrag(){pressed=null;centers=Layout();Redraw?.Invoke();}
     internal void Release(double x,double y)
     {
         if(pressed is not int id)return;
         pressed=null;
-        if(id<0||!centers.ContainsKey(id))return;
+        if(id<0||!centers.ContainsKey(id)||preview!=null)return;
         if(dragged)
         {
             if(!Writable||Linking||Saving)return;
@@ -173,6 +197,7 @@ internal sealed class AnswerMapScene
     }
     internal void Step(int delta)
     {
+        if(preview!=null)return;
         var ids=centers.Keys.Order().ToArray();
         Select(ids[Math.Clamp(Array.IndexOf(ids,Selected)+delta,0,ids.Length-1)],true);
     }
@@ -196,13 +221,14 @@ internal sealed class AnswerMapScene
         for(float x=tx%21;x<width;x+=21)for(float y=ty%21;y<height;y+=21)canvas.DrawCircle(x,y,.9f,paint);
         canvas.Translate(tx,ty);canvas.Scale(Scale);
         paint.Style=SKPaintStyle.Stroke;paint.StrokeCap=SKStrokeCap.Round;
-        void Connect(int a,int b,bool link)
+        void Connect(int a,int b,bool link,bool proposed=false)
         {
             if(!centers.TryGetValue(a,out var from)||!centers.TryGetValue(b,out var to))return;
             float ax=(float)from.X,ay=(float)from.Y,bx=(float)to.X,by=(float)to.Y;
             bool selected=a==Selected||b==Selected;
             paint.Color=link?palette[2].WithAlpha((byte)(selected?255:154)):Mix(bg,ColorFor(Map.Nodes[b]),selected?.83f:.45f);
-            paint.StrokeWidth=selected?2.3f:1.55f;
+            if(proposed)paint.Color=palette[3];
+            paint.StrokeWidth=proposed?2.8f:selected?2.3f:1.55f;
             using var curve=new SKPath();
             if(compact&&!link&&bx>ax&&by>ay+H)
             {
@@ -232,6 +258,13 @@ internal sealed class AnswerMapScene
             foreach(var e in State.Links)Connect(e.From,e.To,true);
             paint.PathEffect=null;
         }
+        if(preview!=null)
+        {
+            using var dash=SKPathEffect.CreateDash([7,4],0);
+            paint.PathEffect=dash;
+            Connect(preview.From,preview.To,true,true);
+            paint.PathEffect=null;
+        }
         void Node(int id)
         {
             var p=centers[id];float x=(float)p.X,y=(float)p.Y;
@@ -244,7 +277,9 @@ internal sealed class AnswerMapScene
             canvas.DrawRoundRect(box,11,11,paint);
             paint.Style=SKPaintStyle.Stroke;
             paint.Color=selected?tone:active.Contains(id)&&!State.HideLinks?palette[2]:n.Depth<2?Mix(tone,edge,.35f):edge;
-            paint.StrokeWidth=selected?2.4f:1.2f;
+            bool proposed=preview?.From==id||preview?.To==id;
+            if(proposed)paint.Color=palette[3];
+            paint.StrokeWidth=proposed||selected?2.4f:1.2f;
             canvas.DrawRoundRect(box,11,11,paint);
             paint.Color=tone;paint.StrokeWidth=3;
             canvas.DrawLine(box.Left+7,y-9,box.Left+7,y+9,paint);

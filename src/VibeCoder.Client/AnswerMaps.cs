@@ -10,30 +10,33 @@ public sealed partial class WorkspaceView
 {
     bool mapExpanded;
     readonly Dictionary<(DateTime At,string Text),Border> mapBodies=[];
-    async Task OpenAnswerMap(string chat,Message answer)
+    Task OpenAnswerMap(string chat,Message answer)=>OpenMap(chat,[new(answer.Text,answer.At)]);
+    async Task OpenMap(string chat,MapSource[] sources)
     {
         if(service==null||state==null||selected!=chat||filePane==null)return;
         int generation=++fileRequest;
         var target=service;
-        var map=await Task.Run(()=>new AnswerMap(answer.Text,answer.At,answer.Role));
+        var sourceAgent=agent;
+        var map=await Task.Run(()=>AnswerMap.Create(sources,sourceAgent));
         if(generation!=fileRequest||disposed||target!=service||selected!=chat)return;
-        var response=await Call(new("map",Id:chat,Text:map.Key));
+        var response=await Call(new("map",Id:chat,Text:map.Key,MapKeys:map.Keys));
         if(generation!=fileRequest||disposed||target!=service||selected!=chat||response?.Map==null)return;
         async Task<MapState> Save(MapEdit edit)
         {
             if(generation!=fileRequest||disposed||target!=service||selected!=chat)throw new IOException("Диалог изменился.");
-            var result=await Call(new("map-edit",Id:chat,Text:map.Key,Map:edit));
+            var result=await Call(new("map-edit",Id:chat,Text:map.Key,Map:edit,MapKeys:map.Keys));
             return result?.Map??throw new IOException("Изменения карты не сохранены. Проверьте подключение и права.");
         }
-        DisplayMap(answer,new AnswerMapScene(map,response.Map,!state.Observer,Save));
+        DisplayMap(chat,target,new AnswerMapScene(map,response.Map,!state.Observer,Save));
     }
 
-    void DisplayMap(Message answer,AnswerMapScene scene)
+    void DisplayMap(string chat,IWorkspace target,AnswerMapScene scene)
     {
         if(filePane==null)return;
         IBrush BrushFor(string key)=>key switch{"Paper"=>Paper,"Ink"=>Ink,"Tint"=>Tint,"Brand"=>Accent,"Edge"=>Divider,"Error"=>Red,_=>Muted};
         void Jump(MapNode node)
         {
+            var answer=scene.Map.Sources[node.SourceIndex];
             if(!mapBodies.TryGetValue((answer.At,answer.Text),out var body)){Notice("Ответ больше не виден в этом диалоге.",true);return;}
             if(mapExpanded||readingLayout?.IsVisible!=true)CloseReference();
             var section=Formatted(answer.Text,ShowReference,node);
@@ -48,9 +51,17 @@ public sealed partial class WorkspaceView
         }
         mapExpanded=false;
         var view=new AnswerMapPane(scene,()=>dark,BrushFor,
-            n=>Formatted(n.Parent<0?n.Title:scene.Map.Source.Substring(n.Start,n.Length).Short(4000),ShowReference),
+            n=>Formatted(scene.Map.Excerpt(n),ShowReference),
             Jump,state?.Observer==false?Question:null,CloseReference,
             compact?null:()=>{mapExpanded=!mapExpanded;ArrangeReading();});
+        MapEngine Engine()
+        {
+            var c=state?.Chats.FirstOrDefault(x=>x.Id==chat);
+            return c==null?new(agent,"",false):new(c.Agent,c.Model,c.Direct);
+        }
+        view.Configure(()=>mapBodies.Keys.Select(item=>new MapSource(item.Text,item.At)).ToArray(),
+            chosen=>_=Run(()=>OpenMap(chat,chosen)),Engine,(model,cancel)=>
+                MapJobs.RequestSuggestions(target,chat,scene.Map,model,cancel));
         filePane.Child=view;
         filePane.IsVisible=true;ArrangeReading();
     }

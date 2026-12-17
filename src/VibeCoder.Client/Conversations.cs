@@ -189,7 +189,7 @@ public sealed partial class WorkspaceView
         RenderChatEntries(panel,reply.Messages??[],current.Id,view,all);
         if(filePane?.Child is AnswerMapPane mapPane&&filePane.IsVisible)
         {
-            var update=await Call(new("map",Id:current.Id,Text:mapPane.Scene.Map.Key));
+            var update=await Call(new("map",Id:current.Id,Text:mapPane.Scene.Map.Key,MapKeys:mapPane.Scene.Map.Keys));
             if(disposed||view!=revision||panel!=chatPanel)return;
             if(update?.Map is {} stateUpdate)mapPane.Scene.UpdateState(stateUpdate);
         }
