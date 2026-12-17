@@ -83,22 +83,27 @@ public sealed partial class WorkspaceView
         var view=Scroll(center);view.SizeChanged+=(_,_)=>center.MinHeight=Math.Max(0,view.Bounds.Height-2);
         detail.Child=view;
     }
-    sealed record Document(int Type,string Id,string Title,string Subtitle,string Agent="");
+    sealed record Document(int Type,string Id,string Title,string Subtitle,string Agent="",ChatInfo? Info=null);
     readonly HashSet<string> stars=[];
     IEnumerable<Document> Recent(bool busyOnly,string query)
     {
         if(state==null)yield break;
-        foreach(var chat in state.Chats.Where(x=>(!busyOnly||x.Busy||x.Prompt!=null)&&
+        foreach(var chat in state.Chats.Where(x=>(busyOnly||x.Info?.Section!=ChatSection.Archive)&&(!busyOnly||x.Busy||x.Prompt!=null)&&
             (x.Title+" "+x.Agent+" "+x.Model).Contains(query,StringComparison.OrdinalIgnoreCase)))
-            yield return new(0,chat.Id,chat.Title,chat.Agent+"  ·  "+(chat.Prompt!=null?"Нужен ответ":chat.Status),chat.Agent);
+            yield return new(0,chat.Id,chat.Title,chat.Agent+"  ·  "+(chat.Prompt!=null?"Нужен ответ":chat.Status),chat.Agent,chat.Info);
         if(!busyOnly)
             foreach(var note in state.Notes.Where(x=>(x.Title+" "+x.Body).Contains(query,StringComparison.OrdinalIgnoreCase)))
                 yield return new(1,note.Id,note.Title,note.Body.ReplaceLineEndings(" ").Short(64));
     }
     Control DocumentRow(Document doc)
     {
-        bool marked=stars.Contains(doc.Id);
+        bool marked=Marked(doc);
         var pin=ToolButton(Glyph(Stars,marked?Accent:Muted,14),marked?"Убрать из избранного":"В избранное",()=>{
+            if(doc.Info is {Side:false}&&state?.Observer==false)
+            {
+                _=Run(()=>ChangeChat(new("favorite",Enabled:!marked),doc.Id));
+                return;
+            }
             if(!stars.Add(doc.Id))stars.Remove(doc.Id);
             SaveAppearance();DrawList();if(tab==HomePage)Welcome();
         });
@@ -109,6 +114,15 @@ public sealed partial class WorkspaceView
             primary is WorkspaceView v&&v.selected==doc.Id);
         button.HorizontalAlignment=button.HorizontalContentAlignment=HorizontalAlignment.Stretch;
         button.Padding=new Thickness(8,9);
+        if(doc.Info is {Side:false}&&state?.Observer==false)
+        {
+            var more=ChatMore("Меню диалога",()=>ChatMenu(doc.Id));
+            var tools=Row(pin,more);tools.Spacing=0;
+            if(section==0&&!marked)pin.IsVisible=false;
+            var actions=Columns("*,Auto",button,tools);actions.ColumnSpacing=0;
+            AddChatGestures(actions,button,doc.Id);
+            return actions;
+        }
         var row=Columns("*,Auto",button,pin);row.ColumnSpacing=1;return row;
     }
     string libraryFilter="",agentFilter="";
@@ -116,6 +130,7 @@ public sealed partial class WorkspaceView
     void DrawLibrary()
     {
         if(lastLibrary!=section){libraryFilter="";lastLibrary=section;}
+        if(section==0&&state?.Library!=null){DrawChatLibrary(state);return;}
         var rows=new StackPanel{Spacing=2};
         var add=ToolButton(Glyph(11),"Создать",()=>NewTab(false,section,true));
         add.IsVisible=section is 0 or 1&&state is {Observer:false};
@@ -128,7 +143,7 @@ public sealed partial class WorkspaceView
             int attempt=++searchGeneration;
             var docs=Recent(section==Running,libraryFilter.Trim()).Where(d=>section switch {
                 0=>d.Type==0&&(agentFilter==""||d.Agent==agentFilter),1=>d.Type==1,
-                Stars=>stars.Contains(d.Id),_=>true
+                Stars=>Marked(d),_=>true
             }).ToArray();
             if(section==0) ((TextBlock)heading.Children[0]).Text="Диалоги  ·  "+docs.Length;
             foreach(var doc in docs)

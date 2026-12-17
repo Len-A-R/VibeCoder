@@ -260,6 +260,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
             if(output.State is not {} snapshot)return;
             var old=state;
             version=snapshot.Version;state=snapshot;
+            bool catalogChanged=host==this&&ReconcileChats(old);
             if(old?.Observer!=snapshot.Observer||old?.AllowChanges!=snapshot.AllowChanges||old?.Mobile!=snapshot.Mobile||old?.Project!=snapshot.Project)
             {
                 revision++;repositoryView=null;Compose();return;
@@ -274,10 +275,11 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
             {
                 if(selected!="")await UpdateChat();
             }
-            if(host==this&&old!=null&&(!old.Chats.Select(c=>(c.Id,c.Title,c.Status)).SequenceEqual(snapshot.Chats.Select(c=>(c.Id,c.Title,c.Status)))||!old.Notes.SequenceEqual(snapshot.Notes)))DrawList();
+            if(host==this&&old!=null&&(catalogChanged||!old.Chats.Select(c=>(c.Id,c.Title,c.Status)).SequenceEqual(snapshot.Chats.Select(c=>(c.Id,c.Title,c.Status)))||!old.Notes.SequenceEqual(snapshot.Notes)))DrawList();
             if(host==this)
             {
-                if(tab==HomePage&&old!=null&&(!old.Notes.SequenceEqual(snapshot.Notes)||!old.Chats.Select(x=>(x.Id,x.Title,x.Status)).SequenceEqual(snapshot.Chats.Select(x=>(x.Id,x.Title,x.Status)))))DrawDetail();
+                if(tab==HomePage&&old!=null&&(catalogChanged||!old.Notes.SequenceEqual(snapshot.Notes)||!old.Chats.Select(x=>(x.Id,x.Title,x.Status)).SequenceEqual(snapshot.Chats.Select(x=>(x.Id,x.Title,x.Status)))))DrawDetail();
+                if(catalogChanged)DrawTabs();
                 if(old?.Chats.Count(c=>c.Busy)!=snapshot.Chats.Count(c=>c.Busy))DrawToolbar();
             }
             var prompt=snapshot.Chats.FirstOrDefault(c=>c.Prompt!=null);

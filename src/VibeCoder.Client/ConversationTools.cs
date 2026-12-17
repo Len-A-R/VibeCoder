@@ -60,18 +60,45 @@ public sealed partial class WorkspaceView
         }
         return Columns("Auto,Auto,*,Auto",mark,mode,new Border(),actions);
     }
+    readonly HashSet<(string Chat,DateTime At,string Role)> expandedSteps=[];
+    void RenderChatEntries(StackPanel panel,Message[] entries,string id,int view,Material[] files)
+    {
+        for(int i=0;i<entries.Length;i++)
+        {
+            var first=entries[i];
+            if(first.Role is not ("Команда" or "Файлы"))
+            {
+                panel.Children.Add(ChatEntry(first,id,view,files));continue;
+            }
+            int from=i;
+            while(i+1<entries.Length&&entries[i+1].Role is "Команда" or "Файлы")i++;
+            int to=i;
+            var key=(id,first.At,first.Role);
+            string time=first.At.ToLocalTime().ToString("HH:mm");
+            string last=entries[to].At.ToLocalTime().ToString("HH:mm");
+            if(last!=time)time+="–"+last;
+            var steps=new StackPanel{Spacing=8};
+            var changes=new Expander{Header=Single($"Действия агента  ·  {to-from+1}     {time}",12,Muted,true),
+                Content=steps,HorizontalAlignment=HorizontalAlignment.Stretch,HorizontalContentAlignment=HorizontalAlignment.Stretch};
+            changes.Expanding+=(_,_)=>{
+                expandedSteps.Add(key);
+                if(steps.Children.Count==0)
+                    for(int n=from;n<=to;n++)steps.Children.Add(ChatEntry(entries[n],id,view,files));
+            };
+            changes.Collapsing+=(_,_)=>expandedSteps.Remove(key);
+            changes.IsExpanded=expandedSteps.Contains(key);
+            panel.Children.Add(changes);
+        }
+    }
+
     Control ChatEntry(Message m,string chat,int view,Material[] files)
     {
         bool me=m.Role=="Вы";
         var caption=Single(m.Role+"    ·    "+m.At.ToLocalTime().ToString("HH:mm"),12,m.Role=="Система"?Red:Muted,true);
         var entry=Stack();entry.Spacing=6;
-        if(m.Role is "Команда" or "Файлы")
-        {
-            return new Expander{Header=Single(m.Role+"  ·  "+m.Text.Split('\n')[0].Short(74),12,Muted),
-                Content=Code(m.Text,Muted),HorizontalAlignment=HorizontalAlignment.Stretch};
-        }
+        bool operation=m.Role is "Команда" or "Файлы";
         entry.Children.Add(m.Role==agent?Row(Logo(agent.ToLowerInvariant(),18),caption):caption);
-        var body=new Border{Child=Formatted(m.Text)};entry.Children.Add(body);
+        var body=new Border{Child=operation?Code(m.Text,Muted):Formatted(m.Text)};entry.Children.Add(body);
         if(m.Files is {Length:>0} available)AddMaterials(entry,chat,available,files,view);
         if(m.Text!="")
         {
@@ -96,7 +123,7 @@ public sealed partial class WorkspaceView
                 });
             }
             bool raw=false;
-            Action("Исходник",()=>{raw=!raw;body.Child=raw?Code(m.Text,Ink):Formatted(m.Text);});
+            if(!operation)Action("Исходник",()=>{raw=!raw;body.Child=raw?Code(m.Text,Ink):Formatted(m.Text);});
             entry.Children.Add(actions);
         }
         var bubble=Box(entry,me?Tint:Brushes.Transparent,me?12:3,11);

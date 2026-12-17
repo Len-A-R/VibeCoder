@@ -76,10 +76,18 @@ public sealed partial class WorkspaceView
         Activate(this);
         Navigate(4);OpenSidebar(4);
     }
-    WorkspaceView NewTab(bool split,int section=0,bool create=false,string? provider=null,string document="")
+    WorkspaceView NewTab(bool split,int section=0,bool create=false,string? provider=null,string document="",string? groupId=null)
     {
         var next=new WorkspaceView(compact,"",data,this);
         if(provider!=null)next.agent=provider;
+        if(section==0&&document==""&&state?.Library!=null)
+        {
+            next.draftFolder=groupId??ChatViewState.Focus;
+            ChatViewState.Section=ChatSection.Dialogs;
+            if(ChatViewState.Hidden.Remove(next.draftFolder==""?ChatEdit.Loose:next.draftFolder))SaveChatView();
+            libraryFilter="";
+            if(provider!=null&&agentFilter!=provider)agentFilter="";
+        }
         pages.Add(next);
         next.tab=section;
         next.selected=document;

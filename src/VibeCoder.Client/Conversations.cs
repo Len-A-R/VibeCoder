@@ -57,6 +57,21 @@ public sealed partial class WorkspaceView
             edit=new CheckBox{Content="Разрешить правки с подтверждением",IsVisible=!direct&&state.AllowChanges};
             options.MaxWidth=625;
             options.Children.Add(Text("Новый диалог",20,Ink,true));
+            if(state.Library!=null)
+            {
+                Control Caption()
+                {
+                    var current=host.state?.Library?.Groups.FirstOrDefault(g=>g.Id==draftFolder);
+                    var name=current?.Title??(draftFolder is "" or ChatEdit.Loose?"Без группы":"Группа удалена");
+                    return Columns("Auto,*,Auto",FolderGlyph(current),Single(name,13,Accent,true),Glyph(14,Muted,11));
+                }
+                var pickGroup=ToolButton(Caption(),"Группа нового диалога",()=>{});
+                pickGroup.Click+=(_,_)=>host.PickFolder("Группа нового диалога",draftFolder,id=>{
+                    draftFolder=id;pickGroup.Content=Caption();
+                });
+                pickGroup.HorizontalAlignment=HorizontalAlignment.Stretch;
+                if(state.Library.Groups.Length>0||draftFolder!="")options.Children.Add(pickGroup);
+            }
             options.Children.Add(choices);
             options.Children.Add(mode);
             var catalog=Click("Модели",()=>{});
@@ -129,7 +144,7 @@ public sealed partial class WorkspaceView
                 {
                     var reply=await Call(new("send",Id:id,Agent:agent,Text:box.Text,Model:model?.Text??"",
                         Effort:effort?.Text??"",Direct:direct,Edit:edit?.IsChecked==true&&!direct,
-                        Images:pictures.Count==0?null:pictures.ToArray()));
+                        Images:pictures.Count==0?null:pictures.ToArray(),ChatGroup:id==""?draftFolder:"",Ticket:id==""?draftTicket:""));
                     if(reply==null)return;
                     drafts.Remove(key);attachments.Remove(draftKey);box.Text="";
                     var update=await Call(new("list"));
@@ -169,7 +184,7 @@ public sealed partial class WorkspaceView
         bool end=scroll.Extent.Height-scroll.Viewport.Height-scroll.Offset.Y<64;
         panel.Children.Clear();turns.Clear();
         var all=galleryItems=(reply.Messages??[]).SelectMany(m=>m.Files??[]).ToArray();
-        foreach(var m in reply.Messages??[])panel.Children.Add(ChatEntry(m,current.Id,view,all));
+        RenderChatEntries(panel,reply.Messages??[],current.Id,view,all);
         if(reply.Live!="")panel.Children.Add(Formatted(reply.Live));
         if(current.Busy&&current.Prompt==null)panel.Children.Add(Row(
             new ProgressBar{IsIndeterminate=true,Width=44,Height=3,Foreground=Accent},Text(current.Agent+" работает…",13,Muted)));

@@ -65,12 +65,13 @@ public sealed partial class WorkspaceView
             }
             else if(saved.Tab is 2 or 3)tab=saved.Tab;
         }
-        Compose();Mount();
+        ReconcileChats(null);Compose();Mount();
     }
     void Discard(IWorkspace target)
     {
         if(parked.Remove(target,out var old))
             foreach(var page in old.Extra.OfType<IDisposable>())page.Dispose();
+        chatViews.Remove(target);
         savedDrafts.Remove(target);savedEdits.Remove(target);ForgetFiles(target);
     }
     async Task RemoveComputer(IWorkspace target,string message)

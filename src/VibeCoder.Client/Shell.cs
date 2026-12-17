@@ -149,6 +149,8 @@ public sealed partial class WorkspaceView
     {
         if(keyboardOpen||keyboardClosed>0&&Environment.TickCount64-keyboardClosed<400)return true;
         if(chooser.IsVisible)CloseChooser();
+        else if(drawerOpen&&section==0&&state?.Library!=null&&(ChatViewState.Focus!=""||ChatViewState.Section!=ChatSection.Dialogs))
+            FocusFolder("");
         else if(drawerOpen)TogglePanel();
         else if(primary is WorkspaceView view&&view.gallery.IsVisible)view.CloseGallery();
         else if(primary is WorkspaceView document&&document.repositoryView!=null)document.BackToOverview();

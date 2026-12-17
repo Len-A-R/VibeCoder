@@ -45,7 +45,7 @@ public sealed partial class WorkspaceView
             {
                 actions.Children.Add(Mini("В заметку",()=>host.NoteFrom(issue.Key+" "+issue.Title,issue.Body)));
                 foreach(string agent in Protocol.Agents)
-                    actions.Children.Add(Mini("В "+agent,()=>host.DraftFor(agent,issue.Key+" "+issue.Title+"\n\n"+issue.Body)));
+                    actions.Children.Add(Mini("В "+agent,()=>host.DraftFor(agent,issue.Key+" "+issue.Title+"\n\n"+issue.Body,issue.Key)));
             }
             details.Children.Add(actions);
             details.Children.Add(new Border{Height=1,Background=Divider});
@@ -83,9 +83,9 @@ public sealed partial class WorkspaceView
         var note=NewTab(false,1,true);
         note.edits["note-new"]=(title.Short(130),body,"");note.DrawDetail();
     }
-    void DraftFor(string provider,string text)
+    void DraftFor(string provider,string text,string ticket="")
     {
         var view=NewTab(false,0,true,provider);
-        view.drafts["new"]=text;view.DrawDetail();
+        view.draftTicket=ticket;view.drafts["new"]=text;view.DrawDetail();
     }
 }
