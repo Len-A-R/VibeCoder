@@ -235,6 +235,13 @@ public sealed partial class WorkspaceView
             button.MinHeight=48;button.Tag=i;
             items.Children.Add(button);
         }
+        var settingsButton=ToolButton(Row(Glyph(13,Accent,19),Text("Настройки",15,Ink,true)),"Настройки",()=>{
+            CloseChooser();SettingsMenu();
+        });
+        settingsButton.HorizontalAlignment=HorizontalAlignment.Stretch;
+        settingsButton.HorizontalContentAlignment=HorizontalAlignment.Left;
+        settingsButton.MinHeight=48;
+        items.Children.Add(settingsButton);
         Choose("Ещё",items,true);
     }
     void Home()

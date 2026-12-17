@@ -68,7 +68,7 @@ public sealed partial class WorkspaceView
             agents.IsEnabled=state!=null;tools.Children.Add(agents);
             tools.Children.Add(ToolButton(Glyph(17),"Оформление",AppearanceMenu));
         }
-        tools.Children.Add(ToolButton(Glyph(13,Ink),"Настройки",SettingsMenu));
+        if(!portrait)tools.Children.Add(ToolButton(Glyph(13,Ink),"Настройки",SettingsMenu));
         if(phone&&Bounds.Width<380)
             foreach(Button button in tools.Children)button.Padding=new Thickness(5,6);
         var row=Columns("Auto,*,Auto",brand,tabs,tools);row.ColumnSpacing=phone?2:10;
