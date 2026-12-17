@@ -310,7 +310,8 @@ internal sealed partial class AnswerMapPane
 #else
             var store=TopLevel.GetTopLevel(this)?.StorageProvider;
             if(store?.CanSave!=true)throw new IOException("Сохранение файлов на устройстве недоступно.");
-            var target=await store.SaveFilePickerAsync(new(){Title="Экспорт карты",SuggestedFileName=stem+"."+extension,
+            var target=await store.SaveFilePickerAsync(new(){Title="Экспорт карты",
+                SuggestedFileName=OperatingSystem.IsAndroid()?stem:stem+"."+extension,
                 DefaultExtension=extension,FileTypeChoices=[new FilePickerFileType(extension.ToUpperInvariant())
                     {Patterns=["*."+extension],MimeTypes=[type]}]});
             if(target==null)return;
