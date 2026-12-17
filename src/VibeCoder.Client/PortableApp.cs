@@ -5,6 +5,8 @@ using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 using Avalonia.Media.Imaging;
+using Avalonia.Input;
+using System.Diagnostics;
 
 namespace VibeCoder.Client;
 
@@ -40,6 +42,7 @@ public sealed class PortableApp : Application
             var window=desktop.MainWindow=new Window{Title="VibeCoder",Width=compact?406:1200,Height=compact?815:780,
                 MinWidth=340,MinHeight=450,Content=view,Icon=new WindowIcon(WorkspaceView.Asset("vibe"))};
             window.Closed+=(_,_)=>view.Dispose();
+            if(capture=="")DesktopTray(window,desktop);
             if(capture!="")window.Opened+=async (_,_)=>{
                 try
                 {
@@ -59,5 +62,50 @@ public sealed class PortableApp : Application
             mobileView=new(view);single.MainView=view;
         }
         base.OnFrameworkInitializationCompleted();
+    }
+
+    static void DesktopTray(Window window,IClassicDesktopStyleApplicationLifetime desktop)
+    {
+        if(!OperatingSystem.IsMacOS()&&!OperatingSystem.IsLinux())return;
+        var show=new NativeMenuItem("Открыть VibeCoder");
+        var exit=new NativeMenuItem("Выход");
+        var menu=new NativeMenu();menu.Items.Add(show);menu.Items.Add(new NativeMenuItemSeparator());menu.Items.Add(exit);
+        var tray=new TrayIcon{Icon=window.Icon,ToolTipText="VibeCoder",Menu=menu,IsVisible=true};
+        bool shift=false;
+        var previous=WindowState.Normal;
+        void Restore()
+        {
+            window.ShowInTaskbar=true;
+            if(!window.IsVisible)window.Show();
+            if(window.WindowState==WindowState.Minimized)window.WindowState=previous;
+            window.Activate();
+        }
+        tray.Clicked+=(_,_)=>Restore();
+        show.Click+=(_,_)=>Restore();
+        exit.Click+=(_,_)=>desktop.Shutdown();
+        window.KeyDown+=(_,e)=>shift=e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        window.KeyUp+=(_,e)=>shift=e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        window.Deactivated+=(_,_)=>shift=false;
+        window.Closing+=(_,e)=>{
+            if(e.IsProgrammatic||shift||e.CloseReason is WindowCloseReason.OSShutdown or WindowCloseReason.ApplicationShutdown)return;
+            // Some Linux desktops have no tray host. Never hide the only window without a way back.
+            if(OperatingSystem.IsLinux()&&!LinuxTrayAvailable())return;
+            e.Cancel=true;
+            if(window.WindowState!=WindowState.Minimized)previous=window.WindowState;
+            window.Hide();window.ShowInTaskbar=false;
+        };
+        window.Closed+=(_,_)=>tray.Dispose();
+    }
+
+    static bool LinuxTrayAvailable()
+    {
+        try
+        {
+            using var check=Process.Start(new ProcessStartInfo("/usr/bin/gdbus",
+                "call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.NameHasOwner org.kde.StatusNotifierWatcher")
+                {UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true});
+            return check!=null&&check.WaitForExit(750)&&check.ExitCode==0&&check.StandardOutput.ReadToEnd().Contains("true");
+        }
+        catch(Exception ex) when(ex is IOException or System.ComponentModel.Win32Exception or InvalidOperationException){return false;}
     }
 }
