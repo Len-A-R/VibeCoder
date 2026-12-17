@@ -6,6 +6,7 @@
     <RootNamespace>VibeCoder</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../UI/ChatCatalog.cs" Link="Core/ChatCatalog.cs" />
     <Compile Include="../../Core/Workspace.cs;../../Core/Store.cs" Link="Core/%(Filename)%(Extension)" />
     <Compile Include="../../Agents/*.cs" Exclude="../../Agents/Runner.cs" Link="Agents/%(Filename)%(Extension)" />
     <Compile Include="../../Modules/Jira*.cs;../../Modules/Results.cs;../../Modules/LocalHistory.cs;../../Modules/MergeDocument.cs" Link="Modules/%(Filename)%(Extension)" />

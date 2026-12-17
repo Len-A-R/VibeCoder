@@ -38,7 +38,7 @@
   <ItemGroup>
     <ProjectReference Include="src/VibeCoder.Core/VibeCoder.Core.csproj" />
     <ProjectReference Include="src/VibeCoder.Runtime/VibeCoder.Runtime.csproj" />
-    <Compile Remove="Core/Workspace.cs;Core/Store.cs;Modules/Jira*.cs;Modules/Results.cs;Modules/LocalHistory.cs;Modules/MergeDocument.cs" />
+    <Compile Remove="Core/Workspace.cs;Core/Store.cs;UI/ChatCatalog.cs;Modules/Jira*.cs;Modules/Results.cs;Modules/LocalHistory.cs;Modules/MergeDocument.cs" />
     <Compile Remove="Modules/GitConfiguration.cs;Modules/GitHistory.cs;Modules/GitTool.cs" />
     <Compile Remove="Modules/GitBranches.cs;Modules/GitOperations.cs;Modules/GitCommits.cs;Modules/GitMerge.cs;Modules/GitSetup.cs" />
     <Compile Remove="Agents/*.cs" />

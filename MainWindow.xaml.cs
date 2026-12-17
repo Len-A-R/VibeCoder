@@ -159,12 +159,26 @@ public partial class MainWindow : Window
     }
     void NewNote(object s,RoutedEventArgs e)=>Note();
     void Launch(object sender,RoutedEventArgs e)=>Chat((string)((Button)sender).Tag);
-    internal PageState Chat(string agent,string draft="",string? ticket=null,bool direct=false)
+    internal PageState Chat(string agent,string draft="",string? ticket=null,bool direct=false,string? groupId=null)
     {
         if(ChatAgent.SelectedIndex>0&&ChatAgent.SelectedItem as string!=agent)ChatAgent.SelectedIndex=0;
         Pref.ChatGroups[LocalHistory.Normalize(Pref.Folder)]=true;
+        var target=groupId??Catalog.Current(Pref.Folder);
+        var group=Catalog.Find(Pref.Folder,target);
+        var inherited=target==""&&CurrentPage is {} previous&&Catalog.GroupOf(previous)==ChatFolder.Loose?previous.Ticket:"";
         var page=Add(new PageState{Kind=Kind.Chat,Agent=agent,Direct=direct,Title="Новый диалог",Draft=draft,
-            Ticket=ticket??CurrentPage?.Ticket??"",Status="Готов"});
+            Ticket=ticket??group?.Ticket??inherited,Status="Готов"});
+        if(target!="")
+        {
+            Catalog.Move(page,target);
+            SaveCatalog();
+        }
+        else if(Catalog.Collapsed(Pref.Folder,null))
+        {
+            Catalog.Collapse(Pref.Folder,null,false);
+            SaveCatalog();
+        }
+        chatSection=ChatSection.Dialogs;
         RevealList("chats");Open(page);return page;
     }
     internal PageState Note(string body="",string? ticket=null,string title="Новая заметка")

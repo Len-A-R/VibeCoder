@@ -50,7 +50,7 @@ public partial class MainWindow
 
     internal PageState? Lookup(string id)=>id switch
     {
-        "home"=>guide,"monitor"=>monitor,"git"=>git,"git-graph"=>graphPage,_=>Pages.Find(x=>x.Id==id&&SameFolder(x.Folder,Pref.Folder))
+        "home"=>guide,"monitor"=>monitor,"git"=>git,"git-graph"=>graphPage,_=>Pages.Find(x=>x.Id==id&&SameFolder(x.Folder,Pref.Folder)&&!Catalog.Trash.Contains(id))
     };
     FrameworkElement View(PageState page)
     {
@@ -96,6 +96,10 @@ public partial class MainWindow
     }
     internal void Open(PageState page)
     {
+        if(Catalog.Trash.Contains((page.MainChat??page).Id))
+        {
+            Info("Диалог находится в корзине. Восстановите его в разделе «Диалоги».");return;
+        }
         if(page.MainChat is {} ownerChat)
         {
             var tabForChat=ownerChat.SideTabs.FirstOrDefault(t=>t.Chat==page);

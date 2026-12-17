@@ -245,6 +245,9 @@
       <Button x:Name="GitOptionsButton" DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" Content="&#xE712;" FontSize="15" Padding="7,6"
               Click="GitOptionsClick" Visibility="Collapsed" ToolTip="Репозиторий и настройки Git" AutomationProperties.Name="Меню Git"/>
       <Button x:Name="CategoryAction" DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" FontSize="15" Padding="9,7" Click="CategoryCommand"/>
+      <Button x:Name="NewChatFolder" DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" FontSize="15" Padding="6,7"
+              Content="&#xE8F4;" ToolTip="Создать группу диалогов" AutomationProperties.Name="Создать группу диалогов"
+              Click="NewChatFolderClick" Visibility="Collapsed"/>
       <Button x:Name="ChatGroupsButton" DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" FontSize="13" Padding="6,7"
               Click="ToggleChatGroups" Visibility="Collapsed" Foreground="{DynamicResource Muted}"/>
       <TextBlock x:Name="ListTitle" FontWeight="SemiBold" FontSize="18" Foreground="{DynamicResource Ink}" TextTrimming="CharacterEllipsis"/>
@@ -283,6 +286,7 @@
       <TextBlock x:Name="ExplorerFolder" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" FontSize="13"
                  TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
      </DockPanel>
+     <DockPanel x:Name="ChatLocation" DockPanel.Dock="Top" Visibility="Collapsed" Margin="2,0,2,6"/>
      <WrapPanel x:Name="HistoryBar" DockPanel.Dock="Top" Visibility="Collapsed" Margin="4,0,0,10">
       <Button x:Name="BackToChats" Content="‹  К проекту" Click="ProjectChats" Foreground="{DynamicResource Brand}" Visibility="Collapsed" Padding="7,5"/>
       <ComboBox x:Name="ChatAgent" Width="108" ToolTip="Агент" SelectionChanged="HistoryScopeChanged" Margin="0,2,0,2"/>
@@ -301,6 +305,10 @@
      <StackPanel DockPanel.Dock="Bottom" Margin="0,7,0,0">
       <Button x:Name="CollapseFiles" Content="Свернуть дерево" Click="CollapseExplorer" Visibility="Collapsed" Foreground="{DynamicResource Muted}"/>
       <Button x:Name="JiraButton" Content="Обновить задачи Jira" Click="SyncJira" Foreground="{DynamicResource Brand}"/>
+      <UniformGrid x:Name="ChatStorage" Columns="2" Visibility="Collapsed">
+       <Button x:Name="ArchivedChats" Click="SelectArchivedChats" Padding="4,6" Foreground="{DynamicResource Muted}" FontSize="12"/>
+       <Button x:Name="DeletedChats" Click="SelectDeletedChats" Padding="4,6" Foreground="{DynamicResource Muted}" FontSize="12"/>
+      </UniformGrid>
       <Button x:Name="ImportButton" Content="История агентов" ContentTemplate="{StaticResource MenuButtonLabel}" Click="HistoryMenu" Foreground="{DynamicResource Muted}"/>
       <Button x:Name="LibraryButton" Content="Инструкции и шаблоны" Click="Library" Foreground="{DynamicResource Muted}"/>
       <Button x:Name="GitButton" Content="Локальные изменения" Click="ShowGit" Foreground="{DynamicResource Muted}"/>

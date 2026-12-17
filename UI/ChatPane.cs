@@ -15,6 +15,7 @@ internal sealed partial class ChatPane : Grid
     readonly ComboBox profile=new(){MinWidth=155,ToolTip="Профиль подключения"};
     readonly AccessPicker access;
     readonly StackPanel thread=new();
+    readonly HashSet<Entry> expandedSteps=new(ReferenceEqualityComparer.Instance);
     readonly ScrollViewer scroll=new(){VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
     internal readonly QuestionRail Questions;
     internal ScrollViewer ConversationScroll=>scroll;
@@ -264,9 +265,11 @@ internal sealed partial class ChatPane : Grid
             thread.Children.Add(pages);
         }
         WrapPanel? resultRow=null;
+        StackPanel? steps=null;
         for(int index=start;index<end;index++)
         {
             var entry=d.History[index];
+            if(entry.Role is not ("Команда" or "Файлы"))steps=null;
             if(entry.Role=="Вы")displayed.Clear();
             if(entry.Role=="Результат"&&entry.File is {} result)
             {
@@ -303,9 +306,23 @@ internal sealed partial class ChatPane : Grid
             if(entry.Role is "Команда" or "Файлы")
             {
                 block.FontFamily=new FontFamily("Consolas");block.FontSize=13;
-                group.Children.Add(new Expander{Header=entry.Text.Split('\n')[0].Short(78),IsExpanded=false,Content=content});
+                if(steps==null)
+                {
+                    int last=index;
+                    while(last+1<end&&d.History[last+1].Role is "Команда" or "Файлы")last++;
+                    string time=entry.At.ToString("HH:mm");
+                    if(time!=d.History[last].At.ToString("HH:mm"))time+="–"+d.History[last].At.ToString("HH:mm");
+                    steps=new StackPanel{Margin=new Thickness(22,5,0,0)};
+                    var details=new Expander{Header=$"Действия агента  ·  {last-index+1}     {time}",
+                        Content=steps,IsExpanded=expandedSteps.Contains(entry),FontSize=12,Tag=entry};
+                    details.Expanded+=(_,_)=>expandedSteps.Add(entry);
+                    details.Collapsed+=(_,_)=>expandedSteps.Remove(entry);
+                    thread.Children.Add(details);
+                }
+                block.MaxHeight=300;block.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;
+                System.Windows.Documents.TextElement.SetFontWeight(group,FontWeights.Normal);
             }
-            else group.Children.Add(content);
+            group.Children.Add(content);
             var outputs=new StackPanel();
             WrapPanel? strip=null;
             foreach(var file in files)if(file.Location==""||displayed.Add(file.Location))AddResult(outputs,file,index,ref strip);
@@ -345,7 +362,7 @@ internal sealed partial class ChatPane : Grid
                 var box=PanelBox(group,"Tint",12);box.Margin=new Thickness(26,5,0,16);
                 group.Margin=new Thickness(0);prompts[index]=box;thread.Children.Add(box);
             }
-            else thread.Children.Add(group);
+            else (steps??thread).Children.Add(group);
         }
         if(d.Busy&&fromEnd==0)
         {

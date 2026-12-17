@@ -40,7 +40,7 @@ public partial class MainWindow
         quick.Children.Add(Btn("Подключения",()=>Configure(this,new())));
         foreach(Button b in quick.Children)b.Foreground=Paint("Brand");
         content.Children.Add(quick);
-        var recent=ProjectPages.Where(x=>x.Kind is Kind.Chat or Kind.Note).OrderByDescending(x=>x.Updated).Take(4).ToList();
+        var recent=ProjectPages.Where(x=>x.Kind==Kind.Note||x.Kind==Kind.Chat&&Catalog.Section(x)==ChatSection.Dialogs).OrderByDescending(x=>x.Updated).Take(4).ToList();
         if(recent.Count>0)
         {
             content.Children.Add(Text("Недавние",15,"Ink",true));
@@ -66,6 +66,9 @@ public partial class MainWindow
             b.Content=page.Ticket==""?"＋  Задача Jira":page.Ticket;
             b.ContentTemplate=page.Ticket==""?null:MenuButtonLabel;
         }
+        void Changed(object? sender,System.ComponentModel.PropertyChangedEventArgs e){if(e.PropertyName==nameof(PageState.Ticket))Label();}
+        b.Loaded+=(_,_)=>{Label();page.PropertyChanged+=Changed;};
+        b.Unloaded+=(_,_)=>page.PropertyChanged-=Changed;
         Label();
         b.Foreground=Paint("Brand");
         LinkMenu(b,()=>{
@@ -146,7 +149,7 @@ public partial class MainWindow
         var header=new DockPanel();
         header.Place(Btn(link==null?"Диспетчер устройств…":"Устройства · доступ включён",DeviceDialog,"Tile"),System.Windows.Controls.Dock.Right);
         header.Children.Add(Text("Диспетчер агентов",22,"Ink",true));p.Children.Add(header);
-        var chats=Conversations.OrderByDescending(x=>x.Busy).ThenByDescending(x=>x.Updated).ToList();
+        var chats=Conversations.Where(x=>!Catalog.Archive.Contains((x.MainChat??x).Id)||x.Busy).OrderByDescending(x=>x.Busy).ThenByDescending(x=>x.Updated).ToList();
         if(chats.Count==0)p.Children.Add(Text("Здесь появятся диалоги всех проектов.",14,"Muted"));
         foreach(var d in chats)
         {

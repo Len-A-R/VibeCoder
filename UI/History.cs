@@ -9,9 +9,9 @@ public partial class MainWindow
     internal void ShowAllHistory()
     {
         SelectCategory("chats",false);
-        allHistory=true;UpdateNav();
+        allHistory=true;chatSection=ChatSection.Dialogs;UpdateNav();
     }
-    void ProjectChats(object sender,RoutedEventArgs e)=>SelectCategory("chats",false);
+    void ProjectChats(object sender,RoutedEventArgs e){chatSection=ChatSection.Dialogs;SelectCategory("chats",false);}
 
     void HistoryScopeChanged(object sender,RoutedEventArgs e)
     {
@@ -40,7 +40,7 @@ public partial class MainWindow
         ImportButton.Content="Чтение истории…";
         try
         {
-            var known=Conversations.Where(p=>p.Session!="").Select(p=>p.Agent+"/"+p.Session).ToArray();
+            var known=StoredConversations.Where(p=>p.Session!="").Select(p=>p.Agent+"/"+p.Session).ToArray();
             var progress=new Progress<string>(text=>{if(importing&&!stopping)Info(text);});
             var home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             var report=await Task.Run(()=>LocalHistory.Scan(home,known,lifetime.Token,progress),lifetime.Token);
@@ -68,7 +68,7 @@ public partial class MainWindow
 
     internal int MergeHistory(IEnumerable<PageState> source)
     {
-        var ids=Conversations.Where(d=>d.Session!="")
+        var ids=StoredConversations.Where(d=>d.Session!="")
             .Select(d=>d.Agent+"/"+d.Session).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var added=source.Where(d=>d.Imported&&d.Kind==Kind.Chat&&d.Session!=""&&d.History.Count!=0&&
             ids.Add(d.Agent+"/"+d.Session)).ToList();

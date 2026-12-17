@@ -10,6 +10,7 @@ public partial class MainWindow
         internal readonly Store Db=new(App.DataDir);
         internal readonly GitDiffSettings DiffSettings;
         internal readonly List<PageState> Pages;
+        internal readonly ChatCatalog Catalog;
         internal readonly List<MainWindow> Windows=[];
         internal DeviceLink? Devices;
         internal long DeviceRevision;
@@ -25,6 +26,7 @@ public partial class MainWindow
         {
             GitConfig.Current=GitConfig.Load(Db);
             DiffSettings=new GitDiffSettings(Db);
+            Catalog=ChatCatalog.Load(Db);
             Pages=Db.Load();
             foreach(var page in Pages)Observe(page);
         }
@@ -79,7 +81,8 @@ public partial class MainWindow
     }
 
     readonly ProjectSession session;
-    internal IEnumerable<PageState> Conversations
+    internal IEnumerable<PageState> Conversations=>StoredConversations.Where(c=>!Catalog.Trash.Contains((c.MainChat??c).Id));
+    IEnumerable<PageState> StoredConversations
     {
         get
         {

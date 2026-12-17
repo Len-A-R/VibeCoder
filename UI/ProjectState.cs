@@ -29,7 +29,7 @@ public partial class MainWindow
         StopExplorer();StopGitList();
         ResetRepositories();
         CreateDock();
-        allHistory=false;
+        allHistory=false;chatSection=ChatSection.Dialogs;
         SetProjectVisibility();
         if(!HasProject)
         {

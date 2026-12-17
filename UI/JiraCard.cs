@@ -196,7 +196,7 @@ internal sealed class JiraCard : DockPanel
             b.Content=Text(link.Relation+"  ·  "+link.Key+"   "+link.Title+"   "+link.Status,13,"Brand");
             b.HorizontalContentAlignment=HorizontalAlignment.Left;links.Children.Add(b);
         }
-        foreach(var d in host.Pages.Where(x=>x.Folder==page.Folder&&x.Ticket==page.Ticket&&x.Kind is Kind.Chat or Kind.Note or Kind.Result))
+        foreach(var d in host.Pages.Where(x=>x.Folder==page.Folder&&x.Ticket==page.Ticket&&!host.Catalog.Trash.Contains(x.Id)&&x.Kind is Kind.Chat or Kind.Note or Kind.Result))
         {
             var b=Btn("",()=>host.Open(d));
             b.Content=Text(d.Title+"   ·   "+d.Subtitle,13);

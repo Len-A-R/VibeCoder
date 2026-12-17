@@ -62,6 +62,7 @@ public partial class MainWindow
         if(!categories.ContainsKey(id))return;
         if(toggle&&Pref.Category==id&&!Pref.RailHidden&&!allHistory){ToggleSidebar(this,new());return;}
         allHistory=false;
+        if(id!="chats")chatSection=ChatSection.Dialogs;
         Pref.Category=id;
         if(Pref.RailHidden){Pref.RailHidden=false;SetSidebar();}
         Search.Clear();ListScroll.ScrollToHome();
@@ -127,6 +128,9 @@ public partial class MainWindow
         Placeholder.Text=cat=="search"?"Во всех проектах":cat=="jira"?"Ключ или текст задачи":"Поиск по списку";
         JiraBar.Visibility=cat=="jira"?Visibility.Visible:Visibility.Collapsed;
         HistoryBar.Visibility=cat=="chats"?Visibility.Visible:Visibility.Collapsed;
+        ChatStorage.Visibility=HistoryBar.Visibility;
+        NewChatFolder.Visibility=cat=="chats"&&!allHistory&&chatSection==ChatSection.Dialogs?Visibility.Visible:Visibility.Collapsed;
+        ChatLocation.Visibility=Visibility.Collapsed;
         BackToChats.Visibility=ChatGroupsButton.Visibility=cat=="chats"&&allHistory?Visibility.Visible:Visibility.Collapsed;
         ExplorerLocation.Visibility=ExplorerTree.Visibility=cat=="files"?Visibility.Visible:Visibility.Collapsed;
         CollapseFiles.Visibility=cat=="files"?Visibility.Visible:Visibility.Collapsed;
@@ -152,6 +156,7 @@ public partial class MainWindow
             "files"=>("\uE72C","Обновить дерево"),"git"=>("\uE72C","Обновить дерево и граф Git"),
             _=>("\uE8A7","Диспетчер агентов")
         };
+        if(cat=="chats"&&chatSection!=ChatSection.Dialogs)CategoryAction.Visibility=Visibility.Collapsed;
         Navigation.Children.Clear();
         var term=Search.Text.Trim();
         if(cat=="files"){ShowExplorer(term);return;}
@@ -169,6 +174,8 @@ public partial class MainWindow
                 "busy"=>Conversations.Where(x=>x.Busy||x.Waiting),
                 _=>term.Length==0?[]:Pages
             };
+            if(cat=="chats")docs=FilterCatalog(docs);
+            else docs=docs.Where(x=>x.Kind!=Kind.Chat||Catalog.Section(x)==ChatSection.Dialogs);
             if(term.Length>0)
             {
                 if(dirty.Count>0)Flush();
@@ -177,18 +184,16 @@ public partial class MainWindow
             }
             docs=docs.OrderByDescending(x=>x.Waiting).ThenByDescending(x=>x.Updated);
             var items=docs.ToList();
-            if(cat=="chats"&&allHistory)ShowChatGroups(items,term);
-            else
-            {
-                if(cat=="chats")ListTitle.Text="Диалоги  ·  "+items.Count;
-                foreach(var d in items)Navigation.Children.Add(DocumentRow(d));
-            }
+            if(cat=="chats")ShowCatalog(items,term);
+            else foreach(var d in items)Navigation.Children.Add(DocumentRow(d));
         }
         if(Navigation.Children.Count==0)
         {
             var hint=Text(term!=""?"Совпадений нет":cat switch
             {
                 "notes"=>"Создайте первую заметку кнопкой «＋».",
+                "chats" when chatSection==ChatSection.Trash=>"Корзина пуста.",
+                "chats" when chatSection==ChatSection.Archive=>"В архиве пока нет диалогов.",
                 "chats"=>"Выберите агента на верхней панели, чтобы начать диалог.",
                 "busy"=>"Сейчас все агенты свободны.",
                 "jira"=>Pref.Jira==""?"Подключите Jira, чтобы видеть здесь свои задачи.":"Обновите список задач Jira.",
@@ -218,8 +223,18 @@ public partial class MainWindow
         var subtitle=d.Subtitle;
         if(d.Kind==Kind.Chat&&Pref.Category=="search")
             subtitle=d.Agent+" · "+Path.GetFileName(d.Folder)+" · "+(d.Archived?"Архив":d.Updated.ToString("dd.MM.yy"));
-        var b=Row(d.Title,subtitle,icon,d==CurrentPage,()=>Open(d),
+        if(d.Kind==Kind.Chat&&Catalog.Pinned.Contains(d.Id))subtitle="Закреплён  ·  "+subtitle;
+        bool trashed=Catalog.Trash.Contains(d.Id);
+        var b=Row(d.Title,trashed?"Восстановить  ·  "+d.Agent:subtitle,icon,d==CurrentPage,()=>{
+            if(trashed)SetChatSection(d,ChatSection.Dialogs);else Open(d);
+        },
             d.Title+"\n"+d.Folder,d.Waiting?"Warning":d.Busy?"Green":"Muted");
+        b.Tag=d;
+        if(d.Kind==Kind.Chat&&d.MainChat==null)
+        {
+            ConfigureChatRow(b,d);
+            return b;
+        }
         var menu=new ContextMenu();
         AddItem(d.Pinned?"Убрать из избранного":"В избранное",()=>d.Pinned=!d.Pinned);
         if(d.Kind!=Kind.Issue)AddItem("Переименовать",()=>Rename(d));
@@ -228,7 +243,7 @@ public partial class MainWindow
         {
             var item=new MenuItem{Header=name};item.Click+=(_,_)=>act();menu.Items.Add(item);
         }
-        b.ContextMenu=menu;b.Tag=d;return b;
+        b.ContextMenu=menu;return b;
     }
 
     static Button Row(string title,string caption,FrameworkElement icon,bool selected,Action action,string tooltip,string color="Muted")
