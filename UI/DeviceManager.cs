@@ -24,15 +24,14 @@ public partial class MainWindow
         scope.Margin=new Thickness(0,12,0,3);body.Children.Add(scope);
         var summary=Text("Новые проекты появятся на устройствах автоматически. Закрытие этого окна сохраняет связь до выхода из VibeCoder или отключения доступа.",13,"Muted");
         body.Children.Add(summary);
-        var addresses=DesktopRelay.Addresses();
-        var address=new ComboBox{ItemsSource=addresses,SelectedIndex=0};
+        var addresses=DeviceAddress.Available(link?.Address);
+        var address=new ComboBox{ItemsSource=addresses,DisplayMemberPath=nameof(DeviceAddress.Label),SelectedIndex=0};
         Field(body,"IP-адрес компьютера в локальной сети или VPN",address);
         var hint=Text("",12,"Warning");
         hint.Margin=new Thickness(0,5,0,8);
-        void Explain()=>hint.Text=address.SelectedItem as string=="127.0.0.1"?
-            "127.0.0.1 работает только на этом компьютере. Для телефона выберите сетевой адрес.":
-            "Передавайте приглашение только своему устройству. Управление разрешает запуск агентов от вашего имени.";
+        void Explain()=>hint.Text=(address.SelectedItem as DeviceAddress)?.Hint??"";
         address.SelectionChanged+=(_,_)=>Explain();Explain();body.Children.Add(hint);
+        body.Children.Add(Text("Передавайте приглашение только своему устройству. Управление разрешает запуск агентов от вашего имени.",12,"Muted"));
         var invite=new StackPanel();
         var roster=new StackPanel();
         body.Children.Add(invite);
@@ -70,14 +69,14 @@ public partial class MainWindow
         }
         async Task Enable(int mode,bool git,bool files)
         {
-            if(starting||address.SelectedItem is not string ip)return;
+            if(starting||address.SelectedItem is not DeviceAddress network)return;
             if(!ComponentSetup.Ensure(dialog,ComponentKind.Sharing))return;
             starting=true;address.IsEnabled=invite.IsEnabled=false;
             try
             {
                 if(link==null)
                 {
-                    var item=new DeviceLink(this,ip,mode>0,mode==2,git:git,files:files);
+                    var item=new DeviceLink(this,network.Ip,mode>0,mode==2,git:git,files:files);
                     link=item;await item.Start();
                     foreach(var window in session.Windows)window.QueueNav();
                 }
@@ -96,7 +95,8 @@ public partial class MainWindow
             status.Foreground=Paint(enabled?"Brand":"Muted");
             stop.Visibility=enabled?Visibility.Visible:Visibility.Collapsed;
             address.IsEnabled=!enabled&&!starting;
-            if(enabled)address.SelectedItem=link!.Address;
+            if(enabled)address.SelectedItem=addresses.FirstOrDefault(a=>a.Ip==link!.Address);
+            else if(!starting)address.SelectedIndex=0;
             if(access?.Pending is {} policy)
             {
                 invite.Children.Add(Text("Приглашение на одно устройство",15,"Ink",true));

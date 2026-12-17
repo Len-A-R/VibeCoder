@@ -129,11 +129,15 @@ public sealed partial class WorkspaceView
         else
         {
             fields.Children.Add(DetailHeading("Подключить компьютер"));
-            fields.Children.Add(Heading("Ваши проекты рядом","В диспетчере устройств на компьютере скопируйте приглашение и вставьте его сюда."));
+            fields.Children.Add(Heading("Ваши проекты рядом","Скопируйте приглашение в диспетчере устройств на компьютере и вставьте его сюда."));
+            fields.Children.Add(Text("Через Wi-Fi подключитесь к одной сети с компьютером. Через мобильный интернет включите VPN и выберите на ПК адрес, доступный через него.",13,Muted));
             var address=Field("https://адрес:порт | отпечаток | ключ",secret:true);
             fields.Children.Add(address);
             var feedback=Text("",13,Warn);
-            fields.Children.Add(Click("Подключиться",()=>_=Run(async ()=>{
+            var connect=Click("Подключиться",()=>{},true);
+            connect.Click+=(_,_)=>_=Run(async ()=>{
+                if(!connect.IsEnabled)return;
+                connect.IsEnabled=false;
                 RemoteWorkspace? remote=null;
                 try
                 {
@@ -154,7 +158,9 @@ public sealed partial class WorkspaceView
                     }
                     feedback.Text=ex.Message;
                 }
-            }),true));
+                finally{connect.IsEnabled=true;}
+            });
+            fields.Children.Add(connect);
             fields.Children.Add(feedback);
             fields.Children.Add(Box(Stack(Text("Что останется на компьютере",15,Accent,true),
                 Text("Агенты, репозиторий и ключи подключений. При обрыве связи выполнение продолжится. Повторно подключитесь, чтобы увидеть результат.",14,Muted)),Panel,17));

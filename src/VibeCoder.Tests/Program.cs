@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using VibeCoder;
 using VibeCoder.Runtime;
 using VibeCoder.Server;
@@ -29,6 +31,31 @@ async Task<Snapshot> Until(IWorkspace host,Func<Snapshot,bool> condition)
 async Task<string> Git(params string[] args)=>await GitClient.GitRead(folder,default,args);
 try
 {
+    var wifi=DeviceAddress.Describe(IPAddress.Parse("192.168.0.147"),"Wi-Fi","Realtek",NetworkInterfaceType.Wireless80211,true);
+    var wsl=DeviceAddress.Describe(IPAddress.Parse("172.27.48.1"),"vEthernet (WSL (Hyper-V firewall))","Hyper-V",NetworkInterfaceType.Ethernet,false);
+    var vbox=DeviceAddress.Describe(IPAddress.Parse("192.168.56.1"),"Ethernet 2","VirtualBox Host-Only Ethernet Adapter",NetworkInterfaceType.Ethernet,false);
+    var vpn=DeviceAddress.Describe(IPAddress.Parse("10.8.0.2"),"My VPN","WireGuard",NetworkInterfaceType.Ethernet,false);
+    var choices=DeviceAddress.Ordered([wsl,vbox,vpn,wifi,wifi],null);
+    Check(choices.First()==wifi&&choices.Count(a=>a.Ip==wifi.Ip)==1,"prefer Wi-Fi over VM interfaces and deduplicate addresses");
+    Check(choices.Contains(vpn)&&vpn.Hint.Contains("VPN")&&wsl.Label.Contains("WSL")&&vbox.Label.Contains("виртуальная"),"identify host-only networks and retain VPN addresses");
+    var missing=DeviceAddress.Ordered([wsl,vbox],wifi.Ip);
+    Check(missing.First().Ip=="127.0.0.1"&&missing.Last().Ip==wifi.Ip,"keep the active binding visible when an adapter disappears");
+    Check(DeviceAddress.Available().Any(a=>a.Ip=="127.0.0.1"),"local-only access remains available");
+    using(var stalled=new TcpListener(IPAddress.Loopback,0))
+    {
+        stalled.Start();
+        var token=new string('A',64);
+        await using var waiting=new RemoteWorkspace($"https://{stalled.LocalEndpoint}|{token}|{token}");
+        using var cancel=new CancellationTokenSource();
+        cancel.Cancel();
+        bool cancelled=false,timeout=false;
+        try{await waiting.Call(new("list"),cancel.Token);}
+        catch(OperationCanceledException){cancelled=true;}
+        Check(cancelled,"explicit cancellation is not a network timeout");
+        try{await waiting.Call(new("list"));}
+        catch(TimeoutException ex){timeout=ex.Message.Contains("127.0.0.1")&&ex.Message.Contains("VPN")&&!ex.Message.Contains(token);}
+        Check(timeout,"stalled TLS handshake explains network access without revealing the invitation");
+    }
     var noteId="";
     await LocalRepository.Init(folder,"main",default);
     Check(Directory.Exists(Path.Combine(folder,".git")),"initialize a repository from desktop client");

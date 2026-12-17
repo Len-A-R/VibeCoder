@@ -45,10 +45,29 @@ public sealed class RemoteWorkspace : IWorkspace
         }
         http.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",fields[2]);
     }
+    async Task<HttpResponseMessage> Send(Request command,CancellationToken cancel)
+    {
+        var host=http.BaseAddress!.Host;
+        const string hint="Проверьте доступ на ПК и адрес в приглашении. Вне домашней сети нужен VPN с доступом к компьютеру.";
+        try{return await http.PostAsJsonAsync(Protocol.Route,command,cancel).ConfigureAwait(false);}
+        catch(OperationCanceledException ex) when(!cancel.IsCancellationRequested)
+        {
+            throw new TimeoutException($"Компьютер {host} не ответил вовремя. "+hint,ex);
+        }
+        catch(HttpRequestException ex) when(ex.HttpRequestError is HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError)
+        {
+            throw new HttpRequestException(ex.HttpRequestError,$"Не удалось подключиться к {host}. "+hint,ex);
+        }
+        catch(HttpRequestException ex) when(ex.HttpRequestError==HttpRequestError.SecureConnectionError)
+        {
+            throw new HttpRequestException(ex.HttpRequestError,$"Не удалось подтвердить защищённое соединение с {host}. Получите новое приглашение на компьютере.",ex);
+        }
+    }
+
     public async Task<Reply> Call(Request command,CancellationToken cancel=default)
     {
         if(command.ProjectId=="")command=command with {ProjectId=ProjectId};
-        using var response=await http.PostAsJsonAsync(Protocol.Route,command,cancel).ConfigureAwait(false);
+        using var response=await Send(command,cancel).ConfigureAwait(false);
         if(response.StatusCode==HttpStatusCode.Unauthorized)return new(Error:"Доступ отклонён. Получите новую строку на компьютере.",Revoked:true);
         response.EnsureSuccessStatusCode();
         var result=await response.Content.ReadFromJsonAsync<Reply>(cancel).ConfigureAwait(false)??throw new IOException("Служба вернула пустой ответ.");

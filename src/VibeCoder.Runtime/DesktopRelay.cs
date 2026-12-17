@@ -1,7 +1,5 @@
 using System.Diagnostics;
 using System.Net;
-using System.Net.NetworkInformation;
-using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 
@@ -10,11 +8,6 @@ namespace VibeCoder.Runtime;
 // The desktop service is optional. Only explicit user action can start the companion executable.
 public sealed class DesktopRelay : IDisposable
 {
-    public static string[] Addresses()=>NetworkInterface.GetAllNetworkInterfaces().Where(n=>n.OperationalStatus==OperationalStatus.Up)
-        .SelectMany(n=>n.GetIPProperties().UnicastAddresses).Select(a=>a.Address)
-        .Where(a=>a.AddressFamily==AddressFamily.InterNetwork&&!IPAddress.IsLoopback(a))
-        .Select(a=>a.ToString()).Distinct().Prepend("127.0.0.1").ToArray();
-
     readonly IProjectEndpoint endpoint;
     readonly bool control;
     readonly Process server;

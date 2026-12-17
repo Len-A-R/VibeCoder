@@ -36,11 +36,14 @@ public sealed partial class WorkspaceView
         fields.Children.Add(DetailHeading("Диспетчер устройств"));
         fields.Children.Add(Text((sharing==null?"Доступ выключен":"●  Доступ включён")+"   ·   Открытых проектов "+folders.Count,14,Accent,true));
         fields.Children.Add(Text("Устройства видят все открытые локальные проекты. Переключение проектов и закрытие этой панели сохраняют связь.",13,Muted));
-        var address=Select(DesktopRelay.Addresses());
-        if(listenAddress!=null&&address.Items.Contains(listenAddress))address.SelectedItem=listenAddress;
+        var active=sharing==null?null:listenAddress;
+        var networks=DeviceAddress.Available(active);
+        var address=Select(networks.Select(n=>n.Label),Math.Max(0,Array.FindIndex(networks,n=>n.Ip==active)));
         address.IsEnabled=sharing==null;
         fields.Children.Add(address);
-        fields.Children.Add(Text("Для телефона выберите адрес локальной сети или VPN. Адрес 127.0.0.1 доступен только на этом компьютере.",13,Warn));
+        var hint=Text(networks[address.SelectedIndex].Hint,13,Warn);
+        address.SelectionChanged+=(_,_)=>{if(address.SelectedIndex>=0)hint.Text=networks[address.SelectedIndex].Hint;};
+        fields.Children.Add(hint);
         string[] levels=["Только просмотр","Управление и ответы","Правки с подтверждением"];
         Control Rights(DeviceRights initial,string caption,Func<int,bool,bool,Task> apply)
         {
@@ -69,7 +72,7 @@ public sealed partial class WorkspaceView
         }
         else fields.Children.Add(Box(Rights(new(0,false),sharing==null?"Включить доступ":"Добавить устройство",async (level,git,files)=>{
             if(access!=null)access.Invite(level,git,files);
-            else await Share((string)address.SelectedItem!,level,git,files:files);
+            else if(address.SelectedIndex>=0)await Share(networks[address.SelectedIndex].Ip,level,git,files:files);
         })));
         var devices=access?.Devices??[];
         fields.Children.Add(Text("Подключённые устройства · "+devices.Length,16,Ink,true));
