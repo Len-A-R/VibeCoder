@@ -1,0 +1,110 @@
+using SkiaSharp;
+#if WINDOWS
+using System.Windows.Input;
+using System.Windows.Media.Imaging;
+#else
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using FrameworkElement=Avalonia.Controls.Control;
+#endif
+
+namespace VibeCoder;
+
+internal sealed class AnswerMapCanvas:FrameworkElement
+{
+    readonly AnswerMapScene scene;
+    readonly Func<bool> dark;
+    WriteableBitmap? pixels;
+    bool down;
+    internal AnswerMapCanvas(AnswerMapScene scene,Func<bool> dark)
+    {
+        this.scene=scene;this.dark=dark;
+        Focusable=true;ClipToBounds=true;
+        scene.Redraw+=InvalidateVisual;
+#if WINDOWS
+        SizeChanged+=(_,e)=>scene.Resize(e.NewSize.Width,e.NewSize.Height);
+        MouseLeftButtonDown+=(_,e)=>{
+            var p=e.GetPosition(this);Focus();CaptureMouse();down=true;scene.Press(p.X,p.Y);e.Handled=true;
+        };
+        MouseMove+=(_,e)=>{
+            var p=e.GetPosition(this);
+            Cursor=down?Cursors.SizeAll:scene.Hit(p.X,p.Y)>=0?Cursors.Hand:Cursors.Arrow;
+            if(down)scene.Move(p.X,p.Y);
+        };
+        MouseLeftButtonUp+=(_,e)=>{
+            if(!down)return;
+            var p=e.GetPosition(this);down=false;ReleaseMouseCapture();scene.Release(p.X,p.Y);e.Handled=true;
+        };
+        LostMouseCapture+=(_,_)=>{if(down){down=false;scene.CancelDrag();}};
+        MouseWheel+=(_,e)=>{var p=e.GetPosition(this);scene.Zoom(e.Delta>0?1.15:1/1.15,p.X,p.Y);e.Handled=true;};
+        Unloaded+=(_,_)=>pixels=null;
+#else
+        SizeChanged+=(_,e)=>scene.Resize(e.NewSize.Width,e.NewSize.Height);
+        PointerPressed+=(_,e)=>{
+            if(down)return;
+            var p=e.GetPosition(this);Focus();e.Pointer.Capture(this);down=true;scene.Press(p.X,p.Y);e.Handled=true;
+        };
+        PointerMoved+=(_,e)=>{
+            if(!down||e.Pointer.Captured!=this)return;
+            var p=e.GetPosition(this);scene.Move(p.X,p.Y);
+        };
+        PointerReleased+=(_,e)=>{
+            if(!down||e.Pointer.Captured!=this)return;
+            var p=e.GetPosition(this);down=false;e.Pointer.Capture(null);scene.Release(p.X,p.Y);e.Handled=true;
+        };
+        PointerCaptureLost+=(_,_)=>{if(down){down=false;scene.CancelDrag();}};
+        PointerWheelChanged+=(_,e)=>{var p=e.GetPosition(this);scene.Zoom(e.Delta.Y>0?1.15:1/1.15,p.X,p.Y);e.Handled=true;};
+        DetachedFromVisualTree+=(_,_)=>{pixels?.Dispose();pixels=null;};
+#endif
+        KeyDown+=(_,e)=>{
+            switch(e.Key)
+            {
+                case Key.Escape when scene.Linking:scene.ToggleLink();break;
+                case Key.Enter:scene.ShowSource();break;
+                case Key.Space when scene.Current.Children.Count>0:_=scene.Edit(new("fold",scene.Selected));break;
+                case Key.Down:case Key.Right:scene.Step(1);break;
+                case Key.Up:case Key.Left:scene.Step(-1);break;
+                default:return;
+            }
+            e.Handled=true;
+        };
+    }
+
+    void Draw(int w,int h,IntPtr address,int stride,double scale)
+    {
+        using var surface=SKSurface.Create(new SKImageInfo(w,h,SKColorType.Bgra8888,SKAlphaType.Premul),address,stride);
+        scene.Paint(surface.Canvas,(float)scale,dark());surface.Canvas.Flush();
+    }
+#if WINDOWS
+    protected override void OnRender(DrawingContext dc)
+    {
+        if(ActualWidth<1||ActualHeight<1)return;
+        double scale=VisualTreeHelper.GetDpi(this).DpiScaleX;
+        int w=(int)Math.Ceiling(ActualWidth*scale),h=(int)Math.Ceiling(ActualHeight*scale);
+        if(pixels==null||pixels.PixelWidth!=w||pixels.PixelHeight!=h)
+            pixels=new(w,h,96*scale,96*scale,PixelFormats.Pbgra32,null);
+        pixels.Lock();
+        try{Draw(w,h,pixels.BackBuffer,pixels.BackBufferStride,scale);pixels.AddDirtyRect(new Int32Rect(0,0,w,h));}
+        finally{pixels.Unlock();}
+        dc.DrawImage(pixels,new Rect(RenderSize));
+    }
+#else
+    public override void Render(DrawingContext dc)
+    {
+        if(Bounds.Width<1||Bounds.Height<1)return;
+        double scale=TopLevel.GetTopLevel(this)?.RenderScaling??1;
+        int w=(int)Math.Ceiling(Bounds.Width*scale),h=(int)Math.Ceiling(Bounds.Height*scale);
+        if(pixels==null||pixels.PixelSize.Width!=w||pixels.PixelSize.Height!=h)
+        {
+            pixels?.Dispose();
+            pixels=new(new PixelSize(w,h),new Vector(96*scale,96*scale),PixelFormat.Bgra8888,AlphaFormat.Premul);
+        }
+        using(var frame=pixels.Lock())Draw(w,h,frame.Address,frame.RowBytes,scale);
+        dc.DrawImage(pixels,new Rect(Bounds.Size));
+    }
+#endif
+}

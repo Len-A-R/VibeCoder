@@ -10,7 +10,11 @@
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.22" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.22" />
     <Compile Include="../../UI/CodeTokens.cs" Link="CodeTokens.cs" />
+    <Compile Include="../../UI/AnswerMapScene.cs" Link="AnswerMapScene.cs" />
+    <Compile Include="../../UI/AnswerMapCanvas.cs" Link="AnswerMapCanvas.cs" />
+    <Compile Include="../../UI/AnswerMapPane.cs" Link="AnswerMapPane.cs" />
     <PackageReference Include="TextMateSharp.Grammars" Version="3.0.1" />
+    <PackageReference Include="SkiaSharp" Version="2.88.9" />
     <EmbeddedResource Include="../../Vendor/chart-*.js;../../Vendor/mermaid-*.js" LogicalName="VibeCoder.Plot.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Vendor/chart-*.txt;../../Vendor/mermaid-*.txt" LogicalName="VibeCoder.Plot.%(Filename)%(Extension)" />
     <AvaloniaResource Include="../../Assets/*.png" Link="Assets/%(Filename)%(Extension)" />

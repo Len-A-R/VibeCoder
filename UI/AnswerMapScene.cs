@@ -1,0 +1,260 @@
+using SkiaSharp;
+
+namespace VibeCoder;
+
+// Shared hit testing, camera and drawing for WPF and Avalonia. All coordinates are DIPs.
+internal sealed class AnswerMapScene
+{
+    const float W=(float)AnswerMap.Width,H=(float)AnswerMap.Height;
+    internal readonly AnswerMap Map;
+    internal MapState State {get;private set;}
+    internal int Selected {get;private set;}
+    internal MapNode Current=>Map.Nodes[Selected];
+    internal bool Linking {get;private set;}
+    internal bool Saving {get;private set;}
+    internal bool Writable {get;}
+    internal string Error {get;private set;}="";
+    internal float Scale {get;private set;}=1;
+    internal event Action? Changed,Redraw;
+    internal event Action<int,int>? LinkRequested;
+    internal event Action<MapNode>? Jump;
+    readonly Func<MapEdit,Task<MapState>> save;
+    Dictionary<int,MapPoint> centers;
+    float width,height,tx,ty;
+    bool fit=true,dragged;
+    int? pressed;
+    MapPoint down,original,origin;
+    internal AnswerMapScene(AnswerMap map,MapState state,bool writable,Func<MapEdit,Task<MapState>> save)
+    {
+        Map=map;State=state;Writable=writable;this.save=save;
+        centers=map.Layout(state);
+        Selected=map.Nodes[0].Children.FirstOrDefault();
+        if(!centers.ContainsKey(Selected))Selected=0;
+    }
+
+    void Notify(){Changed?.Invoke();Redraw?.Invoke();}
+    internal void Resize(double w,double h)
+    {
+        if(w<=0||h<=0)return;
+        if(!fit){tx+=((float)w-width)/2;ty+=((float)h-height)/2;}
+        width=(float)w;height=(float)h;
+        if(fit)Frame(false);else Redraw?.Invoke();
+    }
+    internal void Frame(bool all=true)
+    {
+        fit=true;
+        double x0=centers.Values.Min(p=>p.X)-W/2,x1=centers.Values.Max(p=>p.X)+W/2;
+        double y0=centers.Values.Min(p=>p.Y)-H/2,y1=centers.Values.Max(p=>p.Y)+H/2;
+        Scale=Math.Clamp((float)Math.Min((width-36)/(x1-x0),(height-36)/(y1-y0)),all?.12f:.78f,1.12f);
+        tx=(float)(width/2-(x0+x1)*Scale/2);
+        ty=(float)(height/2-(y0+y1)*Scale/2);
+        if(!all)
+        {
+            if((x1-x0)*Scale>width-36)tx=(float)(16-x0*Scale);
+            if((y1-y0)*Scale>height-36)ty=(float)(14-y0*Scale);
+        }
+        Notify();
+    }
+    internal void Zoom(double factor,double? x=null,double? y=null)
+    {
+        float cx=(float)(x??width/2),cy=(float)(y??height/2);
+        float scale=Math.Clamp((float)(Scale*factor),.12f,2.4f);
+        tx=cx-(cx-tx)*scale/Scale;ty=cy-(cy-ty)*scale/Scale;
+        Scale=scale;fit=false;Notify();
+    }
+    internal void Select(int id,bool center=false)
+    {
+        if(!centers.TryGetValue(id,out var p))return;
+        if(Linking)
+        {
+            Linking=false;
+            if(Selected!=id)LinkRequested?.Invoke(Selected,id);
+            Notify();return;
+        }
+        Selected=id;Error="";
+        if(center)
+        {
+            fit=false;Scale=Math.Max(.85f,Scale);
+            tx=width/2-(float)p.X*Scale;ty=height/2-(float)p.Y*Scale;
+        }
+        Notify();
+    }
+    internal void ToggleLink(){if(Writable){Linking=!Linking;Error="";Notify();}}
+    internal void ShowSource()=>Jump?.Invoke(Current);
+    internal IEnumerable<MapLink> Related=>State.Links.Where(e=>e.From==Selected||e.To==Selected);
+    internal async Task Edit(MapEdit edit)
+    {
+        if(Saving)return;
+        if(!Writable&&edit.Action is not ("fold" or "expand" or "toggle"))return;
+        Saving=true;
+        try
+        {
+            Error="";
+            State=Writable?await save(edit):Map.Apply(State,edit);
+            if(edit.Action=="link")Selected=edit.Node;
+        }
+        catch(Exception ex){Error=ex.Message.Short(140);}
+        finally
+        {
+            Saving=false;
+            centers=Map.Layout(State);
+            while(!centers.ContainsKey(Selected)&&Selected!=0)Selected=Map.Nodes[Selected].Parent;
+            if(edit.Action=="layout")Frame();
+            else if(fit&&edit.Action is "fold" or "expand")Frame(false);
+            else Notify();
+        }
+    }
+    internal async Task Reveal(int id)
+    {
+        Linking=false;
+        if(!centers.ContainsKey(id))await Edit(new("expand"));
+        Select(id,true);
+    }
+
+    internal MapPoint Position(int id)=>new(centers[id].X*Scale+tx,centers[id].Y*Scale+ty);
+    internal int Hit(double x,double y)
+    {
+        bool Inside(MapPoint p)=>Math.Abs(x-p.X)<=W*Scale/2&&Math.Abs(y-p.Y)<=H*Scale/2;
+        if(Inside(Position(Selected)))return Selected;
+        foreach(var id in centers.Keys)if(Inside(Position(id)))return id;
+        return -1;
+    }
+    internal void Press(double x,double y)
+    {
+        int id=Hit(x,y);pressed=id;dragged=false;
+        down=new(x,y);origin=new(tx,ty);
+        if(id>=0)original=centers[id];
+    }
+    internal void Move(double x,double y)
+    {
+        if(pressed is not int id)return;
+        double dx=x-down.X,dy=y-down.Y;
+        if(!dragged&&Math.Abs(dx)+Math.Abs(dy)<5)return;
+        dragged=true;fit=false;
+        if(id<0||!Writable||Linking||Saving){tx=(float)(origin.X+dx);ty=(float)(origin.Y+dy);}
+        else centers[id]=new(original.X+dx/Scale,original.Y+dy/Scale);
+        Redraw?.Invoke();
+    }
+    internal void CancelDrag(){pressed=null;centers=Map.Layout(State);Redraw?.Invoke();}
+    internal void Release(double x,double y)
+    {
+        if(pressed is not int id)return;
+        pressed=null;
+        if(id<0||!centers.ContainsKey(id))return;
+        if(dragged)
+        {
+            if(!Writable||Linking||Saving)return;
+            var delta=State.Offsets.GetValueOrDefault(id);
+            Selected=id;
+            _=Edit(new("move",id,X:delta.X+centers[id].X-original.X,Y:delta.Y+centers[id].Y-original.Y));
+            return;
+        }
+        if(Hit(x,y)!=id)return;
+        if(!Linking&&Map.Nodes[id].Children.Count>0&&x>Position(id).X+(W/2-36)*Scale)
+        {
+            Selected=id;_=Edit(new("fold",id));return;
+        }
+        Select(id);
+    }
+    internal void Step(int delta)
+    {
+        var ids=centers.Keys.Order().ToArray();
+        Select(ids[Math.Clamp(Array.IndexOf(ids,Selected)+delta,0,ids.Length-1)],true);
+    }
+
+    static readonly SKColor[] light=[new(36,99,191),new(17,126,108),new(131,81,176),new(184,103,30),new(178,61,103)];
+    static readonly SKColor[] night=[new(119,176,255),new(88,207,181),new(197,152,250),new(252,182,104),new(244,139,172)];
+    static readonly Lazy<SKTypeface> regular=new(()=>SKTypeface.FromFamilyName(OperatingSystem.IsWindows()?"Segoe UI":"sans-serif")??SKTypeface.Default);
+    static readonly Lazy<SKTypeface> bold=new(()=>SKTypeface.FromFamilyName(OperatingSystem.IsWindows()?"Segoe UI":"sans-serif",SKFontStyle.Bold)??SKTypeface.Default);
+    static SKColor Mix(SKColor a,SKColor b,float t)=>new((byte)(a.Red*(1-t)+b.Red*t),(byte)(a.Green*(1-t)+b.Green*t),(byte)(a.Blue*(1-t)+b.Blue*t));
+    internal void Paint(SKCanvas canvas,float density,bool dark)
+    {
+        var bg=dark?new SKColor(30,34,40):new SKColor(248,250,252);
+        var paper=dark?new SKColor(41,46,53):SKColors.White;
+        var ink=dark?new SKColor(232,237,245):new SKColor(33,43,59);
+        var palette=dark?night:light;
+        var edge=Mix(bg,ink,.19f);
+        SKColor ColorFor(MapNode node)=>palette[Math.Max(0,node.Group)%palette.Length];
+        var active=Related.Select(e=>e.From==Selected?e.To:e.From).ToHashSet();
+        canvas.Clear(bg);canvas.Save();canvas.Scale(density);
+        using var paint=new SKPaint{IsAntialias=true,Color=Mix(bg,ink,.10f)};
+        for(float x=tx%21;x<width;x+=21)for(float y=ty%21;y<height;y+=21)canvas.DrawCircle(x,y,.9f,paint);
+        canvas.Translate(tx,ty);canvas.Scale(Scale);
+        paint.Style=SKPaintStyle.Stroke;paint.StrokeCap=SKStrokeCap.Round;
+        void Connect(int a,int b,bool link)
+        {
+            if(!centers.TryGetValue(a,out var from)||!centers.TryGetValue(b,out var to))return;
+            float ax=(float)from.X,ay=(float)from.Y,bx=(float)to.X,by=(float)to.Y;
+            bool selected=a==Selected||b==Selected;
+            paint.Color=link?palette[2].WithAlpha((byte)(selected?255:154)):Mix(bg,ColorFor(Map.Nodes[b]),selected?.83f:.45f);
+            paint.StrokeWidth=selected?2.3f:1.55f;
+            using var curve=new SKPath();
+            if(Math.Abs(ax-bx)>W)
+            {
+                float side=Math.Sign(bx-ax);
+                ax+=side*W/2;bx-=side*W/2;
+                curve.MoveTo(ax,ay);curve.CubicTo((ax+bx)/2,ay,(ax+bx)/2,by,bx,by);
+            }
+            else
+            {
+                float bend=Math.Max(ax,bx)+W/2+Math.Min(68,Math.Abs(by-ay)*.25f+16);
+                ax+=W/2;bx+=W/2;
+                curve.MoveTo(ax,ay);curve.CubicTo(bend,ay,bend,by,bx,by);
+            }
+            canvas.DrawPath(curve,paint);
+            if(link)canvas.DrawCircle(bx,by,3,paint);
+        }
+        foreach(int id in centers.Keys)if(id!=0)Connect(Map.Nodes[id].Parent,id,false);
+        if(!State.HideLinks)
+        {
+            using var dash=SKPathEffect.CreateDash([5,5],0);
+            paint.PathEffect=dash;
+            foreach(var e in State.Links)Connect(e.From,e.To,true);
+            paint.PathEffect=null;
+        }
+        void Node(int id)
+        {
+            var p=centers[id];float x=(float)p.X,y=(float)p.Y;
+            if(tx+(x+W/2)*Scale<0||ty+(y+H/2)*Scale<0||tx+(x-W/2)*Scale>width||ty+(y-H/2)*Scale>height)return;
+            var n=Map.Nodes[id];var tone=ColorFor(n);
+            var box=new SKRect(x-W/2,y-H/2,x+W/2,y+H/2);
+            bool selected=Selected==id;
+            paint.Style=SKPaintStyle.Fill;
+            paint.Color=Mix(paper,tone,id==0?.18f:selected?.14f:n.Depth==1?.075f:0);
+            canvas.DrawRoundRect(box,11,11,paint);
+            paint.Style=SKPaintStyle.Stroke;
+            paint.Color=selected?tone:active.Contains(id)&&!State.HideLinks?palette[2]:n.Depth<2?Mix(tone,edge,.35f):edge;
+            paint.StrokeWidth=selected?2.4f:1.2f;
+            canvas.DrawRoundRect(box,11,11,paint);
+            paint.Color=tone;paint.StrokeWidth=3;
+            canvas.DrawLine(box.Left+7,y-9,box.Left+7,y+9,paint);
+            bool parent=n.Children.Count!=0;
+            if(parent)
+            {
+                float cx=box.Right-17;
+                paint.StrokeWidth=1.5f;
+                canvas.DrawCircle(cx,y,9,paint);canvas.DrawLine(cx-4,y,cx+4,y,paint);
+                if(State.Folded.Contains(id))canvas.DrawLine(cx,y-4,cx,y+4,paint);
+            }
+            paint.Typeface=n.Depth<2||selected?bold.Value:regular.Value;paint.TextSize=n.Depth==0?14:13;
+            paint.Style=SKPaintStyle.Fill;paint.Color=ink;
+            float available=W-(parent?48:26);
+            string value=n.Title;
+            for(int i=0;i<2&&value!="";i++)
+            {
+                int count=(int)paint.BreakText(value,available);
+                if(i==1&&count<value.Length)count=(int)paint.BreakText(value,available-14);
+                count=Math.Clamp(count,1,value.Length);
+                if(i==0&&count<value.Length&&value.LastIndexOf(' ',count) is var split&&split>count/2)count=split;
+                if(count<value.Length&&char.IsHighSurrogate(value[count-1]))count--;
+                bool more=count<value.Length;
+                string line=value[..count]+(i==1&&more?"…":"");
+                canvas.DrawText(line,box.Left+16,y+(i==0?(more?-3:5):14),paint);
+                value=value[count..].TrimStart();
+            }
+        }
+        foreach(int id in centers.Keys)if(id!=Selected)Node(id);
+        Node(Selected);
+        canvas.Restore();
+    }
+}
