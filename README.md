@@ -1,4 +1,4 @@
-# VibeCoder 0.9.4
+# VibeCoder 0.9.5
 
 Основной клиент Windows x64 использует C# и WPF. Для него нужны Windows 10 версии 2004 или новее, .NET Desktop Runtime 10 x64 и Microsoft Edge WebView2 Runtime. Решение для разработки — VibeCoder.slnx.
 
