@@ -317,6 +317,13 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
             var more=buttons.Children.OfType<Button>().Single(x=>x.Tag as string=="more");
             more.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         }
+        else if(name=="project-map")
+        {
+            if(state?.Boards?.FirstOrDefault() is not {} first)throw new IOException("Откройте проект с сохранённой картой.");
+            OpenSidebar(Maps);OpenDocument(Maps,first.Id);
+            for(int i=0;i<60&&primary is not WorkspaceView {detail.Child:BoardPanel {Pane:not null}};i++)await Task.Delay(50);
+            if(primary is not WorkspaceView {detail.Child:BoardPanel {Pane:not null}})throw new IOException("Не удалось загрузить карту.");
+        }
         else if(name=="explorer"){OpenSidebar(Files);await Task.Delay(200);}
         else if(name=="file"){OpenDocument(Files,"Readme.md");}
         else if(name=="jira")

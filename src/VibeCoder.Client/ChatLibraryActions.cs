@@ -30,6 +30,8 @@ public sealed partial class WorkspaceView
             items.Children.Insert(2,MenuChoice("Прикрепить заметку…",()=>_=Run(()=>PickLink(folder,Kind.Note))));
             items.Children.Insert(3,MenuChoice("Прикрепить задачу Jira…",()=>_=Run(()=>PickLink(folder,Kind.Issue))));
         }
+        foreach(var board in (state?.Boards??[]).Where(b=>b.Group==folder.Id).Reverse())
+            items.Children.Insert(1,MenuChoice("Открыть карту · "+board.Title,()=>{CloseChooser();OpenDocument(Maps,board.Id);}));
         items.Spacing=2;Choose(folder.Title,items);
     }
 

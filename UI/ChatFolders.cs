@@ -156,6 +156,8 @@ public partial class MainWindow
                     var item=new MenuItem{Header=text};item.Click+=(_,_)=>act();menu.Items.Add(item);
                 }
                 if(!focused)ActionItem("Открыть группу",()=>EnterFolder(groupId));
+                foreach(var board in VibeCoder.Runtime.ProjectMaps.List(Db,project,true).Where(b=>b.Group==folder.Id))
+                    ActionItem("Открыть карту · "+board.Title,()=>Open(BoardPage(board)));
                 ActionItem("Карта группы…",()=>NewBoard(folder));
                 ActionItem("Прикрепить заметку…",()=>PickGroupLinks(folder,Kind.Note));
                 ActionItem("Прикрепить задачу Jira…",()=>PickGroupLinks(folder,Kind.Issue));

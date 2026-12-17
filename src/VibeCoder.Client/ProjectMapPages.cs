@@ -32,7 +32,9 @@ public sealed partial class WorkspaceView
             rows.Children.Clear();
             foreach(var info in (state?.Boards??[]).Where(b=>b.Title.Contains(libraryFilter.Trim(),StringComparison.OrdinalIgnoreCase)))
             {
-                var button=Item(info.Title,(info.Pinned?"Закреплена · ":"")+"Источников "+info.Count,
+                var group=state?.Library?.Groups.FirstOrDefault(g=>g.Id==info.Group);
+                var button=Item(info.Title,(info.Pinned?"Закреплена · ":"")+"Источников "+info.Count+
+                    (group!=null&&info.Title!=group.Title?" · "+group.Title:""),
                     ()=>OpenDocument(Maps,info.Id),primary is WorkspaceView w&&w.tab==Maps&&w.selected==info.Id);
                 rows.Children.Add(button);
             }
