@@ -14,6 +14,7 @@ public partial class MainWindow
 
     void FinishWindow(bool last)
     {
+        boardJobs.Dispose();
         if(last)link?.Dispose();
         session.Windows.Remove(this);
         if(last)

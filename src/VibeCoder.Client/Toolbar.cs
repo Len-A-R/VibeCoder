@@ -130,7 +130,7 @@ public sealed partial class WorkspaceView
             string title=view?.Caption()??"Терминал";
             var label=Single(title,13,shown?Accent:Muted,shown);
             label.MaxWidth=phone?125:190;
-            var icon=view?.tab==0?ChatLogo(view.agent,view.selected,17):Glyph(view?.tab==Files?19:view?.tab??16,shown?Accent:Muted,16);
+            var icon=view?.tab==0?ChatLogo(view.agent,view.selected,17):Glyph(view?.tab==Files?19:view?.tab==Maps?MapGlyph:view?.tab??16,shown?Accent:Muted,16);
             var button=ToolButton(Row(icon,label),title,()=>Activate(page));
             button.Padding=new Thickness(10,6,page==this?11:3,6);
             var row=Row(button);row.Spacing=0;

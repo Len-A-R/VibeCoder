@@ -13,6 +13,7 @@ public partial class MainWindow
         ("git","Контроль версий",BranchIcon),
         ("notes","Заметки","M6,3 H18 Q20,3 20,5 V15 L14,21 H6 Q4,21 4,19 V5 Q4,3 6,3 Z M14,21 V16 Q14,15 15,15 H20 M8,8 H16 M8,12 H13"),
         ("jira","Задачи Jira","M10,4 H6 Q3,4 3,7 V18 Q3,21 6,21 H17 Q20,21 20,18 V12 M7,11 L11,15 L21,4"),
+        ("maps","Карты","M8 3H16V9H8Z M12 9V13 M5 16V13H19V16 M2 16H8V21H2Z M16 16H22V21H16Z"),
         ("star","Избранное","M12,2 L15,8.5 L22,9.3 L16.8,14 L18.2,21 L12,17.4 L5.8,21 L7.2,14 L2,9.3 L9,8.5 Z"),
         ("busy","В работе","M2,12 H7 L10,4 L14,20 L17,12 H22"),
         ("search","Общий поиск","M17,10 A7,7 0 1 1 3,10 A7,7 0 1 1 17,10 M15,15 L21,21")
@@ -97,6 +98,7 @@ public partial class MainWindow
         {
             case "chats":Popup((Button)sender,Agents.Select(a=>(a,(Action)(()=>Chat(a)))));break;
             case "notes":Note();break;
+            case "maps":NewBoard();break;
             case "jira":SyncJira(JiraButton,e);break;
             case "busy":Monitor(sender,e);break;
             case "files":RefreshExplorer();break;
@@ -154,7 +156,7 @@ public partial class MainWindow
         CategoryAction.Visibility=cat is "star" or "search"?Visibility.Collapsed:Visibility.Visible;
         (CategoryAction.Content,CategoryAction.ToolTip)=cat switch
         {
-            "chats"=>("\uE710","Новый диалог"),"notes"=>("\uE710","Новая заметка"),"jira"=>("\uE72C","Обновить Jira"),
+            "maps"=>("\uE710","Новая карта"),"chats"=>("\uE710","Новый диалог"),"notes"=>("\uE710","Новая заметка"),"jira"=>("\uE72C","Обновить Jira"),
             "files"=>("\uE72C","Обновить дерево"),"git"=>("\uE72C","Обновить дерево и граф Git"),
             _=>("\uE8A7","Диспетчер агентов")
         };
@@ -164,6 +166,7 @@ public partial class MainWindow
         if(cat=="files"){ShowExplorer(term);return;}
         StopExplorer();
         if(cat=="git"){ShowGitList(term);return;}
+        if(cat=="maps"){BoardList(term);return;}
         if(cat=="jira")ShowJiraList(term);
         else
         {

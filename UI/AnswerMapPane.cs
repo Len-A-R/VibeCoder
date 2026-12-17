@@ -28,12 +28,13 @@ internal sealed partial class AnswerMapPane:Grid
     readonly Func<MapNode,Element> excerpt;
     readonly Func<string,Brush> color;
     bool naming;
+    readonly bool project;
     (int Id,int Revision,bool Linking,string Error)? detailState;
 
     internal AnswerMapPane(AnswerMapScene scene,Func<bool> dark,Func<string,Brush> color,
-        Func<MapNode,Element> excerpt,Action<MapNode> jump,Action<MapNode>? question,Action? close=null,Action? expand=null)
+        Func<MapNode,Element> excerpt,Action<MapNode> jump,Action<MapNode>? question,Action? close=null,Action? expand=null,bool project=false)
     {
-        Scene=scene;this.color=color;this.excerpt=excerpt;this.question=question;
+        this.project=project;Scene=scene;this.color=color;this.excerpt=excerpt;this.question=question;
         RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
         RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
         RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
@@ -116,7 +117,7 @@ internal sealed partial class AnswerMapPane:Grid
         detailState=key;
         footer.Children.Clear();
         var actions=new WrapPanel();
-        if(n.SourceIndex>=0)actions.Children.Add(Tool("К ответу ↗","Показать в ответе",Scene.ShowSource,true));
+        if(n.SourceIndex>=0)actions.Children.Add(Tool(project?"К источнику ↗":"К ответу ↗",project?"Открыть источник":"Показать в ответе",Scene.ShowSource,true));
         if(Scene.Writable)actions.Children.Add(Tool(Scene.Linking?"Отменить":"Связать","Выбрать второй узел для связи",Scene.ToggleLink,Scene.Linking));
         if(n.SourceIndex>=0&&question!=null)actions.Children.Add(Tool("Уточнить","Добавить фрагмент к черновику вопроса",()=>question(n)));
         if(Scene.State.Folded.Count>0)actions.Children.Add(Tool("Раскрыть всё","Раскрыть все ветки",()=>_=Scene.Edit(new("expand"))));
@@ -125,7 +126,7 @@ internal sealed partial class AnswerMapPane:Grid
         if(Scene.Error!="")footer.Children.Add(Label(Scene.Error,"Error"));
         if(Scene.Linking)footer.Children.Add(Label("Выберите второй узел на карте","Brand",true));
         else if(n.SourceIndex<0)footer.Children.Add(Label("Выберите ответ или его фрагмент на карте.","Muted",true));
-        else footer.Children.Add(Label((Scene.Map.Keys==null?"":"Ответ №"+(n.SourceIndex+1)+"  ·  ")+
+        else footer.Children.Add(Label((project?Scene.Map.Nodes[Scene.Map.Nodes[0].Children[n.SourceIndex]].Title.Short(50)+"  ·  ":Scene.Map.Keys==null?"":"Ответ №"+(n.SourceIndex+1)+"  ·  ")+
             (n.Parent<0?"Начало ответа":Scene.Map.Nodes[n.Parent].Title.Short(60)),"Muted",true));
         if(!Scene.State.HideLinks)
             foreach(var edge in Scene.Related)

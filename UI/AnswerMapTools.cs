@@ -17,16 +17,19 @@ internal sealed partial class AnswerMapPane
     bool reviewing,accepting;
     CancellationTokenSource? activeAnalysis;
     internal Func<MapEngine,CancellationToken,Task<MapSuggestion[]>>? Analyze {get;set;}
-    internal void Configure(Func<MapSource[]> sources,Action<MapSource[]> open,Func<MapEngine> engine,
+    internal void Configure(Func<MapSource[]>? sources,Action<MapSource[]>? open,Func<MapEngine> engine,
         Func<MapEngine,CancellationToken,Task<MapSuggestion[]>>? analyze)
     {
         Analyze=analyze;
+        if(sources!=null&&open!=null)
+        {
         var choose=Tool("Ответы · "+Scene.Map.Sources.Length,"Выбрать ответы для общей карты",()=>{
             if(!reviewing&&!naming&&!Scene.Saving)PickAnswers(sources(),open);
         });
         bar.Children.Insert(5,choose);
+        }
         if(Scene.Writable&&Analyze!=null)
-            bar.Children.Insert(6,Tool("Найти связи","Предложить связи с помощью ИИ",()=>{
+            bar.Children.Insert(Math.Min(bar.Children.Count,6),Tool("Найти связи","Предложить связи с помощью ИИ",()=>{
                 if(!reviewing&&!naming&&!Scene.Saving)Confirm(engine());
             },true));
 #if WINDOWS
@@ -34,6 +37,11 @@ internal sealed partial class AnswerMapPane
 #else
         DetachedFromVisualTree+=(_,_)=>activeAnalysis?.Cancel();
 #endif
+    }
+
+    internal void SaveToBoard(Action start)
+    {
+        if(Scene.Writable)bar.Children.Add(Tool("В карты","Сохранить в карты проекта",start));
     }
 
     void PickAnswers(MapSource[] options,Action<MapSource[]> open)

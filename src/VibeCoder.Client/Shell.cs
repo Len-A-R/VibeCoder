@@ -13,8 +13,8 @@ namespace VibeCoder.Client;
 
 public sealed partial class WorkspaceView
 {
-    const int HomePage=5,Stars=6,Running=7,SearchPage=8,Files=9;
-    static readonly string[] Labels=["Диалоги","Заметки","Git","Jira","Подключения","Начало","Избранное","Агенты","Поиск","Проводник"];
+    const int HomePage=5,Stars=6,Running=7,SearchPage=8,Files=9,Maps=10,MapGlyph=24;
+    static readonly string[] Labels=["Диалоги","Заметки","Git","Jira","Подключения","Начало","Избранное","Агенты","Поиск","Проводник","Карты"];
     static readonly string[] Icons=[
         "M5 4H19Q21 4 21 6V16Q21 18 19 18H10L5 21V18Q3 18 3 16V6Q3 4 5 4 M7 9H17 M7 13H14",
         "M6 3H18Q20 3 20 5V15L14 21H6Q4 21 4 19V5Q4 3 6 3ZM14 21V15H20M8 8H16M8 12H13",
@@ -39,7 +39,8 @@ public sealed partial class WorkspaceView
         "M5 12L10 17L20 6",
         "M4 8H15V21H4ZM8 3H20V16H18",
         "M12 20V4M5 11L12 4L19 11",
-        "M4 4H20V20H4Z"
+        "M4 4H20V20H4Z",
+        "M8 3H16V9H8Z M12 9V13 M5 16V13H19V16 M2 16H8V21H2Z M16 16H22V21H16Z"
     ];
     static Control Glyph(int i,IBrush? ink=null,int size=17)
     {
@@ -188,12 +189,12 @@ public sealed partial class WorkspaceView
     {
         if(host!=this||disposed)return;
         var rail=new StackPanel{Spacing=3};
-        int[] categories=[0,Files,2,1,3,Stars,Running,SearchPage];
+        int[] categories=[0,Files,2,1,3,Maps,Stars,Running,SearchPage];
         Button Link(int index)
         {
             bool active=section==index&&(phone?drawerOpen||primary is WorkspaceView {tab:not HomePage}:!collapsed);
             bool waiting=index==Running&&state?.Chats.Any(x=>x.Prompt!=null)==true;
-            var b=ToolButton(Glyph(index==Files?19:index,waiting?Warn:active?Accent:Muted,19),Labels[index],()=>ChooseSection(index),active);
+            var b=ToolButton(Glyph(index==Files?19:index==Maps?MapGlyph:index,waiting?Warn:active?Accent:Muted,19),Labels[index],()=>ChooseSection(index),active);
             if(phone)
             {
                 b.HorizontalAlignment=HorizontalAlignment.Stretch;b.Height=44;
@@ -211,7 +212,7 @@ public sealed partial class WorkspaceView
             foreach(int i in portrait?categories[..5]:categories)buttons.Children.Add(Link(i));
             if(portrait)
             {
-                bool moreActive=drawerOpen&&section is Stars or Running or SearchPage;
+                bool moreActive=drawerOpen&&section is Maps or Stars or Running or SearchPage;
                 var dots=Row();dots.Spacing=3;
                 for(int i=0;i<3;i++)dots.Children.Add(new Border{Width=4,Height=4,CornerRadius=new CornerRadius(2),Background=moreActive?Accent:Muted});
                 var more=ToolButton(dots,"Ещё",MoreCategories,moreActive);more.Tag="more";
@@ -261,9 +262,9 @@ public sealed partial class WorkspaceView
     void MoreCategories()
     {
         var items=new StackPanel{Spacing=3};
-        foreach(int i in new[]{Stars,Running,SearchPage})
+        foreach(int i in new[]{Maps,Stars,Running,SearchPage})
         {
-            var button=ToolButton(Row(Glyph(i,Accent,19),Text(Labels[i],15,Ink,true)),Labels[i],()=>{
+            var button=ToolButton(Row(Glyph(i==Maps?MapGlyph:i,Accent,19),Text(Labels[i],15,Ink,true)),Labels[i],()=>{
                 CloseChooser();OpenSidebar(i);
             },drawerOpen&&section==i);
             button.HorizontalAlignment=HorizontalAlignment.Stretch;

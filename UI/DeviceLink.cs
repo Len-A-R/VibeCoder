@@ -62,6 +62,7 @@ public partial class MainWindow
             bool Permitted(PageState page)=>CanAnswer(page)&&(edit||page.Access==AgentAccess.ReadOnly);
             var pages=window.Pages.Where(p=>SameFolder(p.Folder,folder));
             if(observer&&!Protocol.ReadAction(request.Action))return new(Error:"Доступно только чтение.");
+            if(ProjectMaps.Handles(request.Action))return window.BoardCommand(folder,request,observer,mapJobs);
             if(request.Action=="watch")return For(folder).After(request.Version);
             var chats=window.Conversations.Where(p=>SameFolder(p.Folder,folder)).ToArray();
             var doc=chats.FirstOrDefault(c=>c.Id==request.Id);
@@ -97,7 +98,7 @@ public partial class MainWindow
                     var notes=pages.Where(p=>p.Kind==Kind.Note).OrderByDescending(p=>p.Updated)
                         .Select(p=>new Runtime.Note(p.Id,p.Title,p.Body,p.Updated.Ticks.ToString())).ToArray();
                     return new(State:new Snapshot(Path.GetFileName(folder),version,tools,conversations,notes,
-                        edit,window.Pref.Jira!="",false,observer,rights.Git,rights.Files,window.Catalog.DescribeProject(folder,pages,observer,window.Pref.Jira)));
+                        edit,window.Pref.Jira!="",false,observer,rights.Git,rights.Files,window.Catalog.DescribeProject(folder,pages,observer,window.Pref.Jira),ProjectMaps.List(window.Db,folder,rights.Files)));
                 case "map-analyze" or "map-poll" or "map-stop" when doc!=null:
                     return mapJobs.Handle(window.Db,doc,doc.History.TakeLast(200).ToArray(),request,window.Pref,observer);
                 case "map" or "map-edit" when doc!=null:

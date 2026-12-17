@@ -48,6 +48,7 @@ public sealed partial class WorkspaceView
         }
         Option(0,"Диалоги","Открыть переписку",()=>OpenSidebar(0));
         Option(1,"Заметки","Открыть список заметок",()=>OpenSidebar(1));
+        Option(MapGlyph,"Карты","Ответы, заметки, Jira и файлы",()=>OpenSidebar(Maps));
         Option(19,"Проводник","Дерево и поиск файлов проекта",()=>OpenSidebar(Files));
         Option(2,"Git",state.Mobile?"Требуется подключение к компьютеру":"Изменения и история коммитов",()=>ChooseSection(2));
         Option(3,"Jira",state.Jira?"Задачи проекта":"Настройте Jira в разделе «Связь»",()=>ChooseSection(3));
@@ -76,10 +77,11 @@ public sealed partial class WorkspaceView
         Activate(this);
         Navigate(4);OpenSidebar(4);
     }
-    WorkspaceView NewTab(bool split,int section=0,bool create=false,string? provider=null,string document="",string? groupId=null)
+    WorkspaceView NewTab(bool split,int section=0,bool create=false,string? provider=null,string document="",string? groupId=null,BoardStart? board=null)
     {
         var next=new WorkspaceView(compact,"",data,this);
         if(provider!=null)next.agent=provider;
+        next.boardStart=board;
         if(section==0&&document==""&&state?.Library!=null)
         {
             next.draftFolder=groupId??ChatViewState.Focus;
@@ -161,6 +163,7 @@ public sealed partial class WorkspaceView
     string Caption()=>tab switch {
         HomePage=>"Начало",
         Files=>Path.GetFileName(selected),
+        Maps=>boardName??state?.Boards?.FirstOrDefault(b=>b.Id==selected)?.Title??"Новая карта",
         0=>state?.Chats.FirstOrDefault(c=>c.Id==selected)?.Title??(showDetail?"Новый диалог":Labels[0]),
         1=>state?.Notes.FirstOrDefault(n=>n.Id==selected)?.Title??(showDetail?"Новая заметка":Labels[1]),
         2 or 3 when repositoryView!=null=>repositoryTitle,

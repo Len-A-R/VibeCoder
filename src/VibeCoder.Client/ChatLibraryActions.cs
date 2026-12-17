@@ -20,6 +20,7 @@ public sealed partial class WorkspaceView
     {
         var items=Stack(MenuChoice("Открыть группу",()=>{CloseChooser();FocusFolder(folder.Id);}),
             MenuChoice("Новый диалог",()=>{CloseChooser();NewTab(false,0,true,groupId:folder.Id);}),
+            MenuChoice("Карта группы…",()=>{CloseChooser();StartBoard(new(folder.Title,folder.Id,[]));}),
             MenuChoice("Изменить группу…",()=>EditGroup(folder)),
             MenuChoice("Удалить группу…",()=>Choose("Удалить группу?",Stack(
                 Text("Диалоги из группы «"+folder.Title+"» останутся в разделе «Без группы».",14,Muted),

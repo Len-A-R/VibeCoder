@@ -261,6 +261,13 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
             var old=state;
             version=snapshot.Version;state=snapshot;
             bool catalogChanged=host==this&&ReconcileChats(old);
+            if(tab==Maps&&detail.Child is BoardPanel panel)
+            {
+                var latest=snapshot.Boards?.FirstOrDefault(b=>b.Id==selected);
+                if(latest!=null&&boardName!=latest.Title){boardName=latest.Title;host.DrawTabs();}
+                panel.Sync(latest);
+            }
+            if(host==this&&section==Maps&&!(old?.Boards??[]).SequenceEqual(snapshot.Boards??[]))DrawList();
             if(old?.Observer!=snapshot.Observer||old?.AllowChanges!=snapshot.AllowChanges||old?.Mobile!=snapshot.Mobile||old?.Project!=snapshot.Project)
             {
                 revision++;repositoryView=null;Compose();return;
@@ -268,7 +275,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
             if(old?.Browse!=snapshot.Browse)
             {
                 if(host==this){fileOwner=null;DrawList();}
-                if(tab==Files){revision++;DrawDetail();}
+                if(tab is Files or Maps){revision++;DrawDetail();}
             }
             if(tab==2&&old?.GitWrite!=snapshot.GitWrite){repositoryView=null;Compose();return;}
             if(tab==0)
@@ -444,6 +451,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     {
         if(host!=this){host.DrawList();return;}
         if(section==Files){Explorer();return;}
+        if(section==Maps){list.Tag=null;BoardList();return;}
         list.Tag=null;
         if(section==4){Connections();return;}
         if(section is 2 or 3)return;
@@ -456,6 +464,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
         if(tab==4){Setup();return;}
         if(state==null)return;
         if(tab==Files)_=Run(ShowFile);
+        if(tab==Maps)BoardDocument();
         if(tab==0)Chat();
         if(tab==1)NoteEditor();
         if(tab is 2 or 3)RepositoryDetail();

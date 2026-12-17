@@ -7,5 +7,6 @@
   <ItemGroup>
     <ProjectReference Include="../VibeCoder.Core/VibeCoder.Core.csproj" />
     <InternalsVisibleTo Include="VibeCoder.Tests" />
+    <InternalsVisibleTo Include="VibeCoder" />
   </ItemGroup>
 </Project>

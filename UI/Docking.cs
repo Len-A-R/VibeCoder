@@ -50,13 +50,14 @@ public partial class MainWindow
 
     internal PageState? Lookup(string id)=>id switch
     {
-        "home"=>guide,"monitor"=>monitor,"git"=>git,"git-graph"=>graphPage,_=>Pages.Find(x=>x.Id==id&&SameFolder(x.Folder,Pref.Folder)&&!Catalog.Trash.Contains(id))
+        "home"=>guide,"monitor"=>monitor,"git"=>git,"git-graph"=>graphPage,_ when id?.StartsWith("board-")==true=>LookupBoard(id),_=>Pages.Find(x=>x.Id==id&&SameFolder(x.Folder,Pref.Folder)&&!Catalog.Trash.Contains(id))
     };
     FrameworkElement View(PageState page)
     {
         FrameworkElement view=page.Kind switch
         {
             Kind.Chat=>new ChatPane(this,page),
+            Kind.ProjectMap=>BoardDocument(page),
             Kind.Note or Kind.Library=>Editor(page),
             Kind.Issue=>Issue(page),
             Kind.Monitor=>MonitorView(),

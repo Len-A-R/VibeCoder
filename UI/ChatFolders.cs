@@ -138,6 +138,7 @@ public partial class MainWindow
                 if(folder!=null)
                 {
                     actions.Add(("-",()=>{}));
+                    actions.Add(("Карта группы…",()=>NewBoard(folder)));
                     actions.Add(("Прикрепить заметку…",()=>PickGroupLinks(folder,Kind.Note)));
                     actions.Add(("Прикрепить задачу Jira…",()=>PickGroupLinks(folder,Kind.Issue)));
                 }
@@ -155,6 +156,7 @@ public partial class MainWindow
                     var item=new MenuItem{Header=text};item.Click+=(_,_)=>act();menu.Items.Add(item);
                 }
                 if(!focused)ActionItem("Открыть группу",()=>EnterFolder(groupId));
+                ActionItem("Карта группы…",()=>NewBoard(folder));
                 ActionItem("Прикрепить заметку…",()=>PickGroupLinks(folder,Kind.Note));
                 ActionItem("Прикрепить задачу Jira…",()=>PickGroupLinks(folder,Kind.Issue));
                 menu.Items.Add(new Separator());

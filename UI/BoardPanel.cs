@@ -1,0 +1,341 @@
+using VibeCoder.Runtime;
+#if WINDOWS
+using System.Windows.Automation;
+using Element=System.Windows.FrameworkElement;
+#else
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Element=Avalonia.Controls.Control;
+using Brush=Avalonia.Media.IBrush;
+using FontWeights=Avalonia.Media.FontWeight;
+#endif
+
+namespace VibeCoder;
+
+// Shared desktop and phone workspace. All reads and writes go through the active project.
+internal sealed class BoardPanel:Grid
+{
+    readonly IWorkspace service;
+    readonly Func<bool> dark;
+    readonly Func<string,Brush> color;
+    readonly bool writable,files;
+    readonly Action<BoardPart,MapNode> jump;
+    readonly Action<BoardInfo?> changed;
+    readonly Func<string,Element> excerpt;
+    readonly Border content=new();
+    readonly TextBlock notice;
+    readonly string group,initialTitle;
+    readonly BoardRef[] initial;
+    BoardView? doc;
+    string id;
+    bool working,choosing;
+    int generation;
+    internal AnswerMapPane? Pane {get;private set;}
+    internal BoardInfo? Info=>doc?.Info;
+    internal BoardPanel(IWorkspace service,string id,string group,string title,BoardRef[] initial,bool writable,bool files,
+        Func<bool> dark,Func<string,Brush> color,Func<string,Element> excerpt,Action<BoardPart,MapNode> jump,Action<BoardInfo?> changed)
+    {
+        this.service=service;this.id=id;this.group=group;initialTitle=title;this.initial=initial;
+        this.writable=writable;this.files=files;this.dark=dark;this.color=color;this.excerpt=excerpt;
+        this.jump=jump;this.changed=changed;Background=color("Paper");
+        RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
+        RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+        Children.Add(content);notice=Label("","Error");SetRow(notice,1);Children.Add(notice);
+        notice.Margin=new Thickness(10,0,10,0);
+        content.Child=Label("Загрузка материалов…");
+        if(id=="")_=Run(()=>ChooseSources());else Reload();
+    }
+
+    TextBlock Label(string text,string tone="Muted",bool strong=false)=>new(){Text=text,Foreground=color(tone),
+        FontSize=strong?14:12.5,FontWeight=strong?FontWeights.SemiBold:FontWeights.Normal,
+        TextWrapping=TextWrapping.Wrap,Margin=new Thickness(5,4,5,4),VerticalAlignment=VerticalAlignment.Center};
+    Button ActionButton(string caption,Action action,bool on=false,string? hint=null)
+    {
+        var b=new Button{Content=caption,Foreground=color(on?"Brand":"Ink"),Background=on?color("Tint"):Brushes.Transparent,
+            Padding=new Thickness(9,5,9,5),Margin=new Thickness(1,2,1,2),MinHeight=32,FontSize=13};
+        AutomationProperties.SetName(b,hint??caption);
+#if WINDOWS
+        b.ToolTip=hint??caption;
+#else
+        b.CornerRadius=new CornerRadius(7);ToolTip.SetTip(b,hint??caption);
+        if(OperatingSystem.IsAndroid()||OperatingSystem.IsIOS())b.MinHeight=40;
+#endif
+        b.Click+=(_,_)=>action();return b;
+    }
+    static TextBox Field(string hint,string value="")
+    {
+        var field=new TextBox{Text=value,Margin=new Thickness(3,3,3,5),MinHeight=32,MaxLength=100};
+        AutomationProperties.SetName(field,hint);
+#if WINDOWS
+        field.ToolTip=hint;
+#else
+        field.Watermark=hint;
+#endif
+        return field;
+    }
+    Grid Frame(Element head,Element body,Element? bottom=null)
+    {
+        var grid=new Grid();
+        grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+        grid.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
+        grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+        grid.Children.Add(new Border{Child=head,Padding=new Thickness(7,5,7,5),BorderBrush=color("Edge"),BorderThickness=new Thickness(0,0,0,1)});
+        SetRow(body,1);grid.Children.Add(body);
+        if(bottom!=null)
+        {
+            var footer=new Border{Child=bottom,Padding=new Thickness(7,5,7,5),BorderBrush=color("Edge"),BorderThickness=new Thickness(0,1,0,0)};
+            SetRow(footer,2);grid.Children.Add(footer);
+        }
+        return grid;
+    }
+    async Task Run(Func<Task> action)
+    {
+        if(working)return;
+        working=true;notice.Text="";
+        try{await action();}
+        catch(Exception ex)
+        {
+            notice.Text=ex.Message.Short(240);
+            if(content.Child is TextBlock)content.Child=ActionButton("Повторить",()=>_=Run(action));
+        }
+        finally{working=false;}
+    }
+    async Task<Reply> Fetch(Request request)
+    {
+        var result=await service.Call(request);
+        if(result.Error!="")throw new IOException(result.Error);
+        return result;
+    }
+    internal void Reload()=>_=Run(async ()=>Display(await Fetch(new("board-open",BoardId:id))));
+    internal void Sync(BoardInfo? latest)
+    {
+        if(id==""||working||Pane?.Scene.Saving==true)return;
+        if(latest==null)
+        {
+            generation++;doc=null;Pane=null;content.Child=Label("Карта удалена или доступ к ней закрыт.");return;
+        }
+        if(!choosing&&doc?.Info.Version!=latest.Version)Reload();
+    }
+
+    async Task Change(string action,string title="",BoardRef[]? sources=null,bool accept=false)
+    {
+        var reply=await Fetch(new(action,BoardId:id,Title:title,ChatGroup:group,Sources:sources,
+            Version:doc?.Info.Version??"",Accept:accept));
+        if(action=="board-delete"){changed(null);return;}
+        Display(reply);
+        changed(doc!.Info);
+    }
+
+    void Display(Reply reply)
+    {
+        var current=reply.Board??throw new IOException("Обновите VibeCoder на компьютере для работы с картами.");
+        var map=current.Build();
+        int version=++generation;
+        doc=current;id=doc.Info.Id;choosing=false;
+        var scene=new AnswerMapScene(map,reply.Map!,writable,async edit=>{
+            if(version!=generation)throw new IOException("Обновите карту.");
+            var saved=await Fetch(new("board-edit",BoardId:id,Map:edit,Text:current.Stamp,Version:doc!.Info.Version));
+            if(version!=generation||saved.Board==null||saved.Map==null)throw new IOException("Обновите карту.");
+            doc=doc with{Info=saved.Board.Info};changed(doc.Info);
+            return saved.Map;
+        });
+        void Jump(MapNode node)
+        {
+            var source=current.Parts[node.SourceIndex];
+            if(source.Available)jump(source,node);else notice.Text="Источник недоступен.";
+        }
+        Pane=new AnswerMapPane(scene,dark,color,n=>excerpt(map.Excerpt(n)),Jump,null,project:true);
+        if(current.Engine is {} engine&&writable)
+            Pane.Configure(null,null,()=>engine,(provider,cancel)=>MapJobs.RequestSuggestions(service,current.AgentChat,map,provider,cancel,current));
+        var heading=new WrapPanel();
+        heading.Children.Add(Label(current.Info.Title,"Ink",true));
+        heading.Children.Add(ActionButton($"Источники · {current.Parts.Length}",ShowParts));
+        if(writable)
+        {
+            heading.Children.Add(ActionButton("+ Добавить",()=>_=Run(()=>ChooseSources()),true,"Добавить источники"));
+            heading.Children.Add(ActionButton(current.Info.Pinned?"Открепить":"Закрепить",
+                ()=>_=Run(()=>Change("board-pin",accept:!current.Info.Pinned)),current.Info.Pinned));
+        }
+        heading.Children.Add(ActionButton("↻",Reload,false,"Обновить карту"));
+        if(writable)heading.Children.Add(ActionButton("•••",()=>Settings(),false,"Управление картой"));
+        content.Child=Frame(heading,Pane);
+    }
+
+    void Settings()
+    {
+        choosing=true;
+        var name=Field("Название карты",doc!.Info.Title);
+        var actions=new WrapPanel();
+        actions.Children.Add(ActionButton("Сохранить",()=>_=Run(()=>Change("board-rename",name.Text??"")),true));
+        actions.Children.Add(ActionButton("Отмена",Reload));
+        actions.Children.Add(ActionButton("Удалить карту…",()=>Confirm("Удалить карту «"+doc.Info.Title+"»? Все исходные материалы сохранятся.",
+            ()=>Change("board-delete",accept:true))));
+        var panel=new StackPanel{Margin=new Thickness(14),MaxWidth=580};
+        panel.Children.Add(Label("Название карты","Ink",true));panel.Children.Add(name);panel.Children.Add(actions);
+        content.Child=panel;
+    }
+
+    void Confirm(string text,Func<Task> run)
+    {
+        choosing=true;
+        var panel=new StackPanel{Margin=new Thickness(16),MaxWidth=580};
+        panel.Children.Add(Label(text,"Ink",true));
+        var row=new WrapPanel();
+        row.Children.Add(ActionButton("Подтвердить",()=>_=Run(run),true));row.Children.Add(ActionButton("Отмена",Reload));
+        panel.Children.Add(row);content.Child=panel;
+    }
+    static ScrollViewer Scroll(StackPanel panel)=>new(){Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+        HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+
+    void ShowParts()
+    {
+        choosing=true;
+        var list=new StackPanel{Margin=new Thickness(10)};
+        foreach(var part in doc!.Parts)
+        {
+            var line=new WrapPanel();
+            line.Children.Add(ActionButton(part.Title.Short(42),()=>{
+                if(!part.Available){notice.Text="Источник недоступен.";return;}
+                var scene=Pane!.Scene;
+                jump(part,scene.Map.Nodes[scene.Map.Nodes[0].Children[Array.IndexOf(doc.Parts,part)]]);
+            },true,part.Title));
+            if(writable&&doc.Parts.Length>1)line.Children.Add(ActionButton("Исключить…",()=>
+                Confirm("Исключить «"+part.Title+"» и связи этой ветки из карты? Исходный материал сохранится.",
+                    ()=>Change("board-remove",sources:[part.Ref],accept:true))));
+            list.Children.Add(line);
+        }
+        content.Child=Frame(Label("Источники карты","Ink",true),Scroll(list),ActionButton("К карте",Reload));
+    }
+
+    async Task ChooseSources()
+    {
+        choosing=true;
+        var options=(await Fetch(new("board-options"))).Options??[];
+        var picked=initial.ToList();
+        var included=doc?.Parts.Select(x=>x.Ref).ToHashSet()??[];
+        picked.RemoveAll(included.Contains);
+        var head=new StackPanel();
+        var footer=new WrapPanel();
+        var list=new StackPanel{Margin=new Thickness(10,6,10,8)};
+        var name=Field("Название карты",initialTitle);
+        if(doc==null)
+        {
+            head.Children.Add(Label("Новая карта проекта","Ink",true));
+            head.Children.Add(name);
+        }
+        else head.Children.Add(Label("Добавить в «"+doc.Info.Title+"»","Ink",true));
+        var tabs=new WrapPanel();head.Children.Add(tabs);
+        var search=Field("Поиск по названию");
+        head.Children.Add(search);
+        var path=new WrapPanel();head.Children.Add(path);
+        string category="chat",selectedChat="",directory="";
+        bool groupOnly=group!=""&&options.Any(o=>o.Groups.Contains(group));
+        var submit=ActionButton(doc==null?"Создать карту":"Добавить",()=>_=Run(async ()=>{
+            if(doc==null&&string.IsNullOrWhiteSpace(name.Text)){notice.Text="Введите название карты.";return;}
+            await Change(doc==null?"board-create":"board-append",name.Text??"",picked.ToArray());
+        }),true);
+        var count=Label("","Brand",true);
+        footer.Children.Add(submit);footer.Children.Add(count);
+        if(doc!=null)footer.Children.Add(ActionButton("Отмена",Reload));
+        void Count()
+        {
+            count.Text="Выбрано · "+picked.Count;
+            submit.IsEnabled=picked.Count is >0 and <=100;
+        }
+        Count();
+        var scroll=Scroll(list);
+        int request=0;
+        BoardOption[] rows=[];
+        void Draw()
+        {
+            list.Children.Clear();
+            var query=search.Text?.Trim()??"";
+            foreach(var option in rows.Where(o=>query==""||(o.Title+" "+o.Detail).Contains(query,StringComparison.OrdinalIgnoreCase)))
+            {
+                var text=new StackPanel();
+                text.Children.Add(Label(option.Title,"Ink",true));
+                if(option.Detail!="")text.Children.Add(Label(option.Detail));
+                if(option.Ref.Kind is "chat" or "folder")
+                {
+                    var go=ActionButton("",()=>{
+                        if(option.Ref.Kind=="chat")selectedChat=option.Ref.Id;else directory=option.Ref.Id;
+                        search.Text="";_=Load();
+                    },false,option.Title);
+                    go.Content=text;go.HorizontalContentAlignment=HorizontalAlignment.Stretch;go.HorizontalAlignment=HorizontalAlignment.Stretch;
+                    list.Children.Add(go);
+                }
+                else
+                {
+                    bool exists=included.Contains(option.Ref);
+                    var check=new CheckBox{IsChecked=exists||picked.Contains(option.Ref),IsEnabled=!exists,
+                        Content=text,HorizontalContentAlignment=HorizontalAlignment.Stretch,Margin=new Thickness(3,3,3,3),MinHeight=38};
+                    AutomationProperties.SetName(check,option.Title);
+                    check.Click+=(_,_)=>{
+                        if(check.IsChecked==true){if(!picked.Contains(option.Ref))picked.Add(option.Ref);}
+                        else picked.Remove(option.Ref);
+                        Count();
+                    };
+                    list.Children.Add(check);
+                }
+            }
+            if(list.Children.Count==0)list.Children.Add(Label(query!=""?"Совпадений нет":category=="jira"?
+                "Нет загруженных задач. Обновите список в Jira.":groupOnly&&category!="file"?"В этой группе нет материалов. Переключитесь на весь проект.":"Нет доступных материалов."));
+        }
+        async Task Load()
+        {
+            int seq=++request;
+            try
+            {
+                tabs.Children.Clear();path.Children.Clear();list.Children.Clear();rows=[];notice.Text="";
+                void Tab(string key,string title)
+                {
+                    tabs.Children.Add(ActionButton(title,()=>{
+                        category=key;selectedChat=directory="";search.Text="";_=Load();
+                    },category==key));
+                }
+                Tab("chat","Диалоги");Tab("note","Заметки");Tab("jira","Jira");if(files)Tab("file","Файлы");
+                if(category=="file")
+                {
+                    if(directory!="")path.Children.Add(ActionButton("↑ Вверх",()=>{
+                        int cut=directory.LastIndexOf('/');directory=cut<0?"":directory[..cut];search.Text="";_=Load();
+                    }));
+                    path.Children.Add(Label(directory==""?"Корень проекта":directory));
+                    var result=await Fetch(new("folder",Text:directory));
+                    if(seq!=request)return;
+                    rows=(result.Entries??[]).Select(f=>new BoardOption(new(f.Directory?"folder":"file",f.Path),
+                        (f.Directory?"▸  ":"")+Path.GetFileName(f.Path),"",[])).ToArray();
+                }
+                else if(selectedChat!="")
+                {
+                    path.Children.Add(ActionButton("‹ Диалоги",()=>{selectedChat="";search.Text="";_=Load();},true));
+                    path.Children.Add(Label(options.First(o=>o.Ref.Id==selectedChat).Title.Short(48)));
+                    var result=await Fetch(new("board-answers",Id:selectedChat));
+                    if(seq!=request)return;
+                    rows=result.Options??[];
+                }
+                else
+                {
+                    if(group!="")path.Children.Add(ActionButton(groupOnly?"Группа · показать весь проект":"Проект · показать группу",()=>{
+                        groupOnly=!groupOnly;_=Load();
+                    },groupOnly));
+                    path.Children.Add(Label(category=="chat"?"Выберите диалог, затем отметьте ответы.":"Отметьте материалы для карты."));
+                    rows=options.Where(o=>o.Ref.Kind==category&&(!groupOnly||o.Groups.Contains(group))).ToArray();
+                }
+                Draw();
+#if WINDOWS
+                scroll.ScrollToHome();
+#else
+                scroll.Offset=default;
+#endif
+            }
+            catch(Exception ex){if(seq==request)notice.Text=ex.Message.Short();}
+        }
+        search.TextChanged+=(_,_)=>Draw();
+        content.Child=Frame(head,scroll,footer);
+        await Load();
+    }
+}
