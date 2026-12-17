@@ -41,10 +41,38 @@ internal static partial class SelfTest
         }
         var prior=real.Last();
         picker.SelectedItem=prior;
+        var effort=Descendants<ComboBox>(w).First(x=>x.DataContext==chat&&x.ToolTip as string=="Уровень рассуждения");
+        effort.SelectedIndex=0;
+        var stale=new ModelInfo(prior.Id,"Old catalog",[],"");
+        picker.ItemsSource=new[]{stale};picker.SelectedItem=stale;
+        picker.IsDropDownOpen=true;
+        for(int i=0;i<240&&picker.Items.Contains(stale);i++)await Task.Delay(100,cancel);
+        Check(picker.Items.OfType<ModelInfo>().Select(m=>m.Id).SequenceEqual(real.Select(m=>m.Id))&&!picker.Items.Contains(stale),
+            "opening the picker refreshes the catalog in the same tab");
+        Check(chat.Model==prior.Id&&chat.Effort==""&&effort.SelectedIndex==0,"refresh preserves model and automatic reasoning");
+        picker.IsDropDownOpen=false;
         w.Arrange([chat],false);
         await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
         var reopened=Descendants<ComboBox>(w).First(x=>x.DataContext==chat&&x.ToolTip as string=="Модель");
         for(int i=0;i<200&&!reopened.IsEnabled;i++)await Task.Delay(100,cancel);
         Check(reopened.SelectedItem is ModelInfo preserved&&preserved.Id==prior.Id,"restore the model selected in an existing chat");
+        var path=w.Pref.Paths.GetValueOrDefault("Codex");
+        try
+        {
+            w.Pref.Paths["Codex"]=Path.Combine(App.DataDir,"missing","codex.exe");
+            chat.Model="saved-model-outside-catalog";chat.Effort="high";
+            w.Arrange([chat],false);
+            await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
+            var fallback=Descendants<ComboBox>(w).First(x=>x.DataContext==chat&&x.ToolTip as string=="Модель");
+            for(int i=0;i<200&&!fallback.IsEnabled;i++)await Task.Delay(100,cancel);
+            Check(fallback.Items.Count==real.Count+1&&fallback.SelectedItem is ModelInfo {Id:"saved-model-outside-catalog"}&&
+                chat.Model=="saved-model-outside-catalog"&&chat.Effort=="high",
+                "CLI failure retains the last catalog and the saved model outside it");
+        }
+        finally
+        {
+            if(path==null)w.Pref.Paths.Remove("Codex");else w.Pref.Paths["Codex"]=path;
+            chat.Model=prior.Id;chat.Effort="";
+        }
     }
 }

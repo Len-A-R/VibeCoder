@@ -2,28 +2,40 @@ namespace VibeCoder;
 
 public partial class MainWindow
 {
+    static string CatalogKey(PageState d)=>d.Folder+"|"+d.Agent+(d.Agent=="Kimi"?d.Id:"");
+    internal List<ModelInfo>? LastCatalog(PageState d)=>catalogs.GetValueOrDefault(CatalogKey(d));
+
     internal async Task<List<ModelInfo>> Models(PageState d)
     {
-        var key=d.Folder+"|"+d.Agent+(d.Agent=="Kimi"?d.Id:"");
-        // A newly opened Codex tab should see CLI and model updates without restarting VibeCoder.
+        var key=CatalogKey(d);
+        // Codex can be updated while a chat is open. Its cached result is only a fallback.
         if(d.Agent!="Codex"&&catalogs.TryGetValue(key,out var result))return result;
         if(lookups.TryGetValue(key,out var pending))return await pending;
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         timeout.CancelAfter(TimeSpan.FromSeconds(25));
+        Task<List<ModelInfo>>? task=null;
         try
         {
-            var task=d.Agent switch
+            task=d.Agent switch
             {
-                "Codex"=>Codex.Models(Pref,timeout.Token),
+                "Codex"=>ReadCodexModels(d,timeout.Token),
                 "Claude"=>Claude.Models(Pref,timeout.Token),
                 _=>Kimi.Models(d,Pref,timeout.Token,id=>{if(!stopping&&d.Session=="")d.Session=id;})
             };
             lookups[key]=task;
             var models=await task;
-            if(d.Agent!="Codex")catalogs[key]=models;
+            if(models.Count>0&&lookups.GetValueOrDefault(key)==task)catalogs[key]=models;
             return models;
         }
-        finally{lookups.Remove(key);}
+        finally{if(lookups.GetValueOrDefault(key)==task)lookups.Remove(key);}
+    }
+
+    Task<List<ModelInfo>> ReadCodexModels(PageState d,CancellationToken cancel)
+    {
+        // Resolving a newly installed executable runs --version. Keep that work off the UI thread.
+        var settings=Pref.ForFolder(d.Folder);
+        settings.Paths=new(Pref.Paths);
+        return Task.Run(()=>Codex.Models(settings,cancel),cancel);
     }
     internal Task Send(PageState d,IAgent? testAgent=null,string? surveyReply=null)
     {

@@ -38,7 +38,9 @@ internal sealed partial class ChatPane : Grid
     readonly System.Windows.Threading.DispatcherTimer renderTimer=new(){Interval=TimeSpan.FromMilliseconds(150)};
     readonly MarkdownEditor editor;
     bool loading,started,setting;
-    List<ModelInfo> catalog=[];
+    readonly System.Windows.Threading.DispatcherTimer modelTimer=new(){Interval=TimeSpan.FromMinutes(15)};
+    bool refreshingModels;
+    int modelProfile;
 
     public ChatPane(MainWindow window,PageState page)
     {
@@ -94,6 +96,13 @@ internal sealed partial class ChatPane : Grid
         var insert=MenuButton("＋",InsertMenu,iconOnly:true);insert.ToolTip="Вставить файл, заметку, задачу или инструкции";
         insert.Padding=new Thickness(5,5,5,5);controls.Children.Add(insert);
         model.Margin=effort.Margin=new Thickness(3,2,4,2);
+        if(d.Agent=="Codex"&&d.MainChat==null)
+        {
+            model.DropDownOpened+=async (_,_)=>await RefreshCodex();
+            modelTimer.Tick+=async (_,_)=>{
+                if(IsVisible&&host.CurrentPage==d&&Window.GetWindow(this)?.IsActive==true)await RefreshCodex();
+            };
+        }
         model.SelectionChanged+=(_,_)=>{
             if(setting)return;
             if(model.SelectedItem is ModelInfo info){d.Model=info.Id;FillEfforts(info);}
@@ -149,6 +158,7 @@ internal sealed partial class ChatPane : Grid
         if(d.MainChat==null)
         {
             UpdateSide(false);
+            if(d.Agent=="Codex")modelTimer.Start();
             if(!started&&!browsing){started=true;await Populate();}
         }
     }
@@ -156,6 +166,7 @@ internal sealed partial class ChatPane : Grid
     {
         Gallery?.Close();
         renderTimer.Stop();
+        modelTimer.Stop();
         d.PropertyChanged-=Changed;d.History.CollectionChanged-=Append;
     }
     void Append(object? s,NotifyCollectionChangedEventArgs args)
@@ -458,6 +469,7 @@ internal sealed partial class ChatPane : Grid
     }
     async Task Populate()
     {
+        modelProfile++;
         loading=true;setting=true;State();
         model.ItemsSource=null;model.IsEditable=false;
         try
@@ -471,24 +483,74 @@ internal sealed partial class ChatPane : Grid
             }
             else
             {
-                catalog=await host.Models(d);
-                if(catalog.Count==0)throw new InvalidOperationException("Список моделей пуст.");
-                var selected=catalog.FirstOrDefault(x=>x.Id==d.Model)??catalog[0];
-                model.ItemsSource=catalog;model.SelectedItem=selected;d.Model=selected.Id;FillEfforts(selected);
+                ApplyModels(await host.Models(d));
             }
         }
         catch(Exception ex)
         {
-            model.IsEditable=true;model.Text=d.Model;effort.ItemsSource=new[]{"Авто"};effort.SelectedIndex=0;
-            host.Info(d.Agent+" · "+ex.Message);
+            if(!d.Direct&&d.Agent=="Codex"&&host.LastCatalog(d) is {Count:>0} saved)
+            {
+                ApplyModels(saved);
+                host.Info("Codex · Не удалось обновить модели. Показан последний список.");
+            }
+            else
+            {
+                model.IsEditable=true;model.Text=d.Model;effort.ItemsSource=new[]{"Авто"};effort.SelectedIndex=0;
+                host.Info(d.Agent+" · "+ex.Message);
+            }
         }
         finally{loading=false;setting=false;State();}
     }
-    void FillEfforts(ModelInfo info)
+    async Task RefreshCodex()
+    {
+        if(refreshingModels||loading||!started||browsing||d.Direct||d.Busy||!IsLoaded)return;
+        int profileAtStart=modelProfile;
+        refreshingModels=true;
+        try
+        {
+            var updated=await host.Models(d);
+            if(!IsLoaded||profileAtStart!=modelProfile||d.Busy||d.Direct||updated.Count==0)return;
+            if(model.IsEditable&&model.Text.Trim()!=d.Model)return;
+            ApplyModels(updated);
+        }
+        catch(Exception)
+        {
+            if(IsLoaded&&profileAtStart==modelProfile&&model.IsDropDownOpen)
+                host.Info("Codex · Не удалось обновить модели. Повторю при следующем открытии списка.");
+        }
+        finally{refreshingModels=false;}
+    }
+
+    void ApplyModels(List<ModelInfo> catalog)
+    {
+        if(catalog.Count==0)throw new InvalidOperationException("Список моделей пуст.");
+        var old=setting;setting=true;
+        try
+        {
+            bool restore=d.Agent=="Codex"&&d.Model!="";
+            var selected=catalog.FirstOrDefault(x=>x.Id==d.Model);
+            if(selected==null&&restore)
+            {
+                // A temporary catalog change must not silently switch an existing conversation.
+                selected=new(d.Model,d.Model+" · сохранена",d.Effort==""?[]:[d.Effort],d.Effort);
+                catalog=[..catalog,selected];
+            }
+            selected??=catalog[0];
+            if(model.ItemsSource is List<ModelInfo> shown&&shown.Count==catalog.Count&&
+               shown.Zip(catalog).All(pair=>pair.First.Id==pair.Second.Id&&pair.First.Name==pair.Second.Name&&
+                   pair.First.Default==pair.Second.Default&&pair.First.Efforts.SequenceEqual(pair.Second.Efforts)))return;
+            model.IsEditable=false;
+            model.ItemsSource=catalog;model.SelectedItem=selected;d.Model=selected.Id;
+            FillEfforts(selected,restore);
+        }
+        finally{setting=old;}
+    }
+
+    void FillEfforts(ModelInfo info,bool preserveAuto=false)
     {
         var old=setting;setting=true;
         var list=new[]{"Авто"}.Concat(info.Efforts).ToArray();
-        if(!info.Efforts.Contains(d.Effort))d.Effort=info.Default;
+        if(!(preserveAuto&&d.Effort=="")&&!info.Efforts.Contains(d.Effort))d.Effort=info.Default;
         effort.ItemsSource=list;effort.SelectedItem=d.Effort==""?"Авто":d.Effort;
         setting=old;
     }
