@@ -12,8 +12,8 @@ namespace VibeCoder.Client;
 
 public sealed partial class WorkspaceView
 {
-    const int HomePage=5,Stars=6,Running=7,SearchPage=8;
-    static readonly string[] Labels=["Диалоги","Заметки","Git","Jira","Подключения","Начало","Избранное","В работе","Поиск"];
+    const int HomePage=5,Stars=6,Running=7,SearchPage=8,Files=9;
+    static readonly string[] Labels=["Диалоги","Заметки","Git","Jira","Подключения","Начало","Избранное","В работе","Поиск","Проводник"];
     static readonly string[] Icons=[
         "M5 4H19Q21 4 21 6V16Q21 18 19 18H10L5 21V18Q3 18 3 16V6Q3 4 5 4 M7 9H17 M7 13H14",
         "M6 3H18Q20 3 20 5V15L14 21H6Q4 21 4 19V5Q4 3 6 3ZM14 21V15H20M8 8H16M8 12H13",
@@ -94,6 +94,8 @@ public sealed partial class WorkspaceView
         KeyDown+=(_,e)=>{
             if(e.Key==Key.Escape&&(chooser.IsVisible||drawerOpen))
             {CloseChooser();drawerOpen=false;DrawShell();e.Handled=true;return;}
+            if(e.KeyModifiers==(KeyModifiers.Control|KeyModifiers.Shift)&&e.Key is Key.E or Key.G)
+            {ChooseSection(e.Key==Key.E?Files:2);e.Handled=true;return;}
             if(e.KeyModifiers==KeyModifiers.Control)
             {
                 if(e.Key==Key.B)TogglePanel();
@@ -141,11 +143,11 @@ public sealed partial class WorkspaceView
         {
             bool active=section==index&&(phone?drawerOpen:!collapsed);
             bool waiting=index==Running&&state?.Chats.Any(x=>x.Prompt!=null)==true;
-            var b=ToolButton(Glyph(index,waiting?Warn:active?Accent:Muted,19),Labels[index],()=>ChooseSection(index),active);
+            var b=ToolButton(Glyph(index==Files?19:index,waiting?Warn:active?Accent:Muted,19),Labels[index],()=>ChooseSection(index),active);
             b.Width=b.Height=40;b.IsEnabled=state!=null||index is 4 or HomePage;
             return b;
         }
-        foreach(int i in new[]{0,2,1,3,Stars,Running,SearchPage})rail.Children.Add(Link(i));
+        foreach(int i in new[]{0,Files,2,1,3,Stars,Running,SearchPage})rail.Children.Add(Link(i));
         var fold=ToolButton(Glyph(phone||!collapsed?10:9),"Боковая панель · Ctrl+B",TogglePanel);fold.Width=40;
         var ends=Stack(Link(4),Link(HomePage));ends.Spacing=2;
         nav.Child=Rows("Auto,*,Auto",fold,Scroll(rail),ends);

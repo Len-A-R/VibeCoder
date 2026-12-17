@@ -46,6 +46,7 @@ public sealed partial class WorkspaceView
         }
         Option(0,"Диалоги","Открыть переписку",()=>OpenSidebar(0));
         Option(1,"Заметки","Открыть список заметок",()=>OpenSidebar(1));
+        Option(19,"Проводник","Дерево и поиск файлов проекта",()=>OpenSidebar(Files));
         Option(2,"Git",state.Mobile?"Требуется подключение к компьютеру":"Изменения и история коммитов",()=>ChooseSection(2));
         Option(3,"Jira",state.Jira?"Задачи проекта":"Настройте Jira в разделе «Связь»",()=>ChooseSection(3));
         if(TerminalAvailable)Option(-1,"Терминал","Bash в папке проекта",()=>OpenTerminal(false));
@@ -149,6 +150,7 @@ public sealed partial class WorkspaceView
     }
     string Caption()=>tab switch {
         HomePage=>"Начало",
+        Files=>Path.GetFileName(selected),
         0=>state?.Chats.FirstOrDefault(c=>c.Id==selected)?.Title??(showDetail?"Новый диалог":Labels[0]),
         1=>state?.Notes.FirstOrDefault(n=>n.Id==selected)?.Title??(showDetail?"Новая заметка":Labels[1]),
         2 or 3 when repositoryView!=null=>repositoryTitle,

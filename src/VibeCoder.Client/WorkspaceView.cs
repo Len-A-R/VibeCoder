@@ -256,6 +256,11 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
             {
                 revision++;repositoryView=null;Compose();return;
             }
+            if(old?.Browse!=snapshot.Browse)
+            {
+                if(host==this){fileOwner=null;DrawList();}
+                if(tab==Files){revision++;DrawDetail();}
+            }
             if(tab==2&&old?.GitWrite!=snapshot.GitWrite){repositoryView=null;Compose();return;}
             if(tab==0)
             {
@@ -288,7 +293,9 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     internal async Task PreviewSection(string name)
     {
         if(name.EndsWith("-dark")){ApplyPalette(true);name=name[..^5];}
-        if(name=="jira")
+        if(name=="explorer"){OpenSidebar(Files);await Task.Delay(200);}
+        else if(name=="file"){OpenDocument(Files,"Readme.md");}
+        else if(name=="jira")
         {
             Navigate(3);
             var side=Stack();list.Child=Scroll(side);
@@ -384,6 +391,8 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     void DrawList()
     {
         if(host!=this){host.DrawList();return;}
+        if(section==Files){Explorer();return;}
+        list.Tag=null;
         if(section==4){Connections();return;}
         if(section is 2 or 3)return;
         DrawLibrary();
@@ -394,6 +403,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
         if(tab==HomePage){Welcome();return;}
         if(tab==4){Setup();return;}
         if(state==null)return;
+        if(tab==Files)_=Run(ShowFile);
         if(tab==0)Chat();
         if(tab==1)NoteEditor();
         if(tab is 2 or 3)RepositoryDetail();
