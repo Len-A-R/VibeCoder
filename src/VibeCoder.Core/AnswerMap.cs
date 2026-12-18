@@ -244,6 +244,9 @@ public sealed partial class AnswerMap
             case "position-set" or "delete-objects":copy=original.EditObjects(copy,nodes,edit);break;
             case "paste":original.PasteBranches(copy,nodes,edit);break;
             case "reparent":MoveBranches(copy,nodes,edit);break;
+            case "detach" when id>0:
+                MoveBranches(copy,nodes,new("reparent",id,0));
+                copy.Floating[id]=new(edit.X,edit.Y);break;
             case "include":copy.Excluded.Clear();break;
             case "appearance" or "format" or "format-level" or "link-format" or "region-format" or "reset-style" or "theme":
                 EditDesign(copy,nodes,edit);break;

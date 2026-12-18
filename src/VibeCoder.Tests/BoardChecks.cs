@@ -15,6 +15,9 @@ static class BoardChecks
         check(lists.Nodes[1].Markup?.Runs.First().Mark==TopicMark.Bold&&lists.Nodes[1].EditTitle.StartsWith("**Материал М2**"),"preserve Markdown emphasis on source nodes");
         var rich=AnswerMap.ParseTitle("**Важно** _курсив_ `PN14598-M2-FREE` ~~нет~~ [ссылка](https://example.org)");
         check(rich!=null&&rich.Text=="Важно курсив PN14598-M2-FREE нет ссылка"&&rich.Runs.Any(r=>r.Mark==TopicMark.Code)&&rich.Runs.Last().Url=="https://example.org","parse formatted topic runs");
+        var detachedTopic=lists.Apply(new(),new("detach",2,X:-200,Y:140));
+        check(lists.Edited(detachedTopic).Nodes[2].Parent==0&&lists.Layout(detachedTopic)[2]==new MapPoint(-200,140),
+            "detach a source topic without losing its anchor");
         var changedParent=lists.Apply(new(),new("reparent",2,5,Item:6,Label:"before"));
         var movedList=lists.Edited(changedParent);
         check(movedList.Nodes[5].Children.SequenceEqual([2,6,7])&&movedList.Nodes[3].Parent==2&&

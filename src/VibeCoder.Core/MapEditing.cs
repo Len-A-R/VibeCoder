@@ -158,7 +158,7 @@ public sealed partial class AnswerMap
         int count=Nodes.Count+state.Parents.Count;
         Require(count<=Limit&&state.Links.Count<=Limit&&(state.Arrangement is "auto" or "tree" or "vertical" or "outline"||MapStructures.Special(state.Arrangement)));
         bool Valid(int id)=>(uint)id<count;
-        Require(state.ParentOverrides.All(e=>e.Key>0&&Valid(e.Key)&&Valid(e.Value)&&!state.Floating.ContainsKey(e.Key)&&!state.Summaries.Any(s=>s.Topic==e.Key))&&
+        Require(state.ParentOverrides.All(e=>e.Key>0&&Valid(e.Key)&&Valid(e.Value)&&(!state.Floating.ContainsKey(e.Key)||e.Value==0)&&!state.Summaries.Any(s=>s.Topic==e.Key))&&
             state.ChildOrder.All(e=>Valid(e.Key)&&e.Value!=null&&e.Value.Length<=count&&e.Value.All(Valid)&&e.Value.Distinct().Count()==e.Value.Length)&&
             state.ChildOrder.Sum(e=>e.Value.Length)<=Limit*2&&
             state.Origins.All(e=>e.Key>=Nodes.Count&&Valid(e.Key)&&(uint)e.Value<Nodes.Count&&Nodes[e.Value].SourceIndex>=0));

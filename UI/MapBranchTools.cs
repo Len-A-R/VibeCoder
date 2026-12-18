@@ -47,12 +47,33 @@ internal sealed partial class AnswerMapScene
     sealed record DropTarget(int Anchor,int Parent,string Mode,bool Horizontal,bool Invalid);
     DropTarget? branchDrop;
     int[] dragIds=[];
+    bool previewBranch;
+    SKPoint dragDelta;
+    bool CanPreview(int id)=>id>0&&dragIds.Length==1&&dragIds[0]==id&&!State.Summaries.Any(s=>s.Topic==id);
     DropTarget? LocateDrop(int id,double x,double y)
     {
-        if(id<=0||dragIds.Length==0||State.Floating.ContainsKey(id)&&State.Design.Flexible||
+        if(id<=0||dragIds.Length==0||
             State.Summaries.Any(s=>dragIds.Contains(s.Topic)))return null;
         var cursor=World(x,y);
         int hit=centers.Keys.FirstOrDefault(i=>!moving.ContainsKey(i)&&Box(i).Contains(cursor.X,cursor.Y),-1);
+        // Accept the space between siblings and the open end of a branch.
+        if(hit<0&&CanPreview(id))
+        {
+            float best=1;
+            foreach(int candidate in centers.Keys)
+            {
+                if(moving.ContainsKey(candidate))continue;
+                var r=Box(candidate);
+                bool upDown=State.BranchStructure(candidate,Map.Nodes) is 3 or 4||
+                    State.BranchStructure(candidate,Map.Nodes)==0&&State.Arrangement=="vertical";
+                float dx=Math.Max(0,Math.Abs(cursor.X-r.MidX)-r.Width/2);
+                float dy=Math.Max(0,Math.Abs(cursor.Y-r.MidY)-r.Height/2);
+                float extra=Math.Clamp(1/Scale,.7f,1.7f);
+                float score=upDown?dx/20+dy/64:dx/64+dy/20;
+                if(score>=best*extra)continue;
+                best=score/extra;hit=candidate;
+            }
+        }
         if(hit<0)return null;
         var box=Box(hit);
         int parent=Map.Nodes[hit].Parent;
@@ -70,7 +91,18 @@ internal sealed partial class AnswerMapScene
     bool FinishBranchDrop(int id,double x,double y)
     {
         branchDrop=null;
-        if(LocateDrop(id,x,y) is not {} target)return false;
+        bool ghost=previewBranch;previewBranch=false;
+        if(LocateDrop(id,x,y) is not {} target)
+        {
+            if(!ghost)return false;
+            if(!State.Floating.ContainsKey(id)&&!State.Design.Free&&Math.Abs(x-down.X)+Math.Abs(y-down.Y)>=46)
+            {
+                Choose([id]);_=Edit(new("detach",id,X:original.X+dragDelta.X,Y:original.Y+dragDelta.Y));
+                return true;
+            }
+            foreach(var (item,pos) in moving)centers[item]=new(pos.X+dragDelta.X,pos.Y+dragDelta.Y);
+            return false;
+        }
         centers=Layout();
         if(target.Invalid){Error="Нельзя перенести ветвь в её поддерево.";Notify();return true;}
         Choose(dragIds,id);
@@ -78,35 +110,54 @@ internal sealed partial class AnswerMapScene
         return true;
     }
 
-    void PaintBranchDrop(SKCanvas canvas)
+    void PaintBranchDrop(SKCanvas canvas,Action<int> draw,SKColor paper)
     {
-        if(branchDrop is not {} drop||exporting)return;
-        var b=Box(drop.Anchor);
-        float k=1/Math.Max(.15f,Scale);
-        var tint=drop.Invalid?new SKColor(225,74,87):new SKColor(27,149,215);
-        using var paint=new SKPaint{IsAntialias=true,Color=tint,StrokeWidth=3*k,Style=SKPaintStyle.Stroke,StrokeCap=SKStrokeCap.Round};
-        bool before=drop.Mode=="before";
-        if(drop.Mode=="inside"||drop.Invalid)
+        if(exporting)return;
+        float k=Math.Clamp(1/Scale,.5f,3);
+        if(previewBranch&&pressed is int topic&&topic>0)
         {
-            b.Inflate(3*k,3*k);
-            canvas.DrawRoundRect(b,9,9,paint);paint.Color=tint.WithAlpha(42);paint.Style=SKPaintStyle.Fill;
-            canvas.DrawRoundRect(b,9,9,paint);
+            using var shade=new SKPaint{Color=paper.WithAlpha(175),IsAntialias=true};
+            canvas.DrawRoundRect(Box(topic),9,9,shade);
+            using var alpha=new SKPaint{Color=SKColors.White.WithAlpha(165)};
+            canvas.SaveLayer(alpha);
+            canvas.Translate(dragDelta.X,dragDelta.Y);draw(topic);canvas.Restore();
         }
-        else if(drop.Horizontal)
+        if(branchDrop is not {} drop)return;
+        var b=Box(drop.Anchor);
+        var tint=drop.Invalid?new SKColor(225,74,87):new SKColor(39,184,233);
+        using var paint=new SKPaint{IsAntialias=true,Color=tint,StrokeWidth=2*k,Style=SKPaintStyle.Stroke,StrokeCap=SKStrokeCap.Round};
+        if(drop.Invalid)
         {
-            float x=before?b.Left-4*k:b.Right+4*k;
-            canvas.DrawLine(x,b.Top,x,b.Bottom,paint);
+            canvas.DrawRoundRect(b,9,9,paint);canvas.DrawLine(b.Left,b.Top,b.Right,b.Bottom,paint);return;
+        }
+        var parent=Box(drop.Parent);
+        int layout=State.BranchStructure(drop.Parent,Map.Nodes);
+        bool vertical=layout is 3 or 4||layout==0&&State.Arrangement=="vertical";
+        bool reverse=layout==2||layout==4||layout is 0 or 6&&
+            (drop.Mode=="inside"?parent.MidX<Box(0).MidX:b.MidX<parent.MidX)&&!vertical;
+        float dir=reverse?-1:1;
+        var from=vertical?new SKPoint(parent.MidX,reverse?parent.Top:parent.Bottom):
+            new SKPoint(reverse?parent.Left:parent.Right,parent.MidY);
+        SKPoint end;
+        if(drop.Mode=="inside")
+        {
+            end=vertical?new(from.X,from.Y+dir*27*k):new(from.X+dir*31*k,from.Y);
+            canvas.DrawRoundRect(b,9,9,paint);
         }
         else
         {
-            float y=before?b.Top-4*k:b.Bottom+4*k;
-            canvas.DrawLine(b.Left,y,b.Right,y,paint);
+            bool before=drop.Mode=="before";
+            end=vertical?new(before?b.Left-8*k:b.Right+8*k,reverse?b.Bottom:b.Top)
+                :new(reverse?b.Right:b.Left,before?b.Top-8*k:b.Bottom+8*k);
         }
-        string name=drop.Invalid?"Перенос невозможен":drop.Mode=="inside"?"Вложить":before?"Вставить перед":"Вставить после";
-        paint.Style=SKPaintStyle.Fill;paint.TextSize=12*k;paint.Typeface=bold.Value;
-        float width=paint.MeasureText(name)+18*k;
-        var label=SKRect.Create(b.MidX-width/2,b.Top-31*k,width,22*k);
-        paint.Color=tint;canvas.DrawRoundRect(label,5*k,5*k,paint);
-        paint.Color=SKColors.White;canvas.DrawText(name,label.Left+9*k,label.Top+15*k,paint);
+        float mx=(from.X+end.X)/2,my=(from.Y+end.Y)/2;
+        using var path=new SKPath();
+        path.MoveTo(from);
+        if(vertical)path.CubicTo(from.X,my,end.X,my,end.X,end.Y);
+        else path.CubicTo(mx,from.Y,mx,end.Y,end.X,end.Y);
+        canvas.DrawPath(path,paint);
+        paint.Style=SKPaintStyle.Fill;
+        canvas.DrawRoundRect(SKRect.Create(end.X-(vertical||reverse?vertical?17:34:0)*k,
+            end.Y-(vertical?reverse?11:0:5.5f)*k,34*k,11*k),3*k,3*k,paint);
     }
 }

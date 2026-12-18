@@ -354,7 +354,7 @@ internal sealed partial class AnswerMapScene
     {
         if(pan){pressed=-5;dragged=false;down=new(x,y);origin=new(tx,ty);return;}
         if(Overview&&NavigateOverview(x,y,false)){pressed=-2;return;}
-        branchDrop=null;dragIds=[];
+        previewBranch=false;branchDrop=null;dragIds=[];
         int id=Hit(x,y);pressed=id;dragged=false;
         down=corner=new(x,y);origin=new(tx,ty);
         if(!toggle&&!shift&&!SelectionMode&&MovingSelection(id,x,y))return;
@@ -407,12 +407,14 @@ internal sealed partial class AnswerMapScene
         if(id<0||!Writable||Linking||Saving||preview!=null){tx=(float)(origin.X+dx);ty=(float)(origin.Y+dy);}
         else
         {
-            foreach(var (item,pos) in moving)centers[item]=new(pos.X+dx/Scale,pos.Y+dy/Scale);
+            dragDelta=new((float)(dx/Scale),(float)(dy/Scale));
+            previewBranch=CanPreview(id);
+            if(!previewBranch)foreach(var (item,pos) in moving)centers[item]=new(pos.X+dx/Scale,pos.Y+dy/Scale);
             branchDrop=LocateDrop(id,x,y);
         }
         Redraw?.Invoke();
     }
-    internal void CancelDrag(){pickedDelta=default;branchDrop=null;dragIds=[];CancelObject();pressed=null;dragEdge=pressedEdge=null;handle=-1;boxMode=false;centers=Layout();Redraw?.Invoke();}
+    internal void CancelDrag(){previewBranch=false;pickedDelta=default;branchDrop=null;dragIds=[];CancelObject();pressed=null;dragEdge=pressedEdge=null;handle=-1;boxMode=false;centers=Layout();Redraw?.Invoke();}
     SKRect Rectangle()=>new((float)Math.Min(down.X,corner.X),(float)Math.Min(down.Y,corner.Y),
         (float)Math.Max(down.X,corner.X),(float)Math.Max(down.Y,corner.Y));
     void DrawSelection(SKCanvas canvas,float density,SKColor accent)
@@ -667,7 +669,7 @@ internal sealed partial class AnswerMapScene
         DrawLinks(canvas,paper,ink,palette,true);
         DrawSummaries(canvas,ink);
         PaintDrag(canvas,palette[0],paper);
-        PaintBranchDrop(canvas);
+        PaintBranchDrop(canvas,Node,paper);
         canvas.Restore();
         if(Overview&&!exporting)DrawOverview(canvas,density,ink,paper,palette[1]);
         if(boxMode&&dragged)DrawSelection(canvas,density,palette[0]);

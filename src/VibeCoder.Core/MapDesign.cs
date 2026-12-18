@@ -79,7 +79,7 @@ public sealed partial class AnswerMap
 
     void ValidateDesign(MapState s)
     {
-        if(!ThemeValid(s.Design)||s.Floating==null||s.Floating.Any(p=>p.Key<Nodes.Count||p.Key>=Nodes.Count+s.Parents.Count||
+        if(!ThemeValid(s.Design)||s.Floating==null||s.Floating.Any(p=>p.Key<=0||p.Key<Nodes.Count&&s.ParentOverrides.GetValueOrDefault(p.Key,-1)!=0||p.Key>=Nodes.Count+s.Parents.Count||
             !double.IsFinite(p.Value.X)||!double.IsFinite(p.Value.Y)||Math.Abs(p.Value.X)>500000||Math.Abs(p.Value.Y)>500000))
             throw new IOException("Недопустимые параметры карты.");
         if(s.Regions==null||s.Regions.Count>Limit||s.Regions.Any(e=>!Line(e.Key,48)||e.Value==null))

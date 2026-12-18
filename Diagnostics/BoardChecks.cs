@@ -156,6 +156,14 @@ internal static partial class SelfTest
             if(screenshot!=null)await Capture(w,screenshot);
             sample.Release(b.X,b.Y);await Layout();
         }
+        var floatStart=sample.Position(8);
+        var floatEnd=sample.Screen(new((float)sample.Box(0).Left-200,sample.Box(0).MidY-120));
+        sample.Press(floatStart.X,floatStart.Y);sample.Move(floatEnd.X,floatEnd.Y);
+        Check(sample.Position(8)==floatStart,"drag preview leaves original topic in place");
+        sample.Release(floatEnd.X,floatEnd.Y);await Layout();
+        Check(sample.State.Floating.ContainsKey(8)&&sample.Current.Parent==0,"drop on empty canvas detaches topic");
+        await DragBranch(8,5,.5f);
+        Check(!sample.State.Floating.ContainsKey(8)&&sample.Current.Parent==5,"reattach a floating topic");
         await DragBranch(4,10,.5f,"map-drop");
         Check(sample.Map.Nodes[4].Parent==10&&sample.Map.Nodes[6].Parent==4&&sample.Selected==4,"drag to reparent with children");
         await DragBranch(4,13,.1f);
