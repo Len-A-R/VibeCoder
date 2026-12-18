@@ -8,6 +8,10 @@ static class BoardChecks
     internal static async Task Run(string root,string folder,Action<bool,string> check)
     {
         var empty=AnswerMap.Project("Идеи",[],[]);
+        var lists=new AnswerMap("# Дополнительно\n\n**Материал М2** — склад\n\n- Резерв\n  - Заказ А\n- Остаток\n\n**Материал М3** — поставка\n\n1. Заявка А\n2. Заявка Б\n\nИтог",DateTime.UnixEpoch,"Codex");
+        check(lists.Nodes[0].Children.SequenceEqual([1,5,8])&&lists.Nodes[1].Children.SequenceEqual([2,4])&&
+            lists.Nodes[2].Children.SequenceEqual([3])&&lists.Nodes[5].Children.SequenceEqual([6,7]),
+            "paragraph owns its following list, preserving nested lists and subsequent prose");
         var fresh=empty.Initial();
         var full=string.Join(" ",Enumerable.Repeat("Тестовые данные созданы в DVLP и прошли проверку.",6));
         var parsed=new AnswerMap("# Ответ\n\n- "+full,DateTime.UnixEpoch,"Codex");

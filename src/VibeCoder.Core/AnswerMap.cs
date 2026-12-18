@@ -13,6 +13,7 @@ public sealed record MapNode(int Id,int Parent,int Depth,int Group,int Start,int
 {
     public List<int> Children {get;}=[];
     public int SourceIndex {get;init;}
+    public int? LegacyParent {get;init;}
     public bool Omitted {get;init;}
 }
 
@@ -102,7 +103,7 @@ public sealed partial class AnswerMap
                     sources[i].At.ToLocalTime().ToString("HH:mm"):n.Title):n.Title;
                 if(n.Id==0&&labels!=null)label=labels[i];
                 var copy=new MapNode(start+n.Id,parent,n.Depth+1,i,n.Start,n.Length,label,
-                    n.Id==0&&labels!=null?label:n.Text){SourceIndex=i};
+                    n.Id==0&&labels!=null?label:n.Text){SourceIndex=i,LegacyParent=n.LegacyParent+start};
                 Nodes.Add(copy);Nodes[parent].Children.Add(copy.Id);
             }
         }
@@ -134,7 +135,7 @@ public sealed partial class AnswerMap
         if(Nodes.Count==1&&!rootHeading)Add(0,doc,source);
     }
 
-    int Add(int parent,Block block,string text,string? label=null)
+    int Add(int parent,Block block,string text,string? label=null,int? legacyParent=null)
     {
         if(Nodes.Count>=Limit)throw new IOException($"В ответе больше {Limit} узлов. Построение карты остановлено.");
         int id=Nodes.Count;
@@ -145,7 +146,7 @@ public sealed partial class AnswerMap
         var title=Regex.Replace((label??text).Trim(),@"\s+"," ");
         if(title=="")title="Фрагмент";
         Nodes.Add(new(id,parent,(p?.Depth??-1)+1,parent==0?p!.Children.Count:p?.Group??-1,
-            start,end-start,title,text.Trim()));
+            start,end-start,title,text.Trim()){LegacyParent=legacyParent});
         p?.Children.Add(id);
         return id;
     }
@@ -169,9 +170,11 @@ public sealed partial class AnswerMap
     void Walk(IEnumerable<Block> blocks,int parent)
     {
         var levels=new Stack<(int Level,int Node)>();
+        int? introduction=null;
         foreach(var block in blocks)
         {
             int current=levels.Count>0?levels.Peek().Node:parent;
+            int? preceding=introduction;introduction=null;
             switch(block)
             {
                 case HeadingBlock h:
@@ -182,8 +185,8 @@ public sealed partial class AnswerMap
                     foreach(var item in list.OfType<ListItemBlock>())
                     {
                         if(item.FirstOrDefault() is ParagraphBlock line)
-                            Walk(item.Skip(1),Add(current,line,Plain(line)));
-                        else Walk(item,current);
+                            Walk(item.Skip(1),Add(preceding??current,line,Plain(line),legacyParent:preceding.HasValue?current:null));
+                        else Walk(item,preceding??current);
                     }
                     break;
                 case Table table:
@@ -201,7 +204,11 @@ public sealed partial class AnswerMap
                     break;
                 case LeafBlock leaf when leaf.Inline!=null:
                     var text=Plain(leaf);
-                    if(text.Length>0)Add(current,leaf,text);
+                    if(text.Length>0)
+                    {
+                        int topic=Add(current,leaf,text);
+                        if(leaf is ParagraphBlock)introduction=topic;
+                    }
                     break;
                 case ContainerBlock nested:Walk(nested,current);break;
             }

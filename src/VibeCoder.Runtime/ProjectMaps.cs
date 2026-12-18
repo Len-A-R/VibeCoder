@@ -103,25 +103,33 @@ public sealed class ProjectMaps
 
     // Keep nodes addressed by their source, parent and text. A new paragraph must never
     // silently transfer an old link to a different paragraph that occupies its row.
-    static string[] Anchors(AnswerMap map,BoardPart[] parts)
+    static string[] Anchors(AnswerMap map,BoardPart[] parts,bool legacy=false)
     {
         var anchors=new string[map.Nodes.Count];anchors[0]="root";
         var seen=new Dictionary<string,int>();
         foreach(var n in map.Nodes.Skip(1))
         {
-            if(n.Parent==0){anchors[n.Id]=Hash(JsonSerializer.Serialize(parts[n.SourceIndex].Ref));continue;}
-            string fingerprint=Hash(anchors[n.Parent]+"\n"+n.Text);
+            int parent=legacy?n.LegacyParent??n.Parent:n.Parent;
+            if(parent==0){anchors[n.Id]=Hash(JsonSerializer.Serialize(parts[n.SourceIndex].Ref));continue;}
+            string fingerprint=Hash(anchors[parent]+"\n"+n.Text);
             int i=seen.GetValueOrDefault(fingerprint);seen[fingerprint]=i+1;
             anchors[n.Id]=fingerprint+"."+i;
         }
         return anchors;
     }
 
-    static MapState Restore(Saved prior,AnswerMap map,string[] anchors)
+    static MapState Restore(Saved prior,AnswerMap map,string[] anchors,BoardPart[] parts)
     {
         if(prior.Anchors.Length==0)return map.Initial();
         if(prior.Anchors.SequenceEqual(anchors))return prior.State.Copy();
         var ids=anchors.Select((k,i)=>(k,i)).ToDictionary(x=>x.k,x=>x.i);
+        // Up to 0.19 a list under a paragraph belonged directly to the section.
+        if(map.Nodes.Any(n=>n.LegacyParent.HasValue))
+        {
+            var previous=Anchors(map,parts,true);
+            if(prior.Anchors.SequenceEqual(previous))return prior.State.Copy();
+            for(int i=1;i<previous.Length;i++)ids.TryAdd(previous[i],i);
+        }
         var state=new MapState{HideLinks=prior.State.HideLinks,Revision=prior.State.Revision,Arrangement=prior.State.Arrangement,Design=prior.State.Design};
         state.Import(prior.State,prior.Anchors.Length,anchors.Length,i=>ids.TryGetValue(prior.Anchors[i],out int target)?target:null);
         return state;
@@ -218,7 +226,7 @@ public sealed class ProjectMaps
         var view=new BoardView(info,parts.ToArray(),stamp,engine,provider?.Id??"");
         var map=view.Build();
         var anchors=Anchors(map,view.Parts);
-        var state=Restore(saved,map,anchors);
+        var state=Restore(saved,map,anchors,view.Parts);
         if(adding)
         {
             int imported=create?ImportAnswerMap(r.MapKeys,view,map,state):0;
