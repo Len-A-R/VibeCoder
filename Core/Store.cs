@@ -4,7 +4,7 @@ using System.IO;
 
 namespace VibeCoder;
 
-public sealed class Store : IDisposable
+public sealed partial class Store : IDisposable
 {
     readonly SqliteConnection db;
     public Store(string folder)
@@ -18,6 +18,9 @@ public sealed class Store : IDisposable
             PRAGMA busy_timeout=5000;
             CREATE TABLE IF NOT EXISTS docs(id TEXT PRIMARY KEY, data TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS prefs(id TEXT PRIMARY KEY, data TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS map_versions(
+                owner TEXT NOT NULL, version TEXT NOT NULL, info TEXT NOT NULL, body BLOB NOT NULL,
+                PRIMARY KEY(owner,version));
             CREATE VIRTUAL TABLE IF NOT EXISTS idx USING fts5(id UNINDEXED, text, tokenize='unicode61');
             """;
         cmd.ExecuteNonQuery();
@@ -61,7 +64,7 @@ public sealed class Store : IDisposable
         foreach(var id in bookmarks)
         {
             Execute("DELETE FROM prefs WHERE id=$k","question-bookmarks/"+id);
-            Execute("DELETE FROM prefs WHERE instr(id,$k)=1","answer-map/"+id+"/");
+            Execute("DELETE FROM prefs WHERE instr(id,$k)=1; DELETE FROM map_versions WHERE instr(owner,$k)=1","answer-map/"+id+"/");
         }
         Execute("INSERT OR REPLACE INTO prefs VALUES ($k,$v)",catalogKey,catalog);
         tx.Commit();

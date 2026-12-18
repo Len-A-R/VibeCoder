@@ -27,10 +27,21 @@ public static class AnswerMaps
 
     public static MapState Save(Store db,string chat,AnswerMap map,MapEdit edit)
     {
-        var next=map.Apply(Load(db,chat,map),edit);
-        db.Set(Key(chat,map),JsonSerializer.Serialize(next));
+        var current=Load(db,chat,map);
+        string key=Key(chat,map);
+        string action=edit.Action;
+        if(action=="restore-version")
+        {
+            var version=JsonSerializer.Deserialize<MapState>(db.VersionBody(key,edit.Label));
+            edit=new("restore",Snapshot:version,Expected:edit.Expected);
+        }
+        var next=map.Apply(current,edit);
+        db.SaveMap(key,JsonSerializer.Serialize(next),new(Guid.NewGuid().ToString("N"),DateTime.UtcNow,
+            map.Nodes[0].Title.Short(100),current.Revision,action),JsonSerializer.Serialize(current));
         return next;
     }
+
+    public static MapVersionInfo[] Versions(Store db,string chat,AnswerMap map)=>db.Versions(Key(chat,map));
 
     public static AnswerMap Resolve(PageState chat,Entry[] history,Request request)
     {
@@ -56,6 +67,7 @@ public static class AnswerMaps
         try
         {
             var map=Resolve(chat,history,request);
+            if(request.Action=="map-versions")return new(Versions:Versions(db,chat.Id,map));
             return new(Map:write?Save(db,chat.Id,map,request.Map!):Load(db,chat.Id,map));
         }
         catch(IOException ex){return new(Error:ex.Message);}

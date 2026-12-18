@@ -330,6 +330,27 @@ static class BoardChecks
             var a=(await control.Call(new("board-answers",Id:first.Id))).Options!.Single().Ref;
             var b=(await control.Call(new("board-answers",Id:second.Id))).Options!.Single().Ref;
             await host.Call(new("map-edit",Id:first.Id,Text:a.Key,Map:new("move",1,X:7,Y:15)));
+            var answerVersions=await control.Call(new("map-versions",Id:first.Id,Text:a.Key));
+            check(answerVersions.Versions is [{Revision:0}],"answer version recorded before editing");
+            var answerBack=await control.Call(new("map-edit",Id:first.Id,Text:a.Key,Map:new("restore-version",Label:answerVersions.Versions![0].Id,Expected:1)));
+            check(answerBack.Map?.Offsets.Count==0&&answerBack.Map.Revision==2,"restore an answer revision over the device bridge");
+            await host.Call(new("map-edit",Id:first.Id,Text:a.Key,Map:new("move",1,X:7,Y:15)));
+            var fileOpen=new Request("board-import",Title:unpacked.Title,Map:new("import",Snapshot:unpacked.State));
+            check((await viewer.Call(fileOpen)).Error!="","read-only client cannot import a board");
+            var importedBoard=await control.Call(fileOpen);
+            if(importedBoard.Board==null)throw new IOException(importedBoard.Error);
+            check(importedBoard.Map!.Links.Count==1&&importedBoard.Map.Revision==0,"open a portable file as independent board");
+            var revision=await control.Call(new("board-rename",BoardId:importedBoard.Id,Title:"Изменено",Version:importedBoard.Board.Info.Version));
+            var versionList=await control.Call(new("board-versions",BoardId:importedBoard.Id));
+            check(versionList.Versions is {Length:1}&&versionList.Versions[0].Title==unpacked.Title,"list prior project versions");
+            var restoreFile=new Request("board-restore",BoardId:importedBoard.Id,Version:revision.Board!.Info.Version,MapVersion:versionList.Versions![0].Id,Accept:true);
+            check((await viewer.Call(restoreFile)).Error!=""&&(await control.Call(restoreFile with{Accept=false})).Error!="",
+                "restoration requires edit access and explicit confirmation");
+            var recovered=await control.Call(restoreFile);
+            check(recovered.Board?.Info.Title==unpacked.Title&&recovered.Map!.Links.Count==1&&
+                (await control.Call(new("board-versions",BoardId:importedBoard.Id))).Versions?.Length==2,
+                "restore creates a new revision and preserves the displaced version");
+            await control.Call(new("board-delete",BoardId:importedBoard.Id,Version:recovered.Board!.Info.Version,Accept:true));
             var copied=await host.Call(new("board-create",Title:"Из ответа",Sources:[a],MapKeys:[a.Key]));
             check(copied.Map?.Offsets[2].Y==15,"preserve layout when converting answer to project map");
             await host.Call(new("board-delete",BoardId:copied.Id,Version:copied.Board!.Info.Version,Accept:true));

@@ -136,10 +136,10 @@ public sealed class ProjectMaps
     }
 
     public static bool Modifies(string action)=>action is "board-create" or "board-append" or "board-edit" or "board-pin"
-        or "board-rename" or "board-save" or "board-delete" or "board-remove";
+        or "board-rename" or "board-save" or "board-delete" or "board-remove" or "board-import" or "board-restore";
     public static bool Handles(string action)=>action is "board-list" or "board-options" or "board-answers" or "board-create"
         or "board-open" or "board-append" or "board-edit" or "board-save" or "board-pin" or "board-rename" or "board-delete"
-        or "board-analyze" or "board-poll" or "board-stop" or "board-remove";
+        or "board-analyze" or "board-poll" or "board-stop" or "board-remove" or "board-import" or "board-versions" or "board-restore";
 
     internal Reply Handle(Request request,bool observer,MapJobs jobs,Preferences prefs,bool mobile=false,IAgent? agent=null)
     {
@@ -159,9 +159,9 @@ public sealed class ProjectMaps
             return new(Options:Answers(chat).Reverse().Select(a=>new BoardOption(a.Ref,a.Title,a.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm"),[])).ToArray());
         }
         var name=r.Title?.Trim()??"";
-        if(action is "board-create" or "board-rename"&&(name.Length is 0 or >100||name.Any(char.IsControl)))
+        if(action is "board-create" or "board-import" or "board-rename"&&(name.Length is 0 or >100||name.Any(char.IsControl)))
             return new(Error:"Введите название карты до 100 символов.");
-        bool create=action=="board-create";
+        bool create=action is "board-create" or "board-import";
         string id=create?"board-"+Token():r.BoardId;
         if(id is not {Length:38}||!id.StartsWith("board-",StringComparison.Ordinal)||!Guid.TryParseExact(id[6..],"N",out _))
             return new(Error:"Некорректный идентификатор карты.");
@@ -178,19 +178,35 @@ public sealed class ProjectMaps
                 return new(Error:"Карта недоступна. Проверьте проект и права на чтение файлов.");
             saved=found;
         }
+        if(action=="board-import")
+        {
+            var snapshot=r.Map?.Snapshot??throw new IOException("Укажите файл карты.");
+            var document=new MapDocument(name,snapshot);document.Validate();
+            snapshot=snapshot.Copy();snapshot.Revision=0;
+            saved=saved with{Anchors=["root"],State=snapshot};
+        }
+        if(action=="board-versions")return new(id,Versions:db.Versions(key,files));
         bool jobAction=action is "board-analyze" or "board-poll" or "board-stop";
         if(!create&&action!="board-open"&&!jobAction&&saved.Info.Version!=r.Version)
             return new(Error:"Карта уже изменилась. Обновите её и повторите действие.");
         if(action=="board-delete")
         {
             if(!r.Accept)return new(Error:"Подтвердите удаление карты.");
-            db.Forget(key);return new(id);
+            db.RemoveMap(key);return new(id);
+        }
+        var previous=saved;
+        if(action=="board-restore")
+        {
+            if(!r.Accept)throw new IOException("Подтвердите восстановление.");
+            saved=JsonSerializer.Deserialize<Saved>(db.VersionBody(key,r.MapVersion,files))
+                ??throw new IOException("Не удалось прочитать версию карты.");
+            saved=saved with{Info=saved.Info with{Id=id,Pinned=previous.Info.Pinned}};
         }
         var info=saved.Info;
         if(action=="board-pin")info=info with {Pinned=r.Accept};
         if(action=="board-rename")info=info with {Title=name};
         var selected=saved.Sources.ToList();
-        bool adding=create||action=="board-append";
+        bool adding=action is "board-create" or "board-append";
         if(adding&&!(create&&r.Sources is {Length:0}))
         {
             if(r.Sources is not {Length:>0 and <=100})return new(Error:"Выберите от 1 до 100 материалов за раз.");
@@ -233,6 +249,7 @@ public sealed class ProjectMaps
             CopyLinks(Math.Max(saved.Sources.Length,imported),view,map,state);
         }
         map.FreeZones(state);
+        if(action=="board-restore")state.Revision=checked(previous.State.Revision+1);
         map.Validate(state);
         if(jobAction)
         {
@@ -248,7 +265,10 @@ public sealed class ProjectMaps
         if(action!="board-open")
         {
             info=info with{Version=Token(),Updated=DateTime.UtcNow};
-            db.Set(key,JsonSerializer.Serialize(new Saved(info,selected.ToArray(),anchors,state)));
+            var prior=create||action=="board-pin"?null:new MapVersionInfo(previous.Info.Version,previous.Info.Updated,
+                previous.Info.Title,previous.State.Revision,action=="board-edit"?r.Map!.Action:action,previous.Info.Files);
+            db.SaveMap(key,JsonSerializer.Serialize(new Saved(info,selected.ToArray(),anchors,state)),prior,
+                prior==null?null:JsonSerializer.Serialize(previous));
             view=view with{Info=info};
         }
         return new(id,Map:state,Board:action=="board-edit"?view with{Parts=[]}:view);

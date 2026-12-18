@@ -220,7 +220,7 @@ internal sealed partial class AnswerMapScene
                 var stack=direction<0?redo:undo;
                 stack.Add(before);if(stack.Count>40)stack.RemoveAt(0);
             }
-            if(direction!=0||edit.Action is "delete" or "delete-set" or "create" or "child" or "sibling" or "fold" or "include")ResetSelection();
+            if(direction!=0||edit.Action is "restore-version" or "delete" or "delete-set" or "create" or "child" or "sibling" or "fold" or "include")ResetSelection();
             if(edit.Action=="delete-set"){Selected=0;SelectionMode=fresh=false;}
             if(edit.Action=="delete-objects")ClearSelection(false);
             if(edit.Action=="delete")
@@ -261,7 +261,7 @@ internal sealed partial class AnswerMapScene
             centers=Layout();
             while(!centers.ContainsKey(Selected)&&Selected!=0)Selected=Map.Nodes[Selected].Parent;
             others.RemoveWhere(i=>!centers.ContainsKey(i)||i==Selected);
-            if(edit.Action is "layout" or "arrange")Frame();
+            if(edit.Action is "layout" or "arrange" or "restore-version")Frame();
             else if(edit.Action is "create" or "child" or "sibling" or "floating" or "summary" or "paste" or "reparent"&&Error=="")
             {
                 if(fit)Frame(fitAll);
