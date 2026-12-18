@@ -161,7 +161,29 @@ internal sealed class BoardPanel:Grid
             ()=>_=Run(()=>Change("board-pin",accept:!current.Info.Pinned)),Reload);
         Pane.FileCommands(createBoard,async ()=>(await Fetch(new("board-list"))).Boards??[],openBoard,()=>_=SaveBoard(),
             doc.Info.Title,title=>UpdateBoard("board-rename",title),()=>Change("board-delete",accept:true));
+        Pane.DocumentCommands(ImportBoard,async ()=>(await Fetch(new("board-versions",BoardId:id))).Versions??[],RestoreBoard);
         content.Child=Pane;
+    }
+
+    internal async Task ImportBoard(MapDocument document)
+    {
+        if(!writable)return;
+        var reply=await Fetch(new("board-import",Title:document.Title,Map:new("import",Snapshot:document.State)));
+        if(reply.Board==null)throw new IOException("Обновите приложение на компьютере для импорта файлов.");
+        if(doc==null){Display(reply);changed(reply.Board.Info);}
+        else openBoard(reply.Board.Info);
+    }
+
+    async Task RestoreBoard(string key)
+    {
+        if(!writable||doc==null||working)throw new IOException("Дождитесь завершения операции.");
+        working=true;
+        try
+        {
+            var reply=await Fetch(new("board-restore",BoardId:id,Version:doc.Info.Version,MapVersion:key,Accept:true));
+            Display(reply);changed(doc!.Info);
+        }
+        finally{working=false;}
     }
 
     async Task SaveBoard()
@@ -271,7 +293,13 @@ internal sealed class BoardPanel:Grid
         var count=Label("","Brand",true);
         footer.Children.Add(submit);footer.Children.Add(count);
         if(doc!=null)footer.Children.Add(ActionButton("Отмена",Reload));
-        else footer.Children.Add(ActionButton("Очистить выбор",()=>{picked.Clear();Count();Draw();}));
+        else
+        {
+            footer.Children.Add(ActionButton("Открыть файл…",()=>_=Run(async ()=>{
+                if(await AnswerMapPane.PickDocument(this) is {} document)await ImportBoard(document);
+            })));
+            footer.Children.Add(ActionButton("Очистить выбор",()=>{picked.Clear();Count();Draw();}));
+        }
         void Count()
         {
             count.Text="Выбрано · "+picked.Count;

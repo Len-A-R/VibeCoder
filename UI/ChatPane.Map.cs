@@ -124,6 +124,8 @@ internal sealed partial class SideWorkspace
                 view.FileCommands(()=>host.NewBoard(),()=>Task.FromResult(ProjectMaps.List(host.Db,chat.Folder,true)),
                     board=>host.Open(host.BoardPage(board)),()=>host.NewBoard(sources:map.Sources.Select(p=>new BoardRef("answer",chat.Id,p.Key)).ToArray(),
                     title:chat.Title.Short(90)));
+                view.DocumentCommands(document=>host.ImportBoardDocument(chat.Folder,document),
+                    ()=>Task.FromResult(AnswerMaps.Versions(host.Db,chat.Id,map)));
                 panel.Child=view;
             }
             catch(Exception ex){panel.Child=Text("Карта недоступна. "+ex.Message.Short(),13,"Error");}

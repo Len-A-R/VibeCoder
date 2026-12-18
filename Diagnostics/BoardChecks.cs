@@ -67,7 +67,7 @@ internal static partial class SelfTest
         }
         Check(Descendants<Button>(board).Any(b=>AutomationProperties.GetName(b)=="Файл")&&
             board.Pane.FileActions().Where(m=>m.Title!="").Select(m=>m.Title).SequenceEqual(
-                ["Создать карту…","Открыть карту…","Сохранить","Переименовать…","Экспорт…","Удалить карту…"]),
+                ["Создать карту…","Открыть карту…","Импорт…","Сохранить","Сохранить как…","Переименовать…","Экспорт…","История версий…","Удалить карту…"]),
             "project file menu contains creation, opening, saving, renaming, export and deletion");
         var originalBoard=board;
         await FileCommand("Создать карту…");
@@ -221,6 +221,16 @@ internal static partial class SelfTest
         await sample.Undo();await Layout();
         Check(sample.State.Zones.Count==1&&sample.State.Links.Count==1&&sample.Card(5).Items.Count==1&&sample.Map.Nodes.Count==21,
             "single undo restores heterogeneous objects");
+        var copyBytes=board.Pane.DocumentBytes();
+        var copyDocument=MapFiles.Load(copyBytes,"vmap",out _);
+        Check(copyDocument.Root().Edited(copyDocument.State).Nodes.Count==21&&copyDocument.State.Zones.Count==1,
+            "native editable copy of rearranged branches");
+        await sample.Edit(new("style",6,Style:sample.State.Styles[6] with{Title="До восстановления"}));
+        await FileCommand("История версий…");await Capture(w,"map-versions");
+        var restoreButton=Descendants<Button>(board).First(b=>AutomationProperties.GetName(b).StartsWith("Версия "));
+        restoreButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Layout();
+        await Click("Подтвердить восстановление");
+        Check(board.Pane!.Scene.Map.Nodes[6].Title!="До восстановления"&&board.Pane.Scene.State.Zones.Count==1,"restore an earlier map from version dialog");
         await FileCommand("Открыть карту…");
         Input("Поиск по названию карты").Text="заказов";await Layout();await Capture(w,"map-open");
         await Click(folder.Title);
@@ -643,10 +653,16 @@ internal static partial class SelfTest
             scene.Map.Nodes[child3].Children.SequenceEqual([grandchild,scene.Selected]),"three summary branches with two children");
         scene.PickSummary(0);scene.Frame();await Layout();await Capture(w,"map-summary-style");
         await Click("Скрыть панель карты");scene.Frame();await Layout();await Capture(w,"map-summary-tree");
+        var native=board.Pane!.DocumentBytes();
+        File.WriteAllBytes(Path.Combine(Out,"map-export.vmap"),native);
+        var standalone=MapFiles.Load(native,".vmap",out var embedded);
+        Check(embedded.Count==2&&standalone.State.Summaries.Count==1&&standalone.State.Links.Count==2&&
+            standalone.Root().Edited(standalone.State).Nodes.Count==scene.Map.Nodes.Count,"portable map with two media files and a summary");
         foreach(var format in AnswerMapScene.Formats)
         {
             var bytes=AnswerMapScene.Export(scene.Map,scene.State,format.Extension);
             bool valid=format.Extension switch{
+                "xmind" or "mm"=>MapFiles.Load(bytes,format.Extension,out _).State.Links.Count==2,
                 "png"=>bytes[0]==137,"pdf"=>bytes.AsSpan().StartsWith("%PDF"u8),
                 "svg"=>System.Xml.Linq.XDocument.Parse(System.Text.Encoding.UTF8.GetString(bytes)).Root?.Name.LocalName=="svg",
                 _=>System.Text.Encoding.UTF8.GetString(bytes).Contains("Проверить повтор")};

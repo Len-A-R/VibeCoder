@@ -71,6 +71,15 @@ public sealed partial class WorkspaceView
             return reply.Boards??[];
         },board=>host.OpenDocument(Maps,board.Id),()=>host.StartBoard(new(chatItem?.Title.Short(90)??"Карта диалога","",
             scene.Map.Sources.Select(p=>new BoardRef("answer",chat,p.Key)).ToArray())));
+        view.DocumentCommands(async document=>{
+            var result=await target.Call(new("board-import",Title:document.Title,Map:new("import",Snapshot:document.State)));
+            if(result.Board==null)throw new IOException(result.Error);
+            if(!disposed&&target==service)host.OpenKnownBoard(result.Board.Info);
+        },async ()=>{
+            var reply=await target.Call(new("map-versions",Id:chat,Text:scene.Map.Key,MapKeys:scene.Map.Keys));
+            if(reply.Error!="")throw new IOException(reply.Error);
+            return reply.Versions??[];
+        });
         filePane.Child=view;
         filePane.IsVisible=true;ArrangeReading();
     }

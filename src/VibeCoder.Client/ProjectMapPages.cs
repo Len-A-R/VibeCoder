@@ -45,6 +45,14 @@ public sealed partial class WorkspaceView
         list.Child=Rows("Auto,Auto,*",Columns("*,Auto",Single("Карты",17,Ink,true),add),search,Scroll(rows));
     }
 
+    void OpenKnownBoard(BoardInfo info)
+    {
+        if(host!=this){host.OpenKnownBoard(info);return;}
+        if(state==null)return;
+        state=state with{Boards=[info,..(state.Boards??[]).Where(b=>b.Id!=info.Id)]};
+        OpenDocument(Maps,info.Id);version="";_=Refresh();
+    }
+
     void BoardDocument()
     {
         if(service==null||state==null)return;
@@ -63,7 +71,7 @@ public sealed partial class WorkspaceView
                     state=state with{Boards=[updated,..(state.Boards??[]).Where(b=>b.Id!=selected)]};
                 }
                 host.DrawTabs();host.version="";_=host.Refresh();
-            },()=>host.StartBoard(),board=>host.OpenDocument(Maps,board.Id));
+            },()=>host.StartBoard(),host.OpenKnownBoard);
     }
     void BoardJump(BoardPart source,MapNode node)
     {

@@ -48,6 +48,7 @@ internal sealed partial class AnswerMapPane
 #endif
             switch(e.Key)
             {
+                case Key.S when ctrl&&shift:_=SaveAs();break;
                 case Key.S when ctrl&&!shift&&Scene.Writable&&fileSave!=null:fileSave();break;
                 case Key.F10 when shift:ObjectMenu();break;
                 case Key.F when ctrl:Find();break;
@@ -267,6 +268,7 @@ internal sealed partial class AnswerMapPane
         if(Blocked)return;
         var form=Sheet("Экспорт карты");
         form.Children.Add(Label("В файл попадут все ветки, включая свёрнутые, связи и комментарии."));
+        form.Children.Add(Label("XMind и FreeMind сохраняют дерево, заметки и связи. Для полного оформления и вложений используйте «Сохранить как…»."));
         var row=new WrapPanel();
         var result=Label("","Brand");
         foreach(var format in AnswerMapScene.Formats)
@@ -285,18 +287,24 @@ internal sealed partial class AnswerMapPane
         try
         {
             feedback.Text="Подготовка файла…";
-            byte[] data=await Task.Run(()=>AnswerMapScene.Export(map,state,extension));
+            byte[] data=await Task.Run(()=>extension=="vmap"?DocumentBytes():AnswerMapScene.Export(map,state,extension));
             feedback.Text="";
 #if WINDOWS
             var picker=new Microsoft.Win32.SaveFileDialog{FileName=stem+"."+extension,DefaultExt="."+extension,
-                AddExtension=true,Filter=extension.ToUpperInvariant()+"|*."+extension,Title="Экспорт карты"};
+                AddExtension=true,Filter=extension.ToUpperInvariant()+"|*."+extension,Title=extension=="vmap"?"Сохранить как…":"Экспорт карты"};
             if(picker.ShowDialog(Window.GetWindow(this))!=true)return;
-            await File.WriteAllBytesAsync(picker.FileName,data);
+            var temp=picker.FileName+"."+Guid.NewGuid().ToString("N")+".tmp";
+            try
+            {
+                await File.WriteAllBytesAsync(temp,data);
+                File.Move(temp,picker.FileName,true);
+            }
+            finally{if(File.Exists(temp))File.Delete(temp);}
 #else
             var store=TopLevel.GetTopLevel(this)?.StorageProvider;
             if(store?.CanSave!=true)throw new IOException("Сохранение файлов на устройстве недоступно.");
-            var target=await store.SaveFilePickerAsync(new(){Title="Экспорт карты",
-                SuggestedFileName=OperatingSystem.IsAndroid()?stem:stem+"."+extension,
+            var target=await store.SaveFilePickerAsync(new(){Title=extension=="vmap"?"Сохранить как…":"Экспорт карты",
+                SuggestedFileName=stem+"."+extension,
                 DefaultExtension=extension,FileTypeChoices=[new FilePickerFileType(extension.ToUpperInvariant())
                     {Patterns=["*."+extension],MimeTypes=[type]}]});
             if(target==null)return;

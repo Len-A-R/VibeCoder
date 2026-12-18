@@ -43,6 +43,14 @@ public partial class MainWindow
     }
 
     internal PageState BoardPage(BoardInfo b)=>new(){Id=b.Id,Title=b.Title,Kind=Kind.ProjectMap,Folder=Pref.Folder};
+    internal Task ImportBoardDocument(string folder,MapDocument document)
+    {
+        if(!SameFolder(folder,Pref.Folder))throw new IOException("Изменился текущий проект.");
+        var result=BoardCommand(folder,new("board-import",Title:document.Title,Map:new("import",Snapshot:document.State)),false,boardJobs,true);
+        if(result.Board==null)throw new IOException(result.Error);
+        Open(BoardPage(result.Board.Info));return Task.CompletedTask;
+    }
+
     PageState? LookupBoard(string id)
     {
         if(open.GetValueOrDefault(id)?.Content is BoardPanel {DataContext:PageState page})return page;

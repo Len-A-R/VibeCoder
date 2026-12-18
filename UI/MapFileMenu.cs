@@ -33,10 +33,13 @@ internal sealed partial class AnswerMapPane
         var items=new List<MapAction>();
         if(Scene.Writable&&fileNew!=null)items.Add(new("Создать карту…",fileNew));
         if(fileList!=null)items.Add(new("Открыть карту…",()=>_=ChooseBoard()));
+        if(importDocument!=null&&Scene.Writable)items.Add(new("Импорт…",()=>_=ImportDocument()));
         if(items.Count>0)items.Add(SeparatorAction);
         if(Scene.Writable&&fileSave!=null)items.Add(new(project?"Сохранить":"Сохранить в карты проекта…",fileSave));
+        items.Add(new("Сохранить как…",()=>_=SaveAs()));
         if(Scene.Writable&&fileRename!=null)items.Add(new("Переименовать…",RenameBoard));
         items.Add(new("Экспорт…",ExportMenu));
+        if(Scene.Writable&&versions!=null)items.Add(new("История версий…",()=>_=ShowVersions()));
         if(Scene.Writable&&fileDelete!=null)
         {
             items.Add(SeparatorAction);
@@ -54,6 +57,7 @@ internal sealed partial class AnswerMapPane
     {
         if(Blocked||fileList==null||fileOpen==null)return;
         var form=Sheet("Открыть карту");
+        if(importDocument!=null&&Scene.Writable)form.Children.Add(Tool("Открыть файл…","Открыть .vmap, .xmind или .mm",()=>_=ImportDocument(),true));
         var dialog=overlay;
         var search=Input("Поиск по названию карты","",100);
         form.Children.Add(search);

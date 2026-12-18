@@ -7,11 +7,14 @@ internal sealed partial class AnswerMapScene
 {
     internal static readonly (string Name,string Extension,string Type)[] Formats=[
         ("PNG","png","image/png"),("SVG","svg","image/svg+xml"),("PDF","pdf","application/pdf"),
+        ("XMind","xmind","application/vnd.xmind.workbook"),("FreeMind","mm","application/x-freemind"),
         ("Mermaid","mmd","text/plain"),("Markdown","md","text/markdown")];
 
     // Render a separate, fully expanded snapshot. Neither zoom nor window clipping affects exports.
     internal static byte[] Export(AnswerMap original,MapState state,string format)
     {
+        if(format=="xmind")return MapFiles.XMind(original,state);
+        if(format=="mm")return MapFiles.FreeMind(original,state);
         var expanded=state.Copy();
         expanded.Folded.Clear();expanded.HideLinks=false;
         var scene=new AnswerMapScene(original.Original,expanded,false,_=>throw new NotSupportedException()){exporting=true};
