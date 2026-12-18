@@ -182,7 +182,7 @@ internal sealed partial class AnswerMapPane
         var style=Scene.State.Styles.GetValueOrDefault(node.Id)??new();
         int revision=Scene.State.Revision;
         form.Children.Add(Label("Узел","Ink",true));
-        var title=Input("Название узла",node.Title,Math.Max(node.Title.Length,8000));
+        var title=Input("Название узла",node.EditTitle,Math.Max(node.EditTitle.Length,8000));
         form.Children.Add(Label("Название","Ink",true));form.Children.Add(title);
         var comment=Input("Комментарий",style.Comment,4000);
         comment.TextWrapping=TextWrapping.Wrap;comment.AcceptsReturn=true;comment.Height=76;
@@ -235,7 +235,7 @@ internal sealed partial class AnswerMapPane
             if(Scene.State.Revision!=revision){feedback.Text="Карта уже изменилась. Откройте узел заново.";return;}
             string text=title.Text?.Trim()??"";
             if(text==""&&Scene.Map.Custom(node.Id)){feedback.Text="Введите название узла.";return;}
-            if(!Scene.Map.Custom(node.Id)&&text==Scene.Map.Original.Nodes[node.Id].Title)text="";
+            if(!Scene.Map.Custom(node.Id)&&text==Scene.Map.Original.Nodes[node.Id].EditTitle)text="";
             var next=style with{Title=text,Comment=comment.Text?.Trim()??"",Color=tone,Icon=icon,Region=region.Text?.Trim()??""};
             _=CommitEdit(new("style",node.Id,Style:next),feedback);
         }

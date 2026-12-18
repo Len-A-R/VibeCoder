@@ -69,8 +69,9 @@ public sealed partial class AnswerMap
         foreach(var node in source.Nodes)
         {
             var title=state.Styles.GetValueOrDefault(node.Id)?.Title;
+            var rich=string.IsNullOrEmpty(title)?node.Markup:ParseTitle(title);
             var copy=new MapNode(node.Id,node.Parent,node.Depth,node.Group,node.Start,node.Length,
-                string.IsNullOrEmpty(title)?node.Title:title,node.Text){SourceIndex=node.SourceIndex,
+                string.IsNullOrEmpty(title)?node.Title:rich?.Text??title,node.Text){SourceIndex=node.SourceIndex,Markup=rich,LegacyParent=node.LegacyParent,
                     Omitted=state.Excluded.Contains(node.Id)||node.Parent>=0&&Nodes[node.Parent].Omitted};
             Nodes.Add(copy);
             if(!copy.Omitted&&node.Parent>=0)Nodes[node.Parent].Children.Add(node.Id);
@@ -80,7 +81,8 @@ public sealed partial class AnswerMap
             var p=Nodes[parent];
             int id=Nodes.Count;
             var title=state.Styles[id].Title;
-            Nodes.Add(new(id,parent,p.Depth+1,parent==0?p.Children.Count:p.Group,0,0,title,title){SourceIndex=-1,Omitted=p.Omitted});
+            var rich=ParseTitle(title);
+            Nodes.Add(new(id,parent,p.Depth+1,parent==0?p.Children.Count:p.Group,0,0,rich?.Text??title,title){SourceIndex=-1,Omitted=p.Omitted,Markup=rich});
             if(!p.Omitted)
             {
                 int at=state.After.TryGetValue(id,out var sibling)?p.Children.IndexOf(sibling):-1;

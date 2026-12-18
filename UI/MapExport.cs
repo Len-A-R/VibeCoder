@@ -46,7 +46,8 @@ internal sealed partial class AnswerMapScene
         {
             int id=node.Id;
             var style=State.Styles.GetValueOrDefault(id)??new();
-            string title=(style.Icon==0?"":Symbols[style.Icon]+" · ")+node.Title;
+            string prefix=style.Icon==0?"":Symbols[style.Icon]+" · ";
+            string title=prefix+node.Title;
             if(style.Details is {} data)
             {
                 var details=string.Join(" · ",new[]{data.Tag,data.Progress>=0?TaskText(data):"",data.Formula,
@@ -68,7 +69,8 @@ internal sealed partial class AnswerMapScene
             else
             {
                 string indent=new(' ',Math.Max(0,node.Depth-1)*2);
-                if(!summary)output.AppendLine(indent+(node.Depth==0?"# ":"- ")+Md(title)+(style.Region==""?"":"  ·  "+Md(style.Region)));
+                string markdown=node.Markup is {} rich?Md(prefix)+rich.Source+Md(title[(prefix.Length+node.Title.Length)..]):Md(title);
+                if(!summary)output.AppendLine(indent+(node.Depth==0?"# ":"- ")+markdown+(style.Region==""?"":"  ·  "+Md(style.Region)));
                 if(style.Comment!="")output.AppendLine(indent+"  > "+Md(style.Comment));
                 if(node.Depth==0)output.AppendLine();
             }

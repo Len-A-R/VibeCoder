@@ -14,6 +14,8 @@ public sealed record MapNode(int Id,int Parent,int Depth,int Group,int Start,int
     public List<int> Children {get;}=[];
     public int SourceIndex {get;init;}
     public int? LegacyParent {get;init;}
+    public TopicMarkdown? Markup {get;init;}
+    public string EditTitle=>Markup?.Source??Title;
     public bool Omitted {get;init;}
 }
 
@@ -104,7 +106,7 @@ public sealed partial class AnswerMap
                     sources[i].At.ToLocalTime().ToString("HH:mm"):n.Title):n.Title;
                 if(n.Id==0&&labels!=null)label=labels[i];
                 var copy=new MapNode(start+n.Id,parent,n.Depth+1,i,n.Start,n.Length,label,
-                    n.Id==0&&labels!=null?label:n.Text){SourceIndex=i,LegacyParent=n.LegacyParent+start};
+                    n.Id==0&&labels!=null?label:n.Text){SourceIndex=i,LegacyParent=n.LegacyParent+start,Markup=n.Id==0?null:n.Markup};
                 Nodes.Add(copy);Nodes[parent].Children.Add(copy.Id);
             }
         }
@@ -146,8 +148,9 @@ public sealed partial class AnswerMap
         if(end<=start&&id>0){start=0;end=Source.Length;}
         var title=Regex.Replace((label??text).Trim(),@"\s+"," ");
         if(title=="")title="Фрагмент";
+        var rich=label==null?CaptionForBlock(Source,block):null;
         Nodes.Add(new(id,parent,(p?.Depth??-1)+1,parent==0?p!.Children.Count:p?.Group??-1,
-            start,end-start,title,text.Trim()){LegacyParent=legacyParent});
+            start,end-start,rich?.Text??title,text.Trim()){LegacyParent=legacyParent,Markup=rich});
         p?.Children.Add(id);
         return id;
     }

@@ -138,7 +138,7 @@ internal sealed partial class AnswerMapPane
         if(create){_=CreateNow(id,sibling);return;}
         if(Blocked||!Scene.Writable||Scene.Linking||Scene.SelectionCount!=1)return;
         var node=Scene.Map.Nodes[id];
-        var field=inlineName=Input("Название на карте",node.Title,Math.Max(node.Title.Length,8000));
+        var field=inlineName=Input("Название на карте",node.EditTitle,Math.Max(node.EditTitle.Length,8000));
         field.Margin=new Thickness(0);field.MinWidth=field.MinHeight=0;field.TextWrapping=TextWrapping.Wrap;
         field.VerticalContentAlignment=VerticalAlignment.Center;
         field.BorderThickness=new Thickness(0);
@@ -187,7 +187,7 @@ internal sealed partial class AnswerMapPane
             if(inlineName!=field)return;
             string title=field.Text?.Trim()??"";
             EndInline();
-            if(Scene.State.Revision!=revision||title==""||title==node.Title)return;
+            if(Scene.State.Revision!=revision||title==""||title==node.EditTitle)return;
             var old=Scene.State.Styles.GetValueOrDefault(id)??new();
             _=Scene.Edit(new("style",id,Style:old with{Title=title}));
         }
