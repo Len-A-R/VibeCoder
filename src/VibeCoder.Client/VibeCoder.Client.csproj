@@ -16,6 +16,9 @@
     <Compile Include="../../UI/MapNote.cs" Link="MapNote.cs" />
     <Compile Include="../../UI/MapObjectPainting.cs" Link="MapObjectPainting.cs" />
     <Compile Include="../../UI/MapDesignDrawing.cs" Link="MapDesignDrawing.cs" />
+    <Compile Include="../../UI/MapThemePanel.cs" Link="MapThemePanel.cs" />
+    <Compile Include="../../UI/MapPanelFields.cs" Link="MapPanelFields.cs" />
+    <Compile Include="../../UI/MapStylePanel.cs" Link="MapStylePanel.cs" />
     <Compile Include="../../UI/MapTargets.cs" Link="MapTargets.cs" />
     <Compile Include="../../UI/MapInteractions.cs" Link="MapInteractions.cs" />
     <Compile Include="../../UI/MapProperties.cs" Link="MapProperties.cs" />

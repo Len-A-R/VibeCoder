@@ -31,14 +31,14 @@ internal sealed partial class AnswerMapPane
     void HideView()
     {
         if(inspector==null)return;
-        Children.Remove(inspector);inspector=null;inspectorKey=null;
+        Children.Remove(inspector);inspector=null;inspectorKey=null;lastTarget=null;currentScroll=null;
         viewButton.Background=Brushes.Transparent;
     }
     void ShowView()
     {
         if(Blocked)return;
         if(inspector!=null){HideView();CanvasView.Focus();return;}
-        OpenInspector(0);
+        OpenInspector(DefaultTab());
     }
     void OpenInspector(int tab)
     {
@@ -77,24 +77,38 @@ internal sealed partial class AnswerMapPane
         return form;
     }
 
+    string? lastTarget;
+    int lastTab;
+    ScrollViewer? currentScroll;
+    int DefaultTab()=>Scene.Empty?0:Scene.SelectedArt!=null||!Scene.Writable?2:1;
     void UpdateInspector(bool force=false)
     {
         if(inspector==null)return;
-        var key=$"{Scene.State.Arrangement}-{Scene.Overview}-{inspectorTab}"+
-            (inspectorTab==0?"":$"-{Scene.SelectionVersion}-{Scene.State.Revision}");
+        var target=Scene.InspectorTarget;
+        bool switched=lastTarget!=target;
+        if(!force&&switched&&(inspectorTab!=2||Scene.Empty||target=="art"))inspectorTab=DefaultTab();
+        if(Scene.Empty&&propertyForm==null)inspectorTab=0;
+        var key=$"{Scene.State.Arrangement}-{Scene.Overview}-{inspectorTab}-{target}-{Scene.SelectionVersion}-{Scene.State.Revision}";
         if(!force&&inspectorKey==key)return;
+        var previous=switched||lastTab!=inspectorTab?null:currentScroll;
+        if(previous==null)colorField=null;
+        lastTarget=target;lastTab=inspectorTab;
+#if WINDOWS
+        double offset=previous?.VerticalOffset??0;
+#else
+        double offset=previous?.Offset.Y??0;
+#endif
         inspectorKey=key;
-        var fields=new StackPanel();
-        var header=new WrapPanel();
-        void Tab(int id,string title,string hint)
+        var fields=new StackPanel{Margin=new Thickness(1,3,7,10)};
+        Button Tab(int id,string title,string hint,bool enabled=true)
         {
-            var b=Tool(title,hint,()=>{inspectorTab=id;UpdateInspector();},inspectorTab==id);
-            b.Padding=new Thickness(6,5,6,5);header.Children.Add(b);
+            var b=Tool(title,hint,()=>{inspectorTab=id;UpdateInspector(true);},inspectorTab==id);
+            b.IsEnabled=enabled;b.HorizontalAlignment=HorizontalAlignment.Stretch;
+            b.Padding=new Thickness(2,5,2,5);return b;
         }
-        Tab(0,"Карта","Виды карты");
-        if(Scene.Writable)Tab(1,"Стиль","Стиль выделения");
-        Tab(2,"Свойства","Свойства выделения");
-        header.Children.Add(Tool("×","Скрыть панель карты",HideView));
+        var header=Columns((Tab(0,"Карта","Виды карты"),1),
+            (Tab(1,"Стиль","Стиль выделения",Scene.Writable&&!Scene.Empty&&target!="art"),1),
+            (Tab(2,"Свойства","Свойства выделения",!Scene.Empty),1.25),(Tool("×","Скрыть панель карты",HideView),0));
         var container=new Grid();
         container.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
         container.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
@@ -103,33 +117,21 @@ internal sealed partial class AnswerMapPane
         if(zoomStrip?.Parent is StackPanel old)old.Children.Remove(zoomStrip);
         if(inspectorTab==2&&propertyForm!=null)fields.Children.Add(propertyForm);
         else if(inspectorTab==2)FillProperties(fields);
-        else if(inspectorTab==1)
+        else if(inspectorTab==1)StylePanel(fields);
+        else
         {
-            fields.Children.Add(Label("Выделено · "+Scene.SelectionCount,"Ink",true));
-            fields.Children.Add(Label("Цвет узлов"));
-            var choices=new WrapPanel();
-            for(int i=0;i<AnswerMapScene.Colors.Length;i++)
-            {
-                int index=i;
-                var b=Tool(i==0?"Авто":"●",AnswerMapScene.Colors[i],()=>{
-                    if(!Blocked)_=Scene.Edit(new("color-set",Target:index,Selection:Scene.Selection));
-                },Scene.Selection.All(id=>(Scene.State.Styles.GetValueOrDefault(id)?.Color??0)==i));
-                if(i!=0)
-                {
-                    var c=AnswerMapScene.customLight[i-1];
-                    b.Foreground=new SolidColorBrush(Color.FromRgb(c.Red,c.Green,c.Blue));b.FontSize=19;
-                }
-                choices.Children.Add(b);
-            }
-            fields.Children.Add(choices);
-            fields.Children.Add(Tool("Объединить в группу","Задать группу",GroupSheet,true));
-            if(Scene.SelectionCount==1)fields.Children.Add(Tool("Свойства узла","Оформление и комментарий",()=>NodeEditor(false)));
-            fields.Children.Add(Label("Ctrl + клик добавляет узел к выделению. Shift + перетаскивание выделяет рамкой."));
+            if(Scene.Writable)MapOptions(fields);
+            AddZoom(fields);
         }
-        else AddGallery(fields,floatingInspector);
-        var scroll=new ScrollViewer{Content=fields,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+        var scroll=currentScroll=new ScrollViewer{Content=fields,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         SetRow(scroll,1);container.Children.Add(scroll);inspector.Child=container;
+        if(offset<=0)return;
+#if WINDOWS
+        scroll.Loaded+=(_,_)=>scroll.ScrollToVerticalOffset(offset);
+#else
+        scroll.Loaded+=(_,_)=>scroll.Offset=new Vector(0,offset);
+#endif
     }
 
     void AddGallery(StackPanel form,bool compact)
@@ -156,6 +158,10 @@ internal sealed partial class AnswerMapPane
             form.Children.Add(choices);
             form.Children.Add(Label("Смена вида сбросит ручные смещения. Их можно вернуть отменой."));
         }
+    }
+
+    void AddZoom(StackPanel form)
+    {
         if(zoomStrip!=null){zoomStrip.HorizontalAlignment=HorizontalAlignment.Center;form.Children.Add(zoomStrip);}
         var mini=Tool(Scene.Overview?"Скрыть мини-карту":"Показать мини-карту","Мини-карта",()=>{
             Scene.ToggleOverview();if(floatingInspector)HideView();

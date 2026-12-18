@@ -105,6 +105,7 @@ internal static partial class SelfTest
         var newModes=AnswerMapPane.Structures.Take(6).ToArray();
         await Click("Раскладка и мини-карта");
         Check(PanelOpen(),"sidebar opens on explicit toolbar click");
+        await Click("Виды карты");await Click("Расположение веток");
         foreach(var mode in newModes)
         {
             await Click(mode.Title);await Layout();
@@ -184,7 +185,7 @@ internal static partial class SelfTest
         Check(!PanelOpen(),"second toolbar click closes the sidebar");
         scene.Frame();await Layout();await Capture(w,"map-workspace");
         await scene.Undo();await Layout();
-        await Click("Раскладка и мини-карта");await Click("Переключить мини-карту");
+        scene.ClearSelection();await Click("Раскладка и мини-карта");await Click("Переключить мини-карту");
         scene.Frame();await Layout();await Capture(w,"map-editor");
         Check(scene.Overview,"show overview navigator");
         await Click("Переключить мини-карту");await Click("Скрыть панель карты");
@@ -296,6 +297,61 @@ internal static partial class SelfTest
         Check(scene.Playing==null,"tap audio again to stop");
         await scene.Undo();await Layout();
         scene.Select(fix);await Layout();
+        async Task Option(string title,int index)
+        {
+            var choice=Descendants<ComboBox>(board).Single(b=>AutomationProperties.GetName(b)==title);
+            choice.SelectedIndex=index;await Layout();
+            Check(scene.Error=="","set "+title);
+        }
+        void Tap(SkiaSharp.SKPoint p){scene.Press(p.X,p.Y);scene.Release(p.X,p.Y);}
+        scene.ClearSelection();await Layout();
+        Check(scene.Empty&&!PanelOpen(),"empty canvas stays without an inspector");
+        await Click("Раскладка и мини-карта");
+        await Click("Расположение веток");
+        await Option("Цветовая тема",1);await Click("Линии");
+        await Click("Сохранить пользовательскую тему");Input("Название темы").Text="Пример оформления";await Click("Сохранить тему");
+        await Click("Капсулы");await Click("Пользовательские темы");await Click("Применить тему Пример оформления");
+        Check(scene.State.Design is {Theme:"Пример оформления",Variant:1},"reapply a saved device-local theme");
+        await Capture(w,"map-design");
+        scene.Select(0);await Layout();
+        await Option("Размер шрифта",17);await Click("По центру");
+        Check(scene.State.Format(0).Text is {Size:24,Align:2},"root typography");
+        await Capture(w,"map-root-style");
+        scene.Select(risk);await Layout();await Option("Нумерация",1);
+        await Click("Применить к элементам того же уровня");
+        Check(scene.State.Format(selectedPair[1]).Numbering==1,"apply numbering to same level");
+        await Capture(w,"map-topic-style");
+        await scene.Undo();await scene.Undo();await Layout();
+        string groupName=scene.State.Styles[manual].Region;
+        var groupTag=scene.RegionBounds(groupName,[manual,fix]).Tag;
+        Tap(scene.Screen(new(groupTag.MidX,groupTag.MidY)));await Layout();
+        Check(scene.SelectedRegion==groupName,"pick group by its label");
+        await Option("Граница",4);await Capture(w,"map-group-style");
+        Check(scene.State.Regions[groupName].Border==4,"group border and selection");
+        scene.ClearSelection();await Layout();
+        await scene.Edit(new("link-format",fix,risk,Link:LinkDesign.Default));await Layout();
+        await Option("Форма · Связь",2);await Capture(w,"map-link-style");
+        Check(scene.EdgeSelection?.Design?.Stroke.Shape==2,"interactive link keeps its selection while styling");
+        await Option("Форма · Связь",0);
+        scene.ClearSelection();scene.Frame();await Layout();
+        var bracket=scene.Bracket(0)!.Value;
+        Tap(scene.Screen(new(bracket.Box.MidX,bracket.Box.MidY)));await Layout();
+        Check(scene.SummaryIndex==0,"select summary on canvas");
+        await Option("Толщина · Линия сводки",2);
+        await Click("Цвет · Ответвления");await Click("Цвет · Ответвления #78C99E");
+        Check(scene.SelectedSummary?.Design is {Brace.Width:2,Branch.Color:"#78C99E"},"summary brace and branches styled independently");
+        await Click("Добавить дочерний узел");int child1=scene.Selected;
+        scene.PickSummary(0);await Layout();
+        bracket=scene.Bracket(0)!.Value;
+        Tap(scene.Screen(new(bracket.Side>0?bracket.Box.Right+16:bracket.Box.Left-16,bracket.Box.MidY)));await Layout();
+        int child2=scene.Selected;
+        board.Pane.Inline(child2,true,true);await Layout();int child3=scene.Selected;
+        await Click("Добавить дочерний узел");int grandchild=scene.Selected;
+        board.Pane.Inline(grandchild,true,true);await Layout();
+        Check(scene.State.Summaries.Single().Branches!.SequenceEqual([child1,child2,child3])&&
+            scene.Map.Nodes[child3].Children.SequenceEqual([grandchild,scene.Selected]),"three summary branches with two children");
+        scene.PickSummary(0);scene.Frame();await Layout();await Capture(w,"map-summary-style");
+        await Click("Скрыть панель карты");scene.Frame();await Layout();await Capture(w,"map-summary-tree");
         foreach(var format in AnswerMapScene.Formats)
         {
             var bytes=AnswerMapScene.Export(scene.Map,scene.State,format.Extension);
@@ -316,6 +372,9 @@ internal static partial class SelfTest
         Check(w.Restore("board-test"),"restore saved project map layout");await Layout();
         Check(w.Dock.ActiveContent is BoardPanel {Info.Count:5},"restore project map tab");
         Check(((BoardPanel)w.Dock.ActiveContent).Pane!.Scene.Map.Nodes[manual].Title=="Проверить повтор","restore custom nodes after closing layout");
+        var saved=((BoardPanel)w.Dock.ActiveContent).Pane!.Scene;
+        Check(saved.State.Summaries.Single() is {Branches.Length:3,Design.Brace.Width:2}&&saved.Map.Nodes[child3].Children.Count==2,
+            "restored summary keeps the style and the full hierarchy");
         Check(!Descendants<Button>((BoardPanel)w.Dock.ActiveContent).Any(b=>AutomationProperties.GetName(b)=="Скрыть панель карты"),
             "restored tab starts without side panel");
         if(File.Exists(Path.Combine(Out,"Server","VibeCoder.Server.exe")))
@@ -326,7 +385,7 @@ internal static partial class SelfTest
             var snapshot=(await phone.Call(new("list"),cancel)).State!;
             var loaded=await phone.Call(new("board-open",BoardId:id),cancel);
             Check(snapshot.Boards?.Single().Id==id&&loaded.Board?.Parts.Length==5,"load named Windows board from a linked client");
-            Check(loaded.Map!.Summaries.Single().Title=="Риски импорта"&&loaded.Map.Styles[fix].Details?.Progress==75&&
+            Check(loaded.Map!.Summaries.Single() is {Title:"Риски импорта",Branches.Length:3,Design.Brace.Width:2}&&loaded.Map.Styles[fix].Details?.Progress==75&&
                 loaded.Map.Links.Single(l=>l.From==fix).Route?.First?.X==-80&&loaded.Map.Styles[manual].Details?.Media?.Length==2,
                 "linked client receives the summary, port geometry, task and media references");
             var remote=await phone.Call(new("board-edit",BoardId:id,Text:loaded.Board!.Stamp,Version:loaded.Board.Info.Version,

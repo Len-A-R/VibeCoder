@@ -19,7 +19,7 @@ internal sealed partial class AnswerMapPane
     readonly StackPanel zoomTools=new(){Orientation=Orientation.Horizontal};
     StackPanel? palette;
     Border? zoomStrip;
-    Button? connectTool,groupTool,summaryTool,doneTool,addTool,moreTool,zoneTool;
+    Button? connectTool,groupTool,summaryTool,doneTool,addTool,moreTool,zoneTool,tagTool;
     Button viewButton=null!;
     TextBlock? topicCount;
 
@@ -83,7 +83,7 @@ internal sealed partial class AnswerMapPane
                 "Группировка выделенных элементов",GroupSheet));
             primary.Children.Add(zoneTool=IconButton("M4 3H20Q22 3 22 5V19Q22 21 20 21H4Q2 21 2 19V5Q2 3 4 3Z M2 10H9Q12 10 12 7V3",
                 "Нарисовать зону",()=>{if(!Blocked){Scene.DrawZoneMode();CanvasView.Focus();}}));
-            primary.Children.Add(IconButton("M2 13L12 3H20Q21 3 21 4V12L11 22Z M15 8A1.2 1.2 0 1 0 17.4 8A1.2 1.2 0 1 0 15 8",
+            primary.Children.Add(tagTool=IconButton("M2 13L12 3H20Q21 3 21 4V12L11 22Z M15 8A1.2 1.2 0 1 0 17.4 8A1.2 1.2 0 1 0 15 8",
                 "Ярлык узла",()=>DetailSheet("Ярлык")));
             primary.Children.Add(doneTool=IconButton("M10 19H4Q2 19 2 17V5Q2 3 4 3H18Q20 3 20 5V10 M6 8H16 M6 12H10 M12 17A5 5 0 1 0 22 17A5 5 0 1 0 12 17 M14.5 17L16.5 19L19.5 15",
                 "Длительность и прогресс",TaskSheet));
@@ -144,11 +144,11 @@ internal sealed partial class AnswerMapPane
         connectTool!.IsEnabled=Scene.SelectionCount is 1 or 2;
         addTool!.IsEnabled=Scene.SelectionCount==1||Scene.Empty||Scene.SelectedSummary!=null;
         summaryTool!.IsEnabled=Scene.SelectionCount>1;
-        doneTool!.IsEnabled=Scene.SelectionCount>0;
+        tagTool!.IsEnabled=doneTool!.IsEnabled=Scene.SelectionCount>0;
         groupTool!.IsEnabled=Scene.SelectionCount>1;
         connectTool.Background=Scene.Linking?color("Tint"):Brushes.Transparent;
         zoneTool!.Background=Scene.ZoneMode?color("Tint"):Brushes.Transparent;
-        doneTool!.Background=AllDone()?color("Tint"):Brushes.Transparent;
+        doneTool!.Background=Scene.SelectionCount>0&&AllDone()?color("Tint"):Brushes.Transparent;
     }
 
     void MoreActions()
@@ -169,6 +169,7 @@ internal sealed partial class AnswerMapPane
         }
         if(Scene.HasTopic&&Scene.State.Styles.GetValueOrDefault(Scene.Selected)?.Region is {Length:>0} region)
             Item("Выбрать группу · "+region,()=>Scene.Choose(Scene.State.Styles.Where(p=>p.Value.Region==region).Select(p=>p.Key),Scene.Selected));
+        if(Scene.SelectedSummary!=null)Item("Свойства сводки",Properties);
         if(Scene.EdgeSelection!=null)Item("Свойства связи",Properties);
         if(Scene.ZoneSelection!=null||Scene.ArtIndex>=0)
         {

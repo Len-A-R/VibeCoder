@@ -527,12 +527,9 @@ internal sealed partial class AnswerMapScene
             var fill=BoxStyle(canvas,box,look,shape,background,border,tone,proposed?2.8f:line?2:1.3f,
                 selected,State.Design.Variant!=5||id==0,line==false);
             var fore=plain?Contrast(bg):Contrast(fill);
-            if(multiple)paint.Color=palette[0];
-            paint.StrokeWidth=multiple?3:proposed||selected?2.4f:1.2f;
-            canvas.DrawRoundRect(box,11,11,paint);
             if(multiple)
             {
-                paint.Style=SKPaintStyle.Fill;
+                paint.Color=palette[0];paint.Style=SKPaintStyle.Fill;
                 canvas.DrawCircle(box.Left+6,box.Top+5,7,paint);
                 paint.Style=SKPaintStyle.Stroke;paint.Color=paper;paint.StrokeWidth=1.6f;
                 canvas.DrawLine(box.Left+3,box.Top+5,box.Left+5,box.Top+7,paint);
