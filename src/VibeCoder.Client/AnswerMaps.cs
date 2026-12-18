@@ -75,6 +75,7 @@ public sealed partial class WorkspaceView
             if(!disposed&&target==service&&selected==chat&&filePane?.Child==view)
                 await OpenMap(chat,[..original.Sources,..additions],view.Automation);
         });
+        view.ListModels=(model,cancel)=>MapJobs.RequestModels(target,model,cancel);
         view.Configure(Options,
             chosen=>_=Run(()=>OpenMap(chat,chosen)),Engine,!canAnalyze?null:(model,cancel)=>
                 MapJobs.RequestSuggestions(target,chat,scene.Map,model,cancel,revision:scene.State.Revision),

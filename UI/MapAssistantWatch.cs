@@ -16,6 +16,8 @@ internal sealed partial class AnswerMapPane
     internal sealed class AssistantSession
     {
         internal string? Provider;
+        // The model picked for map requests, per agent and connection. Absent means the model of the dialog.
+        internal readonly Dictionary<string,string> Models=[];
         internal MapEngine? AutoLinks;
         internal bool AutoUpdates;
         internal string? LastAnalysis;
@@ -101,9 +103,9 @@ internal sealed partial class AnswerMapPane
             Automation.AutoLinks=null;autoAnalysis?.Cancel();pendingLinks=[];NotifyAutomation();return;
         }
         if(engineForMap==null||Analyze==null)return;
-        var engine=engineForMap();
+        var engine=EngineNow();
         var panel=Sheet("Автопоиск связей",440);
-        panel.Children.Add(Label(engine.Caption,"Brand",true));
+        panel.Children.Add(EngineChoice(chosen=>engine=chosen));
         panel.Children.Add(Label("Агент проверит карту сейчас и после изменений текста или структуры. Каждый поиск расходует токены и передаёт фрагменты видимых и свёрнутых тем этой модели."));
         panel.Children.Add(Label("Включается для открытой вкладки. Каждая предложенная связь требует вашего подтверждения."));
         panel.Children.Add(Tool("Включить","Включить автопоиск связей",()=>{
@@ -160,7 +162,7 @@ internal sealed partial class AnswerMapPane
     internal async Task SearchAutomatically()
     {
         if(Automation.AutoLinks is not {} engine||Analyze==null||autoAnalysis!=null||Blocked||updating||Scene.Linking)return;
-        if(engineForMap?.Invoke()!=engine)
+        if(engineForMap==null||EngineNow()!=engine)
         {
             Automation.AutoLinks=null;NotifyAutomation("Модель изменилась. Включите автопоиск заново.");return;
         }
@@ -173,7 +175,7 @@ internal sealed partial class AnswerMapPane
         try
         {
             var result=await Analyze(engine,cancel.Token);
-            if(cancel.IsCancellationRequested||Automation.AutoLinks!=engine||engineForMap?.Invoke()!=engine)return;
+            if(cancel.IsCancellationRequested||Automation.AutoLinks!=engine||EngineNow()!=engine)return;
             if(signature!=Fingerprint()){ScheduleSearch();return;}
             Automation.LastAnalysis=pendingSignature=signature;
             pendingLinks=result.Where(r=>!Scene.State.Links.Any(l=>l.From==r.From&&l.To==r.To||l.From==r.To&&l.To==r.From)).ToArray();

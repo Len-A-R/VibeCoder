@@ -139,8 +139,10 @@ internal static partial class SelfTest
         var aiBefore=both.State.Revision;
         int requests=0;
         void AI(string title)=>shared.AssistantActions().Single(m=>m.Title==title).Run!();
+        MapEngine? asked=null;
+        shared.ListModels=(_,_)=>Task.FromResult<ModelInfo[]>([new("model-fast","Быстрая",[],""),new("model-deep","model-deep",[],"")]);
         shared.AskAgent=(engine,q,ct)=>{
-            requests++;
+            requests++;asked=engine;
             return Task.FromResult(q.Kind=="expand"?
                 new MapResponse("",[new("Проверить повторный импорт",["Сопоставить идентификаторы","Сверить количество строк"]),
                     new("Проверить журнал",["Сравнить время и результат"])]):
@@ -148,7 +150,14 @@ internal static partial class SelfTest
         };
         AI("Раскрыть ветку");await Layout();
         Check(requests==0&&both.State.Revision==aiBefore,"expand requires approval");
+        var dialogEngine=shared.EngineNow();
+        Click(Tool(shared,"Выбрать модель для запросов карты"));await Layout();
+        await Capture(w,"map-ai-model");
+        Click(Tool(shared,"Быстрая  ·  model-fast"));await Layout();
+        Check(shared.EngineNow()==dialogEngine with{Model="model-fast"}&&
+            (Tool(shared,"Выбрать модель для запросов карты").Content as string)?.Contains("model-fast")==true,"pick another model right in the request dialog");
         Click(Tool(shared,"Запросить ответ агента"));await Layout();
+        Check(asked==dialogEngine with{Model="model-fast"},"the request goes to the chosen model");
         var proposed=Descendants<CheckBox>(shared).Single(c=>AutomationProperties.GetName(c)=="Проверить журнал");
         proposed.IsChecked=false;
         Check(both.State.Revision==aiBefore,"expansion preview does not edit the map");

@@ -98,7 +98,8 @@ internal sealed partial class AnswerMapPane
         if(Scene.Linking)Scene.ToggleLink();
         reviewing=true;
         contextItems.Children.Clear();
-        contextItems.Children.Add(Label("Поиск связей   ·   "+engine.Caption,"Ink",true));
+        contextItems.Children.Add(Label("Поиск связей","Ink",true));
+        contextItems.Children.Add(EngineChoice(chosen=>engine=chosen));
         contextItems.Children.Add(Label($"Агент получит фрагменты {Scene.Map.Nodes.Count-1} узлов и номера существующих связей. "+
             "Отдельный запрос расходует токены. Вы сами выбираете, какие связи сохранить."));
         var actions=new WrapPanel();
@@ -122,7 +123,7 @@ internal sealed partial class AnswerMapPane
             var results=await Analyze(engine,cancel.Token);
             if(!cancel.IsCancellationRequested)
             {
-                if(Scene.State.Revision!=revision||engineForMap?.Invoke()!=engine)Message("Карта или модель изменилась. Повторите анализ.",true);
+                if(Scene.State.Revision!=revision||engineForMap==null||EngineNow()!=engine)Message("Карта или модель изменилась. Повторите анализ.",true);
                 else if(results.Length==0)Message("Новых связей не найдено.");
                 else Review(results,0);
             }

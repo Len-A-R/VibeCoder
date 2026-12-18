@@ -110,8 +110,17 @@ try
         var run=new Request("map-analyze",Id:testChat.Id,Text:testMap.Key,MapKeys:testMap.Keys,Model:testChat.Model,Accept:true);
         var delayed=new DelayedAnalysis();
         Reply SendMap(Request req)=>worker.Handle(mapDb,testChat,entries,req,prefs,false,false,delayed);
-        Check(SendMap(run with {Model="changed"}).Error!=""&&SendMap(run with {Accept=false}).Error!=""&&
-            SendMap(run with {Rights=new DeviceRights(1,false)}).Error!="","require matching engine, confirmation and permissions");
+        Check(SendMap(run with {Model="bad model"}).Error!=""&&SendMap(run with {Model="--flag"}).Error!=""&&SendMap(run with {Agent="Claude"}).Error!=""&&
+            SendMap(run with {Direct=true}).Error!=""&&SendMap(run with {Accept=false}).Error!=""&&
+            SendMap(run with {Rights=new DeviceRights(1,false)}).Error!="","require the agent of the dialog, a valid model, confirmation and permissions");
+        using(var chosen=new MapJobs())
+        {
+            var other=new DelayedAnalysis();
+            var picked=chosen.Handle(mapDb,testChat,entries,run with{Model="model-y"},prefs,false,false,other);
+            await other.Started.Task.WaitAsync(TimeSpan.FromSeconds(4));
+            Check(picked.Error==""&&picked.Id!=""&&other.Model=="model-y"&&testChat.Model=="model-x",
+                "a map request runs on the model chosen for it and leaves the dialog model alone");
+        }
         var job=SendMap(run);
         if(job.Error!="")throw new Exception(job.Error);
         await delayed.Started.Task.WaitAsync(TimeSpan.FromSeconds(4));
@@ -484,8 +493,10 @@ sealed class DelayedAnalysis:IAgent
 {
     internal TaskCompletionSource Started=new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal TaskCompletionSource Stopped=new(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal string Model="";
     public async Task Run(Turn turn)
     {
+        Model=turn.Doc.Model;
         Started.SetResult();
         try{await Task.Delay(Timeout.Infinite,turn.Cancel);}
         finally{Stopped.SetResult();}

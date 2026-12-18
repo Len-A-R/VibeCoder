@@ -133,12 +133,13 @@ internal sealed partial class SideWorkspace
                     var ids=selection.Select(s=>s.Key).ToArray();
                     ShowMap(chat,selection[0].Index,AnswerMap.KeyForSet(ids),ids.Length==1?null:ids);
                 },()=>MapEngine.For(chat),(engine,cancel)=>{
-                    if(engine!=MapEngine.For(chat))throw new IOException("Модель изменилась. Запустите анализ заново.");
+                    if(!engine.Fits(MapEngine.For(chat)))throw new IOException("Агент диалога изменился. Запустите анализ заново.");
                     return MapAnalysis.Analyze(map,scene.State,engine,host.Pref,cancel);
                 },(engine,question,cancel)=>{
-                    if(engine!=MapEngine.For(chat))throw new IOException("Модель изменилась. Запустите запрос заново.");
+                    if(!engine.Fits(MapEngine.For(chat)))throw new IOException("Агент диалога изменился. Запустите запрос заново.");
                     return MapAnalysis.Ask(map,scene.State,engine,question,host.Pref,cancel);
                 },automation);
+                view.ListModels=async (_,_)=>(await host.Models(chat.MainChat??chat)).ToArray();
                 view.FileCommands(()=>host.NewBoard(),()=>Task.FromResult(ProjectMaps.List(host.Db,chat.Folder,true)),
                     board=>host.Open(host.BoardPage(board)),()=>host.NewBoard(sources:map.Sources.Select(p=>new BoardRef("answer",chat.Id,p.Key)).ToArray(),
                     title:chat.Title.Short(90)));

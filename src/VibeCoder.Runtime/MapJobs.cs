@@ -31,9 +31,10 @@ public sealed class MapJobs:IDisposable
             var reply=job.Result.Result;
             Release(job);return reply;
         }
-        var engine=MapEngine.For(chat);
-        if(request.Action!="map-analyze"||!request.Accept||engine!=new MapEngine(request.Agent,request.Model,request.Direct))
-            return new(Error:"Подтвердите анализ с текущей моделью диалога.");
+        // The agent and its connection come from the dialog. The model may be chosen for this request.
+        var engine=new MapEngine(request.Agent??"",request.Model??"",request.Direct);
+        if(request.Action!="map-analyze"||!request.Accept||!engine.Fits(MapEngine.For(chat)))
+            return new(Error:"Подтвердите анализ с агентом диалога и допустимой моделью.");
         if(!engine.Direct&&mobile)return new(Error:"Для запуска CLI подключите компьютер.");
         if(current is {Result.IsCompleted:false})return new(Error:"Анализ уже выполняется. Дождитесь его завершения.");
         try
@@ -71,6 +72,13 @@ public sealed class MapJobs:IDisposable
     {
         if(current!=null)Release(current);
         foreach(var prior in completed.Values.ToArray())Release(prior.Job);
+    }
+
+    public static async Task<ModelInfo[]> RequestModels(IWorkspace service,MapEngine engine,CancellationToken cancel)
+    {
+        var reply=await service.Call(new("models",Agent:engine.Agent,Direct:engine.Direct),cancel);
+        if(reply.Error!="")throw new IOException(reply.Error);
+        return reply.Models??[];
     }
 
     public static async Task<MapSuggestion[]> RequestSuggestions(IWorkspace service,string chat,AnswerMap map,MapEngine engine,CancellationToken cancel,BoardView? board=null,int? revision=null)

@@ -13,6 +13,7 @@ public partial class MainWindow
             cancel.ThrowIfCancellationRequested();
             if(host.stopping||!SameFolder(folder,host.Pref.Folder))return Task.FromResult(new Reply(Error:"Проект изменился."));
             if(command.Action is "folder" or "read-file")return ProjectFiles.Read(folder,command,true,cancel);
+            if(command.Action=="models")return WorkspaceService.Models(command,host.Pref.ForFolder(folder),cancel);
             if(ProjectLinks.Handles(command.Action))return host.Links(folder).Execute(command,false,true,cancel);
             return Task.FromResult(host.BoardCommand(folder,command,false,host.boardJobs,true));
         }
