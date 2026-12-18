@@ -67,7 +67,7 @@ public sealed partial class AnswerMap
             }
         }
         MapCard.Space(points,state,nodes);
-        if(state.Floating.Count>0||state.Summaries.Any(s=>s.Branches?.Length>0))
+        if(state.Floating.Count>0||state.Summaries.Count>0)
             PlaceAttachments(points,nodes,state);
         if(!settings.Overlap||state.Styles.Values.Any(s=>s.Design?.Structure>0))
         {
@@ -98,6 +98,7 @@ public sealed partial class AnswerMap
             var d=state.Offsets.GetValueOrDefault(id);
             points[id]=new(x+d.X,y+d.Y);
             if(state.Folded.Contains(id))return;
+            if(state.Summaries.Any(s=>s.Topic==id)){x+=d.X;y+=d.Y;}
             double cursor=y-nodes[id].Children.Sum(c=>heights[c])/2;
             foreach(int child in nodes[id].Children)
             {
@@ -107,7 +108,7 @@ public sealed partial class AnswerMap
         }
         foreach(var (id,p) in state.Floating)Branch(id,p.X,p.Y,1);
         // Summaries may themselves include subtopics of an earlier summary.
-        var remaining=state.Summaries.Where(s=>s.Branches?.Length>0).ToList();
+        var remaining=state.Summaries.ToList();
         while(remaining.Count>0)
         {
             int before=remaining.Count;
@@ -117,13 +118,7 @@ public sealed partial class AnswerMap
                 if(layout==null)continue;
                 remaining.Remove(summary);
                 var (box,dir,_,_)=layout.Value;
-                var ids=summary.Branches!;
-                double cursor=box.Y+(box.Height-ids.Sum(i=>heights[i]))/2;
-                foreach(int id in ids)
-                {
-                    Branch(id,(dir<0?box.X:box.Right)+dir*(56+cards[id].Width/2),cursor+heights[id]/2,dir);
-                    cursor+=heights[id];
-                }
+                Branch(summary.Topic,box.X+box.Width/2,box.Y+box.Height/2,dir);
             }
             if(before==remaining.Count)break;
         }
@@ -133,14 +128,12 @@ public sealed partial class AnswerMap
         Dictionary<int,MapPoint> points,Func<int,MapCard> card)
     {
         var ids=summary.Members.Where(points.ContainsKey).ToArray();
-        if(ids.Length<2)return null;
+        if(ids.Length==0)return null;
         int side=ids.Average(id=>points[id].X)<points[0].X?-1:1;
         double edge=side<0?ids.Min(i=>points[i].X-card(i).Width/2):ids.Max(i=>points[i].X+card(i).Width/2);
         double top=ids.Min(i=>points[i].Y-card(i).Height/2),bottom=ids.Max(i=>points[i].Y+card(i).Height/2);
-        var style=summary.Design??new();
-        int font=style.Text is {Size:>0} text?text.Size:13;
-        double w=style.Width>0?style.Width:Math.Clamp(summary.Title.Length*font*.65+20,64,320);
-        double h=Math.Max(font*1.6+10,28);
+        var topic=card(summary.Topic);
+        double w=topic.Width,h=topic.Height;
         return (new(edge+side*42-(side<0?w:0),(top+bottom-h)/2,w,h),side,top,bottom);
     }
 }

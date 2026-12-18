@@ -43,7 +43,8 @@ static class BoardChecks
         check(meta.Summaries.Count==1&&meta.Zones.Single()==area&&meta.Styles[3].Details is {Tag:"метка",Progress:55,Minutes:70}&&
             meta.Styles[3].Title=="Новый узел 2","summary zone task and tag are independent");
         var reduced=insert.Apply(meta,new("delete",3));
-        check(reduced.Summaries.Count==0&&reduced.After.Count==0&&reduced.Links.Count==0,"remove dangling summaries and routes");
+        check(reduced.Summaries.Single().Members.SequenceEqual([1])&&reduced.After.Count==0&&reduced.Links.Count==0,
+            "keep surviving summary parent, remove dangling routes");
         foreach(var invalid in new[]{new MapEdit("route",1,3,Route:new(8)),new MapEdit("route",1,3,Route:new(First:new(1e8,0))),
             new MapEdit("metadata",Target:2,Selection:[3],Style:new(Details:new(Progress:110))),
             new MapEdit("metadata",3,Style:new(Details:new(Url:"file:///example")))})
@@ -121,7 +122,13 @@ static class BoardChecks
         bool badDesign=false;
         try{team.Apply(designed,new("appearance",Design:new(Background:"unsafe")));}catch(IOException){badDesign=true;}
         check(badDesign,"reject malformed theme data");
-        var withBranch=insert.Apply(meta,new("summary-child",Item:0));
+        var older=insert.FreeZones(new MapState{Summaries=[new([1,2],"Прежняя сводка")]});
+        insert.Validate(older);
+        check(insert.Edited(older).Nodes[older.Summaries[0].Topic].Title=="Прежняя сводка","migrate existing summary captions as topics");
+        var one=insert.Apply(older,new("summary",Selection:[1],Label:"Сводка"));
+        check(insert.Layout(one).ContainsKey(one.Summaries.Last().Topic),"summary of one topic");
+        int owner=meta.Summaries[0].Topic;
+        var withBranch=insert.Apply(meta,new("child",owner));
         int branchId=insert.Edited(withBranch).Nodes.Last().Id;
         withBranch=insert.Apply(withBranch,new("child",branchId));
         var branchPositions=insert.Layout(withBranch);
@@ -129,12 +136,12 @@ static class BoardChecks
         check(summaryPosition!=null&&branchPositions[branchId].X>summaryPosition.Value.Box.Right&&
             branchPositions[branchId+1].X>branchPositions[branchId].X,"summary child and grandchild fan out from summary label");
         withBranch=insert.Apply(withBranch,new("sibling",branchId));
-        check(withBranch.Summaries.Single().Branches!.SequenceEqual([branchId,branchId+2]),"summary sibling retains branch owner");
+        check(insert.Edited(withBranch).Nodes[owner].Children.SequenceEqual([branchId,branchId+2]),"summary sibling retains branch owner");
         var numbered=insert.Apply(withBranch,new("format",branchId+1,Topic:new(Numbering:4)));
         var tree=insert.Edited(numbered);
         check(numbered.Number(tree.Nodes[branchId+1],tree.Nodes)=="1.1 ","nested numbers start at the summary");
         var orphaned=insert.Apply(numbered,new("summary",Selection:numbered.Summaries[0].Members));
-        check(orphaned.Summaries.Count==0&&insert.Layout(orphaned).ContainsKey(branchId+1),"removing summary keeps its children");
+        check(orphaned.Summaries.Count==0&&insert.Layout(orphaned).ContainsKey(branchId)&&insert.Edited(orphaned).Nodes[branchId].Parent==branchId-1,"removing summary keeps its children");
         var path=Path.Combine(root,"board-fixture");
         var project=Directory.CreateDirectory(Path.Combine(path,"Project")).FullName;
         var prefs=new Preferences{Folder=project,Jira="https://test.invalid"};

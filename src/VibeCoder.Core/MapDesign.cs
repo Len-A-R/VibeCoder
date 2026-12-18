@@ -38,9 +38,7 @@ public sealed partial class MapState
         int Index(MapNode item)
         {
             if(item.Parent!=0)return nodes[item.Parent].Children.IndexOf(item.Id)+1;
-            foreach(var summary in Summaries)
-                if(summary.Branches is {} ids&&Array.IndexOf(ids,item.Id) is int index&&index>=0)return index+1;
-            var detached=Summaries.SelectMany(s=>s.Branches??[]).Concat(Floating.Keys).ToHashSet();
+            var detached=Summaries.Select(s=>s.Topic).Concat(Floating.Keys).ToHashSet();
             return nodes[0].Children.TakeWhile(id=>id!=item.Id).Count(id=>!detached.Contains(id))+1;
         }
         int pos=Index(n);
@@ -53,7 +51,7 @@ public sealed partial class MapState
         if(type==4)
         {
             var path=new Stack<int>();
-            for(var p=n;p.Parent>=0;p=nodes[p.Parent])path.Push(Index(p));
+            for(var p=n;p.Parent>=0&&!Summaries.Any(s=>s.Topic==p.Id);p=nodes[p.Parent])path.Push(Index(p));
             return string.Join(".",path)+" ";
         }
         return type==1?pos+". ":pos+") ";
@@ -81,7 +79,7 @@ public sealed partial class AnswerMap
         if(s.Regions==null||s.Regions.Count>Limit||s.Regions.Any(e=>!Line(e.Key,48)||e.Value==null))
             throw new IOException("Недопустимый стиль группы.");
         foreach(var fmt in s.Styles.Values.Select(x=>x?.Design).Concat(s.Regions.Values)
-            .Concat(s.Zones.Select(z=>z.Design)).Concat(s.Summaries.Select(x=>x.Design)))
+            .Concat(s.Zones.Select(z=>z.Design)))
             if(fmt is {} t&&(t.Shape is <0 or >6||t.Fill is <0 or >3||t.Border is <0 or >4||
                 t.Width!=0&&t.Width is <48 or >800||t.BorderWidth is <0 or >10||t.Preset is <0 or >5||
                 t.Structure is <0 or >6||t.Numbering is <0 or >4||!ColorValue(t.FillColor)||!ColorValue(t.BorderColor)||
@@ -116,12 +114,6 @@ public sealed partial class AnswerMap
             if(edit.Topic==null)state.Regions.Remove(edit.Label);
             else state.Regions[edit.Label]=edit.Topic;
             return;
-        }
-        if(edit.Action=="summary-format")
-        {
-            if((uint)edit.Item>=state.Summaries.Count)throw new IOException("Сводка недоступна.");
-            var summary=state.Summaries[edit.Item];
-            state.Summaries[edit.Item]=summary with{Design=edit.Topic};return;
         }
         int[] selected=edit.Selection??[edit.Node];
         if(selected.Length is 0 or >Limit||selected.Any(i=>(uint)i>=nodes.Count||nodes[i].Omitted))

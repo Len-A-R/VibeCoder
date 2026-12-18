@@ -8,19 +8,38 @@ public sealed partial class AnswerMap
         return route==null||route.Start is >=0 and <=4&&route.End is >=0 and <=4&&Offset(route.First)&&Offset(route.Second);
     }
 
+    MapState ApplySummary(MapState state,List<MapNode> nodes,MapEdit edit)
+    {
+        var ids=(edit.Selection??[edit.Node]).Distinct().Order().ToArray();
+        if(ids.Length is 0 or >Limit||ids.Any(id=>(uint)id>=nodes.Count||nodes[id].Omitted))throw new IOException("Выберите узлы для сводки.");
+        int index=state.Summaries.FindIndex(s=>s.Members.Order().SequenceEqual(ids));
+        string text=edit.Label?.Trim()??"";
+        if(index<0)
+        {
+            if(text=="")throw new IOException("Сводка не найдена.");
+            if(nodes.Count>=Limit)throw new IOException("Достигнут предел числа узлов.");
+            state.Parents.Add(0);state.Styles[nodes.Count]=new(text);
+            state.Summaries.Add(new(ids,text,nodes.Count));
+        }
+        else
+        {
+            var old=state.Summaries[index];
+            if(text=="")
+            {
+                // Removing just the brace keeps the child branches and their contents.
+                for(int i=0;i<state.Parents.Count;i++)if(state.Parents[i]==old.Topic)state.Parents[i]=0;
+                return state.Removed(Nodes.Count,old.Topic);
+            }
+            state.Styles[old.Topic]=state.Styles[old.Topic] with{Title=text};
+            state.Summaries[index]=old with{Title=text};
+        }
+        return state;
+    }
+
     static void ApplyDetails(MapState state,List<MapNode> nodes,MapEdit edit)
     {
         var ids=(edit.Selection??[edit.Node]).Distinct().Order().ToArray();
         if(ids.Length is 0 or >Limit||ids.Any(id=>(uint)id>=nodes.Count||nodes[id].Omitted))throw new IOException("Повторите выделение.");
-        string text=edit.Label?.Trim()??"";
-        if(edit.Action=="summary")
-        {
-            if(ids.Length<2)throw new IOException("Выберите хотя бы два узла.");
-            var old=state.Summaries.FirstOrDefault(s=>s.Members.Order().SequenceEqual(ids));
-            if(old!=null)state.Summaries.Remove(old);
-            if(text!="")state.Summaries.Add(new(ids,text,old?.Design,old?.Branches));
-            return;
-        }
         foreach(int id in ids)
         {
             var style=state.Styles.GetValueOrDefault(id)??new();
@@ -61,13 +80,17 @@ public sealed partial class AnswerMap
             state.Zones.Select(z=>z.Id).Distinct().Count()!=state.Zones.Count)
             throw new IOException("Некорректная зона на карте.");
         if(state.After==null||state.Summaries==null||state.Serial<0||state.After.Any(x=>x.Key<Nodes.Count||x.Key>=count||x.Value<0||x.Value>=x.Key)||
-            state.Summaries.Count>256||state.Summaries.Any(s=>s==null||s.Members is not {Length:>=2 and <=Limit}||
-                s.Members.Any(id=>(uint)id>=count)||!Line(s.Title,120))||state.Summaries.Sum(s=>s.Members.Length)>10000)
+            state.Summaries.Count>256||state.Summaries.Any(s=>s==null||s.Members is not {Length:>=1 and <=Limit}||
+                s.Members.Any(id=>(uint)id>=count)||!Line(s.Title,160))||state.Summaries.Sum(s=>s.Members.Length)>10000)
             throw new IOException("Некорректные данные сводки или порядка узлов.");
         var owners=new HashSet<int>();
         foreach(var summary in state.Summaries)
-            foreach(int id in summary.Branches??[])
-                if(id<Nodes.Count||id>=count||state.Parents[id-Nodes.Count]!=0||!owners.Add(id)||state.Floating.ContainsKey(id))
-                    throw new IOException("Недопустимая ветка сводки.");
+        {
+            int id=summary.Topic;
+            if(id<Nodes.Count||id>=count||state.Parents[id-Nodes.Count]!=0||!owners.Add(id)||state.Floating.ContainsKey(id)||
+               summary.Members.Any(m=>m>=id)||summary.Members.Distinct().Count()!=summary.Members.Length||
+               state.Styles.GetValueOrDefault(id)?.Title!=summary.Title)
+                throw new IOException("Недопустимый узел сводки.");
+        }
     }
 }

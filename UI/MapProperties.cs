@@ -21,17 +21,16 @@ internal sealed partial class AnswerMapPane
         if(Scene.SelectedSummary is {} selectedSummary)
         {
             form.Children.Add(Label("Сводка","Ink",true));
-            var title=Input("Название сводки",selectedSummary.Title,120);
+            var title=Input("Название сводки",selectedSummary.Title,160);
             form.Children.Add(title);title.IsReadOnly=!Scene.Writable;
             if(Scene.Writable)
             {
-                form.Children.Add(Tool("Добавить подтему","Добавить подтему сводки",()=>_=Scene.Edit(new("summary-child",Item:Scene.SummaryIndex)),true));
-                if(selectedSummary.Branches?.Length>0)form.Children.Add(Label("Если убрать сводку, её подтемы останутся у корня карты."));
+                form.Children.Add(Tool("Добавить подтему","Добавить подтему сводки",()=>_=Scene.Edit(new("child",selectedSummary.Topic)),true));
+                if(Scene.Current.Children.Count>0)form.Children.Add(Label("Если убрать сводку, её подтемы останутся у корня карты."));
                 FormActions(form,Scene.State.Revision,()=>new("summary",Selection:selectedSummary.Members,Label:
                     string.IsNullOrWhiteSpace(title.Text)?throw new IOException("Введите название сводки."):title.Text),
                     ()=>new("summary",Selection:selectedSummary.Members));
             }
-            return;
         }
         if(Scene.ChosenZone is {} zone)
         {
@@ -101,8 +100,11 @@ internal sealed partial class AnswerMapPane
             return;
         }
         var node=Scene.Current;
-        if(Scene.Writable)NodeFields(form);
-        else form.Children.Add(Label(node.Title,"Ink",true));
+        if(Scene.SelectedSummary==null)
+        {
+            if(Scene.Writable)NodeFields(form);
+            else form.Children.Add(Label(node.Title,"Ink",true));
+        }
         var style=Scene.State.Styles.GetValueOrDefault(node.Id);
         if(style?.Details!=null)DetailInfo(form,node.Id,style.Details);
         if(style?.Comment.Length>0)form.Children.Add(Tool("Заметка","Открыть заметку",()=>ShowNote(node.Id)));
@@ -126,7 +128,7 @@ internal sealed partial class AnswerMapPane
             form.Children.Add(Tool(label.Short(30),label,()=>_=Scene.Reveal(other)));
         }
         foreach(var summary in Scene.State.Summaries.Where(s=>s.Members.Contains(node.Id)))
-            form.Children.Add(Tool("Сводка · "+summary.Title.Short(24),summary.Title,()=>Scene.Choose(summary.Members,node.Id)));
+            form.Children.Add(Tool("Сводка · "+summary.Title.Short(24),summary.Title,()=>_=Scene.Reveal(summary.Topic)));
     }
 
     void RenameZone(MapZone zone)

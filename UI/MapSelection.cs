@@ -117,8 +117,7 @@ internal sealed partial class AnswerMapPane
         if(Blocked||!Scene.Writable||Scene.SelectionCount>1||(!Scene.HasTopic&&!Scene.Empty&&Scene.SelectedSummary==null))return;
         if(Scene.Linking)Scene.ToggleLink();
         if(Scene.SelectionMode&&Scene.SelectedSummary==null)Scene.ClearSelection();
-        if(Scene.SelectedSummary!=null)await Scene.Edit(new("summary-child",Item:Scene.SummaryIndex));
-        else await Scene.Edit(new(sibling?"sibling":"child",id));
+        await Scene.Edit(new(sibling&&Scene.SelectedSummary==null?"sibling":"child",id));
         CanvasView.Focus();
     }
 
@@ -131,7 +130,7 @@ internal sealed partial class AnswerMapPane
         field.Margin=new Thickness(0);field.MinWidth=field.MinHeight=0;field.TextWrapping=TextWrapping.Wrap;
         field.VerticalContentAlignment=VerticalAlignment.Center;
         field.BorderThickness=new Thickness(0);
-        field.Background=Brushes.Transparent;field.Foreground=color("Ink");
+        field.Background=Brushes.Transparent;field.Foreground=color(Scene.SelectedSummary==null?"Ink":"Paper");
 #if WINDOWS
         field.Style=null;field.FocusVisualStyle=null;
         field.FontFamily=new FontFamily("Segoe UI");
@@ -145,7 +144,7 @@ internal sealed partial class AnswerMapPane
         var family=Scene.Family(text,node.Title);
         if(family!="")field.FontFamily=new FontFamily(family);
         field.FontWeight=Scene.WeightFor(node,true) switch{3=>FontWeights.Bold,2=>FontWeights.Medium,_=>FontWeights.Normal};
-        field.TextAlignment=text.Align switch{2=>TextAlignment.Center,3=>TextAlignment.Right,0 when node.Id==0&&Scene.State.Design.Variant!=0=>TextAlignment.Center,_=>TextAlignment.Left};
+        field.TextAlignment=text.Align switch{2=>TextAlignment.Center,3=>TextAlignment.Right,0 when Scene.SelectedSummary!=null||node.Id==0&&Scene.State.Design.Variant!=0=>TextAlignment.Center,_=>TextAlignment.Left};
 #if WINDOWS
         if(text.Italic)field.FontStyle=FontStyles.Italic;
         if(text.Color!="")field.Foreground=new SolidColorBrush((Color)ColorConverter.ConvertFromString(text.Color));

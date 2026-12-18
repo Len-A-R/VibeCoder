@@ -78,7 +78,7 @@ internal sealed partial class AnswerMapPane
             primary.Children.Add(connectTool=IconButton("M2 14A1.5 1.5 0 1 0 5 14A1.5 1.5 0 1 0 2 14 M3.5 12C3 0 18 0 18 14L18 17M14 13L18 17L22 13",
                 "Связать узлы",()=>{if(!Blocked){Scene.StartLink();CanvasView.Focus();}}));
             primary.Children.Add(summaryTool=IconButton("M3 3Q6 3 6 6V9Q6 12 9 12Q6 12 6 15V18Q6 21 3 21 M10 12H13 M14 9H22V15H14Z",
-                "Сводка выбранных узлов",()=>DetailSheet("Сводка")));
+                "Сводка выбранных узлов",CreateSummary));
             primary.Children.Add(groupTool=IconButton("M2 8V3H7 M10 3H14 M17 3H22V8 M22 11V14 M22 17V21H17 M14 21H10 M7 21H2V17 M2 14V11",
                 "Группировка выделенных элементов",GroupSheet));
             primary.Children.Add(zoneTool=IconButton("M4 3H20Q22 3 22 5V19Q22 21 20 21H4Q2 21 2 19V5Q2 3 4 3Z M2 10H9Q12 10 12 7V3",
@@ -143,12 +143,22 @@ internal sealed partial class AnswerMapPane
         palette.IsEnabled=!reviewing&&!Scene.Saving;
         connectTool!.IsEnabled=Scene.SelectionCount is 1 or 2;
         addTool!.IsEnabled=Scene.SelectionCount==1||Scene.Empty||Scene.SelectedSummary!=null;
-        summaryTool!.IsEnabled=Scene.SelectionCount>1;
+        summaryTool!.IsEnabled=Scene.SelectionCount>0;
         tagTool!.IsEnabled=doneTool!.IsEnabled=Scene.SelectionCount>0;
         groupTool!.IsEnabled=Scene.SelectionCount>1;
         connectTool.Background=Scene.Linking?color("Tint"):Brushes.Transparent;
         zoneTool!.Background=Scene.ZoneMode?color("Tint"):Brushes.Transparent;
         doneTool!.Background=Scene.SelectionCount>0&&AllDone()?color("Tint"):Brushes.Transparent;
+    }
+
+    void CreateSummary()
+    {
+        if(Blocked||!Scene.Writable||!Scene.HasTopic)return;
+        var ids=Scene.Selection.Order().ToArray();
+        int existing=Scene.State.Summaries.FindIndex(s=>s.Members.Order().SequenceEqual(ids));
+        if(existing>=0)Scene.PickSummary(existing);
+        else _=Scene.Edit(new("summary",Selection:ids,Label:"Сводка"));
+        CanvasView.Focus();
     }
 
     void MoreActions()

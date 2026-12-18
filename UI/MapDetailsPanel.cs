@@ -47,21 +47,19 @@ internal sealed partial class AnswerMapPane
         var ids=Scene.Selection;
         var style=Scene.State.Styles.GetValueOrDefault(id)??new();
         var data=Data(id);
-        var summary=Scene.State.Summaries.FirstOrDefault(x=>x.Members.Order().SequenceEqual(ids.Order()));
         string old=kind switch{
-            "Сводка"=>summary?.Title??"","Ярлык"=>data.Tag,
+            "Ярлык"=>data.Tag,
             "Заметка"=>style.Comment,"Список дел"=>data.Checklist,"Ссылка"=>data.Url,
             "Стикер"=>data.Sticker,"Иллюстрация"=>data.Illustration,"Уравнение"=>data.Formula,_=>""};
         var form=PropertyForm(kind);
         string hint=kind switch{
-            "Сводка"=>"Текст рядом со скобкой для выбранных узлов",
             "Ярлык"=>"Короткая подпись под названием",
             "Список дел"=>"Одна строка на дело. Отмечайте пункты прямо в узле.",
             "Ссылка"=>"Веб-адрес HTTP или HTTPS",
             "Уравнение"=>"Введите формулу. Можно использовать знаки и индексы из палитры.",
             _=>Scene.Current.Title.Short(70)};
         form.Children.Add(Label(hint));
-        var input=Input(kind,old,kind switch{"Сводка"=>120,"Зона"=>48,"Ярлык"=>60,"Список дел"=>8000,
+        var input=Input(kind,old,kind switch{"Ярлык"=>60,"Список дел"=>8000,
             "Заметка"=>4000,"Уравнение"=>512,"Стикер"=>24,"Иллюстрация"=>48,_=>2048});
         if(kind is "Заметка" or "Список дел" or "Уравнение")
         {
@@ -93,7 +91,6 @@ internal sealed partial class AnswerMapPane
         MapEdit Write(string value)
         {
             value=value.Trim();
-            if(kind=="Сводка")return new("summary",Selection:ids,Label:value);
             if(kind=="Ярлык")return new("metadata",Target:1,Selection:ids,Style:new(Details:new(Tag:value)));
             if(kind=="Заметка")return new("style",id,Style:style with{Comment=value});
             if(kind=="Иллюстрация"&&value!=""&&!samples.Contains(value))throw new IOException("Выберите иллюстрацию из списка.");

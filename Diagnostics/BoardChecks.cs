@@ -191,9 +191,22 @@ internal static partial class SelfTest
         await Click("Переключить мини-карту");await Click("Скрыть панель карты");
         var selectedPair=new[]{risk,Node("Неполный заказ")};
         scene.Choose(selectedPair);await Layout();
-        await Click("Сводка выбранных узлов");Input("Сводка").Text="Риски импорта";await Click("Применить к узлам");
+        await Click("Сводка выбранных узлов");
+        int summaryId=scene.Selected;
+        Check(scene.SelectedSummary?.Title=="Сводка"&&scene.Selection.SequenceEqual([summaryId])&&!PanelOpen(),
+            "summary appears as a selected node without opening a form");
+        scene.QuickTitle(summaryId);await Layout();
+        var summaryTitle=Input("Название на карте");summaryTitle.Text="Риски импорта";
+        summaryTitle.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));await Layout();
+        Check(scene.SelectedSummary?.Title=="Риски импорта"&&scene.Current.Title=="Риски импорта","rename summary directly on canvas");
+        var pos=scene.Position(summaryId);
+        scene.Press(pos.X,pos.Y);scene.Move(pos.X+23,pos.Y+11);scene.Release(pos.X+23,pos.Y+11);await Layout();
+        Check(scene.State.Offsets.ContainsKey(summaryId),"move summary like a topic");
+        await scene.Undo();await Layout();
+        scene.Select(summaryId);scene.StartLink();scene.Select(fix);await Layout();
+        Check(scene.State.Links.Any(l=>l.From==summaryId&&l.To==fix),"link from a summary node");
+        await scene.Undo();await Layout();
         scene.Choose([Node("Повторный импорт"),Node("Сбой при записи")]);await Layout();
-        await Click("Скрыть панель карты");
         await Click("Нарисовать зону");scene.Press(160,280);scene.Move(780,450);scene.Release(780,450);await Layout();
         var zoneTitle=Input("Название зоны");zoneTitle.Text="Тестирование";zoneTitle.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));await Layout();
         var zone=scene.State.Zones.Single();
@@ -339,7 +352,7 @@ internal static partial class SelfTest
         Check(scene.SummaryIndex==0,"select summary on canvas");
         await Option("Толщина · Линия сводки",2);
         await Click("Цвет · Ответвления");await Click("Цвет · Ответвления #78C99E");
-        Check(scene.SelectedSummary?.Design is {Brace.Width:2,Branch.Color:"#78C99E"},"summary brace and branches styled independently");
+        Check(scene.State.Format(summaryId) is {Brace.Width:2,Branch.Color:"#78C99E"},"summary brace and branches styled independently");
         await Click("Добавить дочерний узел");int child1=scene.Selected;
         scene.PickSummary(0);await Layout();
         bracket=scene.Bracket(0)!.Value;
@@ -348,7 +361,7 @@ internal static partial class SelfTest
         board.Pane.Inline(child2,true,true);await Layout();int child3=scene.Selected;
         await Click("Добавить дочерний узел");int grandchild=scene.Selected;
         board.Pane.Inline(grandchild,true,true);await Layout();
-        Check(scene.State.Summaries.Single().Branches!.SequenceEqual([child1,child2,child3])&&
+        Check(scene.Map.Nodes[summaryId].Children.SequenceEqual([child1,child2,child3])&&
             scene.Map.Nodes[child3].Children.SequenceEqual([grandchild,scene.Selected]),"three summary branches with two children");
         scene.PickSummary(0);scene.Frame();await Layout();await Capture(w,"map-summary-style");
         await Click("Скрыть панель карты");scene.Frame();await Layout();await Capture(w,"map-summary-tree");
@@ -362,7 +375,7 @@ internal static partial class SelfTest
             if(format.Extension=="mmd")
             {
                 var text=System.Text.Encoding.UTF8.GetString(bytes);
-                Check(text.Contains($"s0 --> n{child1}")&&!text.Contains($" n0 --> n{child1}")&&
+                Check(text.Contains($"n{summaryId} --> n{child1}")&&!text.Contains($" n0 --> n{child1}")&&
                     text.Contains($"n{child3} --> n{grandchild}"),"Mermaid exports the summary as parent");
             }
             if(format.Extension=="md")
@@ -386,7 +399,7 @@ internal static partial class SelfTest
         Check(w.Dock.ActiveContent is BoardPanel {Info.Count:5},"restore project map tab");
         Check(((BoardPanel)w.Dock.ActiveContent).Pane!.Scene.Map.Nodes[manual].Title=="Проверить повтор","restore custom nodes after closing layout");
         var saved=((BoardPanel)w.Dock.ActiveContent).Pane!.Scene;
-        Check(saved.State.Summaries.Single() is {Branches.Length:3,Design.Brace.Width:2}&&saved.Map.Nodes[child3].Children.Count==2,
+        Check(saved.Map.Nodes[summaryId].Children.Count==3&&saved.State.Format(summaryId).Brace?.Width==2&&saved.Map.Nodes[child3].Children.Count==2,
             "restored summary keeps the style and the full hierarchy");
         Check(!Descendants<Button>((BoardPanel)w.Dock.ActiveContent).Any(b=>AutomationProperties.GetName(b)=="Скрыть панель карты"),
             "restored tab starts without side panel");
@@ -398,7 +411,7 @@ internal static partial class SelfTest
             var snapshot=(await phone.Call(new("list"),cancel)).State!;
             var loaded=await phone.Call(new("board-open",BoardId:id),cancel);
             Check(snapshot.Boards?.Single().Id==id&&loaded.Board?.Parts.Length==5,"load named Windows board from a linked client");
-            Check(loaded.Map!.Summaries.Single() is {Title:"Риски импорта",Branches.Length:3,Design.Brace.Width:2}&&loaded.Map.Styles[fix].Details?.Progress==75&&
+            Check(loaded.Map!.Summaries.Single().Title=="Риски импорта"&&loaded.Map.Parents.Count(p=>p==summaryId)==3&&loaded.Map.Format(summaryId).Brace?.Width==2&&loaded.Map.Styles[fix].Details?.Progress==75&&
                 loaded.Map.Links.Single(l=>l.From==fix).Route?.First?.X==-80&&loaded.Map.Styles[manual].Details?.Media?.Length==2,
                 "linked client receives the summary, port geometry, task and media references");
             var remote=await phone.Call(new("board-edit",BoardId:id,Text:loaded.Board!.Stamp,Version:loaded.Board.Info.Version,

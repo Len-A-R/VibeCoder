@@ -23,8 +23,7 @@ internal sealed partial class AnswerMapScene
             var style=State.Styles.GetValueOrDefault(n.Id);
             var d=style?.Details;
             return Match(n.Title)||Match(n.Text)||Match(style?.Comment)||Match(style?.Region)||connected.Contains(n.Id)||
-                Match(d?.Zone)||Match(d?.Tag)||Match(d?.Checklist)||Match(d?.Formula)||Match(d?.Url)||
-                State.Summaries.Any(s=>s.Members.Contains(n.Id)&&Match(s.Title));
+                Match(d?.Zone)||Match(d?.Tag)||Match(d?.Checklist)||Match(d?.Formula)||Match(d?.Url);
         }).Select(n=>n.Id).ToArray();
     }
     internal MapState State {get;private set;}
@@ -219,9 +218,16 @@ internal sealed partial class AnswerMapScene
             if(edit.Action=="change-zone")ZoneSelection=edit.Zone?.Id;
             if(edit.Action=="place-art"&&edit.Node==edit.Target&&Selected==edit.Node)ArtIndex=edit.Item;
             RepairTarget(edit);
-            if(edit.Action is "create" or "child" or "sibling" or "floating" or "summary-child")
+            if(edit.Action is "create" or "child" or "sibling" or "floating")
             {
                 Selected=Map.Nodes.Count-1;ResetSelection();searchTarget=null;
+            }
+            if(edit.Action=="summary")
+            {
+                ClearSelection(false);
+                var owners=(edit.Selection??[edit.Node]).Distinct().Order();
+                if(next.Summaries.FirstOrDefault(s=>s.Members.Order().SequenceEqual(owners)) is {} added)
+                {Selected=added.Topic;ResetTarget(true);}
             }
             if(edit.Action=="link")Selected=edit.Node;
         }
@@ -233,7 +239,7 @@ internal sealed partial class AnswerMapScene
             while(!centers.ContainsKey(Selected)&&Selected!=0)Selected=Map.Nodes[Selected].Parent;
             others.RemoveWhere(i=>!centers.ContainsKey(i)||i==Selected);
             if(edit.Action is "layout" or "arrange")Frame();
-            else if(edit.Action is "create" or "child" or "sibling" or "summary-child" or "floating"&&Error=="")
+            else if(edit.Action is "create" or "child" or "sibling" or "floating" or "summary"&&Error=="")
             {
                 if(fit)Frame(fitAll);
                 EnsureVisible(Selected);Notify();
@@ -335,7 +341,7 @@ internal sealed partial class AnswerMapScene
             else
             {
                 moving[id]=original;
-                if((State.Design.Free&&Map.Nodes[id].Depth==1||State.Floating.ContainsKey(id))&&others.Count==0)
+                if((State.Design.Free&&Map.Nodes[id].Depth==1||State.Floating.ContainsKey(id)||SelectedSummary?.Topic==id)&&others.Count==0)
                 {
                     void Include(int n)
                     {
@@ -421,6 +427,7 @@ internal sealed partial class AnswerMapScene
                 }
                 moving.Clear();
             }
+            if(moving.Count>1&&others.Count==0&&State.Summaries.Any(s=>s.Topic==id))moving.Clear();
             if(moving.Count>1)
             {
                 _=Edit(new("move-set",Selection:moving.Keys.ToArray(),X:centers[id].X-original.X,Y:centers[id].Y-original.Y));
@@ -485,8 +492,8 @@ internal sealed partial class AnswerMapScene
         }
         foreach(var summary in State.Summaries)
         {
-            var tone=Resolve(summary.Design?.Branch?.Color??"",NodeTone(Map.Nodes[summary.Members[0]],palette,dark));
-            foreach(int id in summary.Branches??[])MarkBranch(id,tone);
+            var tone=Resolve(State.Format(summary.Topic).Branch?.Color??"",NodeTone(Map.Nodes[summary.Members[0]],palette,dark));
+            MarkBranch(summary.Topic,tone);
         }
         foreach(int id in State.Floating.Keys)MarkBranch(id,null);
         SKColor ColorFor(MapNode node)=>attached.TryGetValue(node.Id,out var tone)&&State.Styles.GetValueOrDefault(node.Id)?.Color is not >0?
@@ -500,17 +507,17 @@ internal sealed partial class AnswerMapScene
         if(MapStructures.Special(State.Arrangement))Structure(canvas,ink,bg,ColorFor,independent);
         DrawRegions(canvas,dark,ink);
         paint.Style=SKPaintStyle.Stroke;paint.StrokeCap=SKStrokeCap.Round;
-        var detached=State.Summaries.SelectMany(s=>s.Branches??[]).Concat(State.Floating.Keys).ToHashSet();
+        var detached=State.Summaries.Select(s=>s.Topic).Concat(State.Floating.Keys).ToHashSet();
         foreach(int id in centers.Keys)
         {
             if(id==0||detached.Contains(id))continue;
             var n=Map.Nodes[id];int a=n.Parent;
             if(!centers.TryGetValue(a,out var from))continue;
             var to=centers[id];var node=State.Format(id);
-            var stroke=node.Branch??State.Format(0).Branch??new();
+            var stroke=State.Format(a).Branch??State.Format(0).Branch??new();
             var tint=ColorFor(n);
             paint.Color=Resolve(stroke.Color,tint);paint.StrokeWidth=stroke.Width==0?1.7f:stroke.Width;
-            if(!independent.Contains(id)&&State.Format(a).Structure==0&&node.Branch==null&&State.Format(0).Branch==null&&StructureEdge(canvas,paint,id,
+            if(!independent.Contains(id)&&State.Format(a).Structure==0&&State.Format(a).Branch==null&&State.Format(0).Branch==null&&StructureEdge(canvas,paint,id,
                 (float)from.X,(float)from.Y,(float)to.X,(float)to.Y))continue;
             bool vertical=Math.Abs(to.X-from.X)<W*.75&&Math.Abs(to.Y-from.Y)>H;
             int side=vertical?(to.Y>from.Y?3:1):(to.X>from.X?2:4);
@@ -536,13 +543,14 @@ internal sealed partial class AnswerMapScene
             int shape=ShapeFor(n,look);
             bool line=shape==6,plain=look.Fill==1||line&&look.Fill==0;
             bool strong=State.Design.Variant==2&&n.Depth<=1||State.Design.Variant==3&&id==0;
-            var background=strong?tone:Mix(paper,tone,id==0?.18f:selected?.14f:n.Depth==1?.075f:0);
+            bool summary=State.Summaries.Any(s=>s.Topic==id);
+            var background=summary?ink:strong?tone:Mix(paper,tone,id==0?.18f:selected?.14f:n.Depth==1?.075f:0);
             var border=line?tone:!exporting&&active.Contains(id)&&!State.HideLinks?palette[2]:n.Depth<2?Mix(tone,edge,.60f):edge;
             bool proposed=preview?.From==id||preview?.To==id;
             if(proposed)border=palette[3];
             bool multiple=selected&&SelectionCount>1;
             var fill=BoxStyle(canvas,box,look,shape,background,border,tone,proposed?2.8f:line?2:1.3f,
-                selected,State.Design.Variant!=5||id==0,line==false);
+                selected,!summary&&(State.Design.Variant!=5||id==0),line==false);
             var fore=plain?Contrast(bg):Contrast(fill);
             if(multiple)
             {
@@ -555,7 +563,7 @@ internal sealed partial class AnswerMapScene
             PaintContents(canvas,id,ink,tone,paper);
             box=TitleBox(id);var y=box.MidY;
             paint.Color=tone;paint.StrokeWidth=3;paint.Style=SKPaintStyle.Stroke;
-            if(State.Design.Variant==0&&look.Shape==0)canvas.DrawLine(box.Left+7,y-9,box.Left+7,y+9,paint);
+            if(!summary&&State.Design.Variant==0&&look.Shape==0)canvas.DrawLine(box.Left+7,y-9,box.Left+7,y+9,paint);
             bool parent=n.Children.Count!=0&&!exporting;
             float indent=TextInset(style);
             if(style?.Icon is >0)DrawIcon(canvas,style.Icon,box.Left+22,y,tone);
@@ -589,14 +597,14 @@ internal sealed partial class AnswerMapScene
                 bool more=count<value.Length;
                 string segment=value[..count]+((i==1||marked)&&more?"…":"");
                 float lineY=y+(marked?-.35f:i==0?(more?-.27f:.35f):.92f)*paint.TextSize;
-                LabelLine(canvas,paint,font,segment,lhs,rhs,lineY,id==0&&State.Design.Variant!=0?2:1);
+                LabelLine(canvas,paint,font,segment,lhs,rhs,lineY,summary||id==0&&State.Design.Variant!=0?2:1);
                 value=value[count..].TrimStart();
             }
         }
         foreach(int id in centers.Keys)if(id!=Selected)Node(id);
         Node(Selected);
         DrawLinks(canvas,paper,ink,palette,true);
-        DrawSummaries(canvas,ink,ColorFor);
+        DrawSummaries(canvas,ink);
         PaintDrag(canvas,palette[0],paper);
         canvas.Restore();
         if(Overview&&!exporting)DrawOverview(canvas,density,ink,paper,palette[1]);

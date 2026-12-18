@@ -6,8 +6,9 @@ internal sealed partial class AnswerMapScene
 {
     internal bool HasTopic {get;private set;}
     internal string? SelectedRegion {get;private set;}
-    internal int SummaryIndex {get;private set;}=-1;
-    internal MapSummary? SelectedSummary=>(uint)SummaryIndex<State.Summaries.Count?State.Summaries[SummaryIndex]:null;
+    internal int SummaryIndex=>SelectionCount==1&&SelectedRegion==null&&EdgeSelection==null&&SelectedArt==null?
+        State.Summaries.FindIndex(s=>s.Topic==Selected):-1;
+    internal MapSummary? SelectedSummary=>SummaryIndex is >=0 and var index?State.Summaries[index]:null;
     internal bool Empty=>!HasTopic&&SelectedSummary==null&&SelectedRegion==null&&ChosenZone==null&&EdgeSelection==null&&SelectedArt==null;
     internal string InspectorTarget=>EdgeSelection!=null?"edge":SelectedSummary!=null?"summary":
         SelectedRegion!=null?"region":ChosenZone!=null?"zone":SelectedArt!=null?"art":
@@ -15,26 +16,22 @@ internal sealed partial class AnswerMapScene
 
     void ResetTarget(bool topic=false)
     {
-        SelectedRegion=null;SummaryIndex=-1;HasTopic=topic;
+        SelectedRegion=null;HasTopic=topic;
     }
     void RepairTarget(MapEdit edit)
     {
-        if(edit.Action is "child" or "sibling" or "floating" or "create" or "summary-child" or "delete" or "delete-set" or "attach")
+        if(edit.Action is "child" or "sibling" or "floating" or "create" or "delete" or "delete-set" or "attach")
             ResetTarget(true);
         if(SelectedRegion!=null&&!State.Styles.Any(p=>p.Value.Region==SelectedRegion))SelectedRegion=null;
-        if(edit.Action=="summary"&&SummaryIndex>=0&&edit.Selection is {} ids)
-            SummaryIndex=State.Summaries.FindIndex(s=>s.Members.Order().SequenceEqual(ids.Order()));
-        if(edit.Action=="restore"||SummaryIndex>=State.Summaries.Count)SummaryIndex=-1;
         if(Selected>=Map.Nodes.Count)Selected=0;
     }
 
     internal (SKRect Box,int Side,float Top,float Bottom)? Bracket(int index)
     {
         if((uint)index>=State.Summaries.Count)return null;
-        var found=AnswerMap.SummaryPosition(State.Summaries[index],centers,Card);
-        if(found is not {} p)return null;
-        return (SKRect.Create((float)p.Box.X,(float)p.Box.Y,(float)p.Box.Width,(float)p.Box.Height),
-            p.Side,(float)p.Top,(float)p.Bottom);
+        var summary=State.Summaries[index];
+        if(!centers.ContainsKey(summary.Topic)||AnswerMap.SummaryPosition(summary,centers,Card) is not {} p)return null;
+        return (Box(summary.Topic),p.Side,(float)p.Top,(float)p.Bottom);
     }
 
     internal (SKRect Box,SKRect Tag) RegionBounds(string name,int[] ids)
@@ -53,7 +50,7 @@ internal sealed partial class AnswerMapScene
     internal void PickSummary(int index)
     {
         if(Bracket(index)==null)return;
-        ClearSelection(false);SummaryIndex=index;SelectionVersion++;Notify();
+        ClearSelection(false);Select(State.Summaries[index].Topic);
     }
     internal void PickRegion(string name)
     {
@@ -62,6 +59,12 @@ internal sealed partial class AnswerMapScene
         ClearSelection(false);Choose(members);SelectedRegion=name;SelectionVersion++;Notify();
     }
 
+    float BraceTip(int index,int side)
+    {
+        var summary=State.Summaries[index];
+        var box=AnswerMap.SummaryPosition(summary,centers,Card)!.Value.Box;
+        return (float)(side>0?box.X:box.Right);
+    }
     float AddRadius=>Math.Clamp(10/Scale,7,18);
     float SummaryPlus(SKRect box,int side)=>(side>0?box.Right:box.Left)+side*(AddRadius+6);
 
@@ -73,10 +76,10 @@ internal sealed partial class AnswerMapScene
         {
             if(Bracket(i) is not {} s)continue;
             var rect=s.Box;
-            float anchor=s.Side>0?rect.Left:rect.Right;
+            float anchor=BraceTip(i,s.Side);
             if(Writable&&SummaryIndex==i&&Distance(p,new(SummaryPlus(rect,s.Side),rect.MidY))*Scale<=Math.Max(13,AddRadius*Scale+2))
             {
-                if(!probe)_=Edit(new("summary-child",Item:i));return true;
+                if(!probe)_=Edit(new("child",State.Summaries[i].Topic));return true;
             }
             if(rect.Contains(p.X,p.Y)||Math.Abs(p.X-(anchor-15*s.Side))<=16&&p.Y>=s.Top-4&&p.Y<=s.Bottom+4)
             {if(!probe)PickSummary(i);return true;}

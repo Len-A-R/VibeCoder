@@ -60,6 +60,15 @@ public sealed partial class AnswerMap
     // Migrate old per-topic boundaries without storing any references to the original topics.
     internal MapState FreeZones(MapState state)
     {
+        // Older files stored only a bracket and its caption. Append topics in stable order.
+        for(int i=0;i<state.Summaries.Count;i++)
+        {
+            var summary=state.Summaries[i];
+            if(summary.Topic>=0)continue;
+            int id=Nodes.Count+state.Parents.Count;
+            state.Parents.Add(0);state.Styles[id]=new(summary.Title);
+            state.Summaries[i]=summary with{Topic=id};
+        }
         var old=state.Styles.Where(s=>s.Value.Details?.Zone.Length>0).GroupBy(s=>s.Value.Details!.Zone).ToArray();
         if(old.Length==0)return state;
         var expanded=state.Copy();expanded.Folded.Clear();

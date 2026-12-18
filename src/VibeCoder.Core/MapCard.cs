@@ -28,6 +28,8 @@ public sealed class MapCard
     {
         var fmt=state.Format(node.Id);
         if(fmt.Width!=0)return fmt.Width;
+        if(state.Summaries.Any(s=>s.Topic==node.Id))
+            return Math.Clamp(node.Title.Length*state.FontSize(node)*.68+38+(node.Children.Count>0?24:0),84,410);
         if(node.Id==0&&state.Design.Variant!=0)return 284;
         if(fmt.Text?.Size>0)return Math.Clamp(state.FontSize(node)*9+32,W,620);
         return W;
@@ -41,6 +43,7 @@ public sealed class MapCard
         int size=state.FontSize(node);
         var mode=style?.Design?.Shape??0;
         double height=Math.Max(H,Math.Ceiling(size*2.35+18));
+        if(state.Summaries.Any(s=>s.Topic==node.Id)&&style?.Details==null)height=Math.Max(size*1.65+12,32);
         if(mode==4)height=Math.Max(height,76);
         if(mode==5)height=Math.Max(height,96);
         if(width==W&&height==H&&style==null)return Plain;

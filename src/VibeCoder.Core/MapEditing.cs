@@ -7,7 +7,7 @@ public sealed partial class MapState
     internal void Import(MapState source,int oldBase,int newBase,Func<int,int?> resolve,HashSet<int>? remove=null)
     {
         var ids=new Dictionary<int,int>();
-        var detached=source.Summaries.SelectMany(s=>s.Branches??[]).Concat(source.Floating.Keys).ToHashSet();
+        var detached=source.Summaries.Select(s=>s.Topic).Concat(source.Floating.Keys).ToHashSet();
         for(int i=0;i<oldBase;i++)if(resolve(i) is int target)ids[i]=target;
         for(int i=0;i<source.Parents.Count;i++)
         {
@@ -26,8 +26,9 @@ public sealed partial class MapState
         foreach(var summary in source.Summaries)
         {
             var members=summary.Members.Where(ids.ContainsKey).Select(id=>ids[id]).ToArray();
-            var children=summary.Branches?.Where(ids.ContainsKey).Select(id=>ids[id]).ToArray();
-            if(members.Length>1)Summaries.Add(summary with{Members=members,Branches=children});
+            if(members.Length==0)continue;
+            if(summary.Topic<0)Summaries.Add(summary with{Members=members});
+            else if(ids.TryGetValue(summary.Topic,out int topic))Summaries.Add(summary with{Members=members,Topic=topic});
         }
         foreach(int id in source.Excluded)if(ids.TryGetValue(id,out int excluded))Excluded.Add(excluded);
         foreach(var (id,style) in source.Styles)if(ids.TryGetValue(id,out int target))Styles[target]=style;

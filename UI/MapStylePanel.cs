@@ -35,16 +35,14 @@ internal sealed partial class AnswerMapPane
         var kind=Scene.InspectorTarget;
         var region=Scene.SelectedRegion;
         var zone=Scene.ChosenZone;
-        int summary=Scene.SummaryIndex;
         int[] selection=Scene.Selection;
-        var value=Scene.SelectedSummary?.Design??zone?.Design??
+        var value=zone?.Design??
             (region!=null?state.Regions.GetValueOrDefault(region):null)??
-            (kind is "root" or "node" or "multi"?state.Format(id):new());
+            (kind is "summary" or "root" or "node" or "multi"?state.Format(id):new());
         void Set(TopicDesign? style)
         {
             if(Blocked||Scene.State!=state)return;
             _=Scene.Edit(kind switch{
-                "summary"=>new("summary-format",Item:summary,Topic:style),
                 "region"=>new("region-format",Label:region!,Topic:style),
                 "zone"=>new("change-zone",Zone:zone! with{Design=style}),
                 _=>new(style==null?"reset-style":"format",id,Selection:selection,Topic:style)
@@ -71,7 +69,7 @@ internal sealed partial class AnswerMapPane
             i=>Set(value with{Border=i}),s=>Set(value with{BorderColor=s,Border=s!=""&&value.Border<2?2:value.Border}));
         Row(form,"Толщина",ThicknessField("Толщина границы",value.BorderWidth,i=>Set(value with{BorderWidth=i})));
         if(kind is not ("region" or "zone"))
-            LengthField(form,value.Width,kind=="summary"?Scene.Bracket(summary)?.Box.Width??80:Scene.Card(id).Width,
+            LengthField(form,value.Width,Scene.Card(id).Width,
                 i=>Set(value with{Width=i}));
         TextFields(form,value.Text??new(),t=>Set(value with{Text=t}));
         if(kind is "region" or "zone"){Reset(form,()=>Set(null));return;}

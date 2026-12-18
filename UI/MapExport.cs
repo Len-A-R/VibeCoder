@@ -41,8 +41,8 @@ internal sealed partial class AnswerMapScene
             return b.ToString();
         }
         if(mermaid)output.AppendLine(State.Arrangement=="vertical"?"flowchart TD":"flowchart LR");
-        var attached=State.Summaries.SelectMany(s=>s.Branches??[]).ToHashSet();
-        void Write(MapNode node,int summary=-1)
+        var attached=State.Summaries.Select(s=>s.Topic).ToHashSet();
+        void Write(MapNode node,bool summary=false)
         {
             int id=node.Id;
             var style=State.Styles.GetValueOrDefault(id)??new();
@@ -57,8 +57,7 @@ internal sealed partial class AnswerMapScene
             if(mermaid)
             {
                 output.AppendLine($"  n{id}[\"{Quote(title)}\"]");
-                if(summary>=0)output.AppendLine($"  s{summary} --> n{id}");
-                else if(node.Parent>=0&&!State.Floating.ContainsKey(id))output.AppendLine($"  n{node.Parent} --> n{id}");
+                if(!summary&&node.Parent>=0&&!State.Floating.ContainsKey(id))output.AppendLine($"  n{node.Parent} --> n{id}");
                 if(style.Color>0)
                 {
                     var c=customLight[style.Color-1];
@@ -69,7 +68,7 @@ internal sealed partial class AnswerMapScene
             else
             {
                 string indent=new(' ',Math.Max(0,node.Depth-1)*2);
-                output.AppendLine(indent+(node.Depth==0?"# ":"- ")+Md(title)+(style.Region==""?"":"  ·  "+Md(style.Region)));
+                if(!summary)output.AppendLine(indent+(node.Depth==0?"# ":"- ")+Md(title)+(style.Region==""?"":"  ·  "+Md(style.Region)));
                 if(style.Comment!="")output.AppendLine(indent+"  > "+Md(style.Comment));
                 if(node.Depth==0)output.AppendLine();
             }
@@ -81,16 +80,12 @@ internal sealed partial class AnswerMapScene
             output.AppendLine("\n## Зоны\n");
             foreach(var zone in State.Zones)output.AppendLine("- "+Md(zone.Title));
         }
-        for(int i=0;i<State.Summaries.Count;i++)
+        foreach(var summary in State.Summaries)
         {
-            var summary=State.Summaries[i];
             if(mermaid)
-            {
-                output.AppendLine($"  s{i}[\"{Quote(summary.Title)}\"]");
-                foreach(int member in summary.Members)output.AppendLine($"  n{member} -.- s{i}");
-            }
+                foreach(int member in summary.Members)output.AppendLine($"  n{member} -.- n{summary.Topic}");
             else output.AppendLine("\n**"+Md(summary.Title)+"** · "+string.Join(", ",summary.Members.Select(id=>Md(Map.Nodes[id].Title))));
-            foreach(int id in summary.Branches??[])Write(Map.Nodes[id],i);
+            Write(Map.Nodes[summary.Topic],true);
         }
         if(mermaid)
         {

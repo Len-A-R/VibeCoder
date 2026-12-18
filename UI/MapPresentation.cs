@@ -91,17 +91,17 @@ internal sealed partial class AnswerMapScene
         }
     }
 
-    void DrawSummaries(SKCanvas canvas,SKColor ink,Func<MapNode,SKColor> color)
+    void DrawSummaries(SKCanvas canvas,SKColor ink)
     {
         using var pen=new SKPaint{IsAntialias=true,StrokeJoin=SKStrokeJoin.Round};
         for(int i=0;i<State.Summaries.Count;i++)
         {
             if(Bracket(i) is not {} s)continue;
             var summary=State.Summaries[i];
-            var fmt=summary.Design??new();var brace=fmt.Brace??new();
+            var brace=State.Format(summary.Topic).Brace??new();
             var rect=s.Box;int side=s.Side;
-            float top=s.Top,bottom=s.Bottom,middle=rect.MidY;
-            float tip=side>0?rect.Left:rect.Right,x=tip-26*side;
+            float top=s.Top,bottom=s.Bottom,middle=(s.Top+s.Bottom)/2;
+            float tip=side>0?rect.Left:rect.Right,x=BraceTip(i,side)-26*side;
             bool selected=i==SummaryIndex&&!exporting;
             using var curve=new SKPath();
             curve.MoveTo(x,top);
@@ -114,27 +114,15 @@ internal sealed partial class AnswerMapScene
                     curve.CubicTo(x,middle,x+side*14,bottom,x,bottom);break;
                 default:curve.CubicTo(x+side*16,top,x+side*16,bottom,x,bottom);break;
             }
-            curve.MoveTo(x+side*(brace.Shape==1?0:12),middle);curve.LineTo(tip,middle);
+            curve.MoveTo(x+side*(brace.Shape==1?0:12),middle);curve.LineTo(tip,rect.MidY);
             pen.Style=SKPaintStyle.Stroke;pen.StrokeWidth=brace.Width>0?brace.Width:1.75f;pen.Color=Resolve(brace.Color,ink);
             using var dash=Pattern(brace.Dash);pen.PathEffect=dash;
             canvas.DrawPath(curve,pen);pen.PathEffect=null;
-            float edge=side>0?rect.Right:rect.Left;
-            foreach(int id in summary.Branches??[])
-                if(centers.ContainsKey(id))
-                {
-                    var port=Port(id,side>0?4:2);
-                    if(ShapeFor(Map.Nodes[id],State.Format(id))==6)port.Y=Box(id).Bottom;
-                    DrawBranch(canvas,new(edge,middle),port,fmt.Branch??new(),color(Map.Nodes[id]),1);
-                }
-            var fill=BoxStyle(canvas,rect,fmt,fmt.Shape,ink,ink,ink,1.3f,selected,false);
-            string title=(fmt.Text??new()).Transform(summary.Title);
-            var text=fmt.Text??new();
-            TextPaint(pen,text,title,13,3,fmt.Fill==1?ink:Contrast(fill));
-            LabelLine(canvas,pen,text,TrimLine(pen,title,rect.Width-14),rect.Left+7,rect.Right-7,middle+pen.TextSize*.34f,2);
+            middle=rect.MidY;
             if(selected&&Writable)
             {
                 float cx=SummaryPlus(rect,side),r=AddRadius;
-                pen.Color=new SKColor(35,143,239);canvas.DrawCircle(cx,middle,r,pen);
+                pen.Style=SKPaintStyle.Fill;pen.Color=new SKColor(35,143,239);canvas.DrawCircle(cx,middle,r,pen);
                 pen.Color=SKColors.White;pen.StrokeWidth=r*.16f;
                 canvas.DrawLine(cx-r/2,middle,cx+r/2,middle,pen);canvas.DrawLine(cx,middle-r/2,cx,middle+r/2,pen);
             }

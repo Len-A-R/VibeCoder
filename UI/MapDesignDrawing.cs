@@ -81,6 +81,7 @@ internal sealed partial class AnswerMapScene
     int ShapeFor(MapNode n,TopicDesign t)
     {
         if(t.Shape!=0)return t.Shape;
+        if(State.Summaries.Any(s=>s.Topic==n.Id))return 1;
         if(t.Preset>0)return t.Preset switch{1=>1,2=>2,3=>3,4=>6,_=>5};
         return State.Design.Variant switch{
             1=>n.Id==0?1:6,2=>3,3=>2,4=>n.Depth==0?4:n.Depth==1?3:6,5=>n.Depth==0?5:1,_=>1};
