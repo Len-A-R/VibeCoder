@@ -67,7 +67,7 @@ internal sealed partial class AnswerMapScene
             {
                 var pill=LinkLabel(curve,link.Label,link.Design?.Text);
                 var point=Screen(new(pill.MidX,pill.MidY));
-                tx+=Bound(point.X,width,85);ty+=Bound(point.Y,height,24);
+                tx+=Bound(point.X,width,85);ty+=Bound(point.Y,AvailableHeight,24);
             }
             Redraw?.Invoke();return;
         }
@@ -85,11 +85,13 @@ internal sealed partial class AnswerMapScene
         padding=Math.Min(padding,span/2);
         return Math.Clamp(value,padding,span-padding)-value;
     }
+    // The navigation overlay stays pinned when the keyboard resizes the viewport.
+    float AvailableHeight=>Math.Max(height*.5f,height-60);
     void EnsureVisible(int id)
     {
         var title=TitleBox(id);var p=Screen(new(title.MidX,title.MidY));
         float dx=Bound(p.X,width,title.Width*Scale/2+12);
-        float dy=Bound(p.Y,height,title.Height*Scale/2+16);
+        float dy=Bound(p.Y,AvailableHeight,title.Height*Scale/2+8);
         if(dx!=0||dy!=0){tx+=dx;ty+=dy;fit=false;}
     }
     internal void Frame(bool all=true)
@@ -100,13 +102,13 @@ internal sealed partial class AnswerMapScene
         DecorationBounds(ref x0,ref y0,ref x1,ref y1);
         if(State.Arrangement is "table" or "grid"){x0-=15;x1+=15;y0-=23;y1+=23;}
         float minimum=all?.0001f:compact?.94f:.70f;
-        Scale=Math.Clamp((float)Math.Min((width-28)/(x1-x0),(height-32)/(y1-y0)),minimum,1.12f);
+        Scale=Math.Clamp((float)Math.Min((width-28)/(x1-x0),(AvailableHeight-28)/(y1-y0)),minimum,1.12f);
         tx=(float)(width/2-(x0+x1)*Scale/2);
-        ty=(float)(height/2-(y0+y1)*Scale/2);
+        ty=(float)(AvailableHeight/2-(y0+y1)*Scale/2);
         if(!all)
         {
             if((x1-x0)*Scale>width-28)tx=(float)(14-x0*Scale);
-            if((y1-y0)*Scale>height-32)ty=(float)(14-y0*Scale);
+            if((y1-y0)*Scale>AvailableHeight-28)ty=(float)(14-y0*Scale);
         }
         Notify();
     }

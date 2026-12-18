@@ -104,6 +104,8 @@ internal static partial class SelfTest
         var narrowScene=new AnswerMapScene(narrowMap,narrowState,true,e=>Task.FromResult(narrowState=narrowMap.Apply(narrowState,e)));
         narrowScene.Resize(340,280);await narrowScene.Edit(new("child",5));
         Check(narrowScene.Position(narrowScene.Selected).Y+27*narrowScene.Scale<=280,"new node fully visible on phone");
+        narrowScene.Frame();
+        Check(narrowScene.Position(narrowScene.Selected).Y+27*narrowScene.Scale<280-56,"fit avoids the floating zoom strip");
         narrowScene.EditingNode=narrowScene.Selected;
         float oldScale=narrowScene.Scale;
         narrowScene.Resize(340,132);
