@@ -67,7 +67,9 @@ internal sealed partial class AnswerMapScene
         var nodes=Map.Nodes;
         captions=new TopicLines?[nodes.Count];
         bool auto=State.Design.AutoSize;
-        cards=auto?new MapCard[nodes.Count]:MapCard.Measure(nodes,State);
+        using var chipPaint=new SKPaint{IsAntialias=true};
+        var chips=ChipMeter(chipPaint);
+        cards=auto?new MapCard[nodes.Count]:MapCard.Measure(nodes,State,chips);
         if(auto||nodes.Any(n=>n.Markup!=null))
         {
             using var paint=new SKPaint{IsAntialias=true};
@@ -127,7 +129,7 @@ internal sealed partial class AnswerMapScene
                 float h=rows.Length*pitch+label.Footer+16;
                 if(shape==4)h/= .70f;
                 h=Math.Max(h,shape==4?76:shape==5?96:summaries.Contains(id)?32:H);
-                cards[id]=new MapCard(style,w,Math.Ceiling(h),State.Design.Notes,DetailCount);
+                cards[id]=new MapCard(style,w,Math.Ceiling(h),State.Design.Notes,DetailCount,chips);
             }
         }
         measured=State;measuredMap=Map;

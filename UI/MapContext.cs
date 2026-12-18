@@ -15,6 +15,7 @@ internal sealed partial class AnswerMapScene
     internal void ContextAt(double x,double y)
     {
         if(Saving||preview!=null||Linking||ZoneMode)return;
+        ContextBinding=null;
         if(Mixed){MenuRequested?.Invoke();return;}
         var point=World(x,y);
         int id=Hit(x,y);
@@ -26,6 +27,7 @@ internal sealed partial class AnswerMapScene
                 var art=Card(id).Items.FirstOrDefault(i=>i.Box.Contains(point.X-rect.Left,point.Y-rect.Top));
                 Select(id);
                 if(art!=null){ArtIndex=art.Index;SelectionVersion++;Notify();}
+                ContextBinding=Card(id).Chips.FirstOrDefault(c=>c.Box.Contains(point.X-rect.Left,point.Y-rect.Top))?.Binding;
             }
         }
         else if(TargetPress(x,y,true))

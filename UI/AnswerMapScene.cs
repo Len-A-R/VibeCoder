@@ -668,6 +668,7 @@ internal sealed partial class AnswerMapScene
         Node(Selected);
         DrawLinks(canvas,paper,ink,palette,true);
         DrawSummaries(canvas,ink);
+        PaintFlash(canvas,palette[0]);
         PaintDrag(canvas,palette[0],paper);
         PaintBranchDrop(canvas,Node,paper);
         canvas.Restore();

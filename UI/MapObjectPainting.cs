@@ -88,6 +88,7 @@ internal sealed partial class AnswerMapScene
             }
             canvas.Restore();
         }
+        PaintChips(canvas,id,card,ink,tone,paper);
         paint.TextSize=12.5f;paint.Typeface=regular.Value;
         if(card.Note is {} note&&State.Styles.GetValueOrDefault(id) is { } annotated)
         {

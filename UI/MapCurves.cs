@@ -207,12 +207,13 @@ internal sealed partial class AnswerMapScene
         }
         var over=id<0?LinkAt(x,y):null;
         if(HotEdge!=over){HotEdge=over;Redraw?.Invoke();}
+        if(HoverChip(x,y))return true;
         return over!=null||HandleAt(x,y)>=0||Interactive(x,y);
     }
     internal void PointerGone()
     {
         if(pressed!=null)return;
-        HotEdge=null;pointer=null;toNode=-1;Redraw?.Invoke();
+        HotEdge=null;pointer=null;toNode=-1;LeaveChip();Redraw?.Invoke();
     }
     void PointLink(double x,double y,int id)
     {

@@ -49,7 +49,7 @@ public sealed partial class AnswerMap
             {
                 1=>data with{Tag=value.Tag},
                 2=>data with{Progress=value.Progress,Minutes=value.Minutes},
-                _=>value
+                _=>value with{Bindings=data.Bindings,Anchor=data.Anchor}
             };
             state.Styles[id]=style with{Details=data};
         }
@@ -70,7 +70,7 @@ public sealed partial class AnswerMap
         if(d.Media?.Any(a=>!double.IsFinite(a.Aspect)||a.Aspect<=0)==true||
             d.Art is { } objects&&(objects.Length>24||objects.Any(a=>a==null||!ValidArt(a,d))))
             throw new IOException("Недопустимый размер или положение объекта.");
-        return (d.Art?.Length??0)*80+d.Tag.Length+d.Zone.Length+d.Checklist.Length+d.Formula.Length+d.Url.Length+(d.Media?.Length??0)*200;
+        return BindingSize(d)+(d.Art?.Length??0)*80+d.Tag.Length+d.Zone.Length+d.Checklist.Length+d.Formula.Length+d.Url.Length+(d.Media?.Length??0)*200;
     }
 
     void ValidateExtras(MapState state)

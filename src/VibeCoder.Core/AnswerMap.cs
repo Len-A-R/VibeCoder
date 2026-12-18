@@ -28,11 +28,13 @@ public sealed record MapAsset(string Id,string Name,string Kind,double Aspect=1)
 // Native file handles and paths stay on the device that owns the bookmark.
 public sealed record MapReference(string Kind,int Node=-1,string Key="");
 public sealed record MapDetails(string Tag="",string Zone="",int Minutes=0,int Progress=-1,string Checklist="",string Url="",
-    string Sticker="",string Illustration="",string Formula="",MapAsset[]? Media=null,MapArt[]? Art=null,bool PendingUrl=false,MapReference? Reference=null);
+    string Sticker="",string Illustration="",string Formula="",MapAsset[]? Media=null,MapArt[]? Art=null,bool PendingUrl=false,MapReference? Reference=null,
+    MapBinding[]? Bindings=null,string Anchor="");
 public sealed record MapSummary(int[] Members,string Title,int Topic=-1);
 public sealed record MapEdit(string Action,int Node=0,int Target=0,string Label="",double X=0,double Y=0,
     MapStyle? Style=null,MapState? Snapshot=null,int? Expected=null,int[]? Selection=null,MapRoute? Route=null,MapZone? Zone=null,int Item=0,
-    MapDesign? Design=null,TopicDesign? Topic=null,LinkDesign? Link=null,MapFragment? Fragment=null,MapObjectEdit? Objects=null);
+    MapDesign? Design=null,TopicDesign? Topic=null,LinkDesign? Link=null,MapFragment? Fragment=null,MapObjectEdit? Objects=null,
+    MapBinding? Binding=null);
 
 public sealed partial class MapState
 {
@@ -283,14 +285,18 @@ public sealed partial class AnswerMap
             case "summary":copy=original.ApplySummary(copy,nodes,edit);break;
             case "metadata":
                 ApplyDetails(copy,nodes,edit);break;
+            case "bind" or "rebind" or "unbind" or "anchor":
+                ApplyBinding(copy,edit);break;
             case "create" when edit.Style!=null:
                 if(nodes.Count>=Limit)throw new IOException("Достигнут предел числа узлов.");
                 copy.Parents.Add(id);copy.Styles[nodes.Count]=edit.Style;
                 for(int p=id;p>=0;p=nodes[p].Parent)copy.Folded.Remove(p);
                 break;
             case "style" when edit.Style!=null:
-                if(edit.Style==new MapStyle())copy.Styles.Remove(id);
-                else copy.Styles[id]=edit.Style;
+                // Bindings and the anchor change only through their own edits, so a stale form cannot drop them.
+                var kept=KeepBindings(edit.Style,copy.Styles.GetValueOrDefault(id)?.Details);
+                if(kept==new MapStyle())copy.Styles.Remove(id);
+                else copy.Styles[id]=kept;
                 int summaryIndex=copy.Summaries.FindIndex(s=>s.Topic==id);
                 if(summaryIndex>=0)copy.Summaries[summaryIndex]=copy.Summaries[summaryIndex] with{Title=edit.Style.Title};
                 break;

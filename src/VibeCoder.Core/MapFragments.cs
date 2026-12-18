@@ -66,6 +66,7 @@ public sealed partial class AnswerMap
             if(regions.TryGetValue(name,out var format))state.Regions[dest]=format;
             groupNames[name]=dest;return dest;
         }
+        var marks=state.Bindings().Select(x=>x.Binding.Id).ToHashSet();
         var detached=new HashSet<int>();
         foreach(var s in summaries)
         {
@@ -88,6 +89,7 @@ public sealed partial class AnswerMap
                 if(link.Kind=="node")style=style with{Details=data with{Reference=link with{Node=Resolve(link.Node)}}};
                 if(link.Kind=="source"&&!local)style=style with{Details=data with{Reference=null}};
             }
+            if(style.Details is {} bound&&(bound.Bindings!=null||bound.Anchor!=""))style=style with{Details=FreshBindings(bound,state,marks)};
             state.Styles[id]=style;
             if(topic.Folded)state.Folded.Add(id);
         }

@@ -17,6 +17,14 @@ void Check(bool ok,string label)
     count++;
 }
 
+// A named group runs alone while it is being developed. The full run always includes it.
+if(args is ["links",..])
+{
+    LinkChecks.Model(Check);LinkChecks.Fragments(Check);LinkChecks.Cards(Check);
+    Console.WriteLine($"PASS {count} · links");
+    return;
+}
+
 async Task<Snapshot> Until(IWorkspace host,Func<Snapshot,bool> condition)
 {
     for(int i=0;i<180;i++)
@@ -113,6 +121,7 @@ try
         Check(testChat.Session=="keep"&&testChat.History.Count==0&&testChat.Access==AgentAccess.Full,"cancel isolated analysis without changing the source chat");
     }
     await BoardChecks.Run(root,folder,Check);
+    LinkChecks.Model(Check);LinkChecks.Fragments(Check);LinkChecks.Cards(Check);
     var wifi=DeviceAddress.Describe(IPAddress.Parse("192.168.0.147"),"Wi-Fi","Realtek",NetworkInterfaceType.Wireless80211,true);
     var wsl=DeviceAddress.Describe(IPAddress.Parse("172.27.48.1"),"vEthernet (WSL (Hyper-V firewall))","Hyper-V",NetworkInterfaceType.Ethernet,false);
     var vbox=DeviceAddress.Describe(IPAddress.Parse("192.168.56.1"),"Ethernet 2","VirtualBox Host-Only Ethernet Adapter",NetworkInterfaceType.Ethernet,false);

@@ -103,7 +103,7 @@ internal sealed partial class AnswerMapScene
     void CancelObject()
     {
         zoneBefore=zoneDraft=null;zoneNew=false;held=null;artMoving=false;
-        zoneCorner=artCorner=dropNode=-1;heldButton=null;heldTask=null;
+        zoneCorner=artCorner=dropNode=-1;heldButton=null;heldTask=null;heldChip=null;
     }
     internal void DeselectObject(){ClearObject();SelectionVersion++;Notify();}
     internal void RemoveObject()
@@ -148,14 +148,15 @@ internal sealed partial class AnswerMapScene
             var art=c.Items.FirstOrDefault(i=>i.Box.Contains(px,py));
             var button=c.Buttons.FirstOrDefault(i=>i.Box.Contains(px,py));
             var task=c.Tasks.FirstOrDefault(i=>i.Box.Contains(px,py));
-            if(art==null&&button==null&&task==null)return false;
+            var chip=c.Chips.FirstOrDefault(i=>i.Box.Contains(px,py));
+            if(art==null&&button==null&&task==null&&chip==null)return false;
             Select(id);
             if(art!=null)
             {
                 ArtIndex=art.Index;held=art;artGhost=InsideBox(id,art.Box);proposedSize=art.Art.Size;
                 dropNode=id;dropSide=art.Art.Side;
             }
-            else {heldButton=button;heldTask=task;}
+            else {heldButton=button;heldTask=task;heldChip=chip;}
             SelectionVersion++;Notify();return true;
         }
         if(!Writable||LinkAt(x,y)!=null)return false;
@@ -229,7 +230,7 @@ internal sealed partial class AnswerMapScene
     {
         if(dragged)ObjectMove(x,y);
         var zone=zoneDraft;var isNew=zoneNew;var art=held;int target=dropNode;
-        var task=heldTask;var button=heldButton;
+        var task=heldTask;var button=heldButton;var chip=heldChip;
         bool editZone=zoneCorner<0;
         CancelObject();
         if(zone!=null)
@@ -262,6 +263,7 @@ internal sealed partial class AnswerMapScene
             await Edit(new("metadata",Selected,Style:new(Details:data with{Checklist=string.Join("\n",lines)})));
         }
         else if(!dragged&&button!=null)ActivatePart?.Invoke(Selected,button.Kind,button.Index);
+        else if(!dragged&&chip!=null&&ChipAt(x,y)?.Chip==chip)ActivateBinding?.Invoke(Selected,chip.Binding);
         else if(!dragged&&art?.Art.Kind=="image"&&!Writable)ActivatePart?.Invoke(Selected,"image",art.Index);
         Redraw?.Invoke();
     }

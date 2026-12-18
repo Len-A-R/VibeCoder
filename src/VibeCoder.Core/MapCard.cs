@@ -11,6 +11,8 @@ public readonly record struct CardBox(double X,double Y,double Width,double Heig
 public sealed record CardItem(int Index,MapArt Art,CardBox Box);
 public sealed record CardButton(string Kind,int Index,CardBox Box);
 public sealed record CardTask(int Line,string Text,bool Checked,CardBox Box);
+// Binding is null for the "Ещё N" chip. Index then holds the number of hidden bindings.
+public sealed record CardChip(int Index,MapBinding? Binding,CardBox Box);
 
 // Geometry is shared by the canvas, export, the native title editor and input handling.
 // All rectangles are relative to the upper left corner of one topic.
@@ -23,6 +25,11 @@ public sealed class MapCard
     public List<CardItem> Items {get;}=[];
     public List<CardButton> Buttons {get;}=[];
     public List<CardTask> Tasks {get;}=[];
+    public List<CardChip> Chips {get;}=[];
+    public const double ChipHeight=20,ChipLimit=250;
+    // Issues come first because their status is the most volatile fact on a card.
+    public static MapBinding[] Ordered(MapBinding[]? bindings)=>bindings==null?[]:bindings.OrderBy(b=>b.Kind=="jira"?0:1).ToArray();
+    public static double ChipWidth(MapBinding binding)=>Math.Min(ChipLimit,28+binding.Caption.Length*6.6+(binding.Kind=="jira"?64:0));
     public CardBox? Note {get;private set;}
     public static double TextWidth(MapNode node,MapState state)
     {
@@ -41,7 +48,7 @@ public sealed class MapCard
     }
     public static double UniformWidth(List<MapNode> nodes,MapState state)=>
         state.Design.Uniform?nodes.Where(n=>n.Id>0&&!n.Omitted).Select(n=>TextWidth(n,state)).DefaultIfEmpty(W).Max():0;
-    public static MapCard For(MapNode node,MapState state,double uniform)
+    public static MapCard For(MapNode node,MapState state,double uniform,Func<MapBinding,double>? chip=null)
     {
         var style=state.Styles.GetValueOrDefault(node.Id);
         double width=node.Id>0&&uniform>0?uniform:TextWidth(node,state);
@@ -57,14 +64,14 @@ public sealed class MapCard
             height=Math.Max(height,Math.Ceiling(lines*size*1.35+18));
         }
         if(width==W&&height==H&&style==null)return Plain;
-        return new MapCard(style,width,height,state.Design.Notes);
+        return new MapCard(style,width,height,state.Design.Notes,null,chip);
     }
     // Headless callers have no native font service. The editor and export provide
     // exact measured cards to Layout so hit testing and rendering share one geometry.
-    public static MapCard[] Measure(List<MapNode> nodes,MapState state)
+    public static MapCard[] Measure(List<MapNode> nodes,MapState state,Func<MapBinding,double>? chip=null)
     {
         double uniform=UniformWidth(nodes,state);
-        return nodes.Select(n=>For(n,state,uniform)).ToArray();
+        return nodes.Select(n=>For(n,state,uniform,chip)).ToArray();
     }
     public static readonly MapCard Plain=new(null);
 
@@ -92,7 +99,8 @@ public sealed class MapCard
         return (art.Size*Math.Min(1,ratio),art.Size/Math.Max(1,ratio));
     }
 
-    public MapCard(MapStyle? style,double requestedWidth=W,double titleHeight=H,bool showNotes=false,Func<string,double,int>? lineCount=null)
+    public MapCard(MapStyle? style,double requestedWidth=W,double titleHeight=H,bool showNotes=false,Func<string,double,int>? lineCount=null,
+        Func<MapBinding,double>? chipWidth=null)
     {
         Width=requestedWidth;Height=titleHeight;
         Title=new(0,0,Width,Height);
@@ -105,7 +113,11 @@ public sealed class MapCard
         if(data.Url!=""||data.PendingUrl||data.Reference!=null)icons.Add(("url",0));
         for(int i=0;i<(data.Media?.Length??0);i++)
             if(data.Media![i].Kind!="image")icons.Add((data.Media[i].Kind,i));
-        if(objects.Length==0&&icons.Count==0&&string.IsNullOrWhiteSpace(data.Checklist))return;
+        var bound=Ordered(data.Bindings);
+        if(objects.Length==0&&icons.Count==0&&string.IsNullOrWhiteSpace(data.Checklist)&&bound.Length==0)return;
+        int shown=bound.Length>MapBinding.Visible?MapBinding.Visible-1:bound.Length;
+        var chips=bound.Take(shown).Select(b=>Math.Clamp(chipWidth?.Invoke(b)??ChipWidth(b),34,ChipLimit)).ToList();
+        if(shown<bound.Length)chips.Add(58+(bound.Length-shown).ToString().Length*7);
 
         const double gap=8;
         var sizes=objects.Select(o=>SizeOf(o,data)).ToArray();
@@ -115,6 +127,7 @@ public sealed class MapCard
         double Strip(int s)=>lanes[s].Length==0?0:lanes[s].Max(i=>sizes[i].H)+gap;
         double Rail(int s)=>lanes[s].Length==0?0:lanes[s].Max(i=>sizes[i].W)+gap;
         double textWidth=Math.Max(requestedWidth,Math.Min(345,lines.Max(x=>x.Length)*7.5+48));
+        if(chips.Count>0)textWidth=Math.Max(textWidth,chips.Max()+18);
         int perLine=(int)((textWidth-16)/26);
         double iconHeight=icons.Count==0?0:Math.Ceiling((double)icons.Count/perLine)*26+4;
         double middle=textWidth+Rail(3)+Rail(1);
@@ -147,6 +160,18 @@ public sealed class MapCard
             }
         }
         Height=above+centerHeight+Strip(2);
+        if(chips.Count>0)
+        {
+            // Chips wrap like words. A row never runs past the card, so neighbours keep their distance.
+            double x=9,y=Height+1;
+            for(int i=0;i<chips.Count;i++)
+            {
+                if(x>9&&x+chips[i]>Width-9){x=9;y+=ChipHeight+4;}
+                Chips.Add(i<shown?new(i,bound[i],new(x,y,chips[i],ChipHeight)):new(bound.Length-shown,null,new(x,y,chips[i],ChipHeight)));
+                x+=chips[i]+5;
+            }
+            Height=y+ChipHeight+7;
+        }
         for(int i=0;i<lines.Length;i++)
         {
             var line=lines[i].Trim();

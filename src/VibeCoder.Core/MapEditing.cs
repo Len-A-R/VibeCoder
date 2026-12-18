@@ -172,8 +172,11 @@ public sealed partial class AnswerMap
             Require(!string.IsNullOrWhiteSpace(state.Styles.GetValueOrDefault(id)?.Title));
         }
         int size=0;
+        var marks=new HashSet<string>();
         foreach(var (id,style) in state.Styles)
         {
+            if(style?.Details is {} bound)
+                Require((bound.Anchor is null or ""||marks.Add("a"+bound.Anchor))&&(bound.Bindings==null||bound.Bindings.All(b=>b!=null&&b.Id!=null&&marks.Add("b"+b.Id))));
             if(!Valid(id)||style==null||style.Title is not {Length:<=8000}||style.Title.Any(char.IsControl)||
                 style.Region is not {Length:<=48}||style.Region.Any(char.IsControl)||style.Comment is not {Length:<=4000}||
                 style.Color is <0 or >6||style.Icon is <0 or >5)

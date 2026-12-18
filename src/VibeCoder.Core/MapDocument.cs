@@ -35,6 +35,9 @@ public sealed record MapDocument(string Title,MapState State)
             var style=copy.Styles.GetValueOrDefault(id)??new();
             if(style.Details is {Reference:{Kind:not "node"}} data)
                 style=style with{Details=data with{Reference=null}};
+            // Project bindings name files, issues and repositories of one workspace and stay out of portable files.
+            if(style.Details is {} bound&&(bound.Bindings!=null||bound.Anchor!=""))
+                style=style with{Details=bound with{Bindings=null,Anchor=""}};
             copy.Styles[id]=style with{Title=id==0&&n.EditTitle==name?"":n.EditTitle};
         }
         var doc=new MapDocument(name,copy);doc.Validate();return doc;
@@ -44,7 +47,7 @@ public sealed record MapDocument(string Title,MapState State)
     {
         if(string.IsNullOrWhiteSpace(Title)||Title.Length>100||Title.Any(char.IsControl)||State==null||
             State.Parents is not {Count:<AnswerMap.Limit}||State.Origins is not {Count:0}||State.Excluded is not {Count:0}||
-            State.Styles==null||State.Styles.Values.Any(s=>s?.Details?.Reference is {Kind:not "node"}))
+            State.Styles==null||State.Styles.Values.Any(s=>s?.Details?.Reference is {Kind:not "node"}||s?.Details is {Bindings:not null} or {Anchor:not ""}))
             throw new IOException("Недопустимый документ карты.");
         try{Root().Validate(State);}
         catch(Exception ex) when(ex is NullReferenceException or ArgumentException or IndexOutOfRangeException or KeyNotFoundException)
