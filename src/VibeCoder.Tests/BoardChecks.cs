@@ -135,7 +135,7 @@ static class BoardChecks
         int branchId=insert.Edited(withBranch).Nodes.Last().Id;
         withBranch=insert.Apply(withBranch,new("child",branchId));
         var branchPositions=insert.Layout(withBranch);
-        var summaryPosition=AnswerMap.SummaryPosition(withBranch.Summaries[0],branchPositions,_=>MapCard.Plain);
+        var summaryPosition=AnswerMap.SummaryPosition(withBranch.Summaries[0],branchPositions,_=>MapCard.Plain,insert.Edited(withBranch).Nodes);
         check(summaryPosition!=null&&branchPositions[branchId].X>summaryPosition.Value.Box.Right&&
             branchPositions[branchId+1].X>branchPositions[branchId].X,"summary child and grandchild fan out from summary label");
         withBranch=insert.Apply(withBranch,new("sibling",branchId));
@@ -145,6 +145,25 @@ static class BoardChecks
         check(numbered.Number(tree.Nodes[branchId+1],tree.Nodes)=="1.1 ","nested numbers start at the summary");
         var orphaned=insert.Apply(numbered,new("summary",Selection:numbered.Summaries[0].Members));
         check(orphaned.Summaries.Count==0&&insert.Layout(orphaned).ContainsKey(branchId)&&insert.Edited(orphaned).Nodes[branchId].Parent==branchId-1,"removing summary keeps its children");
+        var hierarchy=empty.Initial();
+        foreach(int parent in new[]{0,1,1,3,4})hierarchy=empty.Apply(hierarchy,new("child",parent));
+        hierarchy=empty.Apply(hierarchy,new("summary",Selection:[2,3],Label:"Сводка"));
+        var modelTree=empty.Edited(hierarchy).Nodes;
+        var expandedPoints=empty.Layout(hierarchy);
+        var collapsedPoints=empty.Layout(empty.Apply(hierarchy,new("fold",3)));
+        var shape=AnswerMap.SummaryPosition(hierarchy.Summaries[0],expandedPoints,_=>MapCard.Plain,modelTree)!.Value;
+        check(shape.Box.X>expandedPoints[5].X+MapCard.Plain.Width/2&&expandedPoints[6].X>collapsedPoints[6].X+250,
+            "bracket and topic move beyond all visible grandchildren and return when folded");
+        var down=empty.Apply(hierarchy,new("format",1,Topic:new(Structure:3)));
+        var lowered=empty.Layout(down);
+        check(down.BranchStructure(4,modelTree)==3&&lowered[5].Y>lowered[4].Y&&lowered[4].Y>lowered[3].Y,
+            "descendants inherit the nearest ancestor structure");
+        var local=empty.Apply(down,new("format",3,Topic:new(Structure:2)));
+        var left=empty.Layout(local);
+        check(local.BranchStructure(4,modelTree)==2&&left[5].X<left[4].X&&left[4].X<left[3].X,
+            "local structure overrides its ancestor");
+        var mirrored=empty.Layout(empty.Apply(hierarchy,new("format",1,Topic:new(Structure:2))));
+        check(mirrored[6].X<mirrored[5].X,"bracket follows the visible subtree on the left");
         var path=Path.Combine(root,"board-fixture");
         var project=Directory.CreateDirectory(Path.Combine(path,"Project")).FullName;
         var prefs=new Preferences{Folder=project,Jira="https://test.invalid"};

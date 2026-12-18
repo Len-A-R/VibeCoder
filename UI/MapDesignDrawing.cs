@@ -141,7 +141,7 @@ internal sealed partial class AnswerMapScene
     void DrawBranch(SKCanvas canvas,SKPoint start,SKPoint finish,MapStroke style,SKColor color,int depth,bool vertical=false)
     {
         float width=style.Width!=0?style.Width:State.Design.Thickness!=0?State.Design.Thickness:
-            depth==1&&State.Arrangement=="mind"?3.4f:1.75f;
+            depth==1?3.6f:1.75f;
         color=Resolve(style.Color,color);
         using var paint=new SKPaint{Color=color,IsAntialias=true,Style=SKPaintStyle.Stroke,StrokeJoin=SKStrokeJoin.Round,StrokeWidth=width,StrokeCap=SKStrokeCap.Round};
         float midX=(start.X+finish.X)*.5f,midY=(start.Y+finish.Y)*.5f;
@@ -167,7 +167,7 @@ internal sealed partial class AnswerMapScene
             for(int i=1;i<=48;i++)
             {
                 var b=curve.At(i/48f);
-                paint.StrokeWidth=Math.Max(.8f,w*(1.55f-i/48f));
+                paint.StrokeWidth=Math.Max(.8f,w*(1.28f-.55f*i/48f));
                 canvas.DrawLine(a,b,paint);a=b;
             }
             paint.StrokeWidth=w;

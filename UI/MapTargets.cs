@@ -31,7 +31,7 @@ internal sealed partial class AnswerMapScene
     {
         if((uint)index>=State.Summaries.Count)return null;
         var summary=State.Summaries[index];
-        if(!centers.ContainsKey(summary.Topic)||AnswerMap.SummaryPosition(summary,centers,Card) is not {} p)return null;
+        if(!centers.ContainsKey(summary.Topic)||AnswerMap.SummaryPosition(summary,centers,Card,Map.Nodes) is not {} p)return null;
         return (Box(summary.Topic),p.Side,(float)p.Top,(float)p.Bottom);
     }
 
@@ -63,7 +63,7 @@ internal sealed partial class AnswerMapScene
     float BraceTip(int index,int side)
     {
         var summary=State.Summaries[index];
-        var box=AnswerMap.SummaryPosition(summary,centers,Card)!.Value.Box;
+        var box=AnswerMap.SummaryPosition(summary,centers,Card,Map.Nodes)!.Value.Box;
         return (float)(side>0?box.X:box.Right);
     }
     float AddRadius=>Math.Clamp(10/Scale,7,18);

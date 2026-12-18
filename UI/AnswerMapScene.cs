@@ -515,15 +515,16 @@ internal sealed partial class AnswerMapScene
             var n=Map.Nodes[id];int a=n.Parent;
             if(!centers.TryGetValue(a,out var from))continue;
             var to=centers[id];var node=State.Format(id);
-            var stroke=State.Format(a).Branch??State.Format(0).Branch??new();
+            var inherited=State.BranchStructure(a,Map.Nodes);
+            var stroke=State.Format(a).Branch??(a==0?new(Taper:true):State.Format(0).Branch is {} basis?basis with{Taper=false}:new());
             var tint=ColorFor(n);
             paint.Color=Resolve(stroke.Color,tint);paint.StrokeWidth=stroke.Width==0?1.7f:stroke.Width;
-            if(!independent.Contains(id)&&State.Format(a).Structure==0&&State.Format(a).Branch==null&&State.Format(0).Branch==null&&StructureEdge(canvas,paint,id,
+            if(!independent.Contains(id)&&inherited==0&&State.Format(a).Branch==null&&State.Format(0).Branch==null&&StructureEdge(canvas,paint,id,
                 (float)from.X,(float)from.Y,(float)to.X,(float)to.Y))continue;
-            bool vertical=Math.Abs(to.X-from.X)<W*.75&&Math.Abs(to.Y-from.Y)>H;
+            bool vertical=inherited is 3 or 4||inherited==0&&Math.Abs(to.X-from.X)<W*.75&&Math.Abs(to.Y-from.Y)>H;
             int side=vertical?(to.Y>from.Y?3:1):(to.X>from.X?2:4);
             var start=Port(a,side);var finish=Port(id,(side+1)%4+1);
-            if(!independent.Contains(id)&&(State.Arrangement=="outline"||State.Arrangement=="auto"&&compact))
+            if(inherited==5||inherited==0&&!independent.Contains(id)&&(State.Arrangement=="outline"||State.Arrangement=="auto"&&compact))
             {
                 start=new(Box(a).Left+8,Box(a).Bottom);finish=new(Box(id).Left,Box(id).MidY);
                 if(stroke.Shape==0)stroke=stroke with{Shape=3};vertical=true;

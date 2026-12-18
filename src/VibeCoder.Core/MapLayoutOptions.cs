@@ -2,11 +2,10 @@ namespace VibeCoder;
 
 public sealed partial class AnswerMap
 {
-    static Dictionary<int,MapPoint> PositionTopics(Dictionary<int,MapPoint> points,MapState state,List<MapNode> nodes)
+    static void ApplyStructures(Dictionary<int,MapPoint> points,MapState state,List<MapNode> nodes,HashSet<int>? scope=null)
     {
-        var settings=state.Design;
         // Structure overrides are local to one subtree. Process the ancestors first.
-        foreach(int id in state.Styles.Where(p=>p.Key!=0&&p.Value.Design?.Structure>0&&points.ContainsKey(p.Key))
+        foreach(int id in state.Styles.Where(p=>p.Key!=0&&p.Value.Design?.Structure>0&&points.ContainsKey(p.Key)&&(scope==null||scope.Contains(p.Key)))
             .Select(p=>p.Key).OrderBy(n=>nodes[n].Depth))
         {
             int layout=state.Format(id).Structure;
@@ -57,6 +56,12 @@ public sealed partial class AnswerMap
                 foreach(int c in branch)Shift(c);
             }
         }
+    }
+
+    static Dictionary<int,MapPoint> PositionTopics(Dictionary<int,MapPoint> points,MapState state,List<MapNode> nodes)
+    {
+        var settings=state.Design;
+        ApplyStructures(points,state,nodes);
         if(settings.Compact)
         {
             var root=points[0];
@@ -93,8 +98,10 @@ public sealed partial class AnswerMap
         double[] heights=new double[nodes.Count];
         for(int i=nodes.Count-1;i>=0;i--)
             heights[i]=Math.Max(cards[i].Height+18,state.Folded.Contains(i)?0:nodes[i].Children.Sum(c=>heights[c]));
+        var attached=new HashSet<int>();
         void Branch(int id,double x,double y,int sign)
         {
+            attached.Add(id);
             var d=state.Offsets.GetValueOrDefault(id);
             points[id]=new(x+d.X,y+d.Y);
             if(state.Folded.Contains(id))return;
@@ -107,6 +114,7 @@ public sealed partial class AnswerMap
             }
         }
         foreach(var (id,p) in state.Floating)Branch(id,p.X,p.Y,1);
+        ApplyStructures(points,state,nodes,attached);
         // Summaries may themselves include subtopics of an earlier summary.
         var remaining=state.Summaries.ToList();
         while(remaining.Count>0)
@@ -114,7 +122,7 @@ public sealed partial class AnswerMap
             int before=remaining.Count;
             foreach(var summary in remaining.ToArray())
             {
-                var layout=SummaryPosition(summary,points,id=>cards[id]);
+                var layout=SummaryPosition(summary,points,id=>cards[id],nodes);
                 if(layout==null)continue;
                 remaining.Remove(summary);
                 var (box,dir,_,_)=layout.Value;
@@ -126,18 +134,28 @@ public sealed partial class AnswerMap
                     double edge=p.X+dir*((cards[id].Width+box.Width)/2+42);
                     if(dir*(edge-x)>0)x=edge;
                 }
+                attached.Clear();
                 Branch(summary.Topic,x,y,dir);
+                ApplyStructures(points,state,nodes,attached);
             }
             if(before==remaining.Count)break;
         }
     }
 
     public static (CardBox Box,int Side,double Top,double Bottom)? SummaryPosition(MapSummary summary,
-        Dictionary<int,MapPoint> points,Func<int,MapCard> card)
+        Dictionary<int,MapPoint> points,Func<int,MapCard> card,IReadOnlyList<MapNode> nodes)
     {
-        var ids=summary.Members.Where(points.ContainsKey).ToArray();
-        if(ids.Length==0)return null;
-        int side=ids.Average(id=>points[id].X)<points[0].X?-1:1;
+        var parents=summary.Members.Where(points.ContainsKey).ToArray();
+        if(parents.Length==0)return null;
+        int side=parents.Average(id=>points[id].X)<points[0].X?-1:1;
+        // The bracket encloses all visible descendants. A collapsed subtree contributes only its root.
+        var ids=new HashSet<int>();
+        void Visit(int id)
+        {
+            if(!points.ContainsKey(id)||!ids.Add(id))return;
+            foreach(int child in nodes[id].Children)if(child!=summary.Topic)Visit(child);
+        }
+        foreach(int parent in parents)Visit(parent);
         double edge=side<0?ids.Min(i=>points[i].X-card(i).Width/2):ids.Max(i=>points[i].X+card(i).Width/2);
         double top=ids.Min(i=>points[i].Y-card(i).Height/2),bottom=ids.Max(i=>points[i].Y+card(i).Height/2);
         var topic=card(summary.Topic);

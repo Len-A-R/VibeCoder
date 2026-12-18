@@ -24,6 +24,12 @@ public sealed record TopicDesign(int Shape=0,int Fill=0,string FillColor="",int 
 public sealed partial class MapState
 {
     public TopicDesign Format(int id)=>Styles.GetValueOrDefault(id)?.Design??new();
+    public int BranchStructure(int parent,IReadOnlyList<MapNode> nodes)
+    {
+        for(int p=parent;p>0;p=nodes[p].Parent)
+            if(Styles.GetValueOrDefault(p)?.Design is {Structure:>0} style)return style.Structure;
+        return 0;
+    }
     public int FontSize(MapNode n)
     {
         int value=Format(n.Id).Text?.Size??0;

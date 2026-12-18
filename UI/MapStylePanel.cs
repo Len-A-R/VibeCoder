@@ -83,10 +83,10 @@ internal sealed partial class AnswerMapPane
                 form.Children.Add(SelectValue("Порядок ветвей",["Поочерёдно","По часовой стрелке","Против часовой стрелки"],
                     state.Design.Order,i=>Appearance(state.Design with{Order=i})));
             }
-            else form.Children.Add(SelectValue("Структура ветки",["Как на карте","Слева направо","Справа налево","Сверху вниз",
+            else form.Children.Add(SelectValue("Структура ветки",["Как у родителя","Слева направо","Справа налево","Сверху вниз",
                 "Снизу вверх","Список","В обе стороны"],value.Structure,i=>Set(value with{Structure=i})));
         }
-        StrokeFields(form,"Ответвления",value.Branch??new(),s=>Set(value with{Branch=s}));
+        StrokeFields(form,"Ответвления",value.Branch??new(Taper:kind=="root"),s=>Set(value with{Branch=s}));
         if(kind=="root")Switch(form,"Цветные ответвления",state.Design.Colored,v=>Appearance(state.Design with{Colored=v}));
         if(kind is "node" or "multi")
         {
