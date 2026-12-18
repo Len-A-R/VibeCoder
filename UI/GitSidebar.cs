@@ -23,7 +23,7 @@ public partial class MainWindow
         view.TargetChanged+=QueueNav;
         return view;
     }
-    void OpenGraph(GitTarget? target=null)
+    internal void OpenGraph(GitTarget? target=null)
     {
         Open(graphPage);
         Graph?.ShowHistory(target);

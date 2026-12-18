@@ -19,6 +19,7 @@ internal partial class GitPanel : UserControl
     CancellationTokenSource? loading;
     bool building,busy,retaining;
     internal bool IsBusy=>busy;
+    internal bool Idle=>!busy&&loading==null&&status!=null;
     internal void UpdateAvailability()=>UpdateButtons();
     internal GitPanel(MainWindow owner,CancellationToken cancel)
     {
@@ -161,6 +162,7 @@ internal partial class GitPanel : UserControl
                 node.Expanded+=(_,e)=>{if(e.OriginalSource==node)folded.Remove(key);};
                 node.Collapsed+=(_,e)=>{if(e.OriginalSource==node)folded.Add(key);};
                 Fill(node.Items,children,offset+group.Key.Length+1,key+"/");
+                ItemMenu(node,children,file.Path[..(offset+group.Key.Length)]+"/",true);
                 node.IsExpanded=Filter.Text!=""||!folded.Contains(key);
                 row.MouseLeftButtonDown+=(_,e)=>{
                     e.Handled=true;node.IsSelected=true;node.Focus();
@@ -170,7 +172,7 @@ internal partial class GitPanel : UserControl
             else
             {
                 node.Tag=file;nodes[file]=node;
-                host.LocalFileMenu(node,root,file);
+                ItemMenu(node,[file],file.Path,false);
                 var (code,color)=file.Code switch
                 {
                     '?' or 'A'=>("+","Green"),'D'=>("−","Error"),'U'=>("!","Error"),

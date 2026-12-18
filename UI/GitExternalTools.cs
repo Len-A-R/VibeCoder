@@ -2,16 +2,7 @@ namespace VibeCoder;
 
 public partial class MainWindow
 {
-    internal void LocalFileMenu(TreeViewItem node,string root,GitChange file)
-    {
-        GitMenu(node,m=>{
-            ExternalToolsMenu(m,root,file);
-            m.Line();
-            m.Entry("Копировать путь",()=>Clipboard.SetText(file.Path),shortcut:"Ctrl+C");
-        });
-    }
-
-    void ExternalToolsMenu(TreeMenu menu,string root,GitChange file)
+    internal void ExternalToolsMenu(TreeMenu menu,string root,GitChange file)
     {
         if(file.Group==GitGroup.Conflict)
             menu.Entry("Разрешить конфликт…",()=>ResolveConflict(root,file.Path));

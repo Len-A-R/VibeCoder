@@ -174,6 +174,7 @@ internal static partial class SelfTest
         await Expect(()=>p.StageAll.IsEnabled&&p.WorkingCount.Text.EndsWith("4"),"new binary appears after refresh");
         p.Select(new(GitGroup.Untracked,'?',"sample.bin"));
         await Expect(()=>p.Comparison?.Notice.Contains("Двоичный")==true,"binary file hint instead of text diff");
+        await ContextMenuChecks(w,p,repo,src,Git,Expect,cancel);
         w.Width=width;
     }
 }

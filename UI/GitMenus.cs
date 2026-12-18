@@ -48,7 +48,7 @@ public partial class MainWindow
         internal void Line()=>(parent?.Items??Items).Add(new Separator());
         internal void Shortcut(KeyEventArgs e)
         {
-            if(e.Handled||e.IsRepeat||e.Key is not (Key.F2 or Key.Delete or Key.C or Key.B or Key.L or Key.T or Key.F or Key.G))return;
+            if(e.Handled||e.IsRepeat||e.Key is not (Key.F2 or Key.Delete or Key.Enter or Key.C or Key.O or Key.B or Key.L or Key.T or Key.F or Key.G))return;
             Populate();
             foreach(var item in Items.OfType<MenuItem>().Where(i=>i.IsEnabled&&i.InputGestureText.Length>0))
             {
@@ -62,7 +62,7 @@ public partial class MainWindow
         }
     }
 
-    void GitMenu(TreeViewItem node,Action<TreeMenu> fill)
+    internal void GitMenu(TreeViewItem node,Action<TreeMenu> fill)
     {
         var menu=new TreeMenu(this,fill);
         node.ContextMenu=menu;
@@ -79,9 +79,9 @@ public partial class MainWindow
         if(path!="")menu.Entry("Копировать путь",()=>Clipboard.SetText(path),shortcut:"Ctrl+C");
         if(key.StartsWith("changes/"))menu.Entry("Локальные изменения",()=>OpenGit(null));
     }
-    bool GitConfirm(string title,string question)=>MessageBox.Show(this,question,title,
+    internal bool GitConfirm(string title,string question)=>MessageBox.Show(this,question,title,
         MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
-    string? GitInput(string action,string label,string initial="",string? note=null)
+    internal string? GitInput(string action,string label,string initial="",string? note=null)
     {
         var dialog=GitDialog(action,note==null?222:277,out var body);
         if(note!=null)body.Children.Add(Text(note,13,"Muted"));
