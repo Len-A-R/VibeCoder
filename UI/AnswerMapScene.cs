@@ -554,7 +554,7 @@ internal sealed partial class AnswerMapScene
             }
             if(!vertical&&ShapeFor(Map.Nodes[a],State.Format(a))==6)start.Y=Box(a).Bottom;
             if(!vertical&&ShapeFor(n,node)==6)finish.Y=Box(id).Bottom;
-            DrawBranch(canvas,start,finish,stroke,tint,n.Depth,vertical);
+            DrawBranch(canvas,start,finish,stroke,tint,n.Depth,vertical,id);
         }
         DrawLinks(canvas,paper,ink,palette,false);
         void Node(int id)

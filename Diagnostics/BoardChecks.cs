@@ -68,10 +68,32 @@ internal static partial class SelfTest
         await FileCommand("Создать карту…");
         board=(BoardPanel)w.Dock.ActiveContent;
         Check(board!=originalBoard&&board.Info==null,"new map opens in a separate tab");
-        Input("Название карты").Text="Черновик проверки";
+        Input("Название карты").Text="План запуска";
         await Click("Создать карту");
-        Check(board.Info?.Title=="Черновик проверки","create empty map from File");
+        Check(board.Info?.Title=="План запуска","create empty map from File");
         string scratchId=board.Info!.Id;
+        var sample=board.Pane!.Scene;
+        foreach(var (parent,title,structure) in new (int,string,int)[]{
+            (0,"Источник",3),(0,"Проверки",1),(0,"Результат",4),
+            (1,"Файлы",1),(1,"API",3),(4,"Формат",0),(4,"Кодировка",0),(5,"Ответ",0),
+            (2,"Дубликаты",3),(2,"Целостность",1),(9,"Запись",0),(9,"Повтор",0),(10,"Откат",0),
+            (3,"Статистика",1),(3,"Отчёт",1),(14,"Период",0),(15,"Сводка",0)})
+        {
+            await sample.Edit(new("create",parent,Style:new(title,Design:new(Structure:structure))));
+            board.Pane.Dismiss();
+        }
+        await sample.Edit(new("arrange",Label:"tree"));sample.Frame();await Layout();
+        await Capture(w,"map-mixed");
+        Check(sample.Map.Nodes.Count==18&&sample.Error=="","mixed directions with three different parent structures");
+        Check(sample.Position(4).X<sample.Position(5).X&&sample.Position(9).Y<sample.Position(10).Y,
+            "mixed layouts retain sibling order after spacing");
+        foreach(var n in sample.Map.Nodes.Skip(1))
+        {
+            var route=sample.BranchRoute(n.Id);
+            Check(route!=null&&!Enumerable.Range(1,63).Select(i=>route.At(i/64f)).Any(p=>
+                sample.Map.Nodes.Any(o=>o.Id!=n.Id&&o.Id!=n.Parent&&sample.Box(o.Id).Contains(p.X,p.Y))),
+                "mixed connector avoids other cards · "+n.Title);
+        }
         await FileCommand("Открыть карту…");
         Input("Поиск по названию карты").Text="заказов";await Layout();await Capture(w,"map-open");
         await Click(folder.Title);

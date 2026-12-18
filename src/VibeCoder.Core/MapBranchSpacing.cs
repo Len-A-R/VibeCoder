@@ -81,19 +81,48 @@ public sealed partial class AnswerMap
             bool vertical=layout is 3 or 4||layout==0&&(mode=="vertical"||id==0&&mode=="timeline");
             var placed=new List<Bounds>(children.Length+1){own};
             var bounds=own;
+            bool lanes=!list&&(layout>0||mode is not ("timeline" or "fishbone"));
+            var subtrees=children.ToDictionary(child=>child,child=>Pack(child,attached));
+            bool Positive(int child)=>vertical?points[child].Y>=points[id].Y:points[child].X>=points[id].X;
+            double Along(int child)=>vertical?points[child].X:points[child].Y;
+            // Each side keeps its original order. Make room for a change of axis
+            // before shifting the whole row back towards the parent.
+            var shifts=new Dictionary<int,double>();
+            if(lanes)
+            {
+                foreach(var side in children.GroupBy(Positive))
+                {
+                    var ordered=side.OrderBy(Along).ToArray();
+                    double end=double.NegativeInfinity;
+                    foreach(int child in ordered)
+                    {
+                        var b=vertical?subtrees[child].Transpose():subtrees[child];
+                        shifts[child]=Math.Max(0,end+gap-b.Top);
+                        end=b.Bottom+shifts[child];
+                    }
+                    double center=shifts[ordered[^1]]/2;
+                    foreach(int child in ordered)shifts[child]-=center;
+                }
+            }
             foreach(int child in children)
             {
-                var branch=Pack(child,attached);
+                var branch=subtrees[child];
                 var card=Box(child);
                 double dx=0,dy=0;
-                // Keep the requested direction at the joint. A reversing branch can
-                // use an adjacent lane instead of crossing the parent card.
                 if(!list)
                 {
-                    if(vertical)
-                        dy=points[child].Y>=points[id].Y?Math.Max(0,own.Bottom+gap-card.Top):Math.Min(0,own.Top-gap-card.Bottom);
-                    else
-                        dx=points[child].X>=points[id].X?Math.Max(0,own.Right+gap-card.Left):Math.Min(0,own.Left-gap-card.Right);
+                    var parent=vertical?own.Transpose():own;
+                    var direct=vertical?card.Transpose():card;
+                    var extent=vertical?branch.Transpose():branch;
+                    // If the branch reverses through the parent, leave the subtree
+                    // on its requested side and find a free perpendicular lane.
+                    bool forward=Positive(child);
+                    bool reverses=forward?extent.Left<parent.Left:extent.Right>parent.Right;
+                    var edge=lanes&&!reverses?extent:direct;
+                    double space=lanes?gap+18:gap;
+                    double outward=forward?Math.Max(0,parent.Right+space-edge.Left):Math.Min(0,parent.Left-space-edge.Right);
+                    double across=shifts.GetValueOrDefault(child);
+                    (dx,dy)=vertical?(across,outward):(outward,across);
                 }
                 var moved=branch.Shift(dx,dy);
                 if(vertical)dx+=Clearance(moved,placed,true);

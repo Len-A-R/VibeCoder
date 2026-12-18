@@ -56,6 +56,23 @@ internal sealed partial class AnswerMapScene
                 bool vertical=Math.Abs(B.Y-A.Y)>Math.Abs(B.X-A.X);
                 var p=vertical?new SKPoint(A.X,(B.Y+C.Y)/2):new SKPoint((B.X+C.X)/2,A.Y);
                 var q=vertical?new SKPoint(D.X,p.Y):new SKPoint(p.X,D.Y);
+                if(Mode==4)
+                {
+                    float first=Distance(A,p),across=Distance(p,q),last=Distance(q,D);
+                    float radius=Math.Min(13,Math.Min(across*.45f,Math.Min(first,last)*.85f));
+                    if(radius>1)
+                    {
+                        var a=Interpolate(p,A,radius/first);var b=Interpolate(p,q,radius/across);
+                        var c=Interpolate(q,p,radius/across);var d=Interpolate(q,D,radius/last);
+                        static SKPoint Turn(SKPoint a,SKPoint b,SKPoint c,float u)=>
+                            Interpolate(Interpolate(a,b,u),Interpolate(b,c,u),u);
+                        if(t<.125f)return Interpolate(A,a,t*8);
+                        if(t<.25f)return Turn(a,p,b,t*8-1);
+                        if(t<.75f)return Interpolate(b,c,2*t-.5f);
+                        if(t<.875f)return Turn(c,q,d,t*8-6);
+                        return Interpolate(d,D,t*8-7);
+                    }
+                }
                 if(Mode==3)
                 {
                     p=vertical?new SKPoint(A.X,D.Y):new SKPoint(D.X,A.Y);

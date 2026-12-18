@@ -138,7 +138,62 @@ internal sealed partial class AnswerMapScene
         return fill;
     }
 
-    void DrawBranch(SKCanvas canvas,SKPoint start,SKPoint finish,MapStroke style,SKColor color,int depth,bool vertical=false)
+    Dictionary<int,MapPoint>? routedLayout;
+    readonly Dictionary<int,Curve> branchRoutes=[];
+    (int Id,SKRect Bounds)[] blockers=[];
+    internal Curve? BranchRoute(int child)=>branchRoutes.GetValueOrDefault(child);
+
+    Curve AvoidCards(Curve curve,int child,bool vertical)
+    {
+        if(child<0||pressed!=null)return curve;
+        if(!ReferenceEquals(routedLayout,centers))
+        {
+            routedLayout=centers;branchRoutes.Clear();
+            blockers=State.Styles.Values.Any(s=>s.Design?.Structure>0)?
+                centers.Keys.Select(id=>(id,Box(id))).ToArray():[];
+        }
+        if(blockers.Length==0)return curve;
+        if(branchRoutes.TryGetValue(child,out var cached))return cached;
+        var start=curve.A;var end=curve.D;
+        int parent=Map.Nodes[child].Parent;
+        var obstacles=new List<SKRect>();
+        var corridor=new SKRect(Math.Min(start.X,end.X),Math.Min(start.Y,end.Y),Math.Max(start.X,end.X),Math.Max(start.Y,end.Y));
+        corridor.Inflate(8,8);
+        foreach(var (id,bounds) in blockers)
+        {
+            if(id==parent||id==child||!bounds.IntersectsWith(corridor))continue;
+            var rect=bounds;rect.Inflate(5,5);obstacles.Add(rect);
+        }
+        bool Clear(Curve path)
+        {
+            var a=path.A;
+            for(int i=1;i<=32;i++)
+            {
+                var b=path.At(i/32f);
+                var segment=new SKRect(Math.Min(a.X,b.X),Math.Min(a.Y,b.Y),Math.Max(a.X,b.X),Math.Max(a.Y,b.Y));
+                segment.Inflate(.5f,.5f);
+                foreach(var rect in obstacles)if(rect.IntersectsWith(segment))return false;
+                a=b;
+            }
+            return true;
+        }
+        if(obstacles.Count!=0&&!Clear(curve))
+        {
+            // Prefer a bend in the reserved gap beside the parent, then try the
+            // opposite end. Keep the requested curve when its path is clear.
+            float from=vertical?start.Y:start.X,to=vertical?end.Y:end.X;
+            float offset=Math.Min(16,Math.Abs(from-to)/3)*Math.Sign(to-from);
+            foreach(float lane in new[]{from+offset,to-offset,(from+to)/2})
+            {
+                var bend=new Curve(start,vertical?new(start.X,lane):new(lane,start.Y),
+                    vertical?new(end.X,lane):new(lane,end.Y),end,4);
+                if(Clear(bend)){curve=bend;break;}
+            }
+        }
+        return branchRoutes[child]=curve;
+    }
+
+    void DrawBranch(SKCanvas canvas,SKPoint start,SKPoint finish,MapStroke style,SKColor color,int depth,bool vertical=false,int child=-1)
     {
         float width=style.Width!=0?style.Width:State.Design.Thickness!=0?State.Design.Thickness:
             depth==1?3.6f:1.75f;
@@ -147,6 +202,7 @@ internal sealed partial class AnswerMapScene
         float midX=(start.X+finish.X)*.5f,midY=(start.Y+finish.Y)*.5f;
         var curve=new Curve(start,vertical?new(start.X,midY):new(midX,start.Y),
             vertical?new(finish.X,midY):new(midX,finish.Y),finish,style.Shape);
+        curve=AvoidCards(curve,child,vertical);
         PaintCurve(canvas,curve,paint,style,1);
         Marker(canvas,start,curve.At(.035f),style.Start,color,1);
         Marker(canvas,finish,curve.At(.965f),style.End,color,1);
