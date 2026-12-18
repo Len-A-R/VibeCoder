@@ -118,7 +118,15 @@ public sealed partial class AnswerMap
                 if(layout==null)continue;
                 remaining.Remove(summary);
                 var (box,dir,_,_)=layout.Value;
-                Branch(summary.Topic,box.X+box.Width/2,box.Y+box.Height/2,dir);
+                double x=box.X+box.Width/2,y=box.Y+box.Height/2;
+                // Keep a newly inserted summary outside occupied branches, even with one parent.
+                foreach(var (id,p) in points)
+                {
+                    if(Math.Abs(p.Y-y)>=(heights[summary.Topic]+cards[id].Height)/2)continue;
+                    double edge=p.X+dir*((cards[id].Width+box.Width)/2+42);
+                    if(dir*(edge-x)>0)x=edge;
+                }
+                Branch(summary.Topic,x,y,dir);
             }
             if(before==remaining.Count)break;
         }

@@ -172,7 +172,7 @@ internal sealed partial class AnswerMapPane
         {
             foreach(string kind in new[]{"Заметка","Список дел","Ссылка","Вложение","Аудиозаметка","Стикер","Иллюстрация","Локальное изображение","Уравнение"})
                 Item(kind,()=>InsertDetail(kind));
-            Item("Свойства узла",()=>NodeEditor(false));
+            Item(Scene.SelectedSummary!=null?"Свойства сводки":"Свойства узла",()=>NodeEditor(false));
             Item("Цвет узла",BatchColor);
             Item("Быстро добавить потомка · Tab",()=>Inline(Scene.Selected,true));
             Item("Добавить соседний узел · Enter",()=>Inline(Scene.Selected,true,true));
@@ -181,7 +181,6 @@ internal sealed partial class AnswerMapPane
         if(Scene.SelectedRegion!=null)Item("Свойства группы",Properties);
         if(Scene.HasTopic&&Scene.State.Styles.GetValueOrDefault(Scene.Selected)?.Region is {Length:>0} region)
             Item("Выбрать группу · "+region,()=>Scene.Choose(Scene.State.Styles.Where(p=>p.Value.Region==region).Select(p=>p.Key),Scene.Selected));
-        if(Scene.SelectedSummary!=null)Item("Свойства сводки",Properties);
         if(Scene.EdgeSelection!=null)Item("Свойства связи",Properties);
         if(Scene.ZoneSelection!=null||Scene.ArtIndex>=0)
         {

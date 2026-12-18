@@ -126,7 +126,10 @@ static class BoardChecks
         insert.Validate(older);
         check(insert.Edited(older).Nodes[older.Summaries[0].Topic].Title=="Прежняя сводка","migrate existing summary captions as topics");
         var one=insert.Apply(older,new("summary",Selection:[1],Label:"Сводка"));
-        check(insert.Layout(one).ContainsKey(one.Summaries.Last().Topic),"summary of one topic");
+        var oneLayout=insert.Layout(one);
+        var caption=oneLayout[one.Summaries.Last().Topic];
+        var previous=oneLayout[older.Summaries[0].Topic];
+        check(Math.Abs(caption.Y-previous.Y)>32||Math.Abs(caption.X-previous.X)>84,"single parent summary clears existing captions");
         int owner=meta.Summaries[0].Topic;
         var withBranch=insert.Apply(meta,new("child",owner));
         int branchId=insert.Edited(withBranch).Nodes.Last().Id;
