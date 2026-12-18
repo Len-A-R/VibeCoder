@@ -51,6 +51,7 @@ public sealed partial class MapState
     public Dictionary<string,TopicDesign> Regions {get;set;}=[];
     public Dictionary<int,MapPoint> Floating {get;set;}=[];
     public MapState Copy()=>new(){Revision=Revision,Folded=[..Folded],Excluded=[..Excluded],Offsets=new(Offsets),Links=[..Links],HideLinks=HideLinks,
+        ParentOverrides=new(ParentOverrides),ChildOrder=new(ChildOrder),Origins=new(Origins),
         Parents=[..Parents],Styles=new(Styles),Arrangement=Arrangement,Design=Design,Floating=new(Floating),Regions=new(Regions),Serial=Serial,After=new(After),Summaries=[..Summaries],Zones=[..Zones]};
 }
 
@@ -237,6 +238,7 @@ public sealed partial class AnswerMap
         {
             case "group" or "move-set" or "delete-set" or "color-set" or "icon-set":
                 copy=original.EditSelection(nodes,copy,edit);break;
+            case "reparent":MoveBranches(copy,nodes,edit);break;
             case "include":copy.Excluded.Clear();break;
             case "appearance" or "format" or "format-level" or "link-format" or "region-format" or "reset-style" or "theme":
                 EditDesign(copy,nodes,edit);break;
@@ -251,7 +253,15 @@ public sealed partial class AnswerMap
                 }while(used.Contains(name));
                 int parent=edit.Action=="floating"?0:edit.Action=="sibling"&&id>0?nodes[id].Parent:id;
                 if(edit.Action=="floating")copy.Floating[nodes.Count]=new(edit.X,edit.Y);
-                else if(id!=parent)copy.After[nodes.Count]=id;
+                else if(id!=parent)
+                {
+                    copy.After[nodes.Count]=id;
+                    if(copy.ChildOrder.ContainsKey(parent))
+                    {
+                        var order=nodes[parent].Children.ToList();
+                        order.Insert(order.IndexOf(id)+1,nodes.Count);copy.ChildOrder[parent]=order.ToArray();
+                    }
+                }
                 copy.Parents.Add(parent);copy.Styles[nodes.Count]=new(name);
                 for(int p=parent;p>=0;p=nodes[p].Parent)copy.Folded.Remove(p);
                 break;
@@ -277,7 +287,7 @@ public sealed partial class AnswerMap
                 if(summaryIndex>=0)copy.Summaries[summaryIndex]=copy.Summaries[summaryIndex] with{Title=edit.Style.Title};
                 break;
             case "delete" when id>=original.Nodes.Count:
-                copy=copy.Removed(original.Nodes.Count,id);break;
+                copy=original.EditSelection(nodes,copy,new("delete-set",Selection:[id]));break;
             case "arrange":
                 copy.Arrangement=edit.Label;copy.Offsets.Clear();break;
             case "restore" when edit.Snapshot!=null&&edit.Expected!=null:

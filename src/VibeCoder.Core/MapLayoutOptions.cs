@@ -87,7 +87,7 @@ public sealed partial class AnswerMap
     static void PlaceAttachments(Dictionary<int,MapPoint> points,List<MapNode> nodes,MapState state,MapCard[] cards,BranchSpacing? spacing)
     {
         double[] heights=new double[nodes.Count];
-        for(int i=nodes.Count-1;i>=0;i--)
+        foreach(int i in nodes.OrderByDescending(n=>n.Depth).Select(n=>n.Id))
             heights[i]=Math.Max(cards[i].Height+18,state.Folded.Contains(i)?0:nodes[i].Children.Sum(c=>heights[c]));
         var attached=new HashSet<int>();
         void Branch(int id,double x,double y,int sign)

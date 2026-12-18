@@ -12,6 +12,19 @@ static class BoardChecks
         check(lists.Nodes[0].Children.SequenceEqual([1,5,8])&&lists.Nodes[1].Children.SequenceEqual([2,4])&&
             lists.Nodes[2].Children.SequenceEqual([3])&&lists.Nodes[5].Children.SequenceEqual([6,7]),
             "paragraph owns its following list, preserving nested lists and subsequent prose");
+        var changedParent=lists.Apply(new(),new("reparent",2,5,Item:6,Label:"before"));
+        var movedList=lists.Edited(changedParent);
+        check(movedList.Nodes[5].Children.SequenceEqual([2,6,7])&&movedList.Nodes[3].Parent==2&&
+            movedList.Nodes[2].SourceIndex==0&&movedList.Nodes[2].Start==lists.Nodes[2].Start,"reparent source branch to a later node and preserve anchors");
+        var reordered=lists.Apply(changedParent,new("reparent",7,5,Item:2,Label:"before"));
+        check(lists.Edited(reordered).Nodes[5].Children.SequenceEqual([7,2,6]),"reorder siblings without renumbering");
+        bool cycle=false;
+        try{lists.Apply(changedParent,new("reparent",5,3));}catch(IOException){cycle=true;}
+        check(cycle,"prevent moving into own descendant");
+        var customRoot=lists.Apply(changedParent,new("child",0));
+        customRoot=lists.Apply(customRoot,new("reparent",2,9));
+        var drop=lists.Apply(customRoot,new("delete",9));
+        check(lists.Edited(drop).Nodes[3].Omitted&&lists.Edited(drop).Nodes[2].Omitted,"delete actual moved descendants");
         var fresh=empty.Initial();
         var full=string.Join(" ",Enumerable.Repeat("Тестовые данные созданы в DVLP и прошли проверку.",6));
         var parsed=new AnswerMap("# Ответ\n\n- "+full,DateTime.UnixEpoch,"Codex");

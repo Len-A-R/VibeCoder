@@ -12,10 +12,11 @@ public sealed partial class MapState
         for(int i=0;i<source.Parents.Count;i++)
         {
             int id=oldBase+i,parent=source.Parents[i];
-            if(remove!=null&&(remove.Contains(id)||!ids.ContainsKey(parent)))continue;
+            if(remove!=null&&(remove.Contains(id)||!ids.ContainsKey(parent)&&!source.ParentOverrides.ContainsKey(id)))continue;
             ids[id]=newBase+Parents.Count;
             Parents.Add(detached.Contains(id)?0:ids.GetValueOrDefault(parent,0));
         }
+        ImportHierarchy(source,ids);
         foreach(var (id,point) in source.Floating)if(ids.TryGetValue(id,out var floating))Floating[floating]=point;
         foreach(var (name,style) in source.Regions)Regions.TryAdd(name,style);
         foreach(var zone in source.Zones)
@@ -86,9 +87,11 @@ public sealed partial class AnswerMap
                 if(at<0)p.Children.Add(id);else p.Children.Insert(at+1,id);
             }
         }
+        if(state.ParentOverrides.Count!=0||state.ChildOrder.Count!=0)BuildHierarchy(state);
     }
 
-    public AnswerMap Edited(MapState state)=>state.Styles.Count==0&&state.Parents.Count==0&&state.Excluded.Count==0?Original:new(Original,state);
+    public AnswerMap Edited(MapState state)=>state.Styles.Count==0&&state.Parents.Count==0&&state.Excluded.Count==0&&
+        state.ParentOverrides.Count==0&&state.ChildOrder.Count==0?Original:new(Original,state);
 
     MapState EditSelection(List<MapNode> nodes,MapState next,MapEdit edit)
     {
@@ -99,12 +102,13 @@ public sealed partial class AnswerMap
         {
             if(ids.Contains(0))throw new IOException("Корень карты удалить нельзя.");
             // Source references remain stable. Only manual branches have to be compacted.
-            foreach(var node in nodes)
+            foreach(var node in nodes.OrderBy(n=>n.Depth))
                 if(ids.Contains(node.Parent))ids.Add(node.Id);
             var result=new MapState{HideLinks=next.HideLinks,Arrangement=next.Arrangement,Design=next.Design};
             result.Import(next,Nodes.Count,Nodes.Count,n=>ids.Contains(n)?null:n,ids);
             result.Excluded.UnionWith(next.Excluded);
-            foreach(int id in ids)if(id<Nodes.Count&&!ids.Contains(nodes[id].Parent))result.Excluded.Add(id);
+            foreach(int id in ids)if(id<Nodes.Count&&(!ids.Contains(nodes[id].Parent)||nodes[id].Parent>=Nodes.Count||next.ParentOverrides.ContainsKey(id)))
+                result.Excluded.Add(id);
             return result;
         }
         if(edit.Action=="group")
@@ -141,12 +145,17 @@ public sealed partial class AnswerMap
         }
         if(state.Parents==null||state.Styles==null||state.Offsets==null||state.Links==null||state.Folded==null||state.Excluded==null)
             throw new IOException("Неполные данные карты.");
+        if(state.ParentOverrides==null||state.ChildOrder==null||state.Origins==null)throw new IOException("Повреждена иерархия.");
         ValidateExtras(state);
         ValidateDesign(state);
         Require(state.Excluded.All(id=>id>0&&id<Nodes.Count));
         int count=Nodes.Count+state.Parents.Count;
         Require(count<=Limit&&state.Links.Count<=Limit&&(state.Arrangement is "auto" or "tree" or "vertical" or "outline"||MapStructures.Special(state.Arrangement)));
         bool Valid(int id)=>(uint)id<count;
+        Require(state.ParentOverrides.All(e=>e.Key>0&&Valid(e.Key)&&Valid(e.Value)&&!state.Floating.ContainsKey(e.Key)&&!state.Summaries.Any(s=>s.Topic==e.Key))&&
+            state.ChildOrder.All(e=>Valid(e.Key)&&e.Value!=null&&e.Value.Length<=count&&e.Value.All(Valid)&&e.Value.Distinct().Count()==e.Value.Length)&&
+            state.ChildOrder.Sum(e=>e.Value.Length)<=Limit*2&&
+            state.Origins.All(e=>e.Key>=Nodes.Count&&Valid(e.Key)&&(uint)e.Value<Nodes.Count&&Nodes[e.Value].SourceIndex>=0));
         var depth=new int[state.Parents.Count];
         for(int i=0;i<state.Parents.Count;i++)
         {
@@ -173,6 +182,7 @@ public sealed partial class AnswerMap
             }
             size+=style.Title.Length+style.Region.Length+style.Comment.Length+DetailSize(style.Details);
         }
+        if(state.ParentOverrides.Count>0||state.ChildOrder.Count>0)_=Edited(state);
         if(size>250000)throw new IOException("Слишком большой объём заметок в карте.");
         Require(state.Folded.All(Valid)&&state.Offsets.All(e=>Valid(e.Key)&&Math.Abs(e.Value.X)<=500000&&Math.Abs(e.Value.Y)<=500000));
         var pairs=new HashSet<(int,int)>();

@@ -11,9 +11,10 @@ public static class MapStructures
     {
         var result=new Dictionary<int,MapPoint>();
         var children=nodes.Select(n=>state.Folded.Contains(n.Id)?Array.Empty<int>():n.Children.ToArray()).ToArray();
-        // Source and manual children are always indexed after their parents.
+        // A moved branch can be older than its parent. Measure children first.
+        var bottomUp=nodes.OrderByDescending(n=>n.Depth).Select(n=>n.Id).ToArray();
         int[] leaves=new int[nodes.Count],levels=new int[nodes.Count];
-        for(int i=nodes.Count-1;i>=0;i--)
+        foreach(int i in bottomUp)
         {
             leaves[i]=Math.Max(1,children[i].Sum(c=>leaves[c]));
             levels[i]=children[i].Length==0?0:1+children[i].Max(c=>levels[c]);
@@ -73,7 +74,7 @@ public static class MapStructures
                 // A vertical trunk between paired child subtrees. Each pair reserves
                 // the height of its taller subtree; single-child chains stay narrow.
                 double[] lhs=new double[nodes.Count],rhs=new double[nodes.Count],heights=new double[nodes.Count];
-                for(int i=nodes.Count-1;i>=0;i--)
+                foreach(int i in bottomUp)
                 {
                     var kids=children[i];
                     double h=dy+22;
