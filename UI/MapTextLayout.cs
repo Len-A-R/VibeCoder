@@ -9,6 +9,16 @@ internal sealed partial class AnswerMapScene
     {
         internal float Footer=>Badge.Length==0?0:Badge.Length*14+8;
     }
+    string? draftTitle;
+    internal void PreviewTitle(string? title)
+    {
+        if(title==draftTitle||!State.Design.AutoSize&&draftTitle==null)return;
+        draftTitle=title;
+        measured=null;
+        centers=Layout();
+        if(title!=null&&centers.ContainsKey(EditingNode))EnsureVisible(EditingNode);
+        Redraw?.Invoke();
+    }
     TopicLines?[] captions=[];
     MapCard[] cards=[];
     MapState? measured;

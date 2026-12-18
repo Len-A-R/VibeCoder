@@ -106,6 +106,14 @@ internal static partial class SelfTest
         Check(sample.Map.Nodes.All(a=>sample.Map.Nodes.All(b=>a.Id==b.Id||!sample.Box(a.Id).IntersectsWith(sample.Box(b.Id)))),
             "auto-sized topics do not overlap in mixed layout");
         await Capture(w,"map-auto-size");
+        int draftRevision=sample.State.Revision;
+        var beforeWidth=sample.Card(4).Width;
+        sample.QuickTitle(4);await Layout();
+        Input("Название на карте").Text=fullTitle;await Layout();
+        Check(sample.Card(4).Width>beforeWidth&&sample.Card(4).Height>AnswerMap.Height&&sample.State.Revision==draftRevision,
+            "typing grows a topic on the canvas without saving partial edits");
+        board.Pane.Dismiss();sample.ClearSelection();await Layout();
+        Check(sample.Card(4).Width==beforeWidth&&sample.Map.Nodes[4].Title=="Файлы","cancel restores the original size");
         await Click("Раскладка и мини-карта");
         await Click("Подгонять узлы под текст");
         Check(!sample.State.Design.AutoSize&&sample.Caption(1)==null&&sample.Current.Id==0,"switch to compact captions");

@@ -92,16 +92,11 @@ internal sealed partial class AnswerMapScene
             paint.Color=ink;float top=r.Top+17;
             foreach(string paragraph in annotated.Comment.ReplaceLineEndings("\n").Split('\n'))
             {
-                string rest=paragraph;
-                do
+                foreach(var line in WrapLabel(paragraph,r.Width-14,paint))
                 {
                     if(top>r.Bottom-2)break;
-                    int count=Math.Min(rest.Length,(int)paint.BreakText(rest,r.Width-14));
-                    if(count>0&&char.IsHighSurrogate(rest[count-1]))count--;
-                    if(count>0)canvas.DrawText(rest[..count],r.Left+7,top,paint);
-                    top+=17;if(count==0)break;
-                    rest=rest[count..].TrimStart();
-                }while(rest.Length>0);
+                    canvas.DrawText(line,r.Left+7,top,paint);top+=17;
+                }
             }
         }
         foreach(var task in card.Tasks)
@@ -120,16 +115,12 @@ internal sealed partial class AnswerMapScene
             }
             paint.Style=SKPaintStyle.Fill;paint.Color=task.Checked?ink.WithAlpha(150):ink;
             float y=r.Top+17;
-            string text=task.Text;
-            while(text!=""&&y<=r.Bottom)
+            foreach(var row in WrapLabel(task.Text,r.Width-26,paint))
             {
-                int count=Math.Clamp((int)paint.BreakText(text,r.Width-26),1,text.Length);
-                if(count<text.Length&&char.IsHighSurrogate(text[count-1]))count--;
-                if(count<=0)break;
-                string row=text[..count];
+                if(y>r.Bottom)break;
                 canvas.DrawText(row,r.Left+23,y,paint);
                 if(task.Checked)canvas.DrawLine(r.Left+23,y-4,r.Left+23+paint.MeasureText(row),y-4,paint);
-                text=text[count..].TrimStart();y+=16;
+                y+=16;
             }
         }
     }

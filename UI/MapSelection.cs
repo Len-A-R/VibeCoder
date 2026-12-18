@@ -119,7 +119,7 @@ internal sealed partial class AnswerMapPane
         if(inlineName==null)return;
         var old=inlineName;inlineName=null;positionField=null;
         inlineLayer.Children.Remove(old);
-        Scene.EditingNode=-1;Scene.EditingLink=null;
+        Scene.EditingNode=-1;Scene.EditingLink=null;Scene.PreviewTitle(null);
         CanvasView.InvalidateVisual();
         if(old.IsFocused)CanvasView.Focus();
     }
@@ -166,6 +166,9 @@ internal sealed partial class AnswerMapPane
 #endif
         Scene.EditingNode=id;
         int revision=Scene.State.Revision;
+        field.TextChanged+=(_,_)=>{
+            if(inlineName==field&&Scene.State.Revision==revision&&Scene.Selected==id)Scene.PreviewTitle(field.Text??"");
+        };
         positionField=()=>{
             if(Scene.State.Revision!=revision||Scene.Selected!=id){EndInline();return;}
             var box=Scene.TitleBox(id);var pos=Scene.Screen(new(box.MidX,box.MidY));double scale=Scene.Scale;

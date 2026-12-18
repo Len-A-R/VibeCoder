@@ -28,7 +28,7 @@ internal sealed partial class AnswerMapScene
         if(map.Cjk!=""&&value.Any(c=>c is >= '\u2e80' and <= '\u9fff' or >= '\uac00' and <= '\ud7af'))return map.Cjk;
         return text.Font==""?map.Font:text.Font;
     }
-    internal string TitleOf(MapNode node)=>State.Number(node,Map.Nodes)+(State.Format(node.Id).Text??new()).Transform(node.Title);
+    internal string TitleOf(MapNode node)=>State.Number(node,Map.Nodes)+(State.Format(node.Id).Text??new()).Transform(node.Id==EditingNode&&draftTitle!=null?draftTitle:node.Title);
     internal int WeightFor(MapNode node,bool selected)
     {
         var format=State.Format(node.Id);
