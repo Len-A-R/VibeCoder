@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
 using VibeCoder;
 using VibeCoder.Runtime;
 
@@ -34,6 +35,27 @@ internal static class MapFileChecks
         var multiple=MapFiles.Load(Archive("content.json",modern),"xmind",out _);
         check(multiple.State.Styles[2].Details?.Tag=="М2"&&multiple.State.Styles[3].Details?.Reference?.Node==2&&
             multiple.Root().Edited(multiple.State).Nodes[0].Children.Count==2,"XMind multiple sheets and internal reference");
+        // Inspect the ZIP independently. Our importer can read content.json even
+        // when XMind cannot locate metadata through the manifest.
+        using(var archive=new ZipArchive(new MemoryStream(MapFiles.XMind(legacy.Root(),legacy.State)),ZipArchiveMode.Read))
+        {
+            JsonDocument Read(string name)
+            {
+                using var input=archive.GetEntry(name)!.Open();
+                return JsonDocument.Parse(input);
+            }
+            using var manifest=Read("manifest.json");
+            check(manifest.RootElement.TryGetProperty("file-entries",out var entries)&&
+                entries.ValueKind==JsonValueKind.Object&&
+                new[]{"content.json","metadata.json"}.All(name=>entries.TryGetProperty(name,out var entry)&&
+                    entry.ValueKind==JsonValueKind.Object&&archive.GetEntry(name)!=null),
+                "XMind file-entries manifest lists the workbook and metadata");
+            using var metadata=Read("metadata.json");
+            using var sheets=Read("content.json");
+            var active=metadata.RootElement.GetProperty("activeSheetId").GetString();
+            check(!string.IsNullOrEmpty(active)&&sheets.RootElement.EnumerateArray().Any(s=>s.GetProperty("id").GetString()==active),
+                "XMind metadata points to an existing sheet");
+        }
         var mm=MapFiles.Load("""
             <map version="1.0.1"><node ID="top" TEXT="Задачи">
               <node ID="1" LINK="#2"><richcontent TYPE="NODE"><html><body><p>Заявка № 1</p></body></html></richcontent></node>

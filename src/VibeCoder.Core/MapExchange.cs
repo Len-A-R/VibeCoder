@@ -189,7 +189,8 @@ public static partial class MapFiles
             Add(archive,"content.json",JsonSerializer.SerializeToUtf8Bytes(new[]{sheet},Options));
             Add(archive,"metadata.json",JsonSerializer.SerializeToUtf8Bytes(new{creator=new{name="VibeCoder"},activeSheetId=sheet.id}));
             var entries=new Dictionary<string,object>{{"content.json",new{}},{"metadata.json",new{}}};
-            Add(archive,"manifest.json",JsonSerializer.SerializeToUtf8Bytes(new{fileEntries=entries}));
+            var manifest=new Dictionary<string,object>{{"file-entries",entries}};
+            Add(archive,"manifest.json",JsonSerializer.SerializeToUtf8Bytes(manifest));
         }
         return buffer.ToArray();
     }
