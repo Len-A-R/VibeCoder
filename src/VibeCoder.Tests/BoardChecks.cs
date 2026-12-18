@@ -284,7 +284,14 @@ static class BoardChecks
             var pinned=await control.Call(open with {Action="board-pin",Accept=true,Version=extended.Board!.Info.Version});
             check((await viewer.Call(open)).Board?.Info.Pinned==true&&
                 (await viewer.Call(open with {Action="board-rename",Version=pinned.Board!.Info.Version,Title="x"})).Error!="","shared pin and read-only viewer");
-            var renamed=await host.Call(open with {Action="board-rename",Version=pinned.Board!.Info.Version,Title="Проверка заказа"});
+            var saveRequest=open with{Action="board-save",Text=pinned.Board!.Stamp,Version=pinned.Board.Info.Version};
+            check((await viewer.Call(saveRequest)).Error!=""&&(await host.Call(saveRequest with{Text="stale"})).Error!="",
+                "reject saving a read-only or outdated project map");
+            var saved=await control.Call(saveRequest);
+            check(saved.Board?.Info.Version!=pinned.Board.Info.Version&&saved.Map?.Offsets[test].X==34&&
+                saved.Map.Revision==pinned.Map!.Revision&&(await host.Call(saveRequest)).Error!="",
+                "explicit save persists current layout and rejects stale versions");
+            var renamed=await host.Call(open with {Action="board-rename",Version=saved.Board!.Info.Version,Title="Проверка заказа"});
             check((await host.Call(append with {Sources=[new("file","../secret")],Version=renamed.Board!.Info.Version})).Error!="",
                 "block traversal in map file references");
             var withFile=await host.Call(append with {Sources=[new("file","readme.md")],Version=renamed.Board.Info.Version});

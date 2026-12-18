@@ -128,9 +128,9 @@ public sealed class ProjectMaps
     }
 
     public static bool Modifies(string action)=>action is "board-create" or "board-append" or "board-edit" or "board-pin"
-        or "board-rename" or "board-delete" or "board-remove";
+        or "board-rename" or "board-save" or "board-delete" or "board-remove";
     public static bool Handles(string action)=>action is "board-list" or "board-options" or "board-answers" or "board-create"
-        or "board-open" or "board-append" or "board-edit" or "board-pin" or "board-rename" or "board-delete"
+        or "board-open" or "board-append" or "board-edit" or "board-save" or "board-pin" or "board-rename" or "board-delete"
         or "board-analyze" or "board-poll" or "board-stop" or "board-remove";
 
     internal Reply Handle(Request request,bool observer,MapJobs jobs,Preferences prefs,bool mobile=false,IAgent? agent=null)
@@ -210,7 +210,7 @@ public sealed class ProjectMaps
             parts.Add(part);
         }
         string stamp=Hash(string.Join('|',parts.Select(p=>Hash(p.Title+"\n"+p.Text))));
-        if(action is "board-edit" or "board-analyze"&&r.Text!=stamp)return new(Error:"Источники изменились. Обновите карту.");
+        if((action is "board-edit" or "board-analyze" or "board-save"||action=="board-rename"&&r.Text!="")&&r.Text!=stamp)return new(Error:"Источники изменились. Обновите карту.");
         PageState? provider=parts.Where(p=>p.Available&&p.Ref.Kind=="answer").Select(p=>pages[p.Ref.Id])
             .FirstOrDefault(c=>r.Rights==null||c.Access==AgentAccess.ReadOnly||r.Rights.Edit&&c.Access==AgentAccess.Ask);
         var engine=provider==null||observer?null:MapEngine.For(provider);
