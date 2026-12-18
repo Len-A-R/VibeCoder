@@ -140,6 +140,7 @@ internal static partial class SelfTest
         if(Environment.GetCommandLineArgs().Contains("--source-only")){await SourceChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--boards-only")){await BoardChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--map-only")){await MapChecks(w,cancel);return;}
+        if(Environment.GetCommandLineArgs().Contains("--links-only")){await LinkChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--frames-only")){await FrameChecks(w);return;}
         if(Environment.GetCommandLineArgs().Contains("--devices-only")){await DeviceChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--signals-only")){await SignalChecks(w);return;}
