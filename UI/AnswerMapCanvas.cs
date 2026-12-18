@@ -118,14 +118,27 @@ internal sealed class AnswerMapCanvas:FrameworkElement
 #endif
         KeyDown+=(_,e)=>{
 #if WINDOWS
+            bool alt=Keyboard.Modifiers.HasFlag(ModifierKeys.Alt);
             bool shift=Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
             bool ctrl=Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
 #else
+            bool alt=e.KeyModifiers.HasFlag(KeyModifiers.Alt);
             bool shift=e.KeyModifiers.HasFlag(KeyModifiers.Shift);
             bool ctrl=(e.KeyModifiers&(KeyModifiers.Control|KeyModifiers.Meta))!=0;
 #endif
-            switch(e.Key)
+#if WINDOWS
+            var key=e.Key==Key.System?e.SystemKey:e.Key;
+#else
+            var key=e.Key;
+#endif
+            switch(key)
             {
+                case Key.Escape when down:down=false;scene.CancelDrag();break;
+                case Key.Up when alt:_=scene.Reorder(-1);break;
+                case Key.Down when alt:_=scene.Reorder(1);break;
+                case Key.C when ctrl:_=scene.CopySelection(false);break;
+                case Key.X when ctrl&&scene.Writable:_=scene.CopySelection(true);break;
+                case Key.V when ctrl&&scene.Writable:_=scene.PasteSelection();break;
                 case Key.Escape when scene.ZoneMode||scene.ZoneSelection!=null||scene.ArtIndex>=0:scene.DeselectObject();break;
                 case Key.Delete or Key.Back when scene.Writable&&(scene.ZoneSelection!=null||scene.ArtIndex>=0):scene.RemoveObject();break;
                 case Key.Escape when scene.Linking:scene.ToggleLink();break;

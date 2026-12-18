@@ -170,6 +170,7 @@ internal sealed partial class AnswerMapPane
         var choices=new List<(string Title,Action Run)>();
         void Item(string label,Action action)=>choices.Add((label,action));
         if(!Scene.Empty)Item("Контекстное меню",()=>ObjectMenu(true));
+        if(Scene.CanPaste)Item("Вставить ветви",()=>_=Scene.PasteSelection());
         Item("Нарисовать зону рамкой",()=>{Scene.DrawZoneMode();CanvasView.Focus();});
         Item("Плавающая тема",()=>Scene.AddFloating(Scene.ViewWidth*.72,Scene.ViewHeight*.26));
         if(Scene.SelectionCount==1)

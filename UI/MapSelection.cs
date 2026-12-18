@@ -98,7 +98,7 @@ internal sealed partial class AnswerMapPane
         if(ids.Length==0)return;
         if(ids.Length==1&&Scene.Map.Custom(ids[0])){ConfirmDelete(ids[0]);return;}
         var remove=ids.ToHashSet();
-        foreach(var node in Scene.Map.Nodes)if(!node.Omitted&&remove.Contains(node.Parent))remove.Add(node.Id);
+        foreach(var node in Scene.Map.Nodes.OrderBy(n=>n.Depth))if(!node.Omitted&&remove.Contains(node.Parent))remove.Add(node.Id);
         var panel=Sheet("Убрать ветки с карты?");
         panel.Children.Add(Label($"Узлов с учётом дочерних · {remove.Count}. Их связи также будут удалены. Диалоги, заметки и файлы сохранятся."));
         var error=Label("","Error");panel.Children.Add(error);

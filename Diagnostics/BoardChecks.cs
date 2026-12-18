@@ -142,6 +142,29 @@ internal static partial class SelfTest
         sample.QuickTitle(1);await Layout();
         Check(Input("Название на карте").Text==md,"rename preserves editable Markdown syntax");
         board.Pane.Dismiss();
+        async Task DragBranch(int topic,int target,float height,string? screenshot=null)
+        {
+            var a=sample.Position(topic);
+            var box=sample.Box(target);
+            var b=sample.Screen(new(box.MidX,box.Top+height*box.Height));
+            sample.Press(a.X,a.Y);sample.Move(b.X,b.Y);
+            if(screenshot!=null)await Capture(w,screenshot);
+            sample.Release(b.X,b.Y);await Layout();
+        }
+        await DragBranch(4,10,.5f,"map-drop");
+        Check(sample.Map.Nodes[4].Parent==10&&sample.Map.Nodes[6].Parent==4&&sample.Selected==4,"drag to reparent with children");
+        await DragBranch(4,13,.1f);
+        Check(sample.Map.Nodes[10].Children.SequenceEqual([4,13]),"drop near edge to reorder");
+        await sample.Reorder(1);
+        Check(sample.Map.Nodes[10].Children.SequenceEqual([13,4]),"reorder selected branch");
+        await sample.CopySelection(false);sample.Select(3);await sample.PasteSelection();await Layout();
+        Check(sample.Current.Parent==3&&sample.Current.Children.Count==2&&sample.Map.Nodes.Count==21,"clipboard copies an intact branch");
+        await sample.CopySelection(true);await Layout();
+        Check(sample.Map.Nodes.Count==18,"cut removes subtree in one step");
+        sample.Select(5);await sample.PasteSelection();await Layout();
+        Check(sample.Current.Parent==5&&sample.Current.Children.Count==2,"paste cut under new parent");
+        await sample.Undo();await sample.Undo();await Layout();
+        Check(sample.Map.Nodes.Count==21&&sample.Map.Nodes[18].Parent==3,"undo cut and paste");
         await FileCommand("Открыть карту…");
         Input("Поиск по названию карты").Text="заказов";await Layout();await Capture(w,"map-open");
         await Click(folder.Title);

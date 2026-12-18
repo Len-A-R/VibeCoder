@@ -115,6 +115,12 @@ internal sealed partial class AnswerMapPane
             list.Add(new("Переименовать",()=>Inline(id,false)));
             list.Add(new(Scene.SelectedSummary!=null?"Изменить сводку":"Изменить узел",Properties));
         }
+        list.Add(new("Ветви",Children:[
+            new("Переместить выше",()=>_=Scene.Reorder(-1),Scene.CanReorder(-1)),
+            new("Переместить ниже",()=>_=Scene.Reorder(1),Scene.CanReorder(1)),
+            SeparatorAction,new("Копировать",()=>_=Scene.CopySelection(false)),
+            new("Вырезать",()=>_=Scene.CopySelection(true),!ids.Contains(0)),
+            new("Вставить как дочерние",()=>_=Scene.PasteSelection(),Scene.CanPaste)]));
         list.Add(new("Удалить выделение",RemoveSelection,ids.Any(i=>i!=0)));
         return list.ToArray();
     }

@@ -241,6 +241,10 @@ internal sealed partial class AnswerMapScene
                 if(next.Summaries.FirstOrDefault(s=>s.Members.Order().SequenceEqual(owners)) is {} added)
                 {Selected=added.Topic;ResetTarget(true);}
             }
+            if(edit.Action=="paste"&&edit.Fragment is {} fragment)
+            {
+                Selected=Map.Nodes.Count-fragment.Topics.Length;ResetSelection();ResetTarget(true);searchTarget=null;
+            }
             if(edit.Action=="link")Selected=edit.Node;
         }
         catch(Exception ex){Error=ex.Message.Short(140);}
@@ -251,7 +255,7 @@ internal sealed partial class AnswerMapScene
             while(!centers.ContainsKey(Selected)&&Selected!=0)Selected=Map.Nodes[Selected].Parent;
             others.RemoveWhere(i=>!centers.ContainsKey(i)||i==Selected);
             if(edit.Action is "layout" or "arrange")Frame();
-            else if(edit.Action is "create" or "child" or "sibling" or "floating" or "summary"&&Error=="")
+            else if(edit.Action is "create" or "child" or "sibling" or "floating" or "summary" or "paste" or "reparent"&&Error=="")
             {
                 if(fit)Frame(fitAll);
                 EnsureVisible(Selected);Notify();
@@ -343,6 +347,7 @@ internal sealed partial class AnswerMapScene
     {
         if(pan){pressed=-5;dragged=false;down=new(x,y);origin=new(tx,ty);return;}
         if(Overview&&NavigateOverview(x,y,false)){pressed=-2;return;}
+        branchDrop=null;dragIds=[];
         int id=Hit(x,y);pressed=id;dragged=false;
         down=corner=new(x,y);origin=new(tx,ty);
         if(id<0&&!toggle&&!shift&&!SelectionMode&&TargetPress(x,y)){pressed=-6;return;}
@@ -354,6 +359,7 @@ internal sealed partial class AnswerMapScene
         if(id>=0)
         {
             original=centers[id];
+            dragIds=Selection.Contains(id)&&SelectionCount>1?AnswerMap.TopLevel(Map.Nodes,Selection):[id];
             if(others.Count>0&&(id==Selected||others.Contains(id)))
                 foreach(int item in Selection)moving[item]=centers[item];
             else
@@ -389,10 +395,14 @@ internal sealed partial class AnswerMapScene
         if(boxMode){corner=new(x,y);Redraw?.Invoke();return;}
         fit=false;
         if(id<0||!Writable||Linking||Saving||preview!=null){tx=(float)(origin.X+dx);ty=(float)(origin.Y+dy);}
-        else foreach(var (item,pos) in moving)centers[item]=new(pos.X+dx/Scale,pos.Y+dy/Scale);
+        else
+        {
+            foreach(var (item,pos) in moving)centers[item]=new(pos.X+dx/Scale,pos.Y+dy/Scale);
+            branchDrop=LocateDrop(id,x,y);
+        }
         Redraw?.Invoke();
     }
-    internal void CancelDrag(){CancelObject();pressed=null;dragEdge=pressedEdge=null;handle=-1;boxMode=false;centers=Layout();Redraw?.Invoke();}
+    internal void CancelDrag(){branchDrop=null;dragIds=[];CancelObject();pressed=null;dragEdge=pressedEdge=null;handle=-1;boxMode=false;centers=Layout();Redraw?.Invoke();}
     SKRect Rectangle()=>new((float)Math.Min(down.X,corner.X),(float)Math.Min(down.Y,corner.Y),
         (float)Math.Max(down.X,corner.X),(float)Math.Max(down.Y,corner.Y));
     void DrawSelection(SKCanvas canvas,float density,SKColor accent)
@@ -440,6 +450,7 @@ internal sealed partial class AnswerMapScene
         if(dragged)
         {
             if(!Writable||Linking||Saving)return;
+            if(FinishBranchDrop(id,x,y))return;
             if(State.Floating.ContainsKey(id))
             {
                 if(!State.Design.Flexible)
@@ -645,6 +656,7 @@ internal sealed partial class AnswerMapScene
         DrawLinks(canvas,paper,ink,palette,true);
         DrawSummaries(canvas,ink);
         PaintDrag(canvas,palette[0],paper);
+        PaintBranchDrop(canvas);
         canvas.Restore();
         if(Overview&&!exporting)DrawOverview(canvas,density,ink,paper,palette[1]);
         if(boxMode&&dragged)DrawSelection(canvas,density,palette[0]);
