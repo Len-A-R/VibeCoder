@@ -357,7 +357,15 @@ try
             "apply nested AI subtopics as a single transaction");
         var denied=await control.Call(askMap with{MapQuestion=expandTask with{Revision=-1}});
         Check(denied.Error!="","reject outdated branch requests before invoking the agent");
-        var materialBoard=await control.Call(new("board-create",Title:"Тест ИИ",Sources:pair.Keys!.Select(k=>new BoardRef("answer",id,k)).ToArray()));
+        var materialBoard=await control.Call(new("board-create",Title:"Тест ИИ",Sources:[new BoardRef("answer",id,pair.Keys![0])]));
+        if(materialBoard.Board==null)throw new IOException(materialBoard.Error);
+        var additions=await control.Call(new("board-new-answers",BoardId:materialBoard.Id));
+        Check(additions.Options!.Any(o=>o.Ref.Key==pair.Keys[1])&&additions.Options!.All(o=>o.Ref.Key!=pair.Keys[0]),
+            "project update discovers only later replies from the source dialogue");
+        materialBoard=await control.Call(new("board-append",BoardId:materialBoard.Id,Version:materialBoard.Board.Info.Version,
+            Sources:[new BoardRef("answer",id,pair.Keys[1])]));
+        Check((await control.Call(new("board-new-answers",BoardId:materialBoard.Id))).Options?.Length==0,
+            "project update cannot import the same reply twice");
         if(materialBoard.Board==null)throw new IOException(materialBoard.Error);
         var topicAnswer=await MapJobs.RequestTopic(control,id,materialBoard.Board.Build(),materialBoard.Board.Engine!,
             new("explain",2,materialBoard.Map!.Revision),default,materialBoard.Board);

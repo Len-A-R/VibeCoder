@@ -185,7 +185,8 @@ internal static partial class SelfTest
         Check(Descendants<MarkdownView>(pane.ConversationScroll).Any(m=>m.Selection.Text.Contains("Повторить загрузку заказа")),
             "jump into second answer in combined map");
         AI("Автопоиск связей");await Layout();Click(Tool(shared,"Включить автопоиск связей"));await Layout();
-        await shared.SearchAutomatically();await Layout();
+        await WaitForRepo(()=>calls==2,"timer starts a single automatic search after enabling it",cancel);
+        await Layout();await Capture(w,"map-ai-auto");
         Check(calls==2&&both.State.Links.Count==2,"automatic review never silently accepts links");
         await both.Edit(new("move",from,X:8,Y:20));
         await shared.SearchAutomatically();await Layout();

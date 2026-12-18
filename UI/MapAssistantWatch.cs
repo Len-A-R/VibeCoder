@@ -41,7 +41,7 @@ internal sealed partial class AnswerMapPane
         form.Children.Add(Label("Пока карта открыта, завершённые ответы из связанных диалогов будут добавляться как новые ветви. Ручные правки сохранятся. Отключить обновление можно в этом же меню."));
         if(!project)form.Children.Add(Label("Карта диалога объединяет до "+AnswerMap.SourceLimit+" ответов. Исходная карта останется доступна отдельно."));
         if(Automation.AutoLinks!=null)form.Children.Add(Label("Автопоиск связей будет учитывать и новые ответы.","Brand"));
-        form.Children.Add(Tool("Включить","Включить обновление из диалога",()=>{Automation.AutoUpdates=true;CloseOverlay();NotifyAutomation();_=CheckUpdates(true);},true));
+        form.Children.Add(Tool("Включить","Включить обновление из диалога",()=>{Automation.AutoUpdates=true;CloseOverlay();StartWatch();NotifyAutomation();_=CheckUpdates(true);},true));
     }
 
     async Task ApplyUpdates(BoardRef[] refs,int revision)
@@ -64,7 +64,7 @@ internal sealed partial class AnswerMapPane
         try
         {
             var options=await fetchUpdates();
-            if(owner!=overlay||!IsVisible)return;
+            if(owner!=overlay||!IsVisible||automatic&&(!Automation.AutoUpdates||monitoring==null))return;
             if(automatic)
             {
                 if(options.Length>0&&Automation.AutoUpdates&&!Blocked)
@@ -107,7 +107,7 @@ internal sealed partial class AnswerMapPane
         panel.Children.Add(Label("Агент проверит карту сейчас и после изменений текста или структуры. Каждый поиск расходует токены и передаёт фрагменты видимых и свёрнутых тем этой модели."));
         panel.Children.Add(Label("Включается для открытой вкладки. Каждая предложенная связь требует вашего подтверждения."));
         panel.Children.Add(Tool("Включить","Включить автопоиск связей",()=>{
-            Automation.AutoLinks=engine;Automation.LastAnalysis=null;CloseOverlay();NotifyAutomation();ScheduleSearch();
+            Automation.AutoLinks=engine;Automation.LastAnalysis=null;CloseOverlay();StartWatch();NotifyAutomation();ScheduleSearch();
         },true));
     }
 
@@ -127,6 +127,7 @@ internal sealed partial class AnswerMapPane
             aiNotice.Children.Add(Label(message,"Muted"));aiNotice.Children.Add(Tool("×","Скрыть сообщение",()=>NotifyAutomation()));
         }
         if(aiNotice.Children.Count>0)top.Children.Add(aiNotice);
+        if(Automation.AutoLinks==null&&!Automation.AutoUpdates)StopTimer();
     }
 
     string Fingerprint()
@@ -147,7 +148,12 @@ internal sealed partial class AnswerMapPane
     void RevisionForSearch()
     {
         if(Automation.AutoLinks==null||seenRevision==Scene.State.Revision)return;
-        if(pendingLinks.Length>0){pendingLinks=[];NotifyAutomation();}
+        if(pendingLinks.Length>0)
+        {
+            pendingLinks=pendingSignature==Fingerprint()?pendingLinks.Where(r=>!Scene.State.Links.Any(l=>
+                l.From==r.From&&l.To==r.To||l.From==r.To&&l.To==r.From)).ToArray():[];
+            NotifyAutomation();
+        }
         ScheduleSearch();
     }
 
@@ -161,7 +167,6 @@ internal sealed partial class AnswerMapPane
         if(Scene.Map.Nodes.Count(n=>!n.Omitted)<3)return;
         string signature=Fingerprint();
         if(signature==Automation.LastAnalysis)return;
-        int revision=Scene.State.Revision;
         using var cancel=autoAnalysis=new();
         NotifyAutomation();
         string? status=null;
@@ -169,10 +174,10 @@ internal sealed partial class AnswerMapPane
         {
             var result=await Analyze(engine,cancel.Token);
             if(cancel.IsCancellationRequested||Automation.AutoLinks!=engine||engineForMap?.Invoke()!=engine)return;
-            if(revision!=Scene.State.Revision){ScheduleSearch();return;}
+            if(signature!=Fingerprint()){ScheduleSearch();return;}
             Automation.LastAnalysis=pendingSignature=signature;
-            pendingLinks=result;
-            if(result.Length==0)status="Новых связей нет.";
+            pendingLinks=result.Where(r=>!Scene.State.Links.Any(l=>l.From==r.From&&l.To==r.To||l.From==r.To&&l.To==r.From)).ToArray();
+            if(pendingLinks.Length==0)status="Новых связей нет.";
         }
         catch(Exception ex)
         {
@@ -205,12 +210,15 @@ internal sealed partial class AnswerMapPane
     }
     void StartWatch()
     {
-        if(monitoring!=null)return;
+        if(monitoring!=null||!Automation.AutoUpdates&&Automation.AutoLinks==null)return;
         monitoring=new();ScheduleSearch();NotifyAutomation();_=Watch(monitoring.Token);
     }
     void StopWatch()
     {
-        activeQuestion?.Cancel();activeAnalysis?.Cancel();autoAnalysis?.Cancel();
+        activeQuestion?.Cancel();activeAnalysis?.Cancel();autoAnalysis?.Cancel();StopTimer();
+    }
+    void StopTimer()
+    {
         monitoring?.Cancel();monitoring?.Dispose();monitoring=null;
     }
 }

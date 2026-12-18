@@ -145,8 +145,10 @@ internal sealed partial class AnswerMapPane
         contextItems.Children.Add(Tool("Закрыть","Закрыть результат анализа",Done));
     }
 
-    internal void Review(MapSuggestion[] results,int index)
+    internal void Review(MapSuggestion[] results,int index,int? expected=null)
     {
+        int revision=Scene.State.Revision;
+        if(expected!=null&&expected!=revision){Done();return;}
         if(index==results.Length){Done();return;}
         var item=results[index];
         reviewing=true;previewing=true;
@@ -164,6 +166,7 @@ internal sealed partial class AnswerMapPane
         async Task Accept()
         {
             if(accepting||Scene.Saving)return;
+            if(Scene.State.Revision!=revision){Message("Карта изменилась. Запустите поиск повторно.",true);return;}
             accepting=true;actions.IsEnabled=false;
             await Scene.Edit(new("accept",item.From,item.To,item.Label));
             accepting=false;actions.IsEnabled=true;
@@ -171,7 +174,7 @@ internal sealed partial class AnswerMapPane
             Review(results,index+1);
         }
         actions.Children.Add(Tool("Принять","Принять предложенную связь",()=>_=Accept(),true));
-        actions.Children.Add(Tool("Пропустить","Отклонить предложенную связь",()=>Review(results,index+1)));
+        actions.Children.Add(Tool("Пропустить","Отклонить предложенную связь",()=>Review(results,index+1,revision)));
         actions.Children.Add(Tool("Завершить","Завершить просмотр предложений",Done));
         contextItems.Children.Add(actions);
     }

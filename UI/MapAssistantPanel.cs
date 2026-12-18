@@ -20,7 +20,8 @@ internal sealed partial class AnswerMapPane
     Button? assistantButton;
     internal MapAction[] AssistantActions()
     {
-        bool selected=Scene.SelectionCount==1&&!Scene.Mixed&&Scene.EdgeSelection==null&&Scene.SelectedArt==null;
+        bool available=autoAnalysis==null&&!updating;
+        bool selected=available&&Scene.SelectionCount==1&&!Scene.Mixed&&Scene.EdgeSelection==null&&Scene.SelectedArt==null;
         var list=new List<MapAction>();
         if(AskAgent!=null)
         {
@@ -30,7 +31,7 @@ internal sealed partial class AnswerMapPane
         if(Analyze!=null&&engineForMap!=null)
         {
             if(list.Count>0)list.Add(SeparatorAction);
-            list.Add(new("Найти дополнительные связи",()=>Confirm(engineForMap())));
+            list.Add(new("Найти дополнительные связи",()=>Confirm(engineForMap()),available));
             list.Add(new("Автопоиск связей",ToggleAutoLinks,Checked:Automation.AutoLinks!=null));
         }
         if(fetchUpdates!=null)
