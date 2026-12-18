@@ -69,7 +69,9 @@ public sealed class ProjectMaps
     BoardPart[] Answers(PageState page)
     {
         if(answers.TryGetValue(page.Id,out var cached))return cached;
-        var messages=Materials.Messages(entries(page).Where(e=>e.Role==page.Agent&&!e.Commentary).ToArray(),folder);
+        var history=entries(page);
+        var messages=Materials.Messages(history.Where((e,i)=>e.Role==page.Agent&&!e.Commentary&&
+            !(i==history.Length-1&&page.PendingSurvey!=null&&page.ActiveSurvey==null)).ToArray(),folder);
         return answers[page.Id]=messages.Where(m=>!string.IsNullOrWhiteSpace(m.Text)).Select(m=>{
             var source=new MapSource(m.Text,m.At);
             string title=m.Text.TrimStart(' ','#','\r','\n').Split('\n',2)[0].Trim().Short(68);
@@ -139,7 +141,7 @@ public sealed class ProjectMaps
         or "board-rename" or "board-save" or "board-delete" or "board-remove" or "board-import" or "board-restore";
     public static bool Handles(string action)=>action is "board-list" or "board-options" or "board-answers" or "board-create"
         or "board-open" or "board-append" or "board-edit" or "board-save" or "board-pin" or "board-rename" or "board-delete"
-        or "board-analyze" or "board-poll" or "board-stop" or "board-remove" or "board-import" or "board-versions" or "board-restore";
+        or "board-analyze" or "board-poll" or "board-stop" or "board-remove" or "board-import" or "board-versions" or "board-restore" or "board-new-answers";
 
     internal Reply Handle(Request request,bool observer,MapJobs jobs,Preferences prefs,bool mobile=false,IAgent? agent=null)
     {
@@ -186,6 +188,20 @@ public sealed class ProjectMaps
             saved=saved with{Anchors=["root"],State=snapshot};
         }
         if(action=="board-versions")return new(id,Versions:db.Versions(key,files));
+        if(action=="board-new-answers")
+        {
+            var fresh=new List<BoardOption>();
+            foreach(var group in saved.Sources.Where(s=>s.Kind=="answer").GroupBy(s=>s.Id))
+            {
+                if(!pages.TryGetValue(group.Key,out var chat)||chat.Kind!=Kind.Chat)continue;
+                var all=Answers(chat);
+                int last=Array.FindLastIndex(all,p=>group.Contains(p.Ref));
+                if(last<0)continue;
+                fresh.AddRange(all.Skip(last+1).Select(p=>new BoardOption(p.Ref,p.Title,
+                    chat.Title.Short(48)+" · "+p.At.ToLocalTime().ToString("dd.MM HH:mm"),[])));
+            }
+            return new(id,Options:fresh.ToArray());
+        }
         bool jobAction=action is "board-analyze" or "board-poll" or "board-stop";
         if(!create&&action!="board-open"&&!jobAction&&saved.Info.Version!=r.Version)
             return new(Error:"Карта уже изменилась. Обновите её и повторите действие.");

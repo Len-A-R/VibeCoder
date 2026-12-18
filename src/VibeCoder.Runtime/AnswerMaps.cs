@@ -43,16 +43,52 @@ public static class AnswerMaps
 
     public static MapVersionInfo[] Versions(Store db,string chat,AnswerMap map)=>db.Versions(Key(chat,map));
 
+    public static MapSource[] NewAnswers(AnswerMap current,IEnumerable<MapSource> options)
+    {
+        var ordered=options.DistinctBy(s=>s.Key).ToArray();
+        int last=Array.FindIndex(ordered,s=>s.Key==current.Sources[^1].Key);
+        if(last<0)throw new IOException("Исходный ответ больше недоступен. Обновите диалог.");
+        var known=current.Sources.Select(s=>s.Key).ToHashSet();
+        return ordered.Skip(last+1).Where(s=>!known.Contains(s.Key)).ToArray();
+    }
+
+    // A single-answer map acquires a common root on its first extension. The
+    // old source IDs shift by one. Custom topics follow the entire source prefix.
+    public static MapState Extend(Store db,PageState chat,AnswerMap original,int expected,MapSource[] additions)
+    {
+        if(additions.Length==0)throw new IOException("Нет новых ответов.");
+        var current=Load(db,chat.Id,original);
+        if(expected!=current.Revision)throw new IOException("Карта изменилась. Проверьте обновления заново.");
+        var combined=AnswerMap.Create([..original.Sources,..additions],chat.Agent);
+        string key=Key(chat.Id,combined);
+        if(db.Get(key)!=null)throw new IOException("Карта с этим набором ответов уже сохранена. Откройте её через выбор ответов.");
+        var state=new MapState{Design=current.Design,Arrangement=current.Arrangement,HideLinks=current.HideLinks,
+            Revision=checked(current.Revision+1)};
+        int shift=original.Sources.Length==1?1:0;
+        state.Import(current,original.Original.Nodes.Count,combined.Nodes.Count,id=>id+shift);
+        for(int i=original.Sources.Length;i<combined.Sources.Length;i++)
+        {
+            var part=AnswerMap.Create([combined.Sources[i]],chat.Agent);
+            int start=combined.Nodes[0].Children[i];
+            var prior=Load(db,chat.Id,part);
+            state.Import(prior,part.Nodes.Count,combined.Nodes.Count,id=>start+id);
+        }
+        combined.Validate(state);
+        db.Set(key,JsonSerializer.Serialize(state));
+        return state;
+    }
+
+    static MapSource[] Available(PageState chat,Entry[] history)=>Materials.Messages(history
+        .Where((e,i)=>e.Role==chat.Agent&&!e.Commentary&&!(i==history.Length-1&&chat.PendingSurvey!=null&&chat.ActiveSurvey==null))
+        .ToArray(),chat.Folder).Where(m=>!string.IsNullOrWhiteSpace(m.Text)).Select(m=>new MapSource(m.Text,m.At)).DistinctBy(m=>m.Key).ToArray();
+
     public static AnswerMap Resolve(PageState chat,Entry[] history,Request request)
     {
         var keys=request.MapKeys??[request.Text];
         if(keys.Length is <1 or >AnswerMap.SourceLimit||keys.Any(k=>k is not {Length:64})||
            keys.Distinct().Count()!=keys.Length||request.Text!=AnswerMap.KeyForSet(keys))
             throw new IOException("Некорректный набор ответов.");
-        var selected=Materials.Messages(history,chat.Folder)
-            .Where(m=>m.Role==chat.Agent&&!string.IsNullOrWhiteSpace(m.Text))
-            .Select(m=>new MapSource(m.Text,m.At)).Where(m=>keys.Contains(m.Key))
-            .DistinctBy(m=>m.Key).ToArray();
+        var selected=Available(chat,history).Where(m=>keys.Contains(m.Key)).ToArray();
         if(!selected.Select(m=>m.Key).SequenceEqual(keys))
             throw new IOException("Ответ больше недоступен. Откройте диалог заново.");
         return AnswerMap.Create(selected,chat.Agent);
@@ -67,6 +103,16 @@ public static class AnswerMaps
         try
         {
             var map=Resolve(chat,history,request);
+            if(request.Action=="map-append")
+            {
+                if(observer||!request.Accept||request.Sources is not {Length:>0 and <=AnswerMap.SourceLimit} refs||
+                    refs.Any(r=>r==null||r.Id!=chat.Id||r.Kind!="answer")||request.Map?.Expected is not {} expected)
+                    throw new IOException("Укажите новые ответы из этого диалога.");
+                var additions=NewAnswers(map,Available(chat,history)).Where(s=>refs.Any(r=>r.Key==s.Key)).ToArray();
+                if(!refs.Select(r=>r.Key).SequenceEqual(additions.Select(s=>s.Key)))
+                    throw new IOException("Набор новых ответов изменился.");
+                return new(Map:Extend(db,chat,map,expected,additions));
+            }
             if(request.Action=="map-versions")return new(Versions:Versions(db,chat.Id,map));
             return new(Map:write?Save(db,chat.Id,map,request.Map!):Load(db,chat.Id,map));
         }

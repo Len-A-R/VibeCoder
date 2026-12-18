@@ -101,8 +101,9 @@ public partial class MainWindow
                         edit,window.Pref.Jira!="",false,observer,rights.Git,rights.Files,window.Catalog.DescribeProject(folder,pages,observer,window.Pref.Jira),ProjectMaps.List(window.Db,folder,rights.Files)));
                 case "map-analyze" or "map-poll" or "map-stop" when doc!=null:
                     return mapJobs.Handle(window.Db,doc,doc.History.TakeLast(200).ToArray(),request,window.Pref,observer);
-                case "map" or "map-edit" or "map-versions" when doc!=null:
+                case "map" or "map-edit" or "map-append" or "map-versions" when doc!=null:
                     var mapResult=AnswerMaps.Handle(window.Db,doc,doc.History.TakeLast(200).ToArray(),request,observer);
+                    if(request.Action=="map-append"&&mapResult.Map!=null)window.MapUpdated();
                     if(request.Action=="map-edit"&&mapResult.Map is {} updated)
                     {
                         window.MapUpdated();

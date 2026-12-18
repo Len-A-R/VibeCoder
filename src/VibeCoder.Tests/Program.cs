@@ -330,6 +330,14 @@ try
         var fromChat=(await control.Call(new("chat",Id:id))).Messages!.Where(m=>m.Role==targetAnswer.Role&&m.Text!="").ToArray();
         var secondAnswer=fromChat.Last();
         var pair=AnswerMap.Create([new(targetAnswer.Text,targetAnswer.At),new(secondAnswer.Text,secondAnswer.At)],targetAnswer.Role);
+        var appendAnswer=mapCall with{Action="map-append",Accept=true,Map=new("append",Expected:1),Sources=[new("answer",id,pair.Keys![1])]};
+        Check((await observer.Call(appendAnswer)).Error!=""&&
+            (await control.Call(appendAnswer with{Sources=[new("answer",id,"forged")]})).Error!="",
+            "reject unauthorized or fabricated dialogue additions");
+        var appended=await control.Call(appendAnswer);
+        if(appended.Error!="")throw new IOException(appended.Error);
+        Check(appended.Map?.Offsets[2].Y==22&&(await control.Call(appendAnswer)).Error!=""&&
+            (await control.Call(mapCall)).Map?.Offsets[1].Y==22,"extend a map over the wire without duplicating responses or overwriting prior maps");
         var pairRequest=new Request("map",Id:id,Text:pair.Key,MapKeys:pair.Keys);
         Check((await control.Call(pairRequest with {Action="map-edit",Map=new("link",2,4,"дополняет")})).Map?.Links.Count==1&&
             (await observer.Call(pairRequest)).Map?.Links.Count==1,"shared map across messages with device read access");
