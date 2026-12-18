@@ -339,6 +339,23 @@ try
         var askMap=pairRequest with {Action="map-analyze",Accept=true};
         Check((await observer.Call(askMap)).Error!=""&&(await control.Call(askMap with {Text=new string('a',64)})).Error!="",
             "observer or forged content cannot start analysis");
+        var savedPair=(await control.Call(pairRequest)).Map!;
+        var expandTask=new MapQuestion("expand",2,savedPair.Revision);
+        var expansion=await MapJobs.RequestTopic(control,id,pair,new("Codex","",false),expandTask,default);
+        Check(expansion.Ideas is [{Title:"Проверка",Children.Length:1}]&&
+            (await control.Call(pairRequest)).Map!.Revision==savedPair.Revision,"review expanded branch without mutating the source map");
+        var expanded=pair.Apply(savedPair,MapAnalysis.Expand(2,expansion.Ideas));
+        Check(expanded.Revision==savedPair.Revision+1&&pair.Edited(expanded).Nodes[^1].Parent==pair.Nodes.Count,
+            "apply nested AI subtopics as a single transaction");
+        var denied=await control.Call(askMap with{MapQuestion=expandTask with{Revision=-1}});
+        Check(denied.Error!="","reject outdated branch requests before invoking the agent");
+        var materialBoard=await control.Call(new("board-create",Title:"Тест ИИ",Sources:pair.Keys!.Select(k=>new BoardRef("answer",id,k)).ToArray()));
+        if(materialBoard.Board==null)throw new IOException(materialBoard.Error);
+        var topicAnswer=await MapJobs.RequestTopic(control,id,materialBoard.Board.Build(),materialBoard.Board.Engine!,
+            new("explain",2,materialBoard.Map!.Revision),default,materialBoard.Board);
+        Check(topicAnswer.Explanation=="**Проверка** узла"&&materialBoard.Map.Links.Count==0,
+            "poll node explanation for named board by board ID and source stamp");
+        await control.Call(new("board-delete",BoardId:materialBoard.Id,Version:materialBoard.Board.Info.Version,Accept:true));
         var priorJob=await control.Call(askMap);
         await Task.Delay(150);
         var proposals=await MapJobs.RequestSuggestions(control,id,pair,new("Codex","",false),default);
@@ -452,6 +469,14 @@ sealed class Probe:IAgent
 {
     public async Task Run(Turn turn)
     {
+        if(turn.Prompt.StartsWith("Раскрой выбранную ветвь")||turn.Prompt.StartsWith("Объясни выбранный узел"))
+        {
+            if(turn.Doc.Session!=""||turn.Doc.Access!=AgentAccess.ReadOnly||turn.Approve("tool")||turn.Doc.History.Count!=1)
+                throw new InvalidOperationException("Non-isolated map question");
+            turn.Append(turn.Prompt.StartsWith("Раскрой")?
+                """{"ideas":[{"title":"Проверка","children":["Детали","Детали"]},{"title":"проверка"},{"title":""}]}""":"**Проверка** узла");
+            return;
+        }
         if(turn.Prompt.Contains("перекрёстных связей"))
         {
             if(turn.Doc.Session!=""||turn.Doc.Access!=AgentAccess.ReadOnly||turn.Approve("tool")||

@@ -40,6 +40,8 @@ public sealed class MapJobs:IDisposable
         {
             var map=board??AnswerMaps.Resolve(chat,history,request);
             var state=boardState??AnswerMaps.Load(store,chat.Id,map);
+            if(request.MapQuestion is {} task&&(task.Revision!=state.Revision||task.Kind is not ("expand" or "explain" or "links")))
+                return new(Error:"Карта изменилась или действие недоступно. Запустите анализ заново.");
             foreach(var prior in completed.Values.Where(v=>v.Until<DateTime.UtcNow).ToArray())Release(prior.Job);
             if(current!=null)
             {
@@ -49,12 +51,17 @@ public sealed class MapJobs:IDisposable
             var stop=new CancellationTokenSource();
             async Task<Reply> Analyze()
             {
-                try{return new(Suggestions:await MapAnalysis.Analyze(map,state,engine,settings,stop.Token,testAgent).ConfigureAwait(false));}
+                try
+                {
+                    if(request.MapQuestion is {Kind:"expand" or "explain"} question)
+                        return new(MapResponse:await MapAnalysis.Ask(map,state,engine,question,settings,stop.Token,testAgent).ConfigureAwait(false));
+                    return new(Suggestions:await MapAnalysis.Analyze(map,state,engine,settings,stop.Token,testAgent).ConfigureAwait(false));
+                }
                 catch(OperationCanceledException){return new(Error:"Анализ отменён.");}
                 catch(IOException ex){return new(Error:ex.Message.Short());}
                 catch(Exception){return new(Error:"Анализ недоступен. Проверьте настройки агента.");}
             }
-            current=new(Guid.NewGuid().ToString("N"),chat.Id,map.Key,stop,Analyze());
+            current=new(Guid.NewGuid().ToString("N"),chat.Id,request.Text,stop,Analyze());
             return new(current.Id);
         }
         catch(IOException ex){return new(Error:ex.Message);}
@@ -66,12 +73,26 @@ public sealed class MapJobs:IDisposable
         foreach(var prior in completed.Values.ToArray())Release(prior.Job);
     }
 
-    public static async Task<MapSuggestion[]> RequestSuggestions(IWorkspace service,string chat,AnswerMap map,MapEngine engine,CancellationToken cancel,BoardView? board=null)
+    public static async Task<MapSuggestion[]> RequestSuggestions(IWorkspace service,string chat,AnswerMap map,MapEngine engine,CancellationToken cancel,BoardView? board=null,int? revision=null)
+    {
+        var reply=await RequestAnalysis(service,chat,map,engine,cancel,board,revision.HasValue?new("links",0,revision.Value):null);
+        return reply.Suggestions??throw new IOException("Список связей недоступен.");
+    }
+
+    public static async Task<MapResponse> RequestTopic(IWorkspace service,string chat,AnswerMap map,MapEngine engine,
+        MapQuestion question,CancellationToken cancel,BoardView? board=null)
+    {
+        var reply=await RequestAnalysis(service,chat,map,engine,cancel,board,question);
+        return reply.MapResponse??throw new IOException("Обновите приложение на компьютере для анализа узлов.");
+    }
+
+    static async Task<Reply> RequestAnalysis(IWorkspace service,string chat,AnswerMap map,MapEngine engine,
+        CancellationToken cancel,BoardView? board,MapQuestion? question)
     {
         string prefix=board==null?"map-":"board-";
         var request=new Request(prefix+"analyze",Id:chat,Text:board?.Stamp??map.Key,MapKeys:board==null?map.Keys:null,
             BoardId:board?.Info.Id??"",Agent:engine.Agent,
-            Model:engine.Model,Direct:engine.Direct,Accept:true);
+            Model:engine.Model,Direct:engine.Direct,Accept:true,MapQuestion:question);
         var started=await service.Call(request,cancel);
         if(started.Error!="")throw new IOException(started.Error);
         if(started.Id=="")throw new IOException("Обновите VibeCoder на компьютере для анализа карты.");
@@ -83,7 +104,7 @@ public sealed class MapJobs:IDisposable
                 await Task.Delay(750,cancel);
                 var result=await service.Call(poll,cancel);
                 if(result.Error!="")throw new IOException(result.Error);
-                if(result.Suggestions!=null)return result.Suggestions;
+                if(result.Suggestions!=null||result.MapResponse!=null)return result;
                 if(result.Id!=started.Id)throw new IOException("Анализ завершился без результата.");
             }
         }
