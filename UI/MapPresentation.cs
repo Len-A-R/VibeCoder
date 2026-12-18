@@ -72,52 +72,67 @@ internal sealed partial class AnswerMapScene
 
     void DrawRegions(SKCanvas canvas,bool dark,SKColor ink)
     {
-        using var pen=new SKPaint{IsAntialias=true,Typeface=bold.Value,TextSize=11};
-        using var dash=SKPathEffect.CreateDash([6,4],0);
+        using var paint=new SKPaint{IsAntialias=true};
+        foreach(var group in State.Styles.Where(x=>x.Value.Region!=""&&centers.ContainsKey(x.Key)).GroupBy(x=>x.Value.Region))
         {
-            foreach(var group in State.Styles.Where(x=>x.Value.Region!=""&&centers.ContainsKey(x.Key)).GroupBy(x=>x.Value.Region))
-            {
-                var pts=group.Select(item=>Box(item.Key)).ToArray();
-                var box=new SKRect(pts.Min(p=>p.Left)-8,pts.Min(p=>p.Top)-8,pts.Max(p=>p.Right)+8,pts.Max(p=>p.Bottom)+8);
-                int hash=0;foreach(char ch in group.Key)hash=(hash*31+ch)&0xffff;
-                var color=(dark?customDark:customLight)[hash%customLight.Length];
-                pen.Style=SKPaintStyle.Fill;pen.Color=color.WithAlpha(25);
-                canvas.DrawRoundRect(box,9,9,pen);
-                pen.Style=SKPaintStyle.Stroke;pen.Color=color.WithAlpha(160);
-                pen.PathEffect=dash;pen.StrokeWidth=1.5f;
-                canvas.DrawRoundRect(box,9,9,pen);pen.PathEffect=null;
-                string title=group.Key;
-                while(title.Length>1&&pen.MeasureText(title)>box.Width-23)title=title[..^1];
-                var tag=SKRect.Create(box.Left+5,box.Top-18,pen.MeasureText(title)+12,18);
-                pen.Style=SKPaintStyle.Fill;pen.Color=color;canvas.DrawRoundRect(tag,4,4,pen);
-                pen.Color=dark?new SKColor(26,30,37):SKColors.White;
-                canvas.DrawText(title,tag.Left+6,tag.Bottom-5,pen);
-            }
+            var (rect,label)=RegionBounds(group.Key,group.Select(e=>e.Key).ToArray());
+            var fmt=State.Regions.GetValueOrDefault(group.Key)??new();
+            int hash=0;foreach(char c in group.Key)hash=(hash*31+c)&65535;
+            var tone=(dark?customDark:customLight)[hash%customLight.Length];
+            var outline=Resolve(fmt.BorderColor,tone.WithAlpha(170));
+            BoxStyle(canvas,rect,fmt with{Border=fmt.Border==0?3:fmt.Border},fmt.Shape,tone.WithAlpha(23),outline,
+                tone.WithAlpha(60),1.2f,!exporting&&SelectedRegion==group.Key);
+            var text=fmt.Text??new();
+            paint.Style=SKPaintStyle.Fill;
+            paint.Color=Resolve(fmt.BorderColor,tone);canvas.DrawRoundRect(label,4,4,paint);
+            string title=text.Transform(group.Key);
+            TextPaint(paint,text,title,12,3,Contrast(paint.Color));
+            LabelLine(canvas,paint,text,TrimLine(paint,title,label.Width-10),label.Left+5,label.Right-5,label.MidY+paint.TextSize*.35f);
         }
     }
 
     void DrawSummaries(SKCanvas canvas,bool dark,SKColor ink)
     {
-        using var pen=new SKPaint{IsAntialias=true,Typeface=bold.Value,TextSize=11};
-        foreach(var summary in State.Summaries)
+        using var pen=new SKPaint{IsAntialias=true,StrokeJoin=SKStrokeJoin.Round};
+        for(int i=0;i<State.Summaries.Count;i++)
         {
-            var positions=summary.Members.Where(centers.ContainsKey).Select(Box).ToArray();
-            if(positions.Length<2)continue;
-            int side=positions.Average(p=>p.MidX)<centers[0].X?-1:1;
-            float x=side<0?positions.Min(p=>p.Left)-15:positions.Max(p=>p.Right)+15;
-            float top=positions.Min(p=>p.Top),bottom=positions.Max(p=>p.Bottom),middle=(top+bottom)/2;
+            if(Bracket(i) is not {} s)continue;
+            var summary=State.Summaries[i];
+            var fmt=summary.Design??new();var brace=fmt.Brace??new();
+            var rect=s.Box;int side=s.Side;
+            float top=s.Top,bottom=s.Bottom,middle=rect.MidY;
+            float tip=side>0?rect.Left:rect.Right,x=tip-26*side;
+            bool selected=i==SummaryIndex&&!exporting;
             using var curve=new SKPath();
-            curve.MoveTo(x,top);curve.CubicTo(x+side*16,top,x+side*16,bottom,x,bottom);
-            curve.MoveTo(x+12*side,middle);curve.LineTo(x+24*side,middle);
-            pen.Style=SKPaintStyle.Stroke;pen.StrokeWidth=1.8f;pen.Color=ink;
-            canvas.DrawPath(curve,pen);
-            string title=summary.Title;
-            while(title.Length>1&&pen.MeasureText(title)>238)title=title[..^1];
-            float width=pen.MeasureText(title)+16;
-            var rect=SKRect.Create(x+24*side-(side<0?width:0),middle-12,width,24);
-            pen.Style=SKPaintStyle.Fill;canvas.DrawRoundRect(rect,6,6,pen);
-            pen.Color=dark?new SKColor(26,30,37):SKColors.White;
-            canvas.DrawText(title,rect.Left+8,middle+4,pen);
+            curve.MoveTo(x,top);
+            switch(brace.Shape)
+            {
+                case 1:curve.LineTo(x,bottom);break;
+                case 2:curve.LineTo(x+side*12,top);curve.LineTo(x+side*12,bottom);curve.LineTo(x,bottom);break;
+                case 3:
+                    curve.CubicTo(x+side*14,top,x,middle,x+side*16,middle);
+                    curve.CubicTo(x,middle,x+side*14,bottom,x,bottom);break;
+                default:curve.CubicTo(x+side*16,top,x+side*16,bottom,x,bottom);break;
+            }
+            curve.MoveTo(x+side*(brace.Shape==1?0:12),middle);curve.LineTo(tip,middle);
+            pen.Style=SKPaintStyle.Stroke;pen.StrokeWidth=brace.Width>0?brace.Width:1.75f;pen.Color=Resolve(brace.Color,ink);
+            using var dash=Pattern(brace.Dash);pen.PathEffect=dash;
+            canvas.DrawPath(curve,pen);pen.PathEffect=null;
+            float edge=side>0?rect.Right:rect.Left;
+            foreach(int id in summary.Branches??[])
+                if(centers.ContainsKey(id))DrawBranch(canvas,new(edge,middle),Port(id,side>0?4:2),fmt.Branch??new(),ink,1);
+            var fill=BoxStyle(canvas,rect,fmt,fmt.Shape,ink,ink,ink,1.3f,selected,false);
+            string title=(fmt.Text??new()).Transform(summary.Title);
+            var text=fmt.Text??new();
+            TextPaint(pen,text,title,13,3,fmt.Fill==1?ink:Contrast(fill));
+            LabelLine(canvas,pen,text,TrimLine(pen,title,rect.Width-14),rect.Left+7,rect.Right-7,middle+pen.TextSize*.34f,2);
+            if(selected&&Writable)
+            {
+                float cx=edge+side*16;
+                pen.Color=new SKColor(35,143,239);canvas.DrawCircle(cx,middle,10,pen);
+                pen.Color=SKColors.White;pen.StrokeWidth=1.6f;
+                canvas.DrawLine(cx-5,middle,cx+5,middle,pen);canvas.DrawLine(cx,middle-5,cx,middle+5,pen);
+            }
         }
     }
 

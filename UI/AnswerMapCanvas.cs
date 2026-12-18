@@ -54,6 +54,8 @@ internal sealed class AnswerMapCanvas:FrameworkElement
             right=false;
             var p=e.GetPosition(this);Focus();e.Handled=true;
             var mods=Keyboard.Modifiers;
+            if(e.ClickCount==2&&mods==ModifierKeys.None&&scene.Hit(p.X,p.Y)<0&&!scene.Interactive(p.X,p.Y)&&scene.LinkAt(p.X,p.Y)==null)
+            {scene.AddFloating(p.X,p.Y);return;}
             if(e.ClickCount==2&&mods==ModifierKeys.None&&!scene.SelectionMode&&scene.Hit(p.X,p.Y) is int target&&scene.CanRename(target,p.X,p.Y))
             {scene.QuickTitle(target);return;}
             CaptureMouse();down=true;
@@ -84,6 +86,8 @@ internal sealed class AnswerMapCanvas:FrameworkElement
             if(down)return;
             var p=e.GetPosition(this);Focus();e.Handled=true;
             right=e.GetCurrentPoint(this).Properties.IsRightButtonPressed;
+            if(!right&&e.ClickCount==2&&e.KeyModifiers==KeyModifiers.None&&scene.Hit(p.X,p.Y)<0&&!scene.Interactive(p.X,p.Y)&&scene.LinkAt(p.X,p.Y)==null)
+            {scene.AddFloating(p.X,p.Y);return;}
             if(!right&&e.ClickCount==2&&e.KeyModifiers==KeyModifiers.None&&!scene.SelectionMode&&scene.Hit(p.X,p.Y) is int target&&scene.CanRename(target,p.X,p.Y))
             {scene.QuickTitle(target);return;}
             e.Pointer.Capture(this);down=true;
@@ -124,7 +128,7 @@ internal sealed class AnswerMapCanvas:FrameworkElement
                 case Key.Escape when scene.EdgeSelection!=null:scene.ResetEdge();break;
                 case Key.Delete or Key.Back when scene.EdgeSelection is {} link&&scene.Writable:
                     _=scene.Edit(new("unlink",link.From,link.To));break;
-                case Key.Escape when scene.SelectionMode||scene.SelectionCount>1:scene.ClearSelection();break;
+                case Key.Escape when !scene.Empty||scene.SelectionMode:scene.ClearSelection();break;
                 case Key.A when ctrl:scene.SelectAll();break;
                 case Key.Enter when ctrl||!scene.Writable:scene.ShowSource();break;
                 case Key.Space when scene.Current.Children.Count>0:_=scene.Edit(new("fold",scene.Selected));break;

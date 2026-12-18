@@ -6,11 +6,11 @@ internal sealed partial class AnswerMapScene
 {
     readonly Dictionary<int,MapCard> cards=[];
     MapState? measured;
+    double uniformWidth;
     internal MapCard Card(int id)
     {
-        if(measured!=State){measured=State;cards.Clear();}
-        if(!cards.TryGetValue(id,out var card))
-            cards[id]=card=State.Styles.TryGetValue(id,out var style)?new(style):MapCard.Plain;
+        if(measured!=State){measured=State;cards.Clear();uniformWidth=MapCard.UniformWidth(Map.Nodes,State);}
+        if(!cards.TryGetValue(id,out var card))cards[id]=card=MapCard.For(Map.Nodes[id],State,uniformWidth);
         return card;
     }
     internal SKRect Box(int id)

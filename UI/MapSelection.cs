@@ -41,7 +41,7 @@ internal sealed partial class AnswerMapPane
             tools.Children.Add(Tool("Цвет","Цвет выделенных узлов",BatchColor));
             tools.Children.Add(Tool("Удалить","Удалить выделенные ветки",RemoveSelection));
         }
-        tools.Children.Add(Tool("Снять выделение","Снять выделение · Esc",Scene.ClearSelection));
+        tools.Children.Add(Tool("Снять выделение","Снять выделение · Esc",()=>Scene.ClearSelection()));
         contextItems.Children.Add(tools);
         if(Scene.Error!="")contextItems.Children.Add(Label(Scene.Error,"Error"));
         contextItems.Children.Add(Label(string.Join("   ·   ",Scene.Selection.Take(6).Select(i=>Scene.Map.Nodes[i].Title.Short(30)))+
@@ -116,8 +116,9 @@ internal sealed partial class AnswerMapPane
     {
         if(Blocked||!Scene.Writable||Scene.SelectionCount>1)return;
         if(Scene.Linking)Scene.ToggleLink();
-        if(Scene.SelectionMode)Scene.ClearSelection();
-        await Scene.Edit(new(sibling?"sibling":"child",id));
+        if(Scene.SelectionMode&&Scene.SelectedSummary==null)Scene.ClearSelection();
+        if(Scene.SelectedSummary!=null)await Scene.Edit(new("summary-child",Item:Scene.SummaryIndex));
+        else await Scene.Edit(new(sibling?"sibling":"child",id));
         CanvasView.Focus();
     }
 
@@ -140,14 +141,25 @@ internal sealed partial class AnswerMapPane
         foreach(var key in new[]{"TextControlBackgroundFocused","TextControlBackgroundPointerOver","TextControlBorderBrushFocused"})
             field.Resources[key]=Brushes.Transparent;
 #endif
-        field.FontWeight=FontWeights.Bold;
+        var text=Scene.State.Format(node.Id).Text??new();
+        var family=Scene.Family(text,node.Title);
+        if(family!="")field.FontFamily=new FontFamily(family);
+        field.FontWeight=Scene.WeightFor(node,true) switch{3=>FontWeights.Bold,2=>FontWeights.Medium,_=>FontWeights.Normal};
+        field.TextAlignment=text.Align switch{2=>TextAlignment.Center,3=>TextAlignment.Right,0 when node.Id==0&&Scene.State.Design.Variant!=0=>TextAlignment.Center,_=>TextAlignment.Left};
+#if WINDOWS
+        if(text.Italic)field.FontStyle=FontStyles.Italic;
+        if(text.Color!="")field.Foreground=new SolidColorBrush((Color)ColorConverter.ConvertFromString(text.Color));
+#else
+        if(text.Italic)field.FontStyle=FontStyle.Italic;
+        if(text.Color!="")field.Foreground=new SolidColorBrush(Color.Parse(text.Color));
+#endif
         Scene.EditingNode=id;
         int revision=Scene.State.Revision;
         positionField=()=>{
             if(Scene.State.Revision!=revision||Scene.Selected!=id){EndInline();return;}
             var box=Scene.TitleBox(id);var pos=Scene.Screen(new(box.MidX,box.MidY));double scale=Scene.Scale;
             field.Width=box.Width*scale;field.Height=box.Height*scale;
-            field.FontSize=AnswerMapScene.NodeFont(node)*scale;
+            field.FontSize=Scene.State.FontSize(node)*scale;
             var style=Scene.State.Styles.GetValueOrDefault(id);
             field.Padding=new Thickness(AnswerMapScene.TextInset(style)*scale,
                 0,(node.Children.Count>0?32:11)*scale,AnswerMapScene.HasBadge(style)?20*scale:0);

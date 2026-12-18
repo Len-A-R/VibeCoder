@@ -141,9 +141,10 @@ internal sealed partial class AnswerMapPane
         if(topicCount!=null)topicCount.Text="Темы · "+Scene.Map.Nodes.Count(n=>!n.Omitted);
         if(palette==null)return;
         palette.IsEnabled=!reviewing&&!Scene.Saving;
-        connectTool!.IsEnabled=Scene.SelectionCount<=2;
-        addTool!.IsEnabled=Scene.SelectionCount==1;
+        connectTool!.IsEnabled=Scene.SelectionCount is 1 or 2;
+        addTool!.IsEnabled=Scene.SelectionCount==1||Scene.Empty||Scene.SelectedSummary!=null;
         summaryTool!.IsEnabled=Scene.SelectionCount>1;
+        doneTool!.IsEnabled=Scene.SelectionCount>0;
         groupTool!.IsEnabled=Scene.SelectionCount>1;
         connectTool.Background=Scene.Linking?color("Tint"):Brushes.Transparent;
         zoneTool!.Background=Scene.ZoneMode?color("Tint"):Brushes.Transparent;
@@ -155,6 +156,7 @@ internal sealed partial class AnswerMapPane
         if(Blocked)return;
         var choices=new List<(string Title,Action Run)>();
         void Item(string label,Action action)=>choices.Add((label,action));
+        Item("Плавающая тема",()=>Scene.AddFloating(Scene.ViewWidth*.72,Scene.ViewHeight*.26));
         if(Scene.SelectionCount==1)
         {
             foreach(string kind in new[]{"Заметка","Список дел","Ссылка","Вложение","Аудиозаметка","Стикер","Иллюстрация","Локальное изображение","Уравнение"})
@@ -165,7 +167,7 @@ internal sealed partial class AnswerMapPane
             Item("Добавить соседний узел · Enter",()=>Inline(Scene.Selected,true,true));
             Item("Переименовать на карте",()=>Inline(Scene.Selected,false));
         }
-        if(Scene.State.Styles.GetValueOrDefault(Scene.Selected)?.Region is {Length:>0} region)
+        if(Scene.HasTopic&&Scene.State.Styles.GetValueOrDefault(Scene.Selected)?.Region is {Length:>0} region)
             Item("Выбрать группу · "+region,()=>Scene.Choose(Scene.State.Styles.Where(p=>p.Value.Region==region).Select(p=>p.Key),Scene.Selected));
         if(Scene.EdgeSelection!=null)Item("Свойства связи",Properties);
         if(Scene.ZoneSelection!=null||Scene.ArtIndex>=0)

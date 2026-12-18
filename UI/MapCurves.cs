@@ -32,20 +32,32 @@ internal sealed partial class AnswerMapScene
                 top=Math.Min(top,m.Y-14);bottom=Math.Max(bottom,m.Y+14);
             }
         }
-        foreach(var item in State.Summaries)
+        for(int i=0;i<State.Summaries.Count;i++)
         {
-            var members=item.Members.Where(centers.ContainsKey).Select(Box).ToArray();
-            if(members.Length<2)continue;
-            double room=50+Math.Min(260,item.Title.Length*8+23);
-            if(members.Average(p=>p.MidX)<centers[0].X)left=Math.Min(left,members.Min(p=>p.Left)-room);
-            else right=Math.Max(right,members.Max(p=>p.Right)+room);
+            if(Bracket(i) is not {} s)continue;
+            left=Math.Min(left,s.Box.Left-30);right=Math.Max(right,s.Box.Right+30);
+            top=Math.Min(top,s.Box.Top-8);bottom=Math.Max(bottom,s.Box.Bottom+8);
         }
         if(State.Styles.Values.Any(s=>s.Region!="")){top-=31;bottom+=12;left-=16;right+=16;}
     }
-    internal sealed record Curve(SKPoint A,SKPoint B,SKPoint C,SKPoint D)
+    internal sealed record Curve(SKPoint A,SKPoint B,SKPoint C,SKPoint D,int Mode=0)
     {
         internal SKPoint At(float t)
         {
+            static SKPoint Interpolate(SKPoint a,SKPoint b,float f)=>new(a.X+(b.X-a.X)*f,a.Y+(b.Y-a.Y)*f);
+            if(Mode==1)return Interpolate(A,D,t);
+            if(Mode>=2)
+            {
+                bool vertical=Math.Abs(B.Y-A.Y)>Math.Abs(B.X-A.X);
+                var p=vertical?new SKPoint(A.X,(B.Y+C.Y)/2):new SKPoint((B.X+C.X)/2,A.Y);
+                var q=vertical?new SKPoint(D.X,p.Y):new SKPoint(p.X,D.Y);
+                if(Mode==3)
+                {
+                    p=vertical?new SKPoint(A.X,D.Y):new SKPoint(D.X,A.Y);
+                    return t<.5f?Interpolate(A,p,2*t):Interpolate(p,D,2*t-1);
+                }
+                return t<.25f?Interpolate(A,p,4*t):t<.75f?Interpolate(p,q,2*t-.5f):Interpolate(q,D,4*t-3);
+            }
             float s=1-t,l=s*s*s,m=3*s*s*t,n=3*t*t*s,r=t*t*t;
             return new(l*A.X+m*B.X+n*C.X+r*D.X,l*A.Y+m*B.Y+n*C.Y+r*D.Y);
         }
@@ -88,7 +100,7 @@ internal sealed partial class AnswerMapScene
             Offset(start,Direction(a),len);
         var second=route.Second is {} two?new SKPoint(end.X+(float)two.X,end.Y+(float)two.Y):
             Offset(end,Direction(b),len);
-        return new(start,first,second,end);
+        return new(start,first,second,end,link.Design?.Stroke.Shape??0);
     }
 
     internal SKPoint LabelPoint(Curve curve,string text)
@@ -188,7 +200,8 @@ internal sealed partial class AnswerMapScene
             int from=others.First(),to=Selected;ClearSelection();Select(from);
             _=FinishLink(to);return;
         }
-        ClearSelection();ClearEdge();Linking=true;Error="";
+        if(!HasTopic)return;
+        var source=Selected;ClearSelection(false);Select(source);Linking=true;Error="";
         var src=centers[Selected];pointer=new((float)src.X+W*.5f+64,(float)src.Y-44);
         Notify();
     }
@@ -223,7 +236,7 @@ internal sealed partial class AnswerMapScene
         pressedEdge=id<0?LinkAt(x,y):null;
         if(pressedEdge!=null)
         {
-            EdgeSelection=pressedEdge;ResetSelection();SelectionMode=false;
+            EdgeSelection=pressedEdge;ResetSelection();ResetTarget();SelectionMode=false;
             SelectionVersion++;Notify();return true;
         }
         if(EdgeSelection!=null){ClearEdge();Notify();}
@@ -281,42 +294,43 @@ internal sealed partial class AnswerMapScene
             if(!centers.TryGetValue(id,out var center))return;
             for(int i=1;i<=4;i++)Circle(Port(id,i),color,4,i==fixedPort);
         }
-        void Edge(Curve path,SKColor tone,string label,bool strong,bool handles,bool dashed)
+        void Edge(Curve path,SKColor tone,string label,bool strong,bool handles,bool dashed,LinkDesign? appearance=null)
         {
+            var design=appearance??LinkDesign.Default;
+            var line=design.Stroke;
             if(!controls)
             {
-                paint.Style=SKPaintStyle.Stroke;paint.Color=tone;
-                paint.StrokeWidth=(strong?2.45f:1.55f)*k;
-                using var line=new SKPath();
-                line.MoveTo(path.A);line.CubicTo(path.B,path.C,path.D);
-                using var dash=SKPathEffect.CreateDash([6*k,4*k],0);
-                if(dashed)paint.PathEffect=dash;
-                canvas.DrawPath(line,paint);paint.PathEffect=null;
+                paint.Style=SKPaintStyle.Stroke;
+                float stroke=(line.Width==0?1.7f:line.Width)*k;
+                if(strong)
+                {
+                    paint.Color=palette[0].WithAlpha(88);paint.StrokeWidth=stroke+6*k;
+                    PaintCurve(canvas,path,paint,line with{Dash=0},k);
+                }
+                paint.Color=tone;paint.StrokeWidth=stroke;
+                PaintCurve(canvas,path,paint,appearance==null&&!dashed?line with{Dash=0}:line,k);
                 return;
             }
-            if(handles)
+            if(handles&&path.Mode==0)
             {
                 paint.Style=SKPaintStyle.Stroke;paint.Color=tone.WithAlpha(155);paint.StrokeWidth=k;
                 canvas.DrawLine(path.A,path.B,paint);canvas.DrawLine(path.C,path.D,paint);
                 Circle(path.B,tone,5);Circle(path.C,tone,5);
             }
-            Circle(path.A,tone,3.8f,true);
-            var prior=path.At(.975f);
-            float len=Math.Max(.001f,Distance(prior,path.D));
-            var dir=new SKPoint((prior.X-path.D.X)/len,(prior.Y-path.D.Y)/len);
-            var tail=Offset(path.D,dir,12*k);var normal=new SKPoint(-dir.Y,dir.X);
-            using var arrow=new SKPath();
-            arrow.MoveTo(path.D);arrow.LineTo(Offset(tail,normal,5*k));arrow.LineTo(Offset(tail,normal,-5*k));arrow.Close();
-            paint.Style=SKPaintStyle.Fill;paint.Color=tone;canvas.DrawPath(arrow,paint);
+            Marker(canvas,path.A,path.At(.025f),line.Start,tone,k);
+            Marker(canvas,path.D,path.At(.975f),line.End,tone,k);
             if(label.Length==0)return;
-            var middle=LabelPoint(path,label);paint.TextSize=12.5f;
-            float w=paint.MeasureText(label)+14;
-            var pill=SKRect.Create(middle.X-w/2,middle.Y-11,w,22);
+            label=design.Text.Transform(label);
+            var middle=LabelPoint(path,label);
+            TextPaint(paint,design.Text,label,12.5f,1,ink);
+            float w=Math.Max(54,paint.MeasureText(label)+18),h=paint.TextSize*1.35f+8;
+            var pill=SKRect.Create(middle.X-w/2,middle.Y-h/2,w,h);
+            var foreground=paint.Color;
             paint.Color=paper;canvas.DrawRoundRect(pill,6,6,paint);
             paint.Style=SKPaintStyle.Stroke;paint.Color=tone.WithAlpha(strong?(byte)225:(byte)110);
             paint.StrokeWidth=1;canvas.DrawRoundRect(pill,6,6,paint);
-            paint.Style=SKPaintStyle.Fill;paint.Color=strong?tone:ink;
-            canvas.DrawText(label,pill.Left+7,middle.Y+4,paint);
+            paint.Style=SKPaintStyle.Fill;paint.Color=foreground;
+            LabelLine(canvas,paint,design.Text,label,pill.Left+6,pill.Right-6,middle.Y+paint.TextSize*.32f,2);
         }
         if(!State.HideLinks)
         foreach(var link in State.Links)
@@ -325,13 +339,14 @@ internal sealed partial class AnswerMapScene
             var shown=selected&&dragEdge!=null?dragEdge:link;
             if(PathFor(shown) is not {} path)continue;
             bool hot=selected||link==HotEdge&&!exporting;
-            var tone=hot?palette[0]:palette[2].WithAlpha((byte)(exporting||link.From==Selected||link.To==Selected?235:175));
+            var automatic=State.Design.ThemedLinks?NodeTone(Map.Nodes[link.From],palette,ink.Red>140):palette[2];
+            var tone=Resolve(link.Design?.Stroke.Color??"",automatic.WithAlpha((byte)(exporting||hot||link.From==Selected||link.To==Selected?235:175)));
             if(controls&&selected&&Writable)
             {
                 Ports(link.From,shown.Route?.Start??0,tone);
                 Ports(link.To,shown.Route?.End??0,tone);
             }
-            Edge(path,tone,EditingLink==link?"":link.Label,hot,selected&&Writable,!hot);
+            Edge(path,tone,EditingLink==link?"":link.Label,hot,selected&&Writable,!hot,link.Design);
         }
         if(preview!=null&&PathFor(preview) is {} proposal)Edge(proposal,palette[3],preview.Label,true,false,true);
         if(!Linking)return;
@@ -359,7 +374,7 @@ internal sealed partial class AnswerMapScene
     }
     void AfterLinkChange(MapEdit edit)
     {
-        if(edit.Action is "route" or "relabel")
+        if(edit.Action is "route" or "relabel" or "link-format")
         {
             EdgeSelection=State.Links.FirstOrDefault(e=>e.From==edit.Node&&e.To==edit.Target);
             SelectionVersion++;

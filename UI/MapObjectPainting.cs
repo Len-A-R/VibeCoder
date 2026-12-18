@@ -46,7 +46,7 @@ internal sealed partial class AnswerMapScene
     {
         var card=Card(id);
         if(card==MapCard.Plain)return;
-        var details=State.Styles[id].Details??new();
+        var details=State.Styles.GetValueOrDefault(id)?.Details??new();
         foreach(var item in card.Items)
         {
             var rect=InsideBox(id,item.Box);
@@ -86,6 +86,25 @@ internal sealed partial class AnswerMapScene
             canvas.Restore();
         }
         paint.TextSize=12.5f;paint.Typeface=regular.Value;
+        if(card.Note is {} note&&State.Styles.GetValueOrDefault(id) is { } annotated)
+        {
+            var r=InsideBox(id,note);
+            paint.Style=SKPaintStyle.Fill;paint.Color=tone.WithAlpha(22);canvas.DrawRoundRect(r,6,6,paint);
+            paint.Color=ink;float top=r.Top+17;
+            foreach(string paragraph in annotated.Comment.ReplaceLineEndings("\n").Split('\n'))
+            {
+                string rest=paragraph;
+                do
+                {
+                    if(top>r.Bottom-2)break;
+                    int count=Math.Min(rest.Length,(int)paint.BreakText(rest,r.Width-14));
+                    if(count>0&&char.IsHighSurrogate(rest[count-1]))count--;
+                    if(count>0)canvas.DrawText(rest[..count],r.Left+7,top,paint);
+                    top+=17;if(count==0)break;
+                    rest=rest[count..].TrimStart();
+                }while(rest.Length>0);
+            }
+        }
         foreach(var task in card.Tasks)
         {
             var r=InsideBox(id,task.Box);

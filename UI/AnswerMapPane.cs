@@ -167,6 +167,7 @@ internal sealed partial class AnswerMapPane:Grid
         if(Scene.Error!="")contextItems.Children.Add(Label(Scene.Error,"Error"));
         if(Scene.ZoneMode){contextItems.Children.Add(Label("Протяните рамку зоны на карте. Esc — отмена.","Brand"));return;}
         if(Scene.Linking){contextItems.Children.Add(Label("Выберите второй узел или порт.","Brand"));return;}
+        if(Scene.Empty||Scene.SelectedSummary!=null||Scene.SelectedRegion!=null)return;
         if(Scene.SelectionCount>1){BatchTools();return;}
         if(Scene.SelectedArt!=null||Scene.ZoneSelection!=null||Scene.EdgeSelection!=null)return;
         if(Scene.SelectionMode){contextItems.Children.Add(Label("Выберите узлы касаниями или рамкой.","Brand"));return;}
