@@ -197,14 +197,55 @@ public partial class MainWindow
         return node;
     }
 
-    internal void OpenFile(string path)
+    // A binding opens a file at its lines. The same tab is reused and told where to go.
+    readonly Dictionary<string,(int First,int Last)> fileRanges=new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string,Action> fileViews=new(StringComparer.OrdinalIgnoreCase);
+    internal void OpenFile(string path,int first=0,int last=0)
     {
         if(!Results.InDirectory(path,Pref.Folder)||!File.Exists(path)){Info("Файл недоступен: "+path);return;}
+        if(first>0)fileRanges[path]=(first,Math.Max(first,last));else fileRanges.Remove(path);
         var file=Results.Local(path,Pref.Folder);
         if(file!=null&&(file.Picture||file.Media||file.Format=="pdf")){ResultTab(file);return;}
         var doc=ProjectPages.FirstOrDefault(x=>x.Kind==Kind.ProjectFile&&x.FilePath.Equals(path,StringComparison.OrdinalIgnoreCase));
         doc??=Add(new PageState{Kind=Kind.ProjectFile,Title=Path.GetFileName(path),FilePath=path});
         Open(doc);
+        if(fileViews.TryGetValue(path,out var show))show();
+    }
+
+    // The reverse scenario: lines selected in the viewer become a binding of the node selected on a map.
+    void MapMenu(TextBox box,string folder,string file)
+    {
+        var menu=new ContextMenu();
+        menu.Items.Add(new MenuItem{Header="Копировать",Command=System.Windows.Input.ApplicationCommands.Copy,CommandTarget=box});
+        menu.Items.Add(new MenuItem{Header="Выделить всё",Command=System.Windows.Input.ApplicationCommands.SelectAll,CommandTarget=box});
+        menu.Items.Add(new Separator());
+        var bind=new MenuItem();
+        menu.Items.Add(bind);
+        menu.Opened+=(_,_)=>{
+            var target=MapLinks.Active?.CodeTarget;
+            bind.IsEnabled=target!=null;
+            bind.Header=target==null?"Добавить к узлу карты (выберите узел на карте)":
+                (box.SelectionLength>0?"Добавить строки к узлу «":"Добавить файл к узлу «")+target+"»";
+        };
+        bind.Click+=async (_,_)=>{
+            if(MapLinks.Active is not {} panel)return;
+            int first=0,last=0;
+            if(box.SelectionLength>0)
+            {
+                int end=box.SelectionStart+box.SelectionLength;
+                first=box.GetLineIndexFromCharacterIndex(box.SelectionStart)+1;
+                last=box.GetLineIndexFromCharacterIndex(Math.Max(box.SelectionStart,end-1))+1;
+            }
+            try
+            {
+                // Fingerprints use the same reading of the file as the service that later checks them.
+                string text=await Task.Run(()=>Platform.ReadTextFile(file));
+                string error=await panel.AttachCode(Path.GetRelativePath(folder,file).Replace('\\','/'),text,first,last);
+                Info(error==""?"Привязка добавлена к узлу карты.":error);
+            }
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){Info(ex.Message.Short());}
+        };
+        box.ContextMenu=menu;
     }
 
     internal static string Syntax(string path)=>Path.GetExtension(path).ToLowerInvariant() switch
@@ -239,6 +280,7 @@ public partial class MainWindow
         var title=Text(Path.GetRelativePath(page.Folder,file)+"   ·   Только чтение",12,"Muted");
         title.Margin=new Thickness(15,0,15,8);
         int sequence=0;
+        bool numbered=false;
         var encoding=new FileEncodingPicker(Db);
         encoding.EncodingChanged+=Refresh;
         async void Refresh()
@@ -252,20 +294,44 @@ public partial class MainWindow
                 if(id!=sequence||!panel.IsLoaded)return;
                 encoding.Decoded(actual);
                 view.Children.Clear();
-                if(Path.GetExtension(file).Equals(".md",StringComparison.OrdinalIgnoreCase))
+                var range=fileRanges.GetValueOrDefault(file);
+                if(range.First>0||numbered)
+                {
+                    var location=new SourceLink(file,range.First,range.Last);
+                    var lines=new SourceLines(text,location);
+                    view.Children.Add(lines);MapMenu(lines.Editor,page.Folder,file);
+                    title.Text=Path.GetRelativePath(page.Folder,file)+(range.First>0?"   ·   "+location.Location:"")+"   ·   Только чтение";
+                    if(location.Selection(lines.Editor.Text) is {} selection)
+                    {
+                        lines.Editor.Select(selection.Start,selection.Length);
+                        _=lines.Editor.Dispatcher.InvokeAsync(()=>{
+                            if(lines.Editor.IsLoaded)lines.Editor.ScrollToLine(Math.Max(0,Math.Min(range.First-5,lines.Editor.LineCount-1)));
+                        },System.Windows.Threading.DispatcherPriority.Loaded);
+                    }
+                    else if(range.First>0)title.Text=Path.GetRelativePath(page.Folder,file)+"   ·   строки "+range.First+"–"+range.Last+" не найдены";
+                }
+                else if(Path.GetExtension(file).Equals(".md",StringComparison.OrdinalIgnoreCase))
                     view.Children.Add(new MarkdownView(text){Margin=new Thickness(16)});
-                else view.Children.Add(SourcePreview(file,text));
+                else
+                {
+                    var preview=SourcePreview(file,text);
+                    view.Children.Add(preview);
+                    if(preview is SourceLines source)MapMenu(source.Editor,page.Folder,file);
+                    else if(preview is TextBox plain)MapMenu(plain,page.Folder,file);
+                }
             }
             catch(Exception ex){if(id==sequence){view.Children.Clear();view.Children.Add(Text(ex.Message.Short(),13,"Muted"));}}
         }
         bar.Children.Add(Btn("Обновить",Refresh,"Tile"));
         bar.Children.Add(Btn("Копировать путь",()=>Clipboard.SetText(file)));
+        bar.Children.Add(Btn("Строки",()=>{numbered=!numbered;if(!numbered)fileRanges.Remove(file);Refresh();},"",
+            "Показать номера строк. В этом виде выделенные строки можно привязать к узлу карты из контекстного меню."));
         bar.Children.Add(encoding);
         if(Results.Format(file) is "html" or "svg" or "javascript" or "css" or "mermaid" or "chart")
             bar.Children.Add(Btn("Просмотр",()=>{if(Results.Local(file,page.Folder) is {} result)ResultTab(result,page);},"Tile"));
         panel.Place(bar);panel.Place(title);panel.Children.Add(view);
-        panel.Loaded+=(_,_)=>Refresh();
-        panel.Unloaded+=(_,_)=>sequence++;
+        panel.Loaded+=(_,_)=>{fileViews[file]=Refresh;Refresh();};
+        panel.Unloaded+=(_,_)=>{sequence++;if(fileViews.GetValueOrDefault(file)==(Action)Refresh)fileViews.Remove(file);};
         return panel;
     }
 }

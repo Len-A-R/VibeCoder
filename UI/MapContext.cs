@@ -58,7 +58,9 @@ internal sealed partial class AnswerMapPane
     internal MapAction[] ObjectActions()
     {
         int id=Scene.Selected;
-        if(!Scene.Writable)return [new("Подробности",Properties)];
+        if(Links!=null&&!Scene.Mixed&&Scene.ContextBinding is {} chip&&Scene.SelectionCount==1&&BindingsOf(id).Any(b=>b.Id==chip.Id))
+            return ChipActions(id,chip);
+        if(!Scene.Writable)return [new("Подробности",Properties),..LinkActions(id,Scene.SelectionCount==1&&!Scene.Mixed&&Scene.HasTopic)];
         if(Scene.Mixed)
         {
             var selected=new List<MapAction>();
@@ -122,6 +124,7 @@ internal sealed partial class AnswerMapPane
         list.Add(new("Ссылка",LinkDialog,one));
         list.Add(new("Список дел",()=>Edit("Список дел"),one));
         list.Add(SeparatorAction);
+        if(LinkActions(id,one&&art==null) is {Length:>0} bound){list.AddRange(bound);list.Add(SeparatorAction);}
         if(one)
         {
             list.Add(new("Переименовать",()=>Inline(id,false)));

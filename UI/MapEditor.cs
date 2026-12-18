@@ -156,7 +156,7 @@ internal sealed partial class AnswerMapPane
         close.Focus();return fields;
     }
 
-    void CloseOverlay()
+    internal void CloseOverlay()
     {
         if(overlay==null||editorBusy)return;
         activeQuestion?.Cancel();

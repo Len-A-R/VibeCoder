@@ -28,6 +28,9 @@
     <Compile Include="../../UI/MapFileMenu.cs" Link="MapFileMenu.cs" />
     <Compile Include="../../UI/MapContext.cs" Link="MapContext.cs" />
     <Compile Include="../../UI/MapLinkChips.cs" Link="MapLinkChips.cs" />
+    <Compile Include="../../UI/MapLinks.cs" Link="MapLinks.cs" />
+    <Compile Include="../../UI/MapLinkPickers.cs" Link="MapLinkPickers.cs" />
+    <Compile Include="../../UI/MapLinkJira.cs" Link="MapLinkJira.cs" />
     <Compile Include="../../UI/MapPanelFields.cs" Link="MapPanelFields.cs" />
     <Compile Include="../../UI/MapStylePanel.cs" Link="MapStylePanel.cs" />
     <Compile Include="../../UI/MapTargets.cs" Link="MapTargets.cs" />

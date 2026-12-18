@@ -16,9 +16,37 @@ using FontWeights=Avalonia.Media.FontWeight;
 
 namespace VibeCoder;
 
+// What one application window offers to the maps opened in it: viewers to navigate to,
+// the open map tabs and the Back/Forward history shared by them.
+internal sealed class BoardLinks
+{
+    internal Action<string,int,int>? OpenCode {get;init;}
+    internal Action<string,string>? OpenIssue {get;init;}
+    internal Func<MapBinding,bool>? OpenGit {get;init;}
+    // Opens or activates the tab of a map and returns its panel.
+    internal Func<string,Task<BoardPanel?>>? OpenBoard {get;init;}
+    internal MapTrail Trail {get;}=new();
+    readonly List<WeakReference<BoardPanel>> panels=[];
+    IEnumerable<BoardPanel> Live()
+    {
+        panels.RemoveAll(p=>!p.TryGetTarget(out _));
+        foreach(var item in panels.ToArray())if(item.TryGetTarget(out var panel))yield return panel;
+    }
+    internal void Touch(BoardPanel panel)
+    {
+        panels.RemoveAll(p=>!p.TryGetTarget(out var known)||known==panel);
+        panels.Insert(0,new(panel));
+    }
+    internal void Forget(BoardPanel panel)=>panels.RemoveAll(p=>!p.TryGetTarget(out var known)||known==panel);
+    internal BoardPanel? Find(string board)=>Live().FirstOrDefault(p=>p.Info?.Id==board);
+    // The map the user worked with last. A code viewer adds its selection to the node selected there.
+    internal BoardPanel? Active=>Live().FirstOrDefault(p=>p.Pane!=null);
+}
+
 // Shared desktop and phone workspace. All reads and writes go through the active project.
 internal sealed class BoardPanel:Grid
 {
+    readonly BoardLinks links;
     readonly IWorkspace service;
     readonly Func<bool> dark;
     readonly Func<string,Brush> color;
@@ -40,8 +68,9 @@ internal sealed class BoardPanel:Grid
     internal BoardInfo? Info=>doc?.Info;
     internal BoardPanel(IWorkspace service,string id,string group,string title,BoardRef[] initial,bool writable,bool files,
         Func<bool> dark,Func<string,Brush> color,Func<string,Element> excerpt,Action<BoardPart,MapNode> jump,Action<BoardInfo?> changed,
-        Action createBoard,Action<BoardInfo> openBoard)
+        Action createBoard,Action<BoardInfo> openBoard,BoardLinks? links=null)
     {
+        this.links=links??new();
         this.createBoard=createBoard;this.openBoard=openBoard;
         this.service=service;this.id=id;this.group=group;initialTitle=title;this.initial=initial;
         this.writable=writable;this.files=files;this.dark=dark;this.color=color;this.excerpt=excerpt;
@@ -120,6 +149,7 @@ internal sealed class BoardPanel:Grid
         if(id==""||working||Pane?.Scene.Saving==true)return;
         if(latest==null)
         {
+            links.Trail.Forget(id);links.Forget(this);
             generation++;doc=null;Pane=null;content.Child=Label("Карта удалена или доступ к ней закрыт.");return;
         }
         if(!choosing&&doc?.Info.Version!=latest.Version)Reload();
@@ -181,7 +211,65 @@ internal sealed class BoardPanel:Grid
         Pane.FileCommands(createBoard,async ()=>(await Fetch(new("board-list"))).Boards??[],openBoard,()=>_=SaveBoard(),
             doc.Info.Title,title=>UpdateBoard("board-rename",title),()=>Change("board-delete",accept:true));
         Pane.DocumentCommands(ImportBoard,async ()=>(await Fetch(new("board-versions",BoardId:id))).Versions??[],RestoreBoard);
+        string board=id;
+        pane.ProjectLinks(new MapLinkHost{
+            Call=request=>service.Call(request),Board=board,Files=files,Trail=links.Trail,
+            OpenCode=links.OpenCode,OpenGit=links.OpenGit,
+            OpenIssue=links.OpenIssue==null?null:key=>links.OpenIssue(key,scene.State.Bindings()
+                .FirstOrDefault(x=>x.Binding.Kind=="jira"&&x.Binding.Target==key).Binding?.Label??""),
+            OpenMap=Go,
+            Branch=!writable?null:async (title,piece)=>(await Fetch(new("board-branch",Title:title,ChatGroup:current.Info.Group,
+                Map:new("paste",Fragment:piece)))).Board?.Info??throw new IOException("Обновите VibeCoder на компьютере для создания карты из ветви."),
+            Touched=info=>links.Find(info.Id)?.Sync(info)});
+        links.Touch(this);
+        scene.Changed+=()=>{if(Pane==pane)links.Touch(this);};
         content.Child=Pane;
+        if(pendingStop is {} stop&&stop.Board==id){pendingStop=null;Show(stop);}
+    }
+
+    MapTrail.Stop? pendingStop;
+    void Show(MapTrail.Stop stop)
+    {
+        if(Pane==null)return;
+        if(!Pane.RevealAddress(stop.Anchor,stop.Binding))
+        {
+            notice.Foreground=color("Error");
+            notice.Text="Узел, на который вела ссылка, удалён. Открыта карта целиком.";
+        }
+    }
+    // Follows a link to a node of this or another map. The tab is opened or activated by the window.
+    async Task Go(MapTrail.Stop stop)
+    {
+        if(stop.Board==id){Show(stop);return;}
+        if(links.OpenBoard==null)throw new IOException("Переход между картами недоступен в этом окне.");
+        var panel=await links.OpenBoard(stop.Board)??throw new IOException("Карта удалена или недоступна.");
+        panel.Reveal(stop);
+    }
+    internal void Reveal(MapTrail.Stop stop)
+    {
+        if(Pane!=null&&!working&&doc?.Info.Id==stop.Board)Show(stop);else pendingStop=stop;
+    }
+
+    // The node a code viewer would bind its selection to, or null when there is none.
+    internal string? CodeTarget=>writable&&Pane is {} pane&&doc!=null&&!choosing&&pane.Scene.SelectionCount==1&&pane.Scene.HasTopic?
+        pane.Scene.Current.Title.ReplaceLineEndings(" ").Short(40)+" · "+doc.Info.Title.Short(30):null;
+    internal Task<string> AttachCode(string path,string text,int first,int last)
+    {
+        try{return Attach(CodeAnchor.Capture(path,text,first,last));}
+        catch(IOException ex){return Task.FromResult(ex.Message);}
+    }
+    // Adds a binding made outside the map, in a viewer of the same window, to the selected node.
+    internal async Task<string> Attach(MapBinding binding)
+    {
+        if(CodeTarget==null||Pane is not {} pane)return "Выберите один узел на карте.";
+        try
+        {
+            var scene=pane.Scene;int node=scene.Selected;
+            if((scene.State.Styles.GetValueOrDefault(node)?.Details?.Bindings??[]).Any(b=>b.Same(binding)))return "Такая привязка уже есть на этом узле.";
+            await scene.Edit(new("bind",node,Binding:binding));
+            return scene.Error;
+        }
+        catch(IOException ex){return ex.Message;}
     }
 
     internal async Task ImportBoard(MapDocument document)

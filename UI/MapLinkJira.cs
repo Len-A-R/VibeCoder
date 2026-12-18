@@ -1,0 +1,369 @@
+using VibeCoder.Runtime;
+#if WINDOWS
+using System.Windows.Input;
+using Element=System.Windows.FrameworkElement;
+#else
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Controls.Primitives;
+using Element=Avalonia.Controls.Control;
+#endif
+
+namespace VibeCoder;
+
+// Jira forms of a map. Requests go to the computer that owns the project and use its Jira connection.
+// Nothing here changes an issue without a button pressed by the user.
+internal sealed partial class AnswerMapPane
+{
+    static string lastProject="",lastType="";
+
+    ComboBox Choice(string title,IEnumerable<string> items,int selected)
+    {
+        var list=new ComboBox{ItemsSource=items.ToArray(),SelectedIndex=selected,FontSize=12.5,MinHeight=31,
+            HorizontalAlignment=HorizontalAlignment.Stretch,Margin=new Thickness(3,2,3,6),MaxDropDownHeight=300};
+#if WINDOWS
+        System.Windows.Automation.AutomationProperties.SetName(list,title);
+#else
+        Avalonia.Automation.AutomationProperties.SetName(list,title);
+#endif
+        return list;
+    }
+    TextBox Area(string title,string value,int max,double height)
+    {
+        var box=Input(title,value,max);
+        box.AcceptsReturn=true;box.TextWrapping=TextWrapping.Wrap;box.Height=height;box.VerticalContentAlignment=VerticalAlignment.Top;
+#if WINDOWS
+        box.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;
+#endif
+        return box;
+    }
+
+    // Returns a reader of the entered value. A required field that the form cannot edit is reported, not guessed.
+    Func<JiraValue?> FieldEditor(StackPanel form,JiraField field)
+    {
+        form.Children.Add(Label(field.Name+(field.Required?" *":"")));
+        switch(field.Kind)
+        {
+            case "option" or "options" when field.Options is {Length:>0} options:
+                var list=Choice(field.Name,options.Select(o=>o.Name),-1);form.Children.Add(list);
+                return ()=>list.SelectedIndex<0?null:new(field.Id,field.Kind,options[list.SelectedIndex].Id);
+            case "text":
+                var area=Area(field.Name,"",32000,70);form.Children.Add(area);
+                return ()=>string.IsNullOrWhiteSpace(area.Text)?null:new(field.Id,field.Kind,area.Text);
+            case "string" or "number" or "date" or "labels" or "user" or "users":
+                var input=Input(field.Kind switch{"date"=>field.Name+" (ГГГГ-ММ-ДД)","user" or "users"=>field.Name+" (имя пользователя Jira)",
+                    "labels"=>field.Name+" (через пробел)",_=>field.Name},"",2000);
+#if !WINDOWS
+                input.Watermark=field.Kind switch{"date"=>"ГГГГ-ММ-ДД","user" or "users"=>"Имя пользователя Jira","labels"=>"Метки через пробел",_=>""};
+#endif
+                form.Children.Add(input);
+                return ()=>string.IsNullOrWhiteSpace(input.Text)?null:new(field.Id,field.Kind,input.Text.Trim());
+            default:
+                form.Children.Add(Label("Это поле заполняется только в Jira.","Error"));
+                return ()=>null;
+        }
+    }
+
+    string IssueDescription(int node)
+    {
+        var item=Scene.Map.Nodes[node];
+        var style=Scene.State.Styles.GetValueOrDefault(node);
+        var parts=new List<string>();
+        if(style?.Comment is {Length:>0} note)parts.Add(note.Trim());
+        string content=Scene.Map.Excerpt(item).Trim();
+        if(content!=""&&content!=item.Title.Trim()&&content!=item.EditTitle.Trim())parts.Add(content);
+        var children=item.Children.Where(c=>!Scene.Map.Nodes[c].Omitted).Select(c=>"* "+Scene.Map.Nodes[c].Title.ReplaceLineEndings(" ").Trim()).ToArray();
+        if(children.Length>0)parts.Add(string.Join("\n",children));
+        return string.Join("\n\n",parts).Short(8000);
+    }
+
+    internal void CreateIssue(int node)
+    {
+        if(Blocked||Links==null||!Scene.Writable)return;
+        var form=Sheet("Создать задачу Jira",560);
+        var dialog=overlay;
+        form.Children.Add(Label("Узел: "+Scene.Map.Nodes[node].Title.Short(70)));
+        var status=Label("Загрузка проектов Jira…");form.Children.Add(status);
+        var summary=Input("Название задачи",Scene.Map.Nodes[node].Title.ReplaceLineEndings(" ").Trim().Short(255),255);
+        var description=Area("Описание",IssueDescription(node),32000,110);
+        var body=new StackPanel();form.Children.Add(body);
+        var error=Label("","Error");form.Children.Add(error);
+        // One token for the whole form. A second click or a retry after a lost reply cannot create a second issue.
+        string token=Guid.NewGuid().ToString("N");
+        JiraForm? meta=null;
+        ComboBox? priority=null,version=null;
+        string assignee="";
+        var custom=new List<(JiraField Field,Func<JiraValue?> Read)>();
+        string created="";
+        int request=0;
+        Button create=null!;
+        create=Tool("Создать","Создать задачу в Jira и привязать её к узлу",()=>_=Submit(),true);
+        var row=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};
+        row.Children.Add(Tool("Отмена","Закрыть без создания задачи",CloseOverlay));row.Children.Add(create);
+        form.Children.Add(row);
+        create.IsEnabled=false;
+
+        async Task Load(string project,string type)
+        {
+            int turn=++request;
+            create.IsEnabled=false;error.Text="";status.Text="Загрузка полей задачи…";
+            try
+            {
+                var loaded=(await LinkCall(new("link-jira-form",Link:new(Project:project,Type:type)))).Link?.Form
+                    ??throw new IOException("Компьютер не вернул сведения о проектах Jira.");
+                if(turn!=request||dialog!=overlay)return;
+                if(loaded.Project==""&&project==""&&loaded.Projects.Length>0)
+                {
+                    await Load(loaded.Projects.Any(p=>p.Id==lastProject)?lastProject:loaded.Projects[0].Id,lastType);return;
+                }
+                meta=loaded;Build();
+                status.Text=loaded.Projects.Length==0?"В Jira нет проектов, доступных для создания задач.":"";
+                create.IsEnabled=loaded.Project!="";
+            }
+            catch(Exception ex) when(Expected(ex)){if(turn==request&&dialog==overlay){status.Text="";error.Text=ex.Message.Short(260);}}
+        }
+        void Build()
+        {
+            body.Children.Clear();custom.Clear();priority=version=null;assignee="";
+            var f=meta!;
+            var projects=Choice("Проект",f.Projects.Select(p=>p.Id+" · "+p.Name),Array.FindIndex(f.Projects,p=>p.Id==f.Project));
+            projects.SelectionChanged+=(_,_)=>{
+                if(projects.SelectedIndex>=0&&f.Projects[projects.SelectedIndex].Id!=f.Project)_=Load(f.Projects[projects.SelectedIndex].Id,"");
+            };
+            var types=Choice("Тип задачи",f.Types.Select(t=>t.Name),Array.FindIndex(f.Types,t=>t.Id==f.Type));
+            types.SelectionChanged+=(_,_)=>{
+                if(types.SelectedIndex>=0&&f.Types[types.SelectedIndex].Id!=f.Type)_=Load(f.Project,f.Types[types.SelectedIndex].Id);
+            };
+            var projectColumn=new StackPanel();projectColumn.Children.Add(Label("Проект"));projectColumn.Children.Add(projects);
+            var typeColumn=new StackPanel();typeColumn.Children.Add(Label("Тип"));typeColumn.Children.Add(types);
+            body.Children.Add(Columns((projectColumn,1.4),(typeColumn,1)));
+            body.Children.Add(Label("Название *"));body.Children.Add(summary);
+            body.Children.Add(Label("Описание"));body.Children.Add(description);
+            var left=new StackPanel();var right=new StackPanel();
+            if(f.Screen.Contains("priority")&&f.Priorities.Length>0)
+            {
+                left.Children.Add(Label("Приоритет"));
+                left.Children.Add(priority=Choice("Приоритет",f.Priorities.Select(p=>p.Name).Prepend("По умолчанию"),0));
+            }
+            if(f.Screen.Contains("fixVersions")&&f.Versions.Length>0)
+            {
+                right.Children.Add(Label("Версия"));
+                right.Children.Add(version=Choice("Версия",f.Versions.Select(v=>v.Name).Prepend("Не указана"),0));
+            }
+            if(left.Children.Count+right.Children.Count>0)body.Children.Add(Columns((left,1),(right,1)));
+            if(f.Screen.Contains("assignee"))
+            {
+                body.Children.Add(Label("Исполнитель"));
+                var person=Input("Имя исполнителя для поиска","",100);
+#if !WINDOWS
+                person.Watermark="Начните вводить имя. Пусто — по правилам проекта";
+#endif
+                var people=new WrapPanel();
+                body.Children.Add(person);body.Children.Add(people);
+                bool chosen=false;
+                var find=Debounce(async ()=>{
+                    string text=person.Text?.Trim()??"";
+                    if(chosen||dialog!=overlay)return;
+                    people.Children.Clear();
+                    if(text.Length<2)return;
+                    try
+                    {
+                        var users=(await LinkCall(new("link-jira-users",Link:new(Project:f.Project,Text:text)))).Link?.Users??[];
+                        if(dialog!=overlay||text!=(person.Text?.Trim()??""))return;
+                        foreach(var user in users.Take(8))
+                            people.Children.Add(Tool(user.Name,user.Detail==""?user.Name:user.Detail,()=>{
+                                chosen=true;assignee=user.Id;person.Text=user.Name;people.Children.Clear();chosen=false;
+                            }));
+                        if(users.Length==0)people.Children.Add(Label("Исполнители не найдены."));
+                    }
+                    catch(Exception ex) when(Expected(ex)){people.Children.Add(Label(ex.Message.Short(160),"Error"));}
+                });
+                person.TextChanged+=(_,_)=>{if(!chosen){assignee="";find();}};
+            }
+            foreach(var field in f.Fields)custom.Add((field,FieldEditor(body,field)));
+        }
+        async Task Submit()
+        {
+            if(editorBusy||meta==null)return;
+            error.Text="";
+            if(created!=""){await Attach();return;}
+            string title=summary.Text?.ReplaceLineEndings(" ").Trim()??"";
+            if(title==""){error.Text="Введите название задачи.";summary.Focus();return;}
+            var values=new List<JiraValue>();
+            foreach(var (field,read) in custom)
+            {
+                var value=read();
+                if(value==null&&field.Required){error.Text="Заполните поле «"+field.Name+"».";return;}
+                if(value!=null)values.Add(value);
+            }
+            var draft=new JiraDraft(meta.Project,meta.Type,title,description.Text??"",
+                priority is {SelectedIndex:>0}?meta.Priorities[priority.SelectedIndex-1].Id:"",assignee,
+                version is {SelectedIndex:>0}?[meta.Versions[version.SelectedIndex-1].Id]:null,values.ToArray());
+            editorBusy=true;create.IsEnabled=false;status.Text="Создание задачи…";
+            try
+            {
+                var issue=(await LinkCall(new("link-jira-create",Accept:true,Link:new(Token:token,Draft:draft)))).Link?.Issue
+                    ??throw new IOException("Компьютер не подтвердил создание задачи.");
+                created=issue.Key;lastProject=meta.Project;lastType=meta.Type;
+                status.Text="Создана задача "+created+".";
+            }
+            catch(Exception ex) when(Expected(ex)){status.Text="";error.Text=ex.Message.Short(320);return;}
+            finally{editorBusy=false;create.IsEnabled=true;}
+            await Attach();
+        }
+        async Task Attach()
+        {
+            string title=summary.Text?.ReplaceLineEndings(" ").Trim().Short(120)??"";
+            if(await Bind(node,new(MapBinding.NewId(),"jira",created,title),null,error)){_=RefreshLinks(false);return;}
+            // The issue exists. Only the binding is retried, never the creation.
+            error.Text="Задача "+created+" создана, но привязать её не удалось: "+error.Text;
+            create.Content="Привязать "+created;
+            body.IsEnabled=false;
+        }
+        _=Load(lastProject,lastType);
+    }
+
+    internal void IssuePicker(int node,MapBinding? replace=null)
+    {
+        if(Blocked||Links==null||!Scene.Writable)return;
+        var form=Sheet("Привязать задачу Jira",540);
+        var dialog=overlay;
+        form.Children.Add(Label("Узел: "+Scene.Map.Nodes[node].Title.Short(70)));
+        var search=Input("Ключ задачи или текст","",200);
+#if !WINDOWS
+        search.Watermark="Ключ задачи или текст";
+#endif
+        form.Children.Add(search);
+        var scoped=new CheckBox{Content="Только по фильтру JQL из настроек",IsChecked=true,Margin=new Thickness(3,0,3,4)};
+        form.Children.Add(scoped);
+        var status=Label("Загрузка задач…");form.Children.Add(status);
+        var rows=new StackPanel();
+        form.Children.Add(Scroller(rows,Math.Clamp(Scene.ViewHeight-320,160,340)));
+        var error=Label("","Error");form.Children.Add(error);
+        int request=0;
+        async Task Load()
+        {
+            int turn=++request;
+            string text=search.Text?.Trim()??"";
+            status.Text="Поиск…";error.Text="";
+            try
+            {
+                var found=(await LinkCall(new("link-issues",Link:new(Text:text,Scoped:scoped.IsChecked==true)))).Link?.Issues??[];
+                if(turn!=request||dialog!=overlay)return;
+                rows.Children.Clear();
+                foreach(var issue in found)
+                {
+                    bool bound=BindingsOf(node).Any(b=>b.Kind=="jira"&&b.Target.Equals(issue.Key,StringComparison.OrdinalIgnoreCase)&&b.Id!=replace?.Id);
+                    var row=ListRow(issue.Key+"  ·  "+issue.Title,issue.Status+(issue.Assignee==""?"":"  ·  "+issue.Assignee)+(issue.Type==""?"":"  ·  "+issue.Type)+(bound?"  ·  уже привязана":""),
+                        ()=>_=Bind(node,new(MapBinding.NewId(),"jira",issue.Key,issue.Title.ReplaceLineEndings(" ").Short(120)),replace,error));
+                    row.IsEnabled=!bound;rows.Children.Add(row);
+                }
+                status.Text=found.Length==0?"Задачи не найдены.":text==""?"Недавно обновлённые задачи":"Найденные задачи";
+            }
+            catch(Exception ex) when(Expected(ex)){if(turn==request&&dialog==overlay){status.Text="";rows.Children.Clear();error.Text=ex.Message.Short(260);}}
+        }
+        var find=Debounce(Load,380);
+        search.TextChanged+=(_,_)=>find();
+        scoped.Click+=(_,_)=>_=Load();
+        search.KeyDown+=(_,e)=>{if(e.Key==Key.Enter){e.Handled=true;_=Load();}};
+        search.Focus();
+        _=Load();
+    }
+
+    // The list of actions is read from the issue's own workflow every time. Nothing is assumed about statuses.
+    internal void MoveIssue(MapBinding binding)
+    {
+        if(Blocked||Links==null||!Scene.Writable)return;
+        var form=Sheet("Изменить статус · "+binding.Target,460);
+        var dialog=overlay;
+        var status=Label("Запрос доступных переходов…");form.Children.Add(status);
+        var body=new StackPanel();form.Children.Add(body);
+        var error=Label("","Error");form.Children.Add(error);
+        IssueLink? issue=null;
+        void List(JiraMove[] moves)
+        {
+            body.Children.Clear();
+            status.Text=issue!.Title.Short(90)+"\nТекущий статус: "+issue.Status;
+            if(moves.Length==0)body.Children.Add(Label("Для этой задачи нет доступных вам переходов."));
+            foreach(var move in moves)
+                body.Children.Add(ListRow(move.Name,"→ "+move.Status+(move.Fields.Length>0?"  ·  потребуются поля":""),()=>{
+                    if(move.Fields.Length==0)_=Run(move,[]);else Fields(move);
+                }));
+        }
+        void Fields(JiraMove move)
+        {
+            body.Children.Clear();
+            status.Text=move.Name+" → "+move.Status;
+            var readers=move.Fields.Select(f=>(Field:f,Read:FieldEditor(body,f))).ToArray();
+            var row=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};
+            row.Children.Add(Tool("Назад","Вернуться к списку переходов",()=>_=Load()));
+            row.Children.Add(Tool("Выполнить","Изменить статус задачи в Jira",()=>{
+                var values=new List<JiraValue>();
+                foreach(var (field,read) in readers)
+                {
+                    var value=read();
+                    if(value==null&&field.Required){error.Text="Заполните поле «"+field.Name+"».";return;}
+                    if(value!=null)values.Add(value);
+                }
+                _=Run(move,values.ToArray());
+            },true));
+            body.Children.Add(row);
+        }
+        async Task Run(JiraMove move,JiraValue[] values)
+        {
+            if(editorBusy||issue==null)return;
+            editorBusy=true;body.IsEnabled=false;error.Text="";
+            try
+            {
+                var reply=(await LinkCall(new("link-jira-move",Accept:true,Link:new(Key:binding.Target,Move:move.Id,Expected:issue.Status,Fields:values)))).Link;
+                if(dialog!=overlay)return;
+                if(reply?.Issue!=null)issue=reply.Issue;
+                _=RefreshLinks(false);
+                if(reply?.Conflict==true)
+                {
+                    // Someone changed the issue first. Show the fresh state and let the user decide again.
+                    error.Text=reply.Notice;
+                    editorBusy=false;body.IsEnabled=true;
+                    if(reply.Moves!=null)List(reply.Moves);else await Load();
+                    return;
+                }
+                editorBusy=false;
+                CloseOverlay();
+            }
+            catch(Exception ex) when(Expected(ex)){error.Text=ex.Message.Short(320);}
+            finally{editorBusy=false;body.IsEnabled=true;}
+        }
+        async Task Load()
+        {
+            try
+            {
+                string kept=error.Text??"";
+                error.Text=kept.StartsWith("Статус задачи уже")||kept.StartsWith("Этот переход")?kept:"";
+                var reply=(await LinkCall(new("link-jira-moves",Link:new(Key:binding.Target)))).Link;
+                if(dialog!=overlay||reply?.Issue==null)return;
+                issue=reply.Issue;List(reply.Moves??[]);
+                _=RefreshLinks(false);
+            }
+            catch(Exception ex) when(Expected(ex)){if(dialog==overlay){status.Text="";error.Text=ex.Message.Short(320);}}
+        }
+        _=Load();
+    }
+
+    void RefreshPeriod()
+    {
+        if(Blocked||Links==null)return;
+        var form=Sheet("Автообновление сведений",400);
+        form.Children.Add(Label("Как часто запрашивать у Jira статус, название, исполнителя, приоритет и версию привязанных задач. Сведения также обновляются при открытии карты и по команде «Обновить сведения»."));
+        foreach(int minutes in MapLinkSettings.Choices)
+        {
+            var row=Tool((MapLinkSettings.Period==minutes?"✓  ":"")+MapLinkSettings.Name(minutes),MapLinkSettings.Name(minutes),()=>{
+                MapLinkSettings.Period=minutes;CloseOverlay();
+            });
+            row.HorizontalAlignment=HorizontalAlignment.Stretch;row.HorizontalContentAlignment=HorizontalAlignment.Left;
+            form.Children.Add(row);
+        }
+    }
+}

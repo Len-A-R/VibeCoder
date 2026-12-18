@@ -28,6 +28,10 @@ public partial class MainWindow
             Finish(false);Finish(true);menu.Line();
         }
         else if(operation is "merge" or "rebase")ProgressMenu(menu,state);
+        if(MapLinks.Active?.CodeTarget is {} mapNode)
+        {
+            menu.Entry("Привязать к узлу «"+mapNode+"»",()=>_=BindCommit(commit));menu.Line();
+        }
         NewBranchCommand(menu,target);
         TagCommand(menu,target,shortcut:"Ctrl+Shift+G");
         menu.Line();

@@ -12,11 +12,16 @@ public partial class MainWindow
         {
             cancel.ThrowIfCancellationRequested();
             if(host.stopping||!SameFolder(folder,host.Pref.Folder))return Task.FromResult(new Reply(Error:"Проект изменился."));
-            if(command.Action=="folder")return ProjectFiles.Read(folder,command,true,cancel);
+            if(command.Action is "folder" or "read-file")return ProjectFiles.Read(folder,command,true,cancel);
+            if(ProjectLinks.Handles(command.Action))return host.Links(folder).Execute(command,false,true,cancel);
             return Task.FromResult(host.BoardCommand(folder,command,false,host.boardJobs,true));
         }
         public ValueTask DisposeAsync()=>ValueTask.CompletedTask;
     }
+
+    internal IWorkspace BoardService(string folder)=>new LocalBoard(this,folder);
+    readonly object linkGate=new();
+    internal ProjectLinks Links(string folder)=>new(folder,Db,Pref.ForFolder(folder),linkGate);
 
     Reply BoardCommand(string folder,Request request,bool observer,MapJobs jobs,bool local=false)
     {
@@ -83,8 +88,60 @@ public partial class MainWindow
                     tab.ContentId=summary.Id;open[summary.Id]=tab;
                 }
                 page.Title=summary.Title;RefreshHeader(tab,page);QueueNav();
-            },()=>NewBoard(),board=>Open(BoardPage(board)));
+            },()=>NewBoard(),board=>Open(BoardPage(board)),MapLinks);
         return view;
+    }
+
+    BoardLinks? mapLinks;
+    internal BoardLinks MapLinks=>mapLinks??=new(){
+        OpenCode=(path,first,last)=>OpenFile(Path.GetFullPath(path,Pref.Folder),first,last),
+        OpenIssue=OpenIssue,OpenGit=binding=>{_=OpenGitBinding(binding);return true;},
+        OpenBoard=async id=>{
+            var page=LookupBoard(id)??throw new IOException("Карта удалена или недоступна.");
+            Open(page);
+            if(open.GetValueOrDefault(id)?.Content is not BoardPanel)await Dispatcher.InvokeAsync(()=>{},DispatcherPriority.Loaded);
+            return open.GetValueOrDefault(id)?.Content as BoardPanel;
+        }};
+
+    void OpenIssue(string key,string title)
+    {
+        if(Pref.Jira==""){Info("Jira не настроена для этого проекта.");return;}
+        var page=ProjectPages.FirstOrDefault(p=>p.Kind==Kind.Issue&&p.Site==Pref.Jira&&p.Ticket.Equals(key,StringComparison.OrdinalIgnoreCase));
+        // The card reads the issue itself. A binding may point to an issue outside the saved filter.
+        page??=Add(new PageState{Kind=Kind.Issue,Site=Pref.Jira,Folder=Pref.Folder,Ticket=key,Title=title==""?key:title});
+        Open(page);
+    }
+
+    internal string RepositoryId(GitRepository repo)=>SameFolder(repo.Folder,Pref.Folder)?"":
+        Path.GetRelativePath(Pref.Folder,repo.Folder).Replace('\\','/');
+    // Shows history in the graph. Nothing is checked out and the working copy is not touched.
+    async Task OpenGitBinding(MapBinding binding)
+    {
+        try
+        {
+            await ResolveGitFolder(lifetime.Token);
+            var repo=Repositories.FirstOrDefault(r=>RepositoryId(r)==binding.Repo);
+            if(repo==null){Info("Репозиторий «"+(binding.Repo==""?"проекта":binding.Repo)+"» недоступен.");return;}
+            if(repo!=CurrentRepository)
+            {
+                SelectRepository(repo);
+                if(repo!=CurrentRepository)return;
+            }
+            OpenGraph(binding.Kind switch
+            {
+                "commit"=>new GitTarget("Коммит "+binding.ShortTarget,binding.Target),
+                "repo"=>null,
+                _=>new GitTarget(binding.ShortTarget,binding.Target)
+            });
+        }
+        catch(OperationCanceledException){}
+        catch(Exception ex) when(ex is IOException or System.ComponentModel.Win32Exception){Info(ex.Message.Short());}
+    }
+    internal async Task BindCommit(GitCommit commit)
+    {
+        if(MapLinks.Active is not {} panel||CurrentRepository is not {} repo)return;
+        string error=await panel.Attach(new(MapBinding.NewId(),"commit",commit.Hash,commit.Subject.ReplaceLineEndings(" ").Short(72),RepositoryId(repo)));
+        Info(error==""?"Коммит "+commit.ShortHash+" привязан к узлу карты.":error);
     }
 
     void BoardJump(BoardPart part,MapNode node)

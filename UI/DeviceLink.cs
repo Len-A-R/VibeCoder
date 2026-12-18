@@ -63,6 +63,7 @@ public partial class MainWindow
             var pages=window.Pages.Where(p=>SameFolder(p.Folder,folder));
             if(observer&&!Protocol.ReadAction(request.Action))return new(Error:"Доступно только чтение.");
             if(ProjectMaps.Handles(request.Action))return window.BoardCommand(folder,request,observer,mapJobs);
+            if(ProjectLinks.Handles(request.Action))return await window.Links(folder).Execute(request,observer,rights.Files,cancel);
             if(request.Action=="watch")return For(folder).After(request.Version);
             var chats=window.Conversations.Where(p=>SameFolder(p.Folder,folder)).ToArray();
             var doc=chats.FirstOrDefault(c=>c.Id==request.Id);
