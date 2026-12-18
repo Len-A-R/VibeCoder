@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Windows','WindowsOffline','WindowsFolder','Linux','Android','iOS','macOS','All')][string]$Target='All',
+    [ValidateSet('Windows','WindowsFolder','Linux','Android','iOS','macOS','All')][string]$Target='All',
     [string]$Output,
     [string]$AndroidSdk=$env:ANDROID_HOME,
     [string]$Jdk=$env:JAVA_HOME
@@ -21,12 +21,9 @@ try {
     function Publish-VibeServer([string]$Rid,[string]$Path) {
         Invoke-VibeDotNet @('publish','src/VibeCoder.Server','-c','Release','-r',$Rid,'--self-contained','true','-o',$Path)
     }
-    if($Target -in 'Windows','WindowsOffline','WindowsFolder' -and !$IsWindows){throw 'Для сборки Windows нужна Windows x64.'}
+    if($Target -in 'Windows','WindowsFolder' -and !$IsWindows){throw 'Для сборки Windows нужна Windows x64.'}
     if($Target -in 'Windows','All' -and $IsWindows){
         & (Join-Path $PSScriptRoot 'Publish-Light.ps1') -Output (Join-Path $out 'Windows-Light')
-    }
-    if($Target -in 'WindowsOffline','All' -and $IsWindows){
-        & (Join-Path $PSScriptRoot 'Publish-Portable.ps1') -Output (Join-Path $out 'Windows-Portable')
     }
     if($Target -eq 'WindowsFolder'){
         $dest=Join-Path $out 'win-x64'
