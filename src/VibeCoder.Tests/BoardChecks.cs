@@ -38,6 +38,21 @@ static class BoardChecks
         var elsewhere=empty.Apply(new(),new("paste",0,Fragment:subtreeCopy));
         check(elsewhere.Origins.Count==0&&elsewhere.Links.Count==1&&empty.Edited(elsewhere).Nodes[1].SourceIndex==-1,
             "paste across maps without foreign source indices");
+        var varied=empty.Initial();
+        foreach(int width in new[]{182,324,210,270})
+            varied=empty.Apply(varied,new("create",0,Style:new("Строка "+width,Design:new(Width:width))));
+        foreach(string axis in new[]{"tree","mind","vertical"})
+        {
+            var s=empty.Apply(varied,new("arrange",Label:axis));
+            var topics=empty.Edited(s).Nodes;
+            var measured=MapCard.Measure(topics,s);
+            measured[2]=new(null,324,122);
+            var positions=empty.Layout(s,false,measured);
+            double Face(int i)=>axis=="vertical"?positions[i].Y-measured[i].Height/2:
+                positions[i].X-Math.Sign(positions[i].X)*measured[i].Width/2;
+            check(topics[0].Children.GroupBy(i=>axis=="vertical"?1:Math.Sign(positions[i].X))
+                .All(g=>g.Max(Face)-g.Min(Face)<.01),"align incoming topic faces · "+axis);
+        }
         var fresh=empty.Initial();
         var full=string.Join(" ",Enumerable.Repeat("Тестовые данные созданы в DVLP и прошли проверку.",6));
         var parsed=new AnswerMap("# Ответ\n\n- "+full,DateTime.UnixEpoch,"Codex");

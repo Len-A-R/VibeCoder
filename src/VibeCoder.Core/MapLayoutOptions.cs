@@ -72,7 +72,7 @@ public sealed partial class AnswerMap
             }
         }
         var cards=measured??MapCard.Measure(nodes,state);
-        MapCard.Space(points,state,cards);
+        MapCard.Space(points,state,cards,nodes,outline);
         bool mixed=state.Styles.Any(p=>p.Value.Design?.Structure>0&&!state.Folded.Contains(p.Key)&&nodes[p.Key].Children.Count!=0);
         bool attachments=state.Floating.Count>0||state.Summaries.Count>0;
         if(mixed||!settings.Overlap||attachments)

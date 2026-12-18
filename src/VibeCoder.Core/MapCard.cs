@@ -168,11 +168,12 @@ public sealed class MapCard
     }
 
     // Expand only occupied rows/columns, preserving offsets in map units.
-    internal static Dictionary<int,MapPoint> Space(Dictionary<int,MapPoint> points,MapState state,MapCard[] cards)
+    internal static Dictionary<int,MapPoint> Space(Dictionary<int,MapPoint> points,MapState state,MapCard[] cards,List<MapNode> nodes,bool outline)
     {
         var rich=points.Keys.Select(id=>(id,card:cards[id])).Where(t=>t.card.Width!=W||t.card.Height!=H)
             .ToDictionary(t=>t.id,t=>t.card);
         if(rich.Count==0)return points;
+        var nominal=new Dictionary<int,MapPoint>(points);
         void Stretch(bool horizontal)
         {
             double Axis(int id)
@@ -189,6 +190,22 @@ public sealed class MapCard
                 foreach(int id in group)
                 {
                     var p=points[id];double delta=shift+extra/2;
+                    if(id!=0)
+                    {
+                        int parent=nodes[id].Parent;
+                        int local=state.BranchStructure(parent,nodes);
+                        bool vertical=local is 3 or 4||local==0&&state.Arrangement=="vertical";
+                        bool tree=local is 1 or 2 or 3 or 4 or 6||local==0&&!outline&&
+                            state.Arrangement is "tree" or "mind" or "auto" or "vertical" or "table";
+                        // Expand the column by its widest card, then pin each incoming
+                        // edge to the same boundary. Manual offsets are kept verbatim.
+                        if(tree&&horizontal!=vertical&&nominal.TryGetValue(parent,out var from))
+                        {
+                            var d=state.Offsets.GetValueOrDefault(parent);
+                            double direction=group.Key-(horizontal?from.X-d.X:from.Y-d.Y);
+                            delta-=Math.Sign(direction)*(extra-Extra(id))/2;
+                        }
+                    }
                     points[id]=horizontal?p with{X=p.X+delta}:p with{Y=p.Y+delta};
                 }
                 shift+=extra;
