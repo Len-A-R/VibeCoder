@@ -122,7 +122,7 @@ public sealed class ProjectMaps
         if(prior.Anchors.Length==0)return map.Initial();
         if(prior.Anchors.SequenceEqual(anchors))return prior.State.Copy();
         var ids=anchors.Select((k,i)=>(k,i)).ToDictionary(x=>x.k,x=>x.i);
-        var state=new MapState{HideLinks=prior.State.HideLinks,Revision=prior.State.Revision,Arrangement=prior.State.Arrangement};
+        var state=new MapState{HideLinks=prior.State.HideLinks,Revision=prior.State.Revision,Arrangement=prior.State.Arrangement,Design=prior.State.Design};
         state.Import(prior.State,prior.Anchors.Length,anchors.Length,i=>ids.TryGetValue(prior.Anchors[i],out int target)?target:null);
         return state;
     }
@@ -258,7 +258,7 @@ public sealed class ProjectMaps
         int offset=keys.Length==1?1:0;
         state.HideLinks=source.HideLinks;
         foreach(var n in original.Nodes)state.Folded.Remove(n.Id+offset);
-        state.Arrangement=source.Arrangement;
+        state.Arrangement=source.Arrangement;state.Design=source.Design;
         state.Import(source,original.Nodes.Count,map.Nodes.Count,n=>n+offset);
         return keys.Length;
     }

@@ -1,6 +1,6 @@
 namespace VibeCoder;
 
-public sealed record MapZone(string Id,string Title,double X,double Y,double Width,double Height);
+public sealed record MapZone(string Id,string Title,double X,double Y,double Width,double Height,TopicDesign? Design=null);
 public sealed record MapArt(string Kind,string Value,double Size,int Side=0);
 public readonly record struct CardBox(double X,double Y,double Width,double Height)
 {
@@ -23,6 +23,29 @@ public sealed class MapCard
     public List<CardItem> Items {get;}=[];
     public List<CardButton> Buttons {get;}=[];
     public List<CardTask> Tasks {get;}=[];
+    public CardBox? Note {get;private set;}
+    public static double TextWidth(MapNode node,MapState state)
+    {
+        var fmt=state.Format(node.Id);
+        if(fmt.Width!=0)return fmt.Width;
+        if(node.Id==0&&state.Design.Variant!=0)return 284;
+        if(fmt.Text?.Size>0)return Math.Clamp(state.FontSize(node)*9+32,W,620);
+        return W;
+    }
+    public static double UniformWidth(List<MapNode> nodes,MapState state)=>
+        state.Design.Uniform?nodes.Where(n=>n.Id>0&&!n.Omitted).Select(n=>TextWidth(n,state)).DefaultIfEmpty(W).Max():0;
+    public static MapCard For(MapNode node,MapState state,double uniform)
+    {
+        var style=state.Styles.GetValueOrDefault(node.Id);
+        double width=node.Id>0&&uniform>0?uniform:TextWidth(node,state);
+        int size=state.FontSize(node);
+        var mode=style?.Design?.Shape??0;
+        double height=Math.Max(H,Math.Ceiling(size*2.35+18));
+        if(mode==4)height=Math.Max(height,76);
+        if(mode==5)height=Math.Max(height,96);
+        if(width==W&&height==H&&style==null)return Plain;
+        return new MapCard(style,width,height,state.Design.Notes);
+    }
     public static readonly MapCard Plain=new(null);
 
     public static MapArt[] Objects(MapDetails data)
@@ -49,8 +72,10 @@ public sealed class MapCard
         return (art.Size*Math.Min(1,ratio),art.Size/Math.Max(1,ratio));
     }
 
-    public MapCard(MapStyle? style)
+    public MapCard(MapStyle? style,double requestedWidth=W,double titleHeight=H,bool showNotes=false)
     {
+        Width=requestedWidth;Height=titleHeight;
+        Title=new(0,0,Width,Height);
         if(style==null)return;
         var data=style.Details??new();
         var objects=Objects(data);
@@ -69,16 +94,16 @@ public sealed class MapCard
         double Down(int s)=>lanes[s].Sum(i=>sizes[i].H+gap);
         double Strip(int s)=>lanes[s].Length==0?0:lanes[s].Max(i=>sizes[i].H)+gap;
         double Rail(int s)=>lanes[s].Length==0?0:lanes[s].Max(i=>sizes[i].W)+gap;
-        double textWidth=Math.Max(W,Math.Min(345,lines.Max(x=>x.Length)*7.5+48));
+        double textWidth=Math.Max(requestedWidth,Math.Min(345,lines.Max(x=>x.Length)*7.5+48));
         int perLine=(int)((textWidth-16)/26);
         double iconHeight=icons.Count==0?0:Math.Ceiling((double)icons.Count/perLine)*26+4;
         double middle=textWidth+Rail(3)+Rail(1);
         Width=Math.Max(middle,Math.Max(Across(0),Across(2))+gap);
         double above=Strip(0);
-        double centerHeight=Math.Max(H+iconHeight,Math.Max(Down(1),Down(3))+gap);
+        double centerHeight=Math.Max(titleHeight+iconHeight,Math.Max(Down(1),Down(3))+gap);
         double startX=(Width-middle)/2+Rail(3);
-        double startY=above+(centerHeight-H-iconHeight)/2;
-        Title=new(startX,startY,textWidth,H);
+        double startY=above+(centerHeight-titleHeight-iconHeight)/2;
+        Title=new(startX,startY,textWidth,titleHeight);
         for(int i=0;i<icons.Count;i++)
             Buttons.Add(new(icons[i].Kind,icons[i].Index,new(startX+10+i%perLine*26,Title.Bottom-3+i/perLine*26,24,24)));
         for(int side=0;side<4;side++)
@@ -114,13 +139,20 @@ public sealed class MapCard
             Height+=height;
         }
         if(Tasks.Count>0)Height+=7;
+        if(showNotes&&style.Comment.Length!=0)
+        {
+            int rows=style.Comment.ReplaceLineEndings("\n").Split('\n').Sum(line=>Math.Max(1,(int)Math.Ceiling(line.Length*8/(Width-30))));
+            Note=new(8,Height,Width-16,rows*17+14);
+            Height+=Note.Value.Height+8;
+        }
     }
 
     // Expand only occupied rows/columns, preserving offsets in map units.
-    internal static Dictionary<int,MapPoint> Space(Dictionary<int,MapPoint> points,MapState state)
+    internal static Dictionary<int,MapPoint> Space(Dictionary<int,MapPoint> points,MapState state,List<MapNode> nodes)
     {
-        var rich=state.Styles.Where(p=>points.ContainsKey(p.Key)&&(p.Value.Comment!=""||p.Value.Details!=null))
-            .ToDictionary(p=>p.Key,p=>new MapCard(p.Value));
+        var uniform=UniformWidth(nodes,state);
+        var rich=points.Keys.Select(id=>(id,card:For(nodes[id],state,uniform))).Where(t=>t.card.Width!=W||t.card.Height!=H)
+            .ToDictionary(t=>t.id,t=>t.card);
         if(rich.Count==0)return points;
         void Stretch(bool horizontal)
         {

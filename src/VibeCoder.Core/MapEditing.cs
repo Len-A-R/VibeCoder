@@ -15,6 +15,9 @@ public sealed partial class MapState
             ids[id]=newBase+Parents.Count;
             Parents.Add(ids.GetValueOrDefault(parent,0));
         }
+        foreach(var (id,point) in source.Floating)if(ids.TryGetValue(id,out var floating))Floating[floating]=point;
+        foreach(var (id,point) in source.Floating)if(ids.TryGetValue(id,out var floatId))Floating[floatId]=point;
+        foreach(var (name,style) in source.Regions)Regions.TryAdd(name,style);
         foreach(var zone in source.Zones)
             if(!Zones.Any(z=>z.Id==zone.Id))Zones.Add(zone);
         Serial=Math.Max(Serial,source.Serial);
@@ -36,7 +39,7 @@ public sealed partial class MapState
 
     internal MapState Removed(int baseCount,int id)
     {
-        var next=new MapState{HideLinks=HideLinks,Arrangement=Arrangement};
+        var next=new MapState{HideLinks=HideLinks,Arrangement=Arrangement,Design=Design};
         next.Import(this,baseCount,baseCount,n=>n,[id]);
         return next;
     }
@@ -86,7 +89,7 @@ public sealed partial class AnswerMap
             // Source references remain stable. Only manual branches have to be compacted.
             foreach(var node in nodes)
                 if(ids.Contains(node.Parent))ids.Add(node.Id);
-            var result=new MapState{HideLinks=next.HideLinks,Arrangement=next.Arrangement};
+            var result=new MapState{HideLinks=next.HideLinks,Arrangement=next.Arrangement,Design=next.Design};
             result.Import(next,Nodes.Count,Nodes.Count,n=>ids.Contains(n)?null:n,ids);
             result.Excluded.UnionWith(next.Excluded);
             foreach(int id in ids)if(id<Nodes.Count&&!ids.Contains(nodes[id].Parent))result.Excluded.Add(id);
@@ -118,6 +121,7 @@ public sealed partial class AnswerMap
         if(state.Parents==null||state.Styles==null||state.Offsets==null||state.Links==null||state.Folded==null||state.Excluded==null)
             throw new IOException("Неполные данные карты.");
         ValidateExtras(state);
+        ValidateDesign(state);
         Require(state.Excluded.All(id=>id>0&&id<Nodes.Count));
         int count=Nodes.Count+state.Parents.Count;
         Require(count<=Limit&&state.Links.Count<=Limit&&(state.Arrangement is "auto" or "tree" or "vertical" or "outline"||MapStructures.Special(state.Arrangement)));

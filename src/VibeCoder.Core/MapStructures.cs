@@ -52,7 +52,8 @@ public static class MapStructures
                 int l=0,r=0;
                 foreach(int child in roots)
                 {
-                    if(r<=l){right.Add(child);r+=leaves[child];}
+                    var useRight=state.Design.Balance?r<=l:right.Count<=left.Count;
+                    if(useRight){right.Add(child);r+=leaves[child];}
                     else {left.Add(child);l+=leaves[child];}
                 }
                 void Side(List<int> branch,int count,int sign)
@@ -64,7 +65,9 @@ public static class MapStructures
                         start+=leaves[child];
                     }
                 }
-                Side(right,r,1);Side(left,l,-1);
+                if(state.Design.Order!=0)left.Reverse();
+                int direction=state.Design.Order==2?-1:1;
+                Side(right,r,direction);Side(left,l,-direction);
                 break;
             case "two-sided":
                 // A vertical trunk between paired child subtrees. Each pair reserves

@@ -98,6 +98,29 @@ static class BoardChecks
             if(layout=="timeline")check(plan.Nodes[0].Children.Select(id=>points[id].X).SequenceEqual(plan.Nodes[0].Children.Select(id=>points[id].X).Order()),"timeline follows source order");
             check(plan.Layout(plan.Apply(data,new("fold",0))).Count==1,layout+" folded root");
         }
+        var palette=new MapDesign("Рассвет","#ED4561,#F27867,#ECC665,#27B899,#72C5DF,#9967D5",1,
+            Background:"#F5F5FF",Font:"Roboto",Notes:true,Compact:true,Colored:true,Order:1);
+        var designed=team.Apply(grouped,new("appearance",Design:palette));
+        var heading=new TopicDesign(1,2,"#FFFBFA",1,"#112F56",3,341,new("Roboto",30,3,Align:2));
+        var leaf=new TopicDesign(2,1,BorderWidth:2,Text:new(Size:18),Numbering:4,Branch:new(2,1,End:2));
+        designed=team.Apply(designed,new("format",0,Topic:heading));
+        designed=team.Apply(designed,new("format",1,Topic:leaf));
+        designed=team.Apply(designed,new("format-level",1));
+        check(designed.Format(3)==leaf&&designed.Format(0)==heading&&designed.Format(2)!=leaf&&designed.Styles[3].Region=="Условия",
+            "copy node format by depth without changing individual contents");
+        var beforeLabel=designed.Links.Single();
+        designed=team.Apply(designed,new("link-format",beforeLabel.From,beforeLabel.To,Link:new(new(1,0,1,2,4,"#FFAA66"),new(Weight:3))));
+        check(designed.Links.Single().Design?.Stroke.Width==4&&designed.Links.Single().Label==beforeLabel.Label,
+            "link styling preserves label");
+        designed=team.Apply(designed,new("region-format",Label:"Условия",Topic:heading));
+        var reset=team.Apply(designed,new("reset-style",3));
+        check(reset.Format(3)==new TopicDesign()&&reset.Design==palette&&reset.Regions["Условия"]==heading&&reset.Offsets[3].X==21,
+            "reset local format independently");
+        var floated=team.Apply(designed,new("floating",X:-320,Y:75));
+        check(team.Layout(floated)[team.Edited(floated).Nodes.Count-1]==new MapPoint(-320,75),"floating topic takes map coordinates");
+        bool badDesign=false;
+        try{team.Apply(designed,new("appearance",Design:new(Background:"unsafe")));}catch(IOException){badDesign=true;}
+        check(badDesign,"reject malformed theme data");
         var path=Path.Combine(root,"board-fixture");
         var project=Directory.CreateDirectory(Path.Combine(path,"Project")).FullName;
         var prefs=new Preferences{Folder=project,Jira="https://test.invalid"};

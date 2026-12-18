@@ -16,8 +16,9 @@ public sealed partial class AnswerMap
         if(edit.Action=="summary")
         {
             if(ids.Length<2)throw new IOException("Выберите хотя бы два узла.");
-            state.Summaries.RemoveAll(s=>s.Members.Order().SequenceEqual(ids));
-            if(text!="")state.Summaries.Add(new(ids,text));
+            var old=state.Summaries.FirstOrDefault(s=>s.Members.Order().SequenceEqual(ids));
+            if(old!=null)state.Summaries.Remove(old);
+            if(text!="")state.Summaries.Add(new(ids,text,old?.Design));
             return;
         }
         foreach(int id in ids)

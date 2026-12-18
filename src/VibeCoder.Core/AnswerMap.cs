@@ -18,15 +18,16 @@ public sealed record MapNode(int Id,int Parent,int Depth,int Group,int Start,int
 
 // Ports are automatic (0), top, right, bottom or left. Handles are relative to their port.
 public sealed record MapRoute(int Start=0,int End=0,MapPoint? First=null,MapPoint? Second=null);
-public sealed record MapLink(int From,int To,string Label,bool Ai=false,MapRoute? Route=null);
+public sealed record MapLink(int From,int To,string Label,bool Ai=false,MapRoute? Route=null,LinkDesign? Design=null);
 public readonly record struct MapPoint(double X,double Y);
-public sealed record MapStyle(string Title="",string Comment="",int Color=0,int Icon=0,string Region="",MapDetails? Details=null);
+public sealed record MapStyle(string Title="",string Comment="",int Color=0,int Icon=0,string Region="",MapDetails? Details=null,TopicDesign? Design=null);
 public sealed record MapAsset(string Id,string Name,string Kind,double Aspect=1);
 public sealed record MapDetails(string Tag="",string Zone="",int Minutes=0,int Progress=-1,string Checklist="",string Url="",
     string Sticker="",string Illustration="",string Formula="",MapAsset[]? Media=null,MapArt[]? Art=null);
-public sealed record MapSummary(int[] Members,string Title);
+public sealed record MapSummary(int[] Members,string Title,TopicDesign? Design=null);
 public sealed record MapEdit(string Action,int Node=0,int Target=0,string Label="",double X=0,double Y=0,
-    MapStyle? Style=null,MapState? Snapshot=null,int? Expected=null,int[]? Selection=null,MapRoute? Route=null,MapZone? Zone=null,int Item=0);
+    MapStyle? Style=null,MapState? Snapshot=null,int? Expected=null,int[]? Selection=null,MapRoute? Route=null,MapZone? Zone=null,int Item=0,
+    MapDesign? Design=null,TopicDesign? Topic=null,LinkDesign? Link=null);
 
 public sealed partial class MapState
 {
@@ -43,8 +44,11 @@ public sealed partial class MapState
     public List<MapZone> Zones {get;set;}=[];
     public Dictionary<int,MapStyle> Styles {get;set;}=[];
     public string Arrangement {get;set;}="auto";
+    public MapDesign Design {get;set;}=new();
+    public Dictionary<string,TopicDesign> Regions {get;set;}=[];
+    public Dictionary<int,MapPoint> Floating {get;set;}=[];
     public MapState Copy()=>new(){Revision=Revision,Folded=[..Folded],Excluded=[..Excluded],Offsets=new(Offsets),Links=[..Links],HideLinks=HideLinks,
-        Parents=[..Parents],Styles=new(Styles),Arrangement=Arrangement,Serial=Serial,After=new(After),Summaries=[..Summaries],Zones=[..Zones]};
+        Parents=[..Parents],Styles=new(Styles),Arrangement=Arrangement,Design=Design,Floating=new(Floating),Regions=new(Regions),Serial=Serial,After=new(After),Summaries=[..Summaries],Zones=[..Zones]};
 }
 
 public sealed record MapSource(string Text,DateTime At,int Index=0)
@@ -225,7 +229,9 @@ public sealed partial class AnswerMap
             case "group" or "move-set" or "delete-set" or "color-set" or "icon-set":
                 copy=original.EditSelection(nodes,copy,edit);break;
             case "include":copy.Excluded.Clear();break;
-            case "child" or "sibling":
+            case "appearance" or "format" or "format-level" or "link-format" or "region-format" or "summary-format" or "reset-style" or "theme":
+                EditDesign(copy,nodes,edit);break;
+            case "child" or "sibling" or "floating":
                 if(nodes.Count>=Limit)throw new IOException("Достигнут предел числа узлов.");
                 var used=nodes.Select(n=>n.Title.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 string name;
@@ -234,11 +240,15 @@ public sealed partial class AnswerMap
                     if(copy.Serial>=int.MaxValue-1)copy.Serial=0;
                     name="Новый узел "+(++copy.Serial);
                 }while(used.Contains(name));
-                int parent=edit.Action=="sibling"&&id>0?nodes[id].Parent:id;
-                if(id!=parent)copy.After[nodes.Count]=id;
+                int parent=edit.Action=="floating"?0:edit.Action=="sibling"&&id>0?nodes[id].Parent:id;
+                if(edit.Action=="floating")copy.Floating[nodes.Count]=new(edit.X,edit.Y);
+                else if(id!=parent)copy.After[nodes.Count]=id;
                 copy.Parents.Add(parent);copy.Styles[nodes.Count]=new(name);
                 for(int p=parent;p>=0;p=nodes[p].Parent)copy.Folded.Remove(p);
                 break;
+            case "attach" when copy.Floating.ContainsKey(id)&&edit.Target>=0&&edit.Target<id&&!nodes[edit.Target].Omitted:
+                copy.Parents[id-original.Nodes.Count]=edit.Target;
+                copy.Floating.Remove(id);copy.After.Remove(id);copy.Offsets.Remove(id);copy.Folded.Remove(edit.Target);break;
             case "draw-zone" or "change-zone" or "drop-zone":
                 ApplyZone(copy,edit);break;
             case "place-art" or "remove-art":
@@ -294,7 +304,7 @@ public sealed partial class AnswerMap
     public Dictionary<int,MapPoint> Layout(MapState state,bool compact=false)
     {
         var nodes=Edited(state).Nodes;
-        if(MapStructures.Special(state.Arrangement))return MapCard.Space(MapStructures.Arrange(nodes,state),state);
+        if(MapStructures.Special(state.Arrangement))return PositionTopics(MapStructures.Arrange(nodes,state),state,nodes);
         compact=state.Arrangement=="outline"||compact&&state.Arrangement=="auto";
         bool vertical=state.Arrangement=="vertical";
         var centers=new Dictionary<int,MapPoint>();
@@ -327,6 +337,6 @@ public sealed partial class AnswerMap
                 new(node.Depth*(Width+44)+delta.X,y+delta.Y);
             return y;
         }
-        Place(nodes[0]);return MapCard.Space(centers,state);
+        Place(nodes[0]);return PositionTopics(centers,state,nodes);
     }
 }
