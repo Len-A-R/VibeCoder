@@ -94,21 +94,66 @@ public sealed partial class WorkspaceView
         if(disposed||generation!=revision)return;
         if(reply==null){detail.Child=Text(host.notice.Text??"Файл недоступен",14,Warn);return;}
         Control content;
+        var range=host.fileRanges.GetValueOrDefault(path);
+        var location=new SourceLink(path,range.First,range.Last);
         if(reply.Data!=null)
         {
             using var stream=new MemoryStream(reply.Data);
             content=new Image{Source=new Bitmap(stream),Stretch=Stretch.Uniform};
+        }
+        else if(location.Selection(reply.Live) is {} marked)
+        {
+            // A binding opened this file at its lines. They are tinted and scrolled into view.
+            int start=marked.Start,end=start+marked.Length;
+            var selection=Box(Code(reply.Live[start..end],Ink),Tint,6);
+            var lines=Stack(Code(reply.Live[..start].TrimEnd('\r','\n'),Ink),selection,Code(reply.Live[end..].TrimStart('\r','\n'),Ink));
+            lines.Spacing=2;content=Scroll(lines);
+            Avalonia.Threading.Dispatcher.UIThread.Post(()=>selection.BringIntoView(),Avalonia.Threading.DispatcherPriority.Background);
         }
         else
         {
             var language=Path.GetExtension(path).TrimStart('.').ToLowerInvariant();
             content=Scroll(language=="md"?Formatted(reply.Live):Snippet(reply.Live,language));
         }
+        // The reverse scenario: bind this file, or a range of its lines, to the node selected on a map.
+        Control? bind=null;
+        if(reply.Data==null)
+        {
+            int total=CodeAnchor.Split(reply.Live).Length;
+            var from=Field("с",range.First>0?range.First.ToString():"");var to=Field("по",range.First>0?range.Last.ToString():"");
+            from.Width=to.Width=64;
+            var target=Text("",12,Muted);
+            var flyout=new Flyout();
+            async Task Attach()
+            {
+                if(host.MapLinks.Active is not {} panel||panel.CodeTarget==null){Notice("Выберите один узел на открытой карте.",true);return;}
+                int first=0,last=0;
+                if(!string.IsNullOrWhiteSpace(from.Text))
+                {
+                    if(!int.TryParse(from.Text.Trim(),out first)||first<1||first>total){Notice("Первая строка — от 1 до "+total+".",true);return;}
+                    last=first;
+                    if(!string.IsNullOrWhiteSpace(to.Text)&&(!int.TryParse(to.Text.Trim(),out last)||last<first||last>total))
+                    {Notice("Последняя строка — от "+first+" до "+total+".",true);return;}
+                }
+                string error=await panel.AttachCode(path,reply.Live,first,last);
+                flyout.Hide();
+                Notice(error==""?"Привязка добавлена к узлу карты.":error,error!="");
+            }
+            flyout.Content=Stack(Text("Привязать к узлу карты",14,Ink,true),target,
+                Row(Text("Строки",13,Muted),from,to),Text("Пустые поля — файл целиком.",12,Muted),Click("Привязать",()=>_=Run(Attach),true));
+            flyout.Opening+=(_,_)=>target.Text=host.MapLinks.Active?.CodeTarget is {} node?"Узел: "+node:"Выберите один узел на открытой карте.";
+            var open=ToolButton(Glyph(MapGlyph),"Привязать к узлу карты",()=>{});
+            open.Flyout=flyout;bind=open;
+            var menu=new ContextMenu();
+            var entry=new MenuItem{Header="Добавить к узлу карты…"};
+            entry.Click+=(_,_)=>flyout.ShowAt(open);
+            menu.Items.Add(entry);content.ContextMenu=menu;
+        }
         var copy=ToolButton(Glyph(21),"Скопировать относительный путь",()=>_=Run(async ()=>{
             if(TopLevel.GetTopLevel(this)?.Clipboard is {} clipboard)await clipboard.SetTextAsync(path);
         }));
-        var caption=Single(path,13,Muted,true);ToolTip.SetTip(caption,path);
+        var caption=Single(path+(range.First>0?"  ·  "+location.Location:""),13,Muted,true);ToolTip.SetTip(caption,path);
         var refresh=ToolButton(Text("↻",19,Muted),"Обновить",()=>_=Run(ShowFile));
-        detail.Child=Rows("Auto,*",Columns("*,Auto,Auto",caption,copy,refresh),content);
+        detail.Child=Rows("Auto,*",Columns("*,Auto,Auto,Auto",caption,bind??new Border(),copy,refresh),content);
     }
 }

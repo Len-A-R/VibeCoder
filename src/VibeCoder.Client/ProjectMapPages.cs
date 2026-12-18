@@ -71,8 +71,38 @@ public sealed partial class WorkspaceView
                     state=state with{Boards=[updated,..(state.Boards??[]).Where(b=>b.Id!=selected)]};
                 }
                 host.DrawTabs();host.version="";_=host.Refresh();
-            },()=>host.StartBoard(),host.OpenKnownBoard);
+            },()=>host.StartBoard(),host.OpenKnownBoard,host.MapLinks);
     }
+
+    // One set of viewers and one Back/Forward history for all map tabs of the window.
+    BoardLinks? mapLinks;
+    readonly Dictionary<string,(int First,int Last)> fileRanges=[];
+    BoardLinks MapLinks=>mapLinks??=new(){
+        OpenCode=(path,first,last)=>{
+            if(first>0)fileRanges[path]=(first,Math.Max(first,last));else fileRanges.Remove(path);
+            OpenDocument(Files,path);
+            if(pages.OfType<WorkspaceView>().FirstOrDefault(w=>w.tab==Files&&w.selected==path&&w.showDetail) is {} view)_=view.Run(view.ShowFile);
+        },
+        OpenIssue=(key,title)=>_=Run(async ()=>{
+            // The issue tab shows what the computer keeps for this project. Nothing is sent to Jira from here.
+            var issues=(await Call(new("jira")))?.Issues??[];
+            if(issues.FirstOrDefault(i=>i.Key.Equals(key,StringComparison.OrdinalIgnoreCase)) is {} issue)OpenDocument(3,issue.Id);
+            else Notice("Задача "+key+" не входит в список «Мои задачи Jira». Её сведения показаны в подсказке привязки.",true);
+        }),
+        OpenBoard=async id=>{
+            if(state?.Boards?.Any(b=>b.Id==id)!=true)
+            {
+                version="";await Refresh();
+                if(state?.Boards?.Any(b=>b.Id==id)!=true)throw new IOException("Карта удалена или недоступна.");
+            }
+            OpenDocument(Maps,id);
+            for(int i=0;i<40;i++)
+            {
+                if(pages.OfType<WorkspaceView>().FirstOrDefault(w=>w.tab==Maps&&w.selected==id)?.detail.Child is BoardPanel panel)return panel;
+                await Task.Delay(50);
+            }
+            return null;
+        }};
     void BoardJump(BoardPart source,MapNode node)
     {
         var item=source.Ref;
