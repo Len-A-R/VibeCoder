@@ -128,6 +128,20 @@ internal static partial class SelfTest
             "long unbroken identifiers and emoji survive wrapping");
         Check(System.Text.Encoding.UTF8.GetString(AnswerMapScene.Export(sample.Map,sample.State,"md")).Contains("итоговый отчёт"),
             "full title reaches map export");
+        var md="**Материал М2** — склад № 000001 «Склад материалов»";
+        await sample.Edit(new("style",1,Style:sample.State.Styles[1] with{Title=md}));
+        await sample.Edit(new("style",4,Style:sample.State.Styles[4] with{Title="Свободная PN `PN14598-M2-FREE` — 10 шт."}));
+        await sample.Edit(new("style",5,Style:sample.State.Styles[5] with{Title="*Проверить* [заявку](https://example.org)"}));
+        sample.ClearSelection();sample.Frame();await Layout();
+        Check(sample.Caption(1)?.Rich?.First().First().Run.Mark==TopicMark.Bold&&
+            sample.Caption(4)!.Rich!.SelectMany(r=>r).Any(p=>p.Run.Mark==TopicMark.Code)&&
+            sample.Caption(5)!.Rich!.SelectMany(r=>r).Any(p=>p.Run.Url=="https://example.org"),
+            "formatted text uses measured bold, code and link runs");
+        Check(System.Text.Encoding.UTF8.GetString(AnswerMapScene.Export(sample.Map,sample.State,"md")).Contains(md),"Markdown survives export");
+        await Capture(w,"map-markdown");
+        sample.QuickTitle(1);await Layout();
+        Check(Input("Название на карте").Text==md,"rename preserves editable Markdown syntax");
+        board.Pane.Dismiss();
         await FileCommand("Открыть карту…");
         Input("Поиск по названию карты").Text="заказов";await Layout();await Capture(w,"map-open");
         await Click(folder.Title);

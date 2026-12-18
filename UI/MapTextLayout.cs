@@ -5,7 +5,7 @@ namespace VibeCoder;
 
 internal sealed partial class AnswerMapScene
 {
-    internal sealed record TopicLines(string[] Lines,float Left,float Right,float Pitch,string[] Badge)
+    internal sealed record TopicLines(string[] Lines,float Left,float Right,float Pitch,string[] Badge,Piece[][]? Rich=null)
     {
         internal float Footer=>Badge.Length==0?0:Badge.Length*14+8;
     }
@@ -66,10 +66,10 @@ internal sealed partial class AnswerMapScene
         if(measured==State&&measuredMap==Map)return cards;
         var nodes=Map.Nodes;
         captions=new TopicLines?[nodes.Count];
-        if(!State.Design.AutoSize)cards=MapCard.Measure(nodes,State);
-        else
+        bool auto=State.Design.AutoSize;
+        cards=auto?new MapCard[nodes.Count]:MapCard.Measure(nodes,State);
+        if(auto||nodes.Any(n=>n.Markup!=null))
         {
-            cards=new MapCard[nodes.Count];
             using var paint=new SKPaint{IsAntialias=true};
             using var boldPaint=new SKPaint{IsAntialias=true};
             using var badgePaint=new SKPaint{IsAntialias=true,Typeface=regular.Value,TextSize=10.5f};
@@ -107,7 +107,8 @@ internal sealed partial class AnswerMapScene
                 var style=State.Styles.GetValueOrDefault(id);
                 var text=TitleOf(n);
                 Prepare(n,text);
-                float w=State.Design.Uniform&&id!=0?uniform:widths[id];
+                if(!auto&&n.Markup==null)continue;
+                float w=!auto?(float)cards[id].Title.Width:State.Design.Uniform&&id!=0?uniform:widths[id];
                 int shape=ShapeFor(n,State.Format(id));
                 float inset=shape==4?w*.145f:shape==5?Math.Min(24,w*.15f):0;
                 float left=TextInset(style)+inset,right=(n.Children.Count>0?32:11)+inset;
@@ -115,7 +116,14 @@ internal sealed partial class AnswerMapScene
                 var badge=Badge(style?.Details);
                 var tags=badge==""?Array.Empty<string>():WrapLabel(badge,w-44,badgePaint);
                 float pitch=MathF.Ceiling(Math.Max(paint.FontSpacing,boldPaint.FontSpacing)+1);
-                var label=captions[id]=new TopicLines(rows,left,right,pitch,tags);
+                Piece[][]? rich=null;
+                if(n.Markup!=null&&!(id==EditingNode&&draftTitle!=null))
+                {
+                    rich=RichRows(n,paint,w-left-right-3,auto?int.MaxValue:tags.Length>0?1:2);
+                    rows=rich.Select(row=>string.Concat(row.Select(p=>p.Run.Text))).ToArray();
+                }
+                var label=captions[id]=new TopicLines(rows,left,right,pitch,auto?tags:tags.Take(1).ToArray(),rich);
+                if(!auto)continue;
                 float h=rows.Length*pitch+label.Footer+16;
                 if(shape==4)h/= .70f;
                 h=Math.Max(h,shape==4?76:shape==5?96:summaries.Contains(id)?32:H);

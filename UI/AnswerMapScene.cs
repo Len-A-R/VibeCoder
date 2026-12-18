@@ -471,6 +471,9 @@ internal sealed partial class AnswerMapScene
             if(!set.Add(id)&&set.Count>1)set.Remove(id);
             Choose(set,id);return;
         }
+        if(!Linking&&RichTitle(id,null,default,default,World(x,y)) is {} url&&
+            Uri.TryCreate(url,UriKind.Absolute,out var uri)&&uri.Scheme is "http" or "https")
+        {OpenMarkdownLink?.Invoke(url);return;}
         if(!Linking&&Map.Nodes[id].Children.Count>0&&Distance(World(x,y),new(TitleBox(id).Right-17,TitleBox(id).MidY))<=14)
         {
             ResetTarget(true);Selected=id;ResetSelection();_=Edit(new("fold",id));return;
@@ -610,6 +613,7 @@ internal sealed partial class AnswerMapScene
             var font=look.Text??new();
             string value=TitleOf(n);
             TextPaint(paint,font,value,State.FontSize(n),WeightFor(n,selected),fore);
+            if(Caption(id)?.Rich!=null){RichTitle(id,canvas,paint.Color,paper);return;}
             if(Caption(id) is {} caption)
             {
                 float first=y-(caption.Footer+(caption.Lines.Length-1)*caption.Pitch)*.5f-

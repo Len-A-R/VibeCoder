@@ -67,6 +67,7 @@ internal sealed partial class AnswerMapPane:Grid
             StretchDirection=StretchDirection.DownOnly,HorizontalAlignment=HorizontalAlignment.Right,
             VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(9,5,12,10)});
         scene.ActivatePart+=ActivatePart;
+        scene.OpenMarkdownLink+=url=>_=OpenUrl(url);
         scene.ZoneName+=RenameZone;
         scene.MenuRequested+=()=>ObjectMenu();
         InstallPlayback();
