@@ -532,7 +532,9 @@ internal sealed partial class AnswerMapScene
             var stroke=State.Format(a).Branch??(a==0?new(Taper:true):State.Format(0).Branch is {} basis?basis with{Taper=false}:new());
             var tint=ColorFor(n);
             paint.Color=Resolve(stroke.Color,tint);paint.StrokeWidth=stroke.Width==0?1.7f:stroke.Width;
-            if(!independent.Contains(id)&&inherited==0&&State.Format(a).Branch==null&&State.Format(0).Branch==null&&StructureEdge(canvas,paint,id,
+            if(!independent.Contains(id)&&inherited==0&&
+               (n.Depth==1&&State.Arrangement is "timeline" or "fishbone"||State.Format(a).Branch==null&&State.Format(0).Branch==null)&&
+               StructureEdge(canvas,paint,id,
                 (float)from.X,(float)from.Y,(float)to.X,(float)to.Y))continue;
             bool vertical=inherited is 3 or 4||inherited==0&&Math.Abs(to.X-from.X)<W*.75&&Math.Abs(to.Y-from.Y)>H;
             int side=vertical?(to.Y>from.Y?3:1):(to.X>from.X?2:4);

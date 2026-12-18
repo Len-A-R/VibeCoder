@@ -419,6 +419,16 @@ internal static partial class SelfTest
         Check(scene.EdgeSelection?.Design?.Stroke.Shape==2,"interactive link keeps its selection while styling");
         await Option("Форма · Связь",0);
         scene.ClearSelection();scene.Frame();await Layout();
+        await scene.Edit(new("child",risk));await Layout();await EndName();
+        int subtopic=scene.Selected;
+        scene.Frame();await Layout();
+        var expanded=scene.Bracket(0)!.Value;
+        Check(expanded.Box.Left>scene.Box(subtopic).Right,"summary shifts past the child of just one parent");
+        await Capture(w,"map-summary-expanded");
+        await scene.Edit(new("fold",risk));scene.Frame();await Layout();
+        Check(scene.Bracket(0)!.Value.Box.Left<expanded.Box.Left,"summary returns after folding the parent");
+        await Capture(w,"map-summary-folded");
+        await scene.Undo();await scene.Undo();scene.ClearSelection();scene.Frame();await Layout();
         var bracket=scene.Bracket(0)!.Value;
         Tap(scene.Screen(new(bracket.Box.MidX,bracket.Box.MidY)));await Layout();
         Check(scene.SummaryIndex==0,"select summary on canvas");

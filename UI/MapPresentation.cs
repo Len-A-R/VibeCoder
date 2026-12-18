@@ -119,7 +119,7 @@ internal sealed partial class AnswerMapScene
             using var dash=Pattern(brace.Dash);pen.PathEffect=dash;
             canvas.DrawPath(curve,pen);pen.PathEffect=null;
             middle=rect.MidY;
-            if(selected&&Writable)
+            if(selected&&Writable&&EditingNode!=summary.Topic)
             {
                 float cx=SummaryPlus(rect,side),r=AddRadius;
                 pen.Style=SKPaintStyle.Fill;pen.Color=new SKColor(35,143,239);canvas.DrawCircle(cx,middle,r,pen);

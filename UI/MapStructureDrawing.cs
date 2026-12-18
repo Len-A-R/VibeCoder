@@ -35,8 +35,9 @@ internal sealed partial class AnswerMapScene
                 var point=centers[id];float x=(float)point.X,y=(float)point.Y;
                 float baseX=fish?Head(point):x;
                 paint.Color=Mix(bg,color(Map.Nodes[id]),.85f);paint.StrokeWidth=2.6f;
-                canvas.DrawLine(baseX,baseline,x,y,paint);
-                if(fish)
+                var rootStroke=State.Format(0).Branch??new(Taper:true);
+                DrawBranch(canvas,new(baseX,baseline),new(x,y),rootStroke with{Shape=1},paint.Color,1);
+                if(fish&&State.BranchStructure(id,Map.Nodes)==0)
                 {
                     foreach(int child in Map.Nodes[id].Children)
                     {
@@ -47,7 +48,7 @@ internal sealed partial class AnswerMapScene
                         canvas.DrawCircle(join,cy,2.7f,paint);
                     }
                 }
-                else
+                else if(!fish)
                 {
                     string label=(++order).ToString();
                     paint.TextSize=12;paint.Typeface=bold.Value;
@@ -103,7 +104,8 @@ internal sealed partial class AnswerMapScene
         if(mode=="table"||mode=="fishbone"&&depth<=2||mode is "timeline" or "grid"&&depth==1)return true;
         if(mode=="two-sided")
         {
-            canvas.DrawLine(x,y,x,b,paint);canvas.DrawLine(x,b,a,b,paint);
+            if(depth==1)DrawBranch(canvas,new(x,y),new(a,b),new(Shape:3,Taper:true),paint.Color,1,true);
+            else {canvas.DrawLine(x,y,x,b,paint);canvas.DrawLine(x,b,a,b,paint);}
             return true;
         }
         if(mode is "grid" or "timeline")
