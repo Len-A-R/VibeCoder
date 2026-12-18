@@ -24,7 +24,7 @@ public sealed record MapStyle(string Title="",string Comment="",int Color=0,int 
 public sealed record MapAsset(string Id,string Name,string Kind,double Aspect=1);
 public sealed record MapDetails(string Tag="",string Zone="",int Minutes=0,int Progress=-1,string Checklist="",string Url="",
     string Sticker="",string Illustration="",string Formula="",MapAsset[]? Media=null,MapArt[]? Art=null);
-public sealed record MapSummary(int[] Members,string Title,TopicDesign? Design=null);
+public sealed record MapSummary(int[] Members,string Title,TopicDesign? Design=null,int[]? Branches=null);
 public sealed record MapEdit(string Action,int Node=0,int Target=0,string Label="",double X=0,double Y=0,
     MapStyle? Style=null,MapState? Snapshot=null,int? Expected=null,int[]? Selection=null,MapRoute? Route=null,MapZone? Zone=null,int Item=0,
     MapDesign? Design=null,TopicDesign? Topic=null,LinkDesign? Link=null);
@@ -231,7 +231,7 @@ public sealed partial class AnswerMap
             case "include":copy.Excluded.Clear();break;
             case "appearance" or "format" or "format-level" or "link-format" or "region-format" or "summary-format" or "reset-style" or "theme":
                 EditDesign(copy,nodes,edit);break;
-            case "child" or "sibling" or "floating":
+            case "child" or "sibling" or "floating" or "summary-child":
                 if(nodes.Count>=Limit)throw new IOException("Достигнут предел числа узлов.");
                 var used=nodes.Select(n=>n.Title.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 string name;
@@ -240,9 +240,25 @@ public sealed partial class AnswerMap
                     if(copy.Serial>=int.MaxValue-1)copy.Serial=0;
                     name="Новый узел "+(++copy.Serial);
                 }while(used.Contains(name));
-                int parent=edit.Action=="floating"?0:edit.Action=="sibling"&&id>0?nodes[id].Parent:id;
+                int parent=edit.Action is "floating" or "summary-child"?0:edit.Action=="sibling"&&id>0?nodes[id].Parent:id;
                 if(edit.Action=="floating")copy.Floating[nodes.Count]=new(edit.X,edit.Y);
-                else if(id!=parent)copy.After[nodes.Count]=id;
+                else if(edit.Action=="summary-child")
+                {
+                    if((uint)edit.Item>=copy.Summaries.Count)throw new IOException("Сводка недоступна.");
+                    var owner=copy.Summaries[edit.Item];
+                    copy.Summaries[edit.Item]=owner with{Branches=[..owner.Branches??[],nodes.Count]};
+                }
+                else if(id!=parent)
+                {
+                    copy.After[nodes.Count]=id;
+                    int group=copy.Summaries.FindIndex(s=>s.Branches?.Contains(id)==true);
+                    if(group>=0)
+                    {
+                        var owner=copy.Summaries[group];var branches=owner.Branches!.ToList();
+                        branches.Insert(branches.IndexOf(id)+1,nodes.Count);
+                        copy.Summaries[group]=owner with{Branches=branches.ToArray()};
+                    }
+                }
                 copy.Parents.Add(parent);copy.Styles[nodes.Count]=new(name);
                 for(int p=parent;p>=0;p=nodes[p].Parent)copy.Folded.Remove(p);
                 break;
@@ -304,6 +320,14 @@ public sealed partial class AnswerMap
     public Dictionary<int,MapPoint> Layout(MapState state,bool compact=false)
     {
         var nodes=Edited(state).Nodes;
+        if(state.Floating.Count>0||state.Summaries.Any(s=>s.Branches?.Length>0))
+        {
+            var detached=state.Summaries.SelectMany(s=>s.Branches??[]).Concat(state.Floating.Keys).ToHashSet();
+            nodes=[..nodes];
+            var r=nodes[0];
+            nodes[0]=new(0,r.Parent,r.Depth,r.Group,r.Start,r.Length,r.Title,r.Text){SourceIndex=r.SourceIndex};
+            nodes[0].Children.AddRange(r.Children.Where(c=>!detached.Contains(c)));
+        }
         if(MapStructures.Special(state.Arrangement))return PositionTopics(MapStructures.Arrange(nodes,state),state,nodes);
         compact=state.Arrangement=="outline"||compact&&state.Arrangement=="auto";
         bool vertical=state.Arrangement=="vertical";

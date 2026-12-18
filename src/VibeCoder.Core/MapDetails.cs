@@ -18,7 +18,7 @@ public sealed partial class AnswerMap
             if(ids.Length<2)throw new IOException("Выберите хотя бы два узла.");
             var old=state.Summaries.FirstOrDefault(s=>s.Members.Order().SequenceEqual(ids));
             if(old!=null)state.Summaries.Remove(old);
-            if(text!="")state.Summaries.Add(new(ids,text,old?.Design));
+            if(text!="")state.Summaries.Add(new(ids,text,old?.Design,old?.Branches));
             return;
         }
         foreach(int id in ids)
@@ -64,5 +64,10 @@ public sealed partial class AnswerMap
             state.Summaries.Count>256||state.Summaries.Any(s=>s==null||s.Members is not {Length:>=2 and <=Limit}||
                 s.Members.Any(id=>(uint)id>=count)||!Line(s.Title,120))||state.Summaries.Sum(s=>s.Members.Length)>10000)
             throw new IOException("Некорректные данные сводки или порядка узлов.");
+        var owners=new HashSet<int>();
+        foreach(var summary in state.Summaries)
+            foreach(int id in summary.Branches??[])
+                if(id<Nodes.Count||id>=count||state.Parents[id-Nodes.Count]!=0||!owners.Add(id)||state.Floating.ContainsKey(id))
+                    throw new IOException("Недопустимая ветка сводки.");
     }
 }

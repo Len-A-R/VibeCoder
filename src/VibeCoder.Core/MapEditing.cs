@@ -7,16 +7,16 @@ public sealed partial class MapState
     internal void Import(MapState source,int oldBase,int newBase,Func<int,int?> resolve,HashSet<int>? remove=null)
     {
         var ids=new Dictionary<int,int>();
+        var detached=source.Summaries.SelectMany(s=>s.Branches??[]).Concat(source.Floating.Keys).ToHashSet();
         for(int i=0;i<oldBase;i++)if(resolve(i) is int target)ids[i]=target;
         for(int i=0;i<source.Parents.Count;i++)
         {
             int id=oldBase+i,parent=source.Parents[i];
             if(remove!=null&&(remove.Contains(id)||!ids.ContainsKey(parent)))continue;
             ids[id]=newBase+Parents.Count;
-            Parents.Add(ids.GetValueOrDefault(parent,0));
+            Parents.Add(detached.Contains(id)?0:ids.GetValueOrDefault(parent,0));
         }
         foreach(var (id,point) in source.Floating)if(ids.TryGetValue(id,out var floating))Floating[floating]=point;
-        foreach(var (id,point) in source.Floating)if(ids.TryGetValue(id,out var floatId))Floating[floatId]=point;
         foreach(var (name,style) in source.Regions)Regions.TryAdd(name,style);
         foreach(var zone in source.Zones)
             if(!Zones.Any(z=>z.Id==zone.Id))Zones.Add(zone);
@@ -26,7 +26,8 @@ public sealed partial class MapState
         foreach(var summary in source.Summaries)
         {
             var members=summary.Members.Where(ids.ContainsKey).Select(id=>ids[id]).ToArray();
-            if(members.Length>1)Summaries.Add(summary with{Members=members});
+            var children=summary.Branches?.Where(ids.ContainsKey).Select(id=>ids[id]).ToArray();
+            if(members.Length>1)Summaries.Add(summary with{Members=members,Branches=children});
         }
         foreach(int id in source.Excluded)if(ids.TryGetValue(id,out int excluded))Excluded.Add(excluded);
         foreach(var (id,style) in source.Styles)if(ids.TryGetValue(id,out int target))Styles[target]=style;

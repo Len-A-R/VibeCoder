@@ -121,6 +121,15 @@ static class BoardChecks
         bool badDesign=false;
         try{team.Apply(designed,new("appearance",Design:new(Background:"unsafe")));}catch(IOException){badDesign=true;}
         check(badDesign,"reject malformed theme data");
+        var withBranch=insert.Apply(meta,new("summary-child",Item:0));
+        int branchId=insert.Edited(withBranch).Nodes.Last().Id;
+        withBranch=insert.Apply(withBranch,new("child",branchId));
+        var branchPositions=insert.Layout(withBranch);
+        var summaryPosition=AnswerMap.SummaryPosition(withBranch.Summaries[0],branchPositions,_=>MapCard.Plain);
+        check(summaryPosition!=null&&branchPositions[branchId].X>summaryPosition.Value.Box.Right&&
+            branchPositions[branchId+1].X>branchPositions[branchId].X,"summary child and grandchild fan out from summary label");
+        withBranch=insert.Apply(withBranch,new("sibling",branchId));
+        check(withBranch.Summaries.Single().Branches!.SequenceEqual([branchId,branchId+2]),"summary sibling retains branch owner");
         var path=Path.Combine(root,"board-fixture");
         var project=Directory.CreateDirectory(Path.Combine(path,"Project")).FullName;
         var prefs=new Preferences{Folder=project,Jira="https://test.invalid"};

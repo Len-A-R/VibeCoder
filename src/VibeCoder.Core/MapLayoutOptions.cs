@@ -67,18 +67,6 @@ public sealed partial class AnswerMap
             }
         }
         MapCard.Space(points,state,nodes);
-        foreach(var (id,location) in state.Floating)
-        {
-            if(!points.TryGetValue(id,out var p))continue;
-            var offset=state.Offsets.GetValueOrDefault(id);
-            double dx=location.X+offset.X-p.X,dy=location.Y+offset.Y-p.Y;
-            void Move(int n)
-            {
-                points[n]=new(points[n].X+dx,points[n].Y+dy);
-                foreach(int child in nodes[n].Children)if(points.ContainsKey(child))Move(child);
-            }
-            Move(id);
-        }
         if(!settings.Overlap||state.Styles.Values.Any(s=>s.Design?.Structure>0))
         {
             double uniform=MapCard.UniformWidth(nodes,state);
@@ -93,6 +81,66 @@ public sealed partial class AnswerMap
                 placed.Add((left,top,right,top+c.Height));
             }
         }
+        if(state.Floating.Count>0||state.Summaries.Any(s=>s.Branches?.Length>0))
+            PlaceAttachments(points,nodes,state);
         return points;
+    }
+
+    static void PlaceAttachments(Dictionary<int,MapPoint> points,List<MapNode> nodes,MapState state)
+    {
+        double uniform=MapCard.UniformWidth(nodes,state);
+        var cards=nodes.Select(n=>MapCard.For(n,state,uniform)).ToArray();
+        double[] heights=new double[nodes.Count];
+        for(int i=nodes.Count-1;i>=0;i--)
+            heights[i]=Math.Max(cards[i].Height+18,state.Folded.Contains(i)?0:nodes[i].Children.Sum(c=>heights[c]));
+        void Branch(int id,double x,double y,int sign)
+        {
+            var d=state.Offsets.GetValueOrDefault(id);
+            points[id]=new(x+d.X,y+d.Y);
+            if(state.Folded.Contains(id))return;
+            double cursor=y-nodes[id].Children.Sum(c=>heights[c])/2;
+            foreach(int child in nodes[id].Children)
+            {
+                Branch(child,x+sign*((cards[id].Width+cards[child].Width)/2+54),cursor+heights[child]/2,sign);
+                cursor+=heights[child];
+            }
+        }
+        foreach(var (id,p) in state.Floating)Branch(id,p.X,p.Y,1);
+        // Summaries may themselves include subtopics of an earlier summary.
+        var remaining=state.Summaries.Where(s=>s.Branches?.Length>0).ToList();
+        while(remaining.Count>0)
+        {
+            int before=remaining.Count;
+            foreach(var summary in remaining.ToArray())
+            {
+                var layout=SummaryPosition(summary,points,id=>cards[id]);
+                if(layout==null)continue;
+                remaining.Remove(summary);
+                var (box,dir,_,_)=layout.Value;
+                var ids=summary.Branches!;
+                double cursor=box.Y+(box.Height-ids.Sum(i=>heights[i]))/2;
+                foreach(int id in ids)
+                {
+                    Branch(id,(dir<0?box.X:box.Right)+dir*(56+cards[id].Width/2),cursor+heights[id]/2,dir);
+                    cursor+=heights[id];
+                }
+            }
+            if(before==remaining.Count)break;
+        }
+    }
+
+    public static (CardBox Box,int Side,double Top,double Bottom)? SummaryPosition(MapSummary summary,
+        Dictionary<int,MapPoint> points,Func<int,MapCard> card)
+    {
+        var ids=summary.Members.Where(points.ContainsKey).ToArray();
+        if(ids.Length<2)return null;
+        int side=ids.Average(id=>points[id].X)<points[0].X?-1:1;
+        double edge=side<0?ids.Min(i=>points[i].X-card(i).Width/2):ids.Max(i=>points[i].X+card(i).Width/2);
+        double top=ids.Min(i=>points[i].Y-card(i).Height/2),bottom=ids.Max(i=>points[i].Y+card(i).Height/2);
+        var style=summary.Design??new();
+        int font=style.Text is {Size:>0} text?text.Size:13;
+        double w=style.Width>0?style.Width:Math.Clamp(summary.Title.Length*font*.65+20,64,320);
+        double h=Math.Max(font*1.6+10,28);
+        return (new(edge+side*42-(side<0?w:0),(top+bottom-h)/2,w,h),side,top,bottom);
     }
 }
