@@ -31,7 +31,17 @@ public sealed partial class MapState
             else if(ids.TryGetValue(summary.Topic,out int topic))Summaries.Add(summary with{Members=members,Topic=topic});
         }
         foreach(int id in source.Excluded)if(ids.TryGetValue(id,out int excluded))Excluded.Add(excluded);
-        foreach(var (id,style) in source.Styles)if(ids.TryGetValue(id,out int target))Styles[target]=style;
+        foreach(var (id,style) in source.Styles)
+        {
+            if(!ids.TryGetValue(id,out int target))continue;
+            var data=style.Details;
+            if(data?.Reference is {Kind:"node"} link)
+            {
+                var mapped=ids.TryGetValue(link.Node,out int related)&&target!=related?link with{Node=related}:null;
+                Styles[target]=style with{Details=data with{Reference=mapped}};
+            }
+            else Styles[target]=style;
+        }
         foreach(var (id,point) in source.Offsets)if(ids.TryGetValue(id,out int target))Offsets[target]=point;
         foreach(int id in source.Folded)if(ids.TryGetValue(id,out int target))Folded.Add(target);
         foreach(var link in source.Links)
@@ -153,6 +163,14 @@ public sealed partial class AnswerMap
                 style.Region is not {Length:<=48}||style.Region.Any(char.IsControl)||style.Comment is not {Length:<=4000}||
                 style.Color is <0 or >6||style.Icon is <0 or >5)
                 throw new IOException("Проверьте заголовок, комментарий и оформление узла.");
+            if(style.Details is {Reference:{} link} detail)
+            {
+                Require(detail.Url==""&&!detail.PendingUrl&&link.Kind switch{
+                    "node"=>Valid(link.Node)&&link.Node!=id&&link.Key=="",
+                    "source"=>id<Nodes.Count&&Nodes[id].SourceIndex>=0&&link.Node==-1&&link.Key=="",
+                    "file" or "folder"=>link.Node==-1&&Guid.TryParseExact(link.Key,"N",out _),
+                    _=>false});
+            }
             size+=style.Title.Length+style.Region.Length+style.Comment.Length+DetailSize(style.Details);
         }
         if(size>250000)throw new IOException("Слишком большой объём заметок в карте.");

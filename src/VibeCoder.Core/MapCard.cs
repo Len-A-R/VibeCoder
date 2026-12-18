@@ -1,7 +1,7 @@
 namespace VibeCoder;
 
 public sealed record MapZone(string Id,string Title,double X,double Y,double Width,double Height,TopicDesign? Design=null);
-public sealed record MapArt(string Kind,string Value,double Size,int Side=0);
+public sealed record MapArt(string Kind,string Value,double Size,int Side=0,string Color="");
 public readonly record struct CardBox(double X,double Y,double Width,double Height)
 {
     public double Right=>X+Width;
@@ -85,7 +85,7 @@ public sealed class MapCard
         var lines=data.Checklist.ReplaceLineEndings("\n").Split('\n');
         var icons=new List<(string Kind,int Index)>();
         if(style.Comment!="")icons.Add(("note",0));
-        if(data.Url!=""||data.PendingUrl)icons.Add(("url",0));
+        if(data.Url!=""||data.PendingUrl||data.Reference!=null)icons.Add(("url",0));
         for(int i=0;i<(data.Media?.Length??0);i++)
             if(data.Media![i].Kind!="image")icons.Add((data.Media[i].Kind,i));
         if(objects.Length==0&&icons.Count==0&&string.IsNullOrWhiteSpace(data.Checklist))return;

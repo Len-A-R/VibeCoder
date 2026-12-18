@@ -2,7 +2,7 @@ namespace VibeCoder;
 
 public sealed partial class AnswerMap
 {
-    static bool ValidArt(MapArt item,MapDetails data)=>item.Side is >=0 and <4&&item.Size is >=18 and <=480&&
+    static bool ValidArt(MapArt item,MapDetails data)=>ColorValue(item.Color)&&item.Side is >=0 and <4&&item.Size is >=18 and <=480&&
         item.Value is {Length:>0}&&(item.Kind switch{
             "sticker"=>Line(item.Value,24),
             "illustration"=>Line(item.Value,48),

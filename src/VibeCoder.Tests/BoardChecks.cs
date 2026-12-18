@@ -164,6 +164,19 @@ static class BoardChecks
             "local structure overrides its ancestor");
         var mirrored=empty.Layout(empty.Apply(hierarchy,new("format",1,Topic:new(Structure:2))));
         check(mirrored[6].X<mirrored[5].X,"bracket follows the visible subtree on the left");
+        var reference=empty.Apply(hierarchy,new("metadata",2,Style:new(Details:new(Reference:new("node",5)))));
+        var remapped=empty.Apply(reference,new("delete",2));
+        check(!remapped.Styles.Values.Any(s=>s.Details?.Reference!=null),"remove deleted link owner");
+        reference=empty.Apply(hierarchy,new("metadata",1,Style:new(Details:new(Reference:new("node",5)))));
+        remapped=empty.Apply(reference,new("delete",2));
+        check(remapped.Styles[1].Details?.Reference?.Node==4,"remap node link when earlier topic is removed");
+        check(empty.Apply(remapped,new("delete",4)).Styles[1].Details?.Reference==null,"remove dangling node link");
+        foreach(var invalidLink in new[]{new MapReference("node",1),new("node",99),new("source"),new("file",Key:"file.exe")})
+        {
+            bool refused=false;
+            try{empty.Apply(hierarchy,new("metadata",1,Style:new(Details:new(Reference:invalidLink))));}catch(IOException){refused=true;}
+            check(refused,"reject invalid target "+invalidLink.Kind);
+        }
         var path=Path.Combine(root,"board-fixture");
         var project=Directory.CreateDirectory(Path.Combine(path,"Project")).FullName;
         var prefs=new Preferences{Folder=project,Jira="https://test.invalid"};
