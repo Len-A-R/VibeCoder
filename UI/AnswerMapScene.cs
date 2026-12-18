@@ -94,20 +94,24 @@ internal sealed partial class AnswerMapScene
         float dy=Bound(p.Y,AvailableHeight,title.Height*Scale/2+8);
         if(dx!=0||dy!=0){tx+=dx;ty+=dy;fit=false;}
     }
+    // Width at the left edge taken by the floating tools. A fitted map stays clear of it.
+    internal float Reserve;
     internal void Frame(bool all=true)
     {
         fit=true;fitAll=all;
+        float reserve=this.width>Reserve*5?Reserve:0;
+        float width=this.width-reserve;
         double x0=centers.Values.Min(p=>p.X)-W/2,x1=centers.Values.Max(p=>p.X)+W/2;
         double y0=centers.Values.Min(p=>p.Y)-H/2,y1=centers.Values.Max(p=>p.Y)+H/2;
         DecorationBounds(ref x0,ref y0,ref x1,ref y1);
         if(State.Arrangement is "table" or "grid"){x0-=15;x1+=15;y0-=23;y1+=23;}
         float minimum=all?.0001f:compact?.94f:.70f;
         Scale=Math.Clamp((float)Math.Min((width-28)/(x1-x0),(AvailableHeight-28)/(y1-y0)),minimum,1.12f);
-        tx=(float)(width/2-(x0+x1)*Scale/2);
+        tx=(float)(reserve+width/2-(x0+x1)*Scale/2);
         ty=(float)(AvailableHeight/2-(y0+y1)*Scale/2);
         if(!all)
         {
-            if((x1-x0)*Scale>width-28)tx=(float)(14-x0*Scale);
+            if((x1-x0)*Scale>width-28)tx=(float)(reserve+14-x0*Scale);
             if((y1-y0)*Scale>AvailableHeight-28)ty=(float)(14-y0*Scale);
         }
         Notify();

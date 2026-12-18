@@ -66,6 +66,11 @@ internal sealed partial class AnswerMapPane:Grid
         stage.Children.Insert(2,new Viewbox{Child=zoomStrip,Stretch=Stretch.Uniform,
             StretchDirection=StretchDirection.DownOnly,HorizontalAlignment=HorizontalAlignment.Right,
             VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(9,5,12,10)});
+        if(toolStrip!=null)
+        {
+            stage.Children.Insert(3,toolStrip);
+            CanvasView.SizeChanged+=(_,_)=>PlaceToolStrip();
+        }
         scene.ActivatePart+=ActivatePart;
         scene.OpenMarkdownLink+=url=>_=OpenUrl(url);
         scene.ZoneName+=RenameZone;

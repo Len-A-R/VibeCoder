@@ -14,11 +14,11 @@ namespace VibeCoder;
 internal sealed partial class AnswerMapPane
 {
     readonly WrapPanel utilities=new(){HorizontalAlignment=HorizontalAlignment.Right};
-    readonly StackPanel primary=new(){Orientation=Orientation.Horizontal};
+    readonly StackPanel primary=new(){Orientation=Orientation.Vertical};
     readonly Grid header=new();
     readonly StackPanel zoomTools=new(){Orientation=Orientation.Horizontal};
     StackPanel? palette;
-    Border? zoomStrip;
+    Border? zoomStrip,toolStrip;
     Button? connectTool,groupTool,summaryTool,doneTool,addTool,moreTool,zoneTool,tagTool;
     Button viewButton=null!;
     TextBlock? topicCount;
@@ -87,11 +87,14 @@ internal sealed partial class AnswerMapPane
             primary.Children.Add(doneTool=IconButton("M10 19H4Q2 19 2 17V5Q2 3 4 3H18Q20 3 20 5V10 M6 8H16 M6 12H10 M12 17A5 5 0 1 0 22 17A5 5 0 1 0 12 17 M14.5 17L16.5 19L19.5 15",
                 "Длительность и прогресс",()=>InsertDetail("Задача")));
             primary.Children.Add(addTool=IconButton("M2 12H22M12 2V22","Добавить дочерний узел",()=>Inline(Scene.Selected,true),false,17));
-            var more=moreTool=IconButton("M2 7L11 16L20 7","Ещё действия",MoreActions,false,10);
-            more.Width=more.MinWidth=20;primary.Children.Add(more);
+            var more=moreTool=IconButton("M7 2L16 11L7 20","Ещё действия",MoreActions,false,10);
+            more.Height=more.MinHeight=20;primary.Children.Add(more);
             palette=primary;
-            primary.HorizontalAlignment=HorizontalAlignment.Center;primary.VerticalAlignment=VerticalAlignment.Center;
-            SetColumn(primary,1);header.Children.Add(primary);
+            // Editing tools float over the left edge of the canvas, so the row above never competes for width.
+            toolStrip=ZoomBar(primary);
+            toolStrip.Padding=new Thickness(3,4,3,4);toolStrip.Margin=new Thickness(9,8,0,8);
+            toolStrip.HorizontalAlignment=HorizontalAlignment.Left;toolStrip.VerticalAlignment=VerticalAlignment.Center;
+            Scene.Reserve=ToolStripWidth;
         }
         utilities.Children.Add(IconButton("M2 10A8 8 0 1 0 18 10A8 8 0 1 0 2 10 M16 16L22 22","Найти на карте · Ctrl+F",Find));
         fileButton=Tool("Файл ▾","Файл",ShowFileMenu);
@@ -116,7 +119,8 @@ internal sealed partial class AnswerMapPane
         PlaceToolbar();
     }
 
-    // Tools of the middle group that moved into the "more" menu because the pane is narrow.
+    const float ToolStripWidth=50;
+    // Tools of the strip that moved into the "more" menu because the canvas is low.
     int foldedTools;
     void PlaceToolbar()
     {
@@ -125,33 +129,32 @@ internal sealed partial class AnswerMapPane
 #else
         var width=header.Bounds.Width;
 #endif
-        double Span(Panel group)=>group.Children.OfType<Button>().Sum(b=>b==fileButton?61:b==moreTool?20:32.0);
+        double Span(Panel group)=>group.Children.OfType<Button>().Sum(b=>b==fileButton?61:32.0);
+        // Both groups share one row. On a phone the buttons shrink instead of wrapping.
+        bool tight=width>0&&Span(bar)+Span(utilities)+10>width;
+        int left=bar.Children.Count+1,right=Math.Max(1,utilities.Children.Count);
+        header.ColumnDefinitions[0].Width=tight?new GridLength(left,GridUnitType.Star):GridLength.Auto;
+        header.ColumnDefinitions[1].Width=tight?GridLength.Auto:new GridLength(1,GridUnitType.Star);
+        header.ColumnDefinitions[2].Width=tight?new GridLength(right,GridUnitType.Star):GridLength.Auto;
+        var size=tight?Math.Clamp(Math.Floor((width-2)/(left+right)),24,32):32;
+        foreach(var b in bar.Children.OfType<Button>().Concat(utilities.Children.OfType<Button>()))
+            b.Width=b.MinWidth=b==fileButton?(tight?Math.Max(53,size*2-2):61):size;
+    }
+    void PlaceToolStrip()
+    {
+        if(toolStrip==null)return;
+#if WINDOWS
+        var height=CanvasView.ActualHeight;
+#else
+        var height=CanvasView.Bounds.Height;
+#endif
         // The least used tools give way first. Linking, adding a node and the menu always stay.
         Button?[] optional=[zoneTool,tagTool,doneTool,groupTool,summaryTool];
-        double left=Span(bar),right=Span(utilities),middle=palette==null?0:Span(palette);
-        const double gap=14;
+        const double full=7*32+20+8+16;
         int folded=0;
-        if(palette!=null&&width>0)
-            while(folded<optional.Length&&left+right+middle-32*folded+gap>width)folded++;
-        // Even the shortest set does not fit: two rows with every tool, as on a phone.
-        bool rows=width>0&&left+right+middle-32*folded+gap>width;
-        if(rows)folded=0;
+        if(height>0)while(folded<optional.Length&&full-32*folded>height)folded++;
         foldedTools=folded;
         for(int i=0;i<optional.Length;i++)if(optional[i] is {} tool)Show(tool,i>=folded);
-        bool centred=!rows&&folded==0&&2*Math.Max(left,right)+middle<=width;
-        if(palette!=null)
-        {
-            SetRow(palette,0);SetColumn(palette,rows?0:1);SetColumnSpan(palette,rows?3:1);
-            palette.Margin=new Thickness(0,0,0,rows?3:0);
-        }
-        SetRow(bar,rows?1:0);SetRow(utilities,rows?1:0);
-        int leftCount=bar.Children.Count+1,rightCount=Math.Max(1,utilities.Children.Count);
-        header.ColumnDefinitions[0].Width=rows?new GridLength(leftCount,GridUnitType.Star):centred?new GridLength(1,GridUnitType.Star):GridLength.Auto;
-        header.ColumnDefinitions[1].Width=rows||centred?GridLength.Auto:new GridLength(1,GridUnitType.Star);
-        header.ColumnDefinitions[2].Width=rows?new GridLength(rightCount,GridUnitType.Star):centred?new GridLength(1,GridUnitType.Star):GridLength.Auto;
-        var size=rows?Math.Clamp(Math.Floor((width-2)/(leftCount+rightCount)),24,32):32;
-        foreach(var b in bar.Children.OfType<Button>().Concat(utilities.Children.OfType<Button>()))
-            b.Width=b.MinWidth=b==fileButton?(rows?Math.Max(53,size*2-2):61):size;
     }
 
     bool AllDone()=>Scene.Selection.All(id=>Scene.State.Styles.GetValueOrDefault(id)?.Details?.Progress==100);
@@ -238,10 +241,10 @@ internal sealed partial class AnswerMapPane
             menu.Items.Add(item);
         }
 #if WINDOWS
-        menu.PlacementTarget=moreTool;menu.Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.PlacementTarget=moreTool;menu.Placement=System.Windows.Controls.Primitives.PlacementMode.Right;
         menu.IsOpen=true;
 #else
-        menu.Placement=Avalonia.Controls.PlacementMode.Bottom;
+        menu.Placement=Avalonia.Controls.PlacementMode.Right;
         menu.Open(moreTool!);
 #endif
     }

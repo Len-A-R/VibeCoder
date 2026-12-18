@@ -139,9 +139,11 @@ internal static partial class SelfTest
         var aiBefore=both.State.Revision;
         int requests=0;
         void AI(string title)=>shared.AssistantActions().Single(m=>m.Title==title).Run!();
-        double Top(string name)=>Tool(shared,name).TranslatePoint(new Point(0,0),shared).Y;
-        Check(shared.ActualWidth is >400 and <770&&Math.Abs(Top("Файл")-Top("Связать узлы"))<8&&Math.Abs(Top("Файл")-Top("Найти на карте · Ctrl+F"))<8&&
-            Tool(shared,"Добавить дочерний узел").IsVisible,"map tools stay in one row while they fit the side pane");
+        Point Place(string name)=>Tool(shared,name).TranslatePoint(new Point(0,0),shared);
+        Check(shared.ActualWidth is >400 and <770&&Math.Abs(Place("Файл").Y-Place("Найти на карте · Ctrl+F").Y)<8&&
+            Place("Связать узлы").Y>Place("Файл").Y+30&&Place("Связать узлы").X<24&&Math.Abs(Place("Связать узлы").X-Place("Добавить дочерний узел").X)<1&&
+            Place("Добавить дочерний узел").Y>Place("Связать узлы").Y+150&&Tool(shared,"Добавить зону").IsVisible,
+            "file and view tools share one row, editing tools form a vertical strip at the left edge");
         MapEngine? asked=null;
         shared.ListModels=(engine,_)=>Task.FromResult<ModelInfo[]>(engine.Agent=="Claude"?[new("claude-deep","Глубокая",[],"")]:
             [new("model-fast","Быстрая",[],""),new("model-deep","model-deep",[],"")]);
