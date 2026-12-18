@@ -180,6 +180,77 @@ internal static partial class SelfTest
         await Expect(()=>view.Diff.Comparison is {Added:0,Deleted:1},"deleted file compared to parent");
         view.FileList.SelectedItem=view.Files.Single(f=>f.File.Path=="sample.bin");
         await Expect(()=>view.Diff.Comparison?.Notice.Contains("Двоичный")==true,"committed binary notice");
+
+        // File menus of the commit: the changes list, the overview and the file tree.
+        var answers=new Dictionary<string,string?>();
+        view.Answer=title=>answers.GetValueOrDefault(title);
+        static List<string> Titles(ItemsControl m)=>m.Items.OfType<MenuItem>().Select(i=>(string)i.Header)
+            .Where(t=>t is not ("LFS" or "Внешнее сравнение" or "Настроить внешнее сравнение…")).ToList();
+        static MenuItem Pick(ItemsControl m,params string[] path)
+        {
+            ItemsControl level=m;MenuItem? item=null;
+            foreach(var title in path)
+            {
+                item=level.Items.OfType<MenuItem>().FirstOrDefault(i=>(string)i.Header==title)??throw new Exception("Missing menu item "+title);
+                level=item;
+            }
+            return item!;
+        }
+        static void Click(MenuItem item)
+        {
+            Check(item.IsEnabled,"menu item enabled: "+item.Header);
+            item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        }
+        var delivery=view.Files.Single(f=>f.File.Path=="Services/Delivery.cs");
+        view.MenuTarget=delivery;
+        var fileMenu=(MainWindow.TreeMenu)view.FileList.ContextMenu;
+        fileMenu.Populate();
+        Check(Titles(fileMenu).SequenceEqual(["Открыть","Открыть в программе по умолчанию","Показать в Проводнике","Вернуть файл к версии",
+            "Авторство строк (Blame)…","История файла…","Показать в дереве файлов","Сохранить как…","Копировать путь","Копировать полный путь"]),
+            "commit file menu: "+string.Join(" | ",Titles(fileMenu)));
+        Check(Pick(fileMenu,"Вернуть файл к версии").Items.Count==2&&Pick(fileMenu,"Вернуть файл к версии","До коммита · "+parent.Hash[..8]+"…").IsEnabled,
+            "reset to this or the parent revision");
+        fileMenu.Measure(new Size(900,900));fileMenu.Arrange(new Rect(fileMenu.DesiredSize));fileMenu.UpdateLayout();
+        CaptureElement(fileMenu,"git-commit-file-menu");
+        Click(Pick(fileMenu,"Копировать путь"));
+        Check(Clipboard.GetText()=="Services/Delivery.cs","copy the path of a commit file");
+        string saved=Path.Combine(App.DataDir,"Delivery.saved.cs");
+        File.Delete(saved);
+        answers["Сохранить как"]=saved;
+        fileMenu.Populate();
+        Click(Pick(fileMenu,"Сохранить как…"));
+        await Expect(()=>File.Exists(saved)&&!w.GitRunning,"save the committed version of a file");
+        Check(File.ReadAllText(saved).Contains("3000m")&&!File.ReadAllText(saved).Contains("not committed"),"saved file has the committed contents");
+        view.MenuTarget=view.Files.Single(f=>f.File.Code=="D");
+        fileMenu.Populate();
+        Check(!Pick(fileMenu,"Показать в дереве файлов").IsEnabled&&Pick(fileMenu,"Сохранить как…").IsEnabled,"a deleted file is saved from the parent");
+        view.MenuTarget=delivery;
+        var overviewMenu=(MainWindow.TreeMenu)view.Overview.ContextMenu;
+        overviewMenu.Populate();
+        Check(Titles(overviewMenu).SequenceEqual(Titles(fileMenu)),"the commit tab has the same file menu");
+        fileMenu.Populate();
+        Click(Pick(fileMenu,"Показать в дереве файлов"));
+        await Expect(()=>view.Snapshot.IsVisible&&view.FilesTree.SelectedItem is TreeViewItem {Tag:GitEntry {Path:"Services/Delivery.cs"}},
+            "show the file in the commit tree");
+        var treeMenu=(MainWindow.TreeMenu)((TreeViewItem)view.FilesTree.SelectedItem).ContextMenu;
+        treeMenu.Populate();
+        Check(Titles(treeMenu).SequenceEqual(["Открыть","Показать в Проводнике","Авторство строк (Blame)…","История файла…","Сохранить как…",
+            "Копировать путь","Копировать полный путь"]),"file tree menu: "+string.Join(" | ",Titles(treeMenu)));
+        Click(Pick(treeMenu,"Авторство строк (Blame)…"));
+        await Expect(()=>w.OwnedWindows.OfType<GitFileWindow>().Any(x=>x.Title.StartsWith("Авторство")&&x.Ready&&x.Current==1&&x.Revisions[1].Hash==head.Hash),
+            "blame from a commit starts at that commit");
+        var fromCommit=w.OwnedWindows.OfType<GitFileWindow>().First(x=>x.Title.StartsWith("Авторство"));
+        Check(fromCommit.Rows.Where(r=>r.Head!=null).All(r=>r.Owner!.Author=="VibeCoder Test"),"blame shows the author of each block");
+        await Capture(fromCommit,"git-commit-file-blame");fromCommit.Close();
+        treeMenu.Populate();
+        Click(Pick(treeMenu,"История файла…"));
+        await Expect(()=>w.OwnedWindows.OfType<GitFileWindow>().Any(x=>x.Title.StartsWith("История")&&x.Ready&&x.Revisions.Count==2),
+            "file history from the commit tree");
+        var dark=w.OwnedWindows.OfType<GitFileWindow>().First(x=>x.Title.StartsWith("История"));
+        await Expect(()=>Descendants<GitDiffViewer>(dark).Any(d=>d.Comparison!=null),"history shows the commit change");
+        await Capture(dark,"git-file-history-dark");dark.Close();
+        Press(view.ChangesTab);
+        view.Answer=null;
         Press(view.Enlarge);
         await Expect(()=>graph.HistoryRow.ActualHeight>0,"restore graph");
         graph.Commits.SelectedItem=parent;
@@ -217,6 +288,15 @@ internal static partial class SelfTest
         await CreateFromMenu(0,"from-graph","Создать ветку");
         graph.Commits.SelectedIndex=1;
         await CreateFromMenu(1,"tag-from-graph","Создать тег");
+        graph.Commits.SelectedItem=graph.Commits.Items.Cast<GitCommit>().First(c=>c.Hash==head.Hash);
+        await Expect(()=>view.Header?.Commit.Hash==head.Hash&&view.Files.Count==4&&!w.GitRunning,"details of the latest commit for the reset");
+        view.Answer=_=>"yes";
+        Press(view.ChangesTab);
+        view.MenuTarget=view.Files.Single(f=>f.File.Path=="Services/Delivery.cs");
+        fileMenu.Populate();
+        Click(Pick(fileMenu,"Вернуть файл к версии","Из коммита "+head.ShortHash+"…"));
+        await Expect(()=>!w.GitRunning&&File.ReadAllText(path).Contains("3000m"),"reset a file to the version of the commit");
+        view.Answer=null;
         w.DiffSettings.Set(original);
     }
 }

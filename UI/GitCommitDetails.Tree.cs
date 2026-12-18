@@ -48,6 +48,7 @@ internal partial class GitCommitDetails
                 var name=Text(entry.Name,13);
                 name.TextWrapping=TextWrapping.NoWrap;name.TextTrimming=TextTrimming.CharacterEllipsis;
                 row.Children.Add(name);node.Header=row;
+                NodeMenu(node,entry);
                 if(directory)
                 {
                     bool started=false;

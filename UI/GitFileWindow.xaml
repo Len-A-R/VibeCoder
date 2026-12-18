@@ -38,12 +38,35 @@
    <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
 
+  <Style x:Key="CommitRow" TargetType="ListBoxItem">
+   <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+   <Setter Property="Template">
+    <Setter.Value><ControlTemplate TargetType="ListBoxItem">
+     <Border x:Name="Row" Background="Transparent" BorderBrush="{DynamicResource Edge}" BorderThickness="0,0,0,1">
+      <Grid>
+       <Border x:Name="Mark" Width="3" HorizontalAlignment="Left"/>
+       <ContentPresenter/>
+      </Grid>
+     </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+      <Trigger Property="IsSelected" Value="True">
+       <Setter TargetName="Row" Property="Background" Value="{DynamicResource Tint}"/>
+       <Setter TargetName="Mark" Property="Background" Value="{DynamicResource Brand}"/>
+      </Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value>
+   </Setter>
+  </Style>
+
   <DataTemplate x:Key="RevisionItem">
    <StackPanel Orientation="Horizontal">
     <Border Style="{StaticResource Age}" Background="{Binding Age}" Margin="0,0,8,0"/>
     <TextBlock Text="{Binding Short}" FontFamily="Cascadia Mono, Consolas" FontSize="12" Foreground="{DynamicResource Muted}"
                VerticalAlignment="Center" Margin="0,0,8,0"/>
-    <TextBlock Text="{Binding Subject}" MaxWidth="390" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+    <TextBlock Text="{Binding Author}" Width="110" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+               Foreground="{DynamicResource Ink}" Margin="0,0,8,0"/>
+    <TextBlock Text="{Binding Subject}" MaxWidth="390" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{DynamicResource Ink}"/>
     <TextBlock Text="{Binding Day}" Style="{StaticResource Note}" Margin="10,0,0,0"/>
    </StackPanel>
   </DataTemplate>
@@ -57,9 +80,11 @@
      <TextBlock DockPanel.Dock="Right" Text="{Binding Short}" FontFamily="Cascadia Mono, Consolas" Style="{StaticResource Note}" Margin="8,0,0,0"/>
      <TextBlock DockPanel.Dock="Right" Text="{Binding When}" Style="{StaticResource Note}"/>
      <Border Style="{StaticResource Age}" Background="{Binding Age}" Margin="0,0,8,0"/>
-     <TextBlock Text="{Binding Author}" FontWeight="SemiBold" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+     <TextBlock Text="{Binding Author}" FontWeight="SemiBold" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                Foreground="{DynamicResource Ink}"/>
     </DockPanel>
-    <TextBlock Grid.Row="1" Text="{Binding Subject}" FontSize="12.5" TextTrimming="CharacterEllipsis" Margin="17,3,0,0"/>
+    <TextBlock Grid.Row="1" Text="{Binding Subject}" FontSize="12.5" TextTrimming="CharacterEllipsis" Margin="17,3,0,0"
+               Foreground="{DynamicResource Ink}"/>
     <DockPanel Grid.Row="2" Margin="17,4,0,0">
      <Border Background="{Binding BadgeBrush}" Width="14" Height="14" CornerRadius="3" Margin="0,0,6,0">
       <TextBlock Text="{Binding Badge}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource Paper}"
@@ -78,7 +103,7 @@
       <Setter.Value><ControlTemplate TargetType="ListBoxItem">
        <Grid Height="{DynamicResource GitRowHeight}" Background="Transparent">
         <Grid.ColumnDefinitions>
-         <ColumnDefinition Width="330"/><ColumnDefinition Width="44"/><ColumnDefinition Width="44"/><ColumnDefinition/>
+         <ColumnDefinition Width="460"/><ColumnDefinition Width="44"/><ColumnDefinition Width="44"/><ColumnDefinition/>
         </Grid.ColumnDefinitions>
         <Border Background="{DynamicResource Rail}" BorderBrush="{DynamicResource Edge}" BorderThickness="{Binding Rule}"
                 Cursor="{Binding Cursor}" MouseLeftButtonUp="AnnotationClick" ToolTip="{Binding Tip}">
@@ -86,9 +111,12 @@
           <Border DockPanel.Dock="Left" Width="3" Background="{Binding Bar}" Margin="0,0,7,0"/>
           <Button DockPanel.Dock="Right" Style="{StaticResource Link}" Click="OpenCommit" Visibility="{Binding Shown}" Margin="3,0,0,0"/>
           <TextBlock DockPanel.Dock="Right" Text="{Binding Head.Short}" Style="{StaticResource Note}" FontSize="11.5" Margin="8,0,0,0"/>
-          <TextBlock DockPanel.Dock="Right" Text="{Binding Head.Day}" Style="{StaticResource Note}" FontFamily="Segoe UI" FontSize="11.5"/>
+          <TextBlock DockPanel.Dock="Right" Text="{Binding Head.Day}" Style="{StaticResource Note}" FontFamily="Segoe UI" FontSize="11.5" Margin="10,0,0,0"/>
           <Border Style="{StaticResource Age}" Background="{Binding Head.Age}" Visibility="{Binding Shown}" Margin="0,0,7,0"/>
-          <TextBlock Text="{Binding Head.Subject}" FontFamily="Segoe UI" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+          <TextBlock DockPanel.Dock="Left" Text="{Binding Head.Author}" Width="118" FontFamily="Segoe UI" FontSize="12" FontWeight="SemiBold"
+                     TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{DynamicResource Ink}" Margin="0,0,8,0"/>
+          <TextBlock Text="{Binding Head.Subject}" FontFamily="Segoe UI" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                     Foreground="{DynamicResource Ink}"/>
          </DockPanel>
         </Border>
         <Border Grid.Column="1" Background="{DynamicResource Rail}">
@@ -117,7 +145,7 @@
   </Style>
  </Window.Resources>
 
- <Grid>
+ <Grid Background="{DynamicResource Paper}">
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
   <DockPanel Margin="16,11,14,9">
    <StackPanel x:Name="Navigation" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -128,7 +156,7 @@
     <ComboBox x:Name="Revision" Width="470" ItemTemplate="{StaticResource RevisionItem}" SelectionChanged="RevisionChanged"
               AutomationProperties.Name="Ревизия" MaxDropDownHeight="520"/>
    </StackPanel>
-   <TextBlock x:Name="Heading" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
+   <TextBlock x:Name="Heading" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" Margin="0,0,10,0"/>
    <Image x:Name="FileIcon" Width="16" Height="16" VerticalAlignment="Center" Margin="0,1,6,0"/>
    <TextBlock x:Name="Location" FontSize="13" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
   </DockPanel>
@@ -139,7 +167,8 @@
              PreviewKeyDown="CopyLines"/>
     <Grid x:Name="History" Visibility="Collapsed">
      <Grid.ColumnDefinitions><ColumnDefinition Width="380" MinWidth="220"/><ColumnDefinition Width="5"/><ColumnDefinition MinWidth="300"/></Grid.ColumnDefinitions>
-     <ListBox x:Name="Commits" ItemTemplate="{StaticResource CommitItem}" BorderThickness="0" Background="{DynamicResource Paper}"
+     <ListBox x:Name="Commits" ItemTemplate="{StaticResource CommitItem}" ItemContainerStyle="{StaticResource CommitRow}"
+              BorderThickness="0" Background="{DynamicResource Paper}" Foreground="{DynamicResource Ink}"
               HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
               VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
               SelectionChanged="CommitChanged" AutomationProperties.Name="Коммиты файла"/>

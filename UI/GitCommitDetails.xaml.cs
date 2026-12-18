@@ -41,8 +41,9 @@ internal partial class GitCommitDetails : UserControl
     }
     internal void Initialize(MainWindow owner,CancellationToken cancel)
     {
-        host=owner;
+        host=owner;lifetime=cancel;
         Diff.Initialize(host,cancel);
+        InitializeMenus();
     }
 
     internal void Clear(string message)

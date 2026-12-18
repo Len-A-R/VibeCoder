@@ -25,7 +25,7 @@ internal sealed class FileRevision
     public string Badge=>Status switch{'A'=>"+",'D'=>"−",'M'=>"M",'R'=>"R",'C'=>"C",'T'=>"T",_=>"•"};
     public Brush BadgeBrush=>Paint(Status switch{'A'=>"Green",'D'=>"Error",'M'=>"Warning",_=>"Brand"});
     // The closed revision box shows the item as text.
-    public override string ToString()=>Pending?Subject:Short+"   "+Subject+"   ·   "+Day;
+    public override string ToString()=>Pending?Subject:Short+"   "+Author+"   ·   "+Subject+"   ·   "+Day;
     internal string Describe=>Pending?Subject:Short+"  ·  "+Author+", "+When+"\n"+Subject;
 }
 
@@ -51,7 +51,9 @@ internal partial class GitFileWindow : Window
     const int Limit=2000;
     readonly MainWindow host;
     readonly string root;
-    readonly GitChange file;
+    readonly string path;
+    readonly string? start;
+    readonly bool deleted;
     readonly bool blame;
     readonly CancellationTokenSource life;
     CancellationTokenSource? reading;
@@ -67,18 +69,19 @@ internal partial class GitFileWindow : Window
     internal int LineCount=>Lines.Items.Count;
     internal IEnumerable<BlameRow> Rows=>Lines.Items.Cast<BlameRow>();
 
-    internal GitFileWindow(MainWindow host,string root,GitChange file,bool blame,CancellationToken lifetime)
+    // Start is the commit to select first; without it the newest revision is shown.
+    internal GitFileWindow(MainWindow host,string root,string path,bool blame,CancellationToken lifetime,string? start=null,bool deleted=false)
     {
-        this.host=host;this.root=root;this.file=file;this.blame=blame;
+        this.host=host;this.root=root;this.path=path;this.blame=blame;this.start=start;this.deleted=deleted;
         life=CancellationTokenSource.CreateLinkedTokenSource(lifetime);
         Owner=host;
         InitializeComponent();
         Width=Math.Min(1400,SystemParameters.WorkArea.Width*.96);
         Height=Math.Min(860,SystemParameters.WorkArea.Height*.94);
         Heading.Text=blame?"Авторство строк":"История";
-        Title=Heading.Text+" · "+file.Path;
-        FileIcon.Source=host.TabIcon(Syntax(file.Path)==""?"document":"code");
-        Location.Text=file.Path;Location.ToolTip=System.IO.Path.Combine(root,file.Path);
+        Title=Heading.Text+" · "+path;
+        FileIcon.Source=host.TabIcon(Syntax(path)==""?"document":"code");
+        Location.Text=path;Location.ToolTip=System.IO.Path.Combine(root,path);
         Navigation.Visibility=blame?Visibility.Visible:Visibility.Collapsed;
         (blame?Lines:(UIElement)History).Visibility=Visibility.Visible;
         Notice.Text="Чтение истории Git…";
@@ -86,45 +89,51 @@ internal partial class GitFileWindow : Window
         Timeline.Picked+=Choose;
         if(!blame)Diff.Initialize(host,life.Token);
         Closed+=(_,_)=>life.Cancel();
-        _=LoadHistory();
+        _=LoadHistory("HEAD");
     }
 
-    async Task LoadHistory()
+    // From HEAD first. A file renamed or deleted after the start commit is followed from that commit instead.
+    async Task LoadHistory(string from)
     {
         try
         {
             string text=await GitRead(root,life.Token,"log","--follow","-M","--name-status","--no-show-signature","-n",Limit.ToString(),
-                "--format=%x1e%H%x1f%h%x1f%at%x1f%an%x1f%P%x1f%s","--",file.Path);
-            string path=file.Path;
+                "--format=%x1e%H%x1f%h%x1f%at%x1f%an%x1f%P%x1f%s",from,"--",path);
+            if(start!=null&&from=="HEAD"&&!text.Contains("\u001e"+start))
+            {
+                await LoadHistory(start);
+                return;
+            }
+            string walk=path;
             foreach(var record in text.Split('\u001e',StringSplitOptions.RemoveEmptyEntries))
             {
                 var lines=record.Split('\n');
                 var p=lines[0].TrimEnd('\r').Split('\u001f',6);
                 if(p.Length<6||!long.TryParse(p[2],out long unix))continue;
-                string at=path;string? from=null;char status=' ';
+                string at=walk;string? old=null;char status=' ';
                 // A merge lists no files: it keeps the path of the newer commit.
                 foreach(var line in lines.Skip(1))
                 {
                     var f=line.TrimEnd('\r').Split('\t');
                     if(f.Length<2||f[0].Length==0)continue;
                     status=f[0][0];
-                    if(f.Length>=3){from=f[1];at=f[2];}else at=f[1];
+                    if(f.Length>=3){old=f[1];at=f[2];}else at=f[1];
                     break;
                 }
-                revisions.Add(new(){Hash=p[0],Short=p[1],Unix=unix,Author=p[3],Parent=p[4].Split(' ')[0],Subject=p[5],Path=at,From=from,Status=status});
-                path=from??at;
+                revisions.Add(new(){Hash=p[0],Short=p[1],Unix=unix,Author=p[3],Parent=p[4].Split(' ')[0],Subject=p[5],Path=at,From=old,Status=status});
+                walk=old??at;
             }
             if(revisions.Count>0){oldest=revisions.Min(r=>r.Unix);newest=revisions.Max(r=>r.Unix);}
             foreach(var r in revisions)r.Age=AgeOf(r.Unix);
-            if(blame&&file.Code!='D'&&File.Exists(System.IO.Path.Combine(root,file.Path)))
+            if(blame&&!deleted&&from=="HEAD"&&File.Exists(System.IO.Path.Combine(root,this.path)))
                 revisions.Insert(0,new(){Hash="",Short="",Unix=DateTimeOffset.UtcNow.ToUnixTimeSeconds(),Subject="Рабочая копия",
-                    Path=file.Path,Status='M',Age=Paint("Brand")});
+                    Path=this.path,Status='M',Age=Paint("Brand")});
             Timeline.Show(revisions);
             Revision.ItemsSource=revisions;
             if(!blame)Commits.ItemsSource=revisions;
             if(revisions.Count==0){Notice.Text="Файл ещё не входил в коммиты.";Ready=true;return;}
-            if(revisions.Count>=Limit+(blame?1:0))Location.Text=file.Path+"  ·  показаны последние "+Limit+" коммитов";
-            Choose(0);
+            if(revisions.Count>=Limit)Location.Text=this.path+"  ·  показаны последние "+Limit+" коммитов";
+            Choose(Math.Max(0,revisions.FindIndex(r=>start!=null&&r.Hash==start)));
         }
         catch(Exception ex) when(ex is IOException or InvalidOperationException){Notice.Text=ex.Message.Trim();Ready=true;}
         catch(OperationCanceledException){}
@@ -184,7 +193,7 @@ internal partial class GitFileWindow : Window
             }
             Lines.ItemsSource=rows;
             Notice.Text=rows.Count==0?"Файл пуст.":"";
-            Location.Text=file.Path+(cut?"  ·  показано начало файла":"");
+            Location.Text=path+(cut?"  ·  показано начало файла":"");
             // Bring the first line this revision changed into view.
             int first=rows.FindIndex(r=>r.Kind!="context");
             await Dispatcher.InvokeAsync(()=>{},System.Windows.Threading.DispatcherPriority.Loaded);

@@ -10,7 +10,7 @@ namespace VibeCoder;
 internal partial class GitPanel
 {
     // Checked once per session in the background. The menu itself never waits for a process.
-    static readonly Lazy<Task<bool>> lfs=new(()=>Task.Run(async ()=>{
+    internal static readonly Lazy<Task<bool>> lfs=new(()=>Task.Run(async ()=>{
         try{return (await GitRead(Path.GetTempPath(),CancellationToken.None,"lfs","version")).StartsWith("git-lfs/");}
         catch(Exception ex) when(ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception){return false;}
     }));
@@ -79,7 +79,7 @@ internal partial class GitPanel
         });
     }
 
-    static void Reveal(string full)
+    internal static void Reveal(string full)
     {
         string explorer=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe");
         // A deleted file is shown through the nearest folder that still exists.
@@ -226,6 +226,6 @@ internal partial class GitPanel
 
     // ---- History and blame of one file: both only read the repository. ----
 
-    void ShowHistory(GitChange file)=>new GitFileWindow(host,root,file,false,lifetime).Show();
-    void ShowBlame(GitChange file)=>new GitFileWindow(host,root,file,true,lifetime).Show();
+    void ShowHistory(GitChange file)=>new GitFileWindow(host,root,file.Path,false,lifetime,deleted:file.Code=='D').Show();
+    void ShowBlame(GitChange file)=>new GitFileWindow(host,root,file.Path,true,lifetime,deleted:file.Code=='D').Show();
 }
