@@ -116,6 +116,8 @@ internal sealed partial class AnswerMapPane
         PlaceToolbar();
     }
 
+    // Tools of the middle group that moved into the "more" menu because the pane is narrow.
+    int foldedTools;
     void PlaceToolbar()
     {
 #if WINDOWS
@@ -123,19 +125,33 @@ internal sealed partial class AnswerMapPane
 #else
         var width=header.Bounds.Width;
 #endif
-        bool narrow=width<770;
+        double Span(Panel group)=>group.Children.OfType<Button>().Sum(b=>b==fileButton?61:b==moreTool?20:32.0);
+        // The least used tools give way first. Linking, adding a node and the menu always stay.
+        Button?[] optional=[zoneTool,tagTool,doneTool,groupTool,summaryTool];
+        double left=Span(bar),right=Span(utilities),middle=palette==null?0:Span(palette);
+        const double gap=14;
+        int folded=0;
+        if(palette!=null&&width>0)
+            while(folded<optional.Length&&left+right+middle-32*folded+gap>width)folded++;
+        // Even the shortest set does not fit: two rows with every tool, as on a phone.
+        bool rows=width>0&&left+right+middle-32*folded+gap>width;
+        if(rows)folded=0;
+        foldedTools=folded;
+        for(int i=0;i<optional.Length;i++)if(optional[i] is {} tool)Show(tool,i>=folded);
+        bool centred=!rows&&folded==0&&2*Math.Max(left,right)+middle<=width;
         if(palette!=null)
         {
-            SetColumn(palette,narrow?0:1);SetColumnSpan(palette,narrow?3:1);
-            palette.Margin=new Thickness(0,0,0,narrow?3:0);
+            SetRow(palette,0);SetColumn(palette,rows?0:1);SetColumnSpan(palette,rows?3:1);
+            palette.Margin=new Thickness(0,0,0,rows?3:0);
         }
-        SetRow(bar,narrow?1:0);SetRow(utilities,narrow?1:0);
-        int left=bar.Children.Count+1,right=Math.Max(1,utilities.Children.Count);
-        header.ColumnDefinitions[0].Width=new GridLength(narrow?left:1,GridUnitType.Star);
-        header.ColumnDefinitions[2].Width=new GridLength(narrow?right:1,GridUnitType.Star);
-        var size=narrow&&width>0?Math.Clamp(Math.Floor((width-2)/(left+right)),24,32):32;
+        SetRow(bar,rows?1:0);SetRow(utilities,rows?1:0);
+        int leftCount=bar.Children.Count+1,rightCount=Math.Max(1,utilities.Children.Count);
+        header.ColumnDefinitions[0].Width=rows?new GridLength(leftCount,GridUnitType.Star):centred?new GridLength(1,GridUnitType.Star):GridLength.Auto;
+        header.ColumnDefinitions[1].Width=rows||centred?GridLength.Auto:new GridLength(1,GridUnitType.Star);
+        header.ColumnDefinitions[2].Width=rows?new GridLength(rightCount,GridUnitType.Star):centred?new GridLength(1,GridUnitType.Star):GridLength.Auto;
+        var size=rows?Math.Clamp(Math.Floor((width-2)/(leftCount+rightCount)),24,32):32;
         foreach(var b in bar.Children.OfType<Button>().Concat(utilities.Children.OfType<Button>()))
-            b.Width=b.MinWidth=b==fileButton?Math.Max(53,size*2-2):size;
+            b.Width=b.MinWidth=b==fileButton?(rows?Math.Max(53,size*2-2):61):size;
     }
 
     bool AllDone()=>Scene.Selection.All(id=>Scene.State.Styles.GetValueOrDefault(id)?.Details?.Progress==100);
@@ -169,6 +185,12 @@ internal sealed partial class AnswerMapPane
         if(Blocked)return;
         var choices=new List<(string Title,Action Run)>();
         void Item(string label,Action action)=>choices.Add((label,action));
+        // Tools that left the narrow toolbar stay one click away.
+        if(foldedTools>4&&Scene.SelectionCount>0)Item("Сводка выбранных узлов",CreateSummary);
+        if(foldedTools>3&&Scene.SelectionCount>1)Item("Группировка выделенных элементов",CreateGroup);
+        if(foldedTools>2&&Scene.SelectionCount>0)Item("Длительность и прогресс",()=>InsertDetail("Задача"));
+        if(foldedTools>1&&Scene.SelectionCount>0)Item("Ярлык узла",()=>InsertDetail("Ярлык"));
+        if(foldedTools>0)Item("Добавить зону",()=>{CanvasView.Focus();Scene.CreateZone();});
         if(!Scene.Empty)Item("Контекстное меню",()=>ObjectMenu(true));
         if(Scene.CanPaste)Item("Вставить ветви",()=>_=Scene.PasteSelection());
         Item("Нарисовать зону рамкой",()=>{Scene.DrawZoneMode();CanvasView.Focus();});

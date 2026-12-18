@@ -139,6 +139,9 @@ internal static partial class SelfTest
         var aiBefore=both.State.Revision;
         int requests=0;
         void AI(string title)=>shared.AssistantActions().Single(m=>m.Title==title).Run!();
+        double Top(string name)=>Tool(shared,name).TranslatePoint(new Point(0,0),shared).Y;
+        Check(shared.ActualWidth is >400 and <770&&Math.Abs(Top("Файл")-Top("Связать узлы"))<8&&Math.Abs(Top("Файл")-Top("Найти на карте · Ctrl+F"))<8&&
+            Tool(shared,"Добавить дочерний узел").IsVisible,"map tools stay in one row while they fit the side pane");
         MapEngine? asked=null;
         shared.ListModels=(engine,_)=>Task.FromResult<ModelInfo[]>(engine.Agent=="Claude"?[new("claude-deep","Глубокая",[],"")]:
             [new("model-fast","Быстрая",[],""),new("model-deep","model-deep",[],"")]);
