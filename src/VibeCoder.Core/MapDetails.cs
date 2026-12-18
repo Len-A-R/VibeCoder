@@ -81,7 +81,7 @@ public sealed partial class AnswerMap
             throw new IOException("Некорректная зона на карте.");
         if(state.After==null||state.Summaries==null||state.Serial<0||state.After.Any(x=>x.Key<Nodes.Count||x.Key>=count||x.Value<0||x.Value>=x.Key)||
             state.Summaries.Count>256||state.Summaries.Any(s=>s==null||s.Members is not {Length:>=1 and <=Limit}||
-                s.Members.Any(id=>(uint)id>=count)||!Line(s.Title,160))||state.Summaries.Sum(s=>s.Members.Length)>10000)
+                s.Members.Any(id=>(uint)id>=count)||!Line(s.Title,8000))||state.Summaries.Sum(s=>s.Members.Length)>10000)
             throw new IOException("Некорректные данные сводки или порядка узлов.");
         var owners=new HashSet<int>();
         foreach(var summary in state.Summaries)

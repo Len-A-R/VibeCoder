@@ -145,7 +145,7 @@ public sealed partial class AnswerMap
         var title=Regex.Replace((label??text).Trim(),@"\s+"," ");
         if(title=="")title="Фрагмент";
         Nodes.Add(new(id,parent,(p?.Depth??-1)+1,parent==0?p!.Children.Count:p?.Group??-1,
-            start,end-start,title.Short(108),text.Trim()));
+            start,end-start,title,text.Trim()));
         p?.Children.Add(id);
         return id;
     }
@@ -306,7 +306,7 @@ public sealed partial class AnswerMap
     }
 
     // A horizontal tree bounds the canvas width by nesting depth, even for long answers.
-    public Dictionary<int,MapPoint> Layout(MapState state,bool compact=false)
+    public Dictionary<int,MapPoint> Layout(MapState state,bool compact=false,MapCard[]? measured=null)
     {
         var nodes=Edited(state).Nodes;
         if(state.Floating.Count>0||state.Summaries.Count>0)
@@ -317,7 +317,7 @@ public sealed partial class AnswerMap
             nodes[0]=new(0,r.Parent,r.Depth,r.Group,r.Start,r.Length,r.Title,r.Text){SourceIndex=r.SourceIndex};
             nodes[0].Children.AddRange(r.Children.Where(c=>!detached.Contains(c)));
         }
-        if(MapStructures.Special(state.Arrangement))return PositionTopics(MapStructures.Arrange(nodes,state),state,nodes);
+        if(MapStructures.Special(state.Arrangement))return PositionTopics(MapStructures.Arrange(nodes,state),state,nodes,false,measured);
         compact=state.Arrangement=="outline"||compact&&state.Arrangement=="auto";
         bool vertical=state.Arrangement=="vertical";
         var centers=new Dictionary<int,MapPoint>();
@@ -350,6 +350,6 @@ public sealed partial class AnswerMap
                 new(node.Depth*(Width+44)+delta.X,y+delta.Y);
             return y;
         }
-        Place(nodes[0]);return PositionTopics(centers,state,nodes,compact);
+        Place(nodes[0]);return PositionTopics(centers,state,nodes,compact,measured);
     }
 }

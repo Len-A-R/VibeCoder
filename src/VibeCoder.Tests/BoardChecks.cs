@@ -9,6 +9,15 @@ static class BoardChecks
     {
         var empty=AnswerMap.Project("Идеи",[],[]);
         var fresh=empty.Initial();
+        var full=string.Join(" ",Enumerable.Repeat("Тестовые данные созданы в DVLP и прошли проверку.",6));
+        var parsed=new AnswerMap("# Ответ\n\n- "+full,DateTime.UnixEpoch,"Codex");
+        check(parsed.Nodes[1].Title==full,"preserve the complete source title beyond 108 characters");
+        var oldDesign=System.Text.Json.JsonSerializer.Deserialize<MapDesign>("{}")!;
+        check(oldDesign.AutoSize,"existing maps enable automatic topic size by default");
+        var fitted=MapCard.For(parsed.Nodes[1],parsed.Initial(),0);
+        var fixedState=parsed.Apply(new(),new("appearance",Design:new(AutoSize:false)));
+        check(fitted.Width>AnswerMap.Width&&fitted.Height>AnswerMap.Height&&MapCard.For(parsed.Nodes[1],fixedState,0).Height==AnswerMap.Height,
+            "fit full text or preserve compact mode on demand");
         var annotated=empty.Apply(fresh,new("create",Style:new("Вариант","Текст",2,3,"Область")));
         var nested=empty.Apply(annotated,new("create",1,Style:new("Дочерний")));
         nested=empty.Apply(nested,new("link",0,2,"проверка"));

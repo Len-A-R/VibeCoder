@@ -30,6 +30,11 @@ public sealed class MapCard
         if(fmt.Width!=0)return fmt.Width;
         if(state.Summaries.Any(s=>s.Topic==node.Id))
             return Math.Clamp(node.Title.Length*state.FontSize(node)*.68+38+(node.Children.Count>0?24:0),84,410);
+        if(state.Design.AutoSize)
+        {
+            double natural=Math.Ceiling(state.FontSize(node)*.58*node.Title.Length)+54;
+            return Math.Clamp(natural,W,Math.Max(360,state.FontSize(node)*12));
+        }
         if(node.Id==0&&state.Design.Variant!=0)return 284;
         if(fmt.Text?.Size>0)return Math.Clamp(state.FontSize(node)*9+32,W,620);
         return W;
@@ -46,8 +51,20 @@ public sealed class MapCard
         if(state.Summaries.Any(s=>s.Topic==node.Id)&&style?.Details==null)height=Math.Max(size*1.65+12,32);
         if(mode==4)height=Math.Max(height,76);
         if(mode==5)height=Math.Max(height,96);
+        if(state.Design.AutoSize)
+        {
+            double lines=Math.Ceiling(node.Title.Length*size*.58/Math.Max(size,width-50));
+            height=Math.Max(height,Math.Ceiling(lines*size*1.35+18));
+        }
         if(width==W&&height==H&&style==null)return Plain;
         return new MapCard(style,width,height,state.Design.Notes);
+    }
+    // Headless callers have no native font service. The editor and export provide
+    // exact measured cards to Layout so hit testing and rendering share one geometry.
+    public static MapCard[] Measure(List<MapNode> nodes,MapState state)
+    {
+        double uniform=UniformWidth(nodes,state);
+        return nodes.Select(n=>For(n,state,uniform)).ToArray();
     }
     public static readonly MapCard Plain=new(null);
 
@@ -75,7 +92,7 @@ public sealed class MapCard
         return (art.Size*Math.Min(1,ratio),art.Size/Math.Max(1,ratio));
     }
 
-    public MapCard(MapStyle? style,double requestedWidth=W,double titleHeight=H,bool showNotes=false)
+    public MapCard(MapStyle? style,double requestedWidth=W,double titleHeight=H,bool showNotes=false,Func<string,double,int>? lineCount=null)
     {
         Width=requestedWidth;Height=titleHeight;
         Title=new(0,0,Width,Height);
@@ -136,7 +153,7 @@ public sealed class MapCard
             if(line=="")continue;
             bool marked=line.StartsWith("[x] ",StringComparison.OrdinalIgnoreCase);
             var text=marked||line.StartsWith("[ ] ")?line[4..]:line;
-            int count=Math.Max(1,(int)Math.Ceiling(text.Length*7.9/(Width-42)));
+            int count=lineCount?.Invoke(text,Width-44)??Math.Max(1,(int)Math.Ceiling(text.Length*7.9/(Width-42)));
             double height=Math.Max(25,count*16+8);
             Tasks.Add(new(i,text,marked,new(9,Height,Width-18,height)));
             Height+=height;
@@ -144,17 +161,16 @@ public sealed class MapCard
         if(Tasks.Count>0)Height+=7;
         if(showNotes&&style.Comment.Length!=0)
         {
-            int rows=style.Comment.ReplaceLineEndings("\n").Split('\n').Sum(line=>Math.Max(1,(int)Math.Ceiling(line.Length*8/(Width-30))));
+            int rows=style.Comment.ReplaceLineEndings("\n").Split('\n').Sum(line=>lineCount?.Invoke(line,Width-30)??Math.Max(1,(int)Math.Ceiling(line.Length*8/(Width-30))));
             Note=new(8,Height,Width-16,rows*17+14);
             Height+=Note.Value.Height+8;
         }
     }
 
     // Expand only occupied rows/columns, preserving offsets in map units.
-    internal static Dictionary<int,MapPoint> Space(Dictionary<int,MapPoint> points,MapState state,List<MapNode> nodes)
+    internal static Dictionary<int,MapPoint> Space(Dictionary<int,MapPoint> points,MapState state,MapCard[] cards)
     {
-        var uniform=UniformWidth(nodes,state);
-        var rich=points.Keys.Select(id=>(id,card:For(nodes[id],state,uniform))).Where(t=>t.card.Width!=W||t.card.Height!=H)
+        var rich=points.Keys.Select(id=>(id,card:cards[id])).Where(t=>t.card.Width!=W||t.card.Height!=H)
             .ToDictionary(t=>t.id,t=>t.card);
         if(rich.Count==0)return points;
         void Stretch(bool horizontal)

@@ -159,7 +159,7 @@ public sealed partial class AnswerMap
         int size=0;
         foreach(var (id,style) in state.Styles)
         {
-            if(!Valid(id)||style==null||style.Title is not {Length:<=160}||style.Title.Any(char.IsControl)||
+            if(!Valid(id)||style==null||style.Title is not {Length:<=8000}||style.Title.Any(char.IsControl)||
                 style.Region is not {Length:<=48}||style.Region.Any(char.IsControl)||style.Comment is not {Length:<=4000}||
                 style.Color is <0 or >6||style.Icon is <0 or >5)
                 throw new IOException("Проверьте заголовок, комментарий и оформление узла.");
