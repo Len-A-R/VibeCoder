@@ -351,6 +351,7 @@ internal sealed partial class AnswerMapScene
         branchDrop=null;dragIds=[];
         int id=Hit(x,y);pressed=id;dragged=false;
         down=corner=new(x,y);origin=new(tx,ty);
+        if(!toggle&&!shift&&!SelectionMode&&MovingSelection(id,x,y))return;
         if((toggle||SelectionMode)&&!shift&&TogglePart(id,x,y)){pressed=-6;return;}
         if(id<0&&!toggle&&!shift&&!SelectionMode&&TargetPress(x,y)){pressed=-6;return;}
         if(!toggle&&!shift&&(!SelectionMode||ZoneMode)&&ObjectPress(x,y,id)){pressed=-4;return;}
@@ -383,6 +384,7 @@ internal sealed partial class AnswerMapScene
     {
         if(pressed is not int id)return;
         if(id==-6)return;
+        if(id==-7){MovePicked(x,y);return;}
         if(id==-5)
         {
             if(!dragged&&Math.Abs(x-down.X)+Math.Abs(y-down.Y)<5)return;
@@ -404,7 +406,7 @@ internal sealed partial class AnswerMapScene
         }
         Redraw?.Invoke();
     }
-    internal void CancelDrag(){branchDrop=null;dragIds=[];CancelObject();pressed=null;dragEdge=pressedEdge=null;handle=-1;boxMode=false;centers=Layout();Redraw?.Invoke();}
+    internal void CancelDrag(){pickedDelta=default;branchDrop=null;dragIds=[];CancelObject();pressed=null;dragEdge=pressedEdge=null;handle=-1;boxMode=false;centers=Layout();Redraw?.Invoke();}
     SKRect Rectangle()=>new((float)Math.Min(down.X,corner.X),(float)Math.Min(down.Y,corner.Y),
         (float)Math.Max(down.X,corner.X),(float)Math.Max(down.Y,corner.Y));
     void DrawSelection(SKCanvas canvas,float density,SKColor accent)
@@ -419,6 +421,7 @@ internal sealed partial class AnswerMapScene
     {
         if(pressed is not int id)return;
         pressed=null;
+        if(id==-7){FinishPicked();return;}
         if(id==-5){if(!dragged&&Math.Abs(x-down.X)+Math.Abs(y-down.Y)<5)ContextAt(x,y);return;}
         if(id==-6||id==-2||preview!=null)return;
         if(id==-4){_=ObjectRelease(x,y);return;}

@@ -91,6 +91,35 @@ internal sealed partial class AnswerMapScene
         SetPicks(topics,zones,edges,art);
     }
 
+    MapPoint pickedDelta;
+    bool MovingSelection(int id,double x,double y)
+    {
+        if(!Mixed||AlignCount==0||!Writable||Saving||Linking||preview!=null)return false;
+        var p=World(x,y);
+        if(id>=0?!Selection.Contains(id):!State.Zones.Any(z=>pickedZones.Contains(z.Id)&&
+            (ZoneRect(z).Contains(p.X,p.Y)||ZoneCaption(z).Contains(p.X,p.Y))))return false;
+        moving=Selection.ToDictionary(i=>i,i=>centers[i]);
+        pickedDelta=default;pressed=-7;
+        return true;
+    }
+    void MovePicked(double x,double y)
+    {
+        if(!dragged&&Math.Abs(x-down.X)+Math.Abs(y-down.Y)<5)return;
+        fit=false;dragged=true;
+        pickedDelta=new((x-down.X)/Scale,(y-down.Y)/Scale);
+        foreach(var (id,p) in moving)centers[id]=new(p.X+pickedDelta.X,p.Y+pickedDelta.Y);
+        Redraw?.Invoke();
+    }
+    void FinishPicked()
+    {
+        var delta=pickedDelta;pickedDelta=default;
+        if(!dragged)return;
+        var changes=PickedObjects() with{
+            TopicShifts=moving.Keys.ToDictionary(i=>i,_=>delta),
+            ZoneShifts=pickedZones.ToDictionary(i=>i,_=>delta)};
+        _=Edit(new("position-set",Objects:changes));
+    }
+
     internal Task ArrangeSelection(string mode)
     {
         if(!Writable||Saving||AlignCount<2)return Task.CompletedTask;

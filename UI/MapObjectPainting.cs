@@ -37,7 +37,11 @@ internal sealed partial class AnswerMapScene
             LabelLine(canvas,paint,text,TrimLine(paint,title,caption.Width-11),caption.Left+6,caption.Right-5,caption.MidY+paint.TextSize*.35f);
         }
         foreach(var z in State.Zones)
-            if(z.Id!=zoneDraft?.Id)Draw(z,!exporting&&(z.Id==ZoneSelection||pickedZones.Contains(z.Id)));
+            if(z.Id!=zoneDraft?.Id)
+            {
+                bool picked=pickedZones.Contains(z.Id);
+                Draw(picked&&pressed==-7?z with{X=z.X+pickedDelta.X,Y=z.Y+pickedDelta.Y}:z,!exporting&&(z.Id==ZoneSelection||picked));
+            }
         if(!exporting&&zoneDraft!=null)Draw(zoneDraft,true);
     }
 

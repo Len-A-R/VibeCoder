@@ -184,6 +184,13 @@ internal static partial class SelfTest
         var zoneBox=AnswerMapScene.ZoneCaption(sample.State.Zones.Single());
         AddPart(new(zoneBox.MidX,zoneBox.MidY));
         Check(sample.AlignCount==2&&sample.Mixed&&sample.PickedObjects().Zones.Single()==areaId,"Ctrl selects topic and zone");
+        var originalTopic=sample.Box(6);var originalZone=sample.State.Zones.Single();
+        var pickPoint=sample.Screen(new(originalTopic.MidX,originalTopic.MidY));
+        sample.Press(pickPoint.X,pickPoint.Y);sample.Move(pickPoint.X+25,pickPoint.Y-12);
+        sample.Release(pickPoint.X+25,pickPoint.Y-12);await Layout();
+        Check(Math.Abs((sample.State.Zones.Single().X-originalZone.X)-(sample.Box(6).Left-originalTopic.Left))<.01&&
+            sample.State.Zones.Single().X>originalZone.X,"drag mixed topics and zones together");
+        await sample.Undo();sample.Select(6);AddPart(new(zoneBox.MidX,zoneBox.MidY));
         await sample.ArrangeSelection("top");
         Check(Math.Abs(sample.State.Zones.Single().Y-sample.Box(6).Top)<.01,"align a zone and a topic");
         await sample.Undo();sample.Select(6);AddPart(new(zoneBox.MidX,zoneBox.MidY));
