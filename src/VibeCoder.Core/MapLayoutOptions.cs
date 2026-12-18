@@ -67,6 +67,8 @@ public sealed partial class AnswerMap
             }
         }
         MapCard.Space(points,state,nodes);
+        if(state.Floating.Count>0||state.Summaries.Any(s=>s.Branches?.Length>0))
+            PlaceAttachments(points,nodes,state);
         if(!settings.Overlap||state.Styles.Values.Any(s=>s.Design?.Structure>0))
         {
             double uniform=MapCard.UniformWidth(nodes,state);
@@ -81,8 +83,6 @@ public sealed partial class AnswerMap
                 placed.Add((left,top,right,top+c.Height));
             }
         }
-        if(state.Floating.Count>0||state.Summaries.Any(s=>s.Branches?.Length>0))
-            PlaceAttachments(points,nodes,state);
         return points;
     }
 

@@ -5,14 +5,15 @@ namespace VibeCoder;
 internal sealed partial class AnswerMapScene
 {
     // Draw the structure in map coordinates, including in the full-size image and PDF.
-    void Structure(SKCanvas canvas,SKColor ink,SKColor bg,Func<MapNode,SKColor> color)
+    void Structure(SKCanvas canvas,SKColor ink,SKColor bg,Func<MapNode,SKColor> color,HashSet<int> independent)
     {
         if(centers.Count<2)return;
         var mode=State.Arrangement;
         using var paint=new SKPaint{IsAntialias=true,StrokeWidth=2,StrokeCap=SKStrokeCap.Round};
         var root=centers[0];
         float baseline=(float)root.Y;
-        var branches=Map.Nodes[0].Children.Where(centers.ContainsKey).ToArray();
+        var branches=Map.Nodes[0].Children.Where(id=>centers.ContainsKey(id)&&!independent.Contains(id)).ToArray();
+        if(branches.Length==0)return;
         if(mode is "fishbone" or "timeline")
         {
             bool fish=mode=="fishbone";
@@ -59,7 +60,7 @@ internal sealed partial class AnswerMapScene
         else if(mode=="table")
         {
             float pitch=(float)MapStructures.RowPitch(State);
-            float end=centers.Keys.Max(i=>Box(i).Right)+14;
+            float end=centers.Keys.Where(i=>!independent.Contains(i)).Max(i=>Box(i).Right)+14;
             (float Top,float Bottom) Cell(int id)
             {
                 var actual=Box(id);
@@ -67,7 +68,7 @@ internal sealed partial class AnswerMapScene
                 bool leaf=true;
                 foreach(int child in Map.Nodes[id].Children)
                 {
-                    if(!centers.ContainsKey(child))continue;
+                    if(independent.Contains(child)||!centers.ContainsKey(child))continue;
                     var span=Cell(child);leaf=false;
                     top=Math.Min(top,span.Top);bottom=Math.Max(bottom,span.Bottom);
                 }
@@ -81,7 +82,7 @@ internal sealed partial class AnswerMapScene
         }
         else if(mode=="grid")
         {
-            var groups=centers.Where(p=>p.Key!=0).GroupBy(p=>Map.Nodes[p.Key].Group);
+            var groups=centers.Where(p=>p.Key!=0&&!independent.Contains(p.Key)).GroupBy(p=>Map.Nodes[p.Key].Group);
             foreach(var group in groups)
             {
                 var pts=group.Select(p=>Box(p.Key)).ToArray();

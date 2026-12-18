@@ -474,14 +474,29 @@ internal sealed partial class AnswerMapScene
         var ink=dark?new SKColor(232,237,245):new SKColor(33,43,59);
         var palette=Palette(dark);
         var edge=Mix(bg,ink,.19f);
-        SKColor ColorFor(MapNode node)=>NodeTone(node,palette,dark);
+        var independent=new HashSet<int>();
+        var attached=new Dictionary<int,SKColor>();
+        void MarkBranch(int id,SKColor? tint)
+        {
+            independent.Add(id);
+            if(tint is {} c)attached[id]=c;
+            foreach(int child in Map.Nodes[id].Children)MarkBranch(child,tint);
+        }
+        foreach(var summary in State.Summaries)
+        {
+            var tone=Resolve(summary.Design?.Branch?.Color??"",NodeTone(Map.Nodes[summary.Members[0]],palette,dark));
+            foreach(int id in summary.Branches??[])MarkBranch(id,tone);
+        }
+        foreach(int id in State.Floating.Keys)MarkBranch(id,null);
+        SKColor ColorFor(MapNode node)=>attached.TryGetValue(node.Id,out var tone)&&State.Styles.GetValueOrDefault(node.Id)?.Color is not >0?
+            tone:NodeTone(node,palette,dark);
         var active=Related.Select(e=>e.From==Selected?e.To:e.From).ToHashSet();
         canvas.Clear(bg);canvas.Save();canvas.Scale(density);
         using var paint=new SKPaint{IsAntialias=true,Color=Mix(bg,ink,.10f)};
         if(!exporting&&State.Design.Background==""&&State.Design.Variant==0)for(float x=tx%21;x<width;x+=21)for(float y=ty%21;y<height;y+=21)canvas.DrawCircle(x,y,.9f,paint);
         canvas.Translate(tx,ty);canvas.Scale(Scale);
         PaintZones(canvas,dark,ink,palette[0]);
-        if(MapStructures.Special(State.Arrangement))Structure(canvas,ink,bg,ColorFor);
+        if(MapStructures.Special(State.Arrangement))Structure(canvas,ink,bg,ColorFor,independent);
         DrawRegions(canvas,dark,ink);
         paint.Style=SKPaintStyle.Stroke;paint.StrokeCap=SKStrokeCap.Round;
         var detached=State.Summaries.SelectMany(s=>s.Branches??[]).Concat(State.Floating.Keys).ToHashSet();
@@ -494,17 +509,18 @@ internal sealed partial class AnswerMapScene
             var stroke=node.Branch??State.Format(0).Branch??new();
             var tint=ColorFor(n);
             paint.Color=Resolve(stroke.Color,tint);paint.StrokeWidth=stroke.Width==0?1.7f:stroke.Width;
-            if(State.Format(a).Structure==0&&node.Branch==null&&State.Format(0).Branch==null&&StructureEdge(canvas,paint,id,
+            if(!independent.Contains(id)&&State.Format(a).Structure==0&&node.Branch==null&&State.Format(0).Branch==null&&StructureEdge(canvas,paint,id,
                 (float)from.X,(float)from.Y,(float)to.X,(float)to.Y))continue;
             bool vertical=Math.Abs(to.X-from.X)<W*.75&&Math.Abs(to.Y-from.Y)>H;
             int side=vertical?(to.Y>from.Y?3:1):(to.X>from.X?2:4);
             var start=Port(a,side);var finish=Port(id,(side+1)%4+1);
-            if(State.Arrangement=="outline"||State.Arrangement=="auto"&&compact)
+            if(!independent.Contains(id)&&(State.Arrangement=="outline"||State.Arrangement=="auto"&&compact))
             {
                 start=new(Box(a).Left+8,Box(a).Bottom);finish=new(Box(id).Left,Box(id).MidY);
                 if(stroke.Shape==0)stroke=stroke with{Shape=3};vertical=true;
             }
-            if(ShapeFor(n,node)==6)finish.Y=Box(id).Bottom;
+            if(!vertical&&ShapeFor(Map.Nodes[a],State.Format(a))==6)start.Y=Box(a).Bottom;
+            if(!vertical&&ShapeFor(n,node)==6)finish.Y=Box(id).Bottom;
             DrawBranch(canvas,start,finish,stroke,tint,n.Depth,vertical);
         }
         DrawLinks(canvas,paper,ink,palette,false);
@@ -579,7 +595,7 @@ internal sealed partial class AnswerMapScene
         foreach(int id in centers.Keys)if(id!=Selected)Node(id);
         Node(Selected);
         DrawLinks(canvas,paper,ink,palette,true);
-        DrawSummaries(canvas,dark,ink);
+        DrawSummaries(canvas,ink,ColorFor);
         PaintDrag(canvas,palette[0],paper);
         canvas.Restore();
         if(Overview&&!exporting)DrawOverview(canvas,density,ink,paper,palette[1]);

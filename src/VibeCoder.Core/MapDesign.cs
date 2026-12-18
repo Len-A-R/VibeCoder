@@ -35,7 +35,14 @@ public sealed partial class MapState
     {
         int type=Format(n.Id).Numbering;
         if(type==0||n.Parent<0)return "";
-        int Index(MapNode item)=>nodes[item.Parent].Children.IndexOf(item.Id)+1;
+        int Index(MapNode item)
+        {
+            if(item.Parent!=0)return nodes[item.Parent].Children.IndexOf(item.Id)+1;
+            foreach(var summary in Summaries)
+                if(summary.Branches is {} ids&&Array.IndexOf(ids,item.Id) is int index&&index>=0)return index+1;
+            var detached=Summaries.SelectMany(s=>s.Branches??[]).Concat(Floating.Keys).ToHashSet();
+            return nodes[0].Children.TakeWhile(id=>id!=item.Id).Count(id=>!detached.Contains(id))+1;
+        }
         int pos=Index(n);
         if(type==3)
         {

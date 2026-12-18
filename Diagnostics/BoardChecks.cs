@@ -359,6 +359,19 @@ internal static partial class SelfTest
                 "png"=>bytes[0]==137,"pdf"=>bytes.AsSpan().StartsWith("%PDF"u8),
                 "svg"=>System.Xml.Linq.XDocument.Parse(System.Text.Encoding.UTF8.GetString(bytes)).Root?.Name.LocalName=="svg",
                 _=>System.Text.Encoding.UTF8.GetString(bytes).Contains("Проверить повтор")};
+            if(format.Extension=="mmd")
+            {
+                var text=System.Text.Encoding.UTF8.GetString(bytes);
+                Check(text.Contains($"s0 --> n{child1}")&&!text.Contains($" n0 --> n{child1}")&&
+                    text.Contains($"n{child3} --> n{grandchild}"),"Mermaid exports the summary as parent");
+            }
+            if(format.Extension=="md")
+            {
+                var text=System.Text.Encoding.UTF8.GetString(bytes);
+                int start=text.LastIndexOf("**Риски импорта**",StringComparison.Ordinal);
+                Check(start>=0&&start<text.IndexOf(scene.Map.Nodes[child1].Title,StringComparison.Ordinal),
+                    "Markdown puts subtopics under their summary");
+            }
             Check(valid,"export "+format.Name);
             File.WriteAllBytes(Path.Combine(Out,"map-export."+format.Extension),bytes);
         }

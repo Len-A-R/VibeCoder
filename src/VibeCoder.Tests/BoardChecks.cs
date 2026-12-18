@@ -130,6 +130,11 @@ static class BoardChecks
             branchPositions[branchId+1].X>branchPositions[branchId].X,"summary child and grandchild fan out from summary label");
         withBranch=insert.Apply(withBranch,new("sibling",branchId));
         check(withBranch.Summaries.Single().Branches!.SequenceEqual([branchId,branchId+2]),"summary sibling retains branch owner");
+        var numbered=insert.Apply(withBranch,new("format",branchId+1,Topic:new(Numbering:4)));
+        var tree=insert.Edited(numbered);
+        check(numbered.Number(tree.Nodes[branchId+1],tree.Nodes)=="1.1 ","nested numbers start at the summary");
+        var orphaned=insert.Apply(numbered,new("summary",Selection:numbered.Summaries[0].Members));
+        check(orphaned.Summaries.Count==0&&insert.Layout(orphaned).ContainsKey(branchId+1),"removing summary keeps its children");
         var path=Path.Combine(root,"board-fixture");
         var project=Directory.CreateDirectory(Path.Combine(path,"Project")).FullName;
         var prefs=new Preferences{Folder=project,Jira="https://test.invalid"};

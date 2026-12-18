@@ -41,7 +41,8 @@ internal sealed partial class AnswerMapScene
             return b.ToString();
         }
         if(mermaid)output.AppendLine(State.Arrangement=="vertical"?"flowchart TD":"flowchart LR");
-        void Write(MapNode node)
+        var attached=State.Summaries.SelectMany(s=>s.Branches??[]).ToHashSet();
+        void Write(MapNode node,int summary=-1)
         {
             int id=node.Id;
             var style=State.Styles.GetValueOrDefault(id)??new();
@@ -56,7 +57,8 @@ internal sealed partial class AnswerMapScene
             if(mermaid)
             {
                 output.AppendLine($"  n{id}[\"{Quote(title)}\"]");
-                if(node.Parent>=0)output.AppendLine($"  n{node.Parent} --> n{id}");
+                if(summary>=0)output.AppendLine($"  s{summary} --> n{id}");
+                else if(node.Parent>=0&&!State.Floating.ContainsKey(id))output.AppendLine($"  n{node.Parent} --> n{id}");
                 if(style.Color>0)
                 {
                     var c=customLight[style.Color-1];
@@ -71,7 +73,7 @@ internal sealed partial class AnswerMapScene
                 if(style.Comment!="")output.AppendLine(indent+"  > "+Md(style.Comment));
                 if(node.Depth==0)output.AppendLine();
             }
-            foreach(int child in node.Children)Write(Map.Nodes[child]);
+            foreach(int child in node.Children)if(!attached.Contains(child))Write(Map.Nodes[child]);
         }
         Write(Map.Nodes[0]);
         if(!mermaid&&State.Zones.Count>0)
@@ -88,6 +90,7 @@ internal sealed partial class AnswerMapScene
                 foreach(int member in summary.Members)output.AppendLine($"  n{member} -.- s{i}");
             }
             else output.AppendLine("\n**"+Md(summary.Title)+"** · "+string.Join(", ",summary.Members.Select(id=>Md(Map.Nodes[id].Title))));
+            foreach(int id in summary.Branches??[])Write(Map.Nodes[id],i);
         }
         if(mermaid)
         {

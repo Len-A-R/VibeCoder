@@ -91,7 +91,7 @@ internal sealed partial class AnswerMapScene
         }
     }
 
-    void DrawSummaries(SKCanvas canvas,bool dark,SKColor ink)
+    void DrawSummaries(SKCanvas canvas,SKColor ink,Func<MapNode,SKColor> color)
     {
         using var pen=new SKPaint{IsAntialias=true,StrokeJoin=SKStrokeJoin.Round};
         for(int i=0;i<State.Summaries.Count;i++)
@@ -120,7 +120,12 @@ internal sealed partial class AnswerMapScene
             canvas.DrawPath(curve,pen);pen.PathEffect=null;
             float edge=side>0?rect.Right:rect.Left;
             foreach(int id in summary.Branches??[])
-                if(centers.ContainsKey(id))DrawBranch(canvas,new(edge,middle),Port(id,side>0?4:2),fmt.Branch??new(),ink,1);
+                if(centers.ContainsKey(id))
+                {
+                    var port=Port(id,side>0?4:2);
+                    if(ShapeFor(Map.Nodes[id],State.Format(id))==6)port.Y=Box(id).Bottom;
+                    DrawBranch(canvas,new(edge,middle),port,fmt.Branch??new(),color(Map.Nodes[id]),1);
+                }
             var fill=BoxStyle(canvas,rect,fmt,fmt.Shape,ink,ink,ink,1.3f,selected,false);
             string title=(fmt.Text??new()).Transform(summary.Title);
             var text=fmt.Text??new();
