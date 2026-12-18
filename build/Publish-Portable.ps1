@@ -1,6 +1,6 @@
 #requires -Version 7.0
 param(
-    [string]$Output='dist\0.17.0\Windows-Portable',
+    [string]$Output='dist\0.18.0\Windows-Portable',
     [string]$Cache='bin\PortableKit095',
     [switch]$Offline
 )
