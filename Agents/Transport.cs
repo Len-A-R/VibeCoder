@@ -37,12 +37,22 @@ public sealed class AgentProcess : IDisposable
         found=dirs.Select(x=>Path.Combine(x,agent.ToLowerInvariant()+(windows?".exe":""))).FirstOrDefault(File.Exists);
         return windows?AgentInstall.FindWindows(agent,Home,Local,found):found??"";
     }
+    // The Node.js that runs .mjs entry points: the runtime shipped with Codex, otherwise node from PATH.
+    internal static string NodePath()
+    {
+        if(!OperatingSystem.IsWindows())return "node";
+        var node=Path.Combine(Home,@".cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe");
+        return File.Exists(node)?node:"node.exe";
+    }
     public AgentProcess(string agent,Preferences prefs,string cwd,CancellationToken cancel,params string[] args)
     {
         ct=cancel;
         ct.ThrowIfCancellationRequested();
         var exe=Resolve(agent,prefs);
-        if(!File.Exists(exe))throw new FileNotFoundException($"Укажите путь к CLI {agent} в настройках.");
+        if(!File.Exists(exe))throw new FileNotFoundException(agent=="Kimi"?
+            "Kimi Code CLI не установлен. Приложение Kimi Code и расширение VS Code не дают внешним программам доступ к агенту. "+
+            "Откройте «Настройки → Агенты» и нажмите «Установить Kimi Code CLI» или укажите путь к CLI.":
+            $"Укажите путь к CLI {agent} в настройках.");
         if(!Directory.Exists(cwd))throw new DirectoryNotFoundException("Папка проекта недоступна: "+cwd);
         var utf=new UTF8Encoding(false);
         var info=new ProcessStartInfo(exe) { UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=cwd,
@@ -50,8 +60,7 @@ public sealed class AgentProcess : IDisposable
             StandardInputEncoding=utf,StandardOutputEncoding=utf,StandardErrorEncoding=utf };
         if(exe.EndsWith(".mjs",StringComparison.OrdinalIgnoreCase))
         {
-            var node=Path.Combine(Home,@".cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe");
-            info.FileName=!OperatingSystem.IsWindows()?"node":File.Exists(node)?node:"node.exe";
+            info.FileName=NodePath();
             info.ArgumentList.Add(exe);
         }
         foreach(var arg in args)info.ArgumentList.Add(arg);

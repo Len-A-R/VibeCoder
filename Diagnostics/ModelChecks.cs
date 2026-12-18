@@ -18,6 +18,7 @@ internal static partial class SelfTest
             custom.Paths[agent]=Path.Combine(App.DataDir,"custom",agent+".exe");
             Check(AgentProcess.Resolve(agent,custom)==custom.Paths[agent],"manual "+agent+" path takes priority");
         }
+        await KimiInstallChecks(cancel);
         var installs=Path.Combine(App.DataDir,"installed");
         foreach(var agent in new[]{"Claude","Kimi"})
         {
@@ -108,5 +109,76 @@ internal static partial class SelfTest
             if(path==null)w.Pref.Paths.Remove(agent);else w.Pref.Paths[agent]=path;
             chat.Model=prior.Id;chat.Effort="";
         }
+    }
+
+    // The Kimi Code CLI installer against a local registry: no network and no change to the real tools folder.
+    static async Task KimiInstallChecks(CancellationToken cancel)
+    {
+        string root=Path.Combine(App.DataDir,"kimi-tools");
+        var probe=new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback,0);
+        probe.Start();int port=((System.Net.IPEndPoint)probe.LocalEndpoint).Port;probe.Stop();
+        string registry=$"http://localhost:{port}/";
+        byte[] Package(string version)
+        {
+            using var memory=new MemoryStream();
+            using(var gzip=new System.IO.Compression.GZipStream(memory,System.IO.Compression.CompressionLevel.Fastest,true))
+            using(var tar=new System.Formats.Tar.TarWriter(gzip))
+            {
+                var script=System.Text.Encoding.UTF8.GetBytes("console.log('"+version+"');\n");
+                tar.WriteEntry(new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.RegularFile,"package/dist/main.mjs")
+                    {DataStream=new MemoryStream(script)});
+            }
+            return memory.ToArray();
+        }
+        var tarball=Package("9.9.9");
+        string integrity="sha512-"+Convert.ToBase64String(System.Security.Cryptography.SHA512.HashData(tarball));
+        string served=integrity;
+        using var listener=new System.Net.HttpListener();
+        listener.Prefixes.Add(registry);
+        listener.Start();
+        var requests=new List<string>();
+        _=Task.Run(async ()=>{
+            while(listener.IsListening)
+            {
+                System.Net.HttpListenerContext context;
+                try{context=await listener.GetContextAsync();}catch(Exception){return;}
+                string url=context.Request.RawUrl??"";
+                lock(requests)requests.Add(url);
+                byte[] body=url.EndsWith("/latest")?System.Text.Encoding.UTF8.GetBytes(new JsonObject{["name"]="@moonshot-ai/kimi-code",["version"]="9.9.9",
+                    ["dist"]=new JsonObject{["tarball"]=registry+"@moonshot-ai/kimi-code/-/kimi-code-9.9.9.tgz",["integrity"]=served}}.ToJsonString()):
+                    url.EndsWith(".tgz")?tarball:[];
+                context.Response.StatusCode=body.Length==0?404:200;
+                await context.Response.OutputStream.WriteAsync(body);
+                context.Response.Close();
+            }
+        });
+        try
+        {
+            var node=await KimiInstall.NodeVersion(AgentProcess.NodePath(),cancel);
+            var steps=new List<string>();
+            var progress=new Progress<string>(steps.Add);
+            if(node==null||node<KimiInstall.MinimumNode)
+            {
+                string message="";
+                try{await KimiInstall.Install(progress,cancel,registry,root);}catch(InvalidOperationException ex){message=ex.Message;}
+                Check(message.Contains("Node.js"),"Kimi installer explains the missing Node.js");
+                return;
+            }
+            served="sha512-"+Convert.ToBase64String(new byte[64]);
+            string refused="";
+            try{await KimiInstall.Install(progress,cancel,registry,root);}catch(InvalidOperationException ex){refused=ex.Message;}
+            Check(refused.Contains("Контрольная сумма")&&!Directory.Exists(Path.Combine(root,"9.9.9"))&&
+                !Directory.EnumerateFileSystemEntries(root).Any(),"Kimi installer rejects a package with a wrong checksum and leaves nothing behind");
+            served=integrity;
+            var entry=await KimiInstall.Install(progress,cancel,registry,root);
+            Check(entry==Path.Combine(root,"9.9.9","package","dist","main.mjs")&&File.Exists(entry),"Kimi installer unpacks the npm package into its version folder");
+            Check(AgentInstall.FindWindows("Kimi",App.DataDir,Path.Combine(App.DataDir,"no-local"),null)==""&&
+                Directory.GetDirectories(root).Select(Path.GetFileName).SequenceEqual(["9.9.9"]),"Kimi installer leaves no partial files");
+            int downloads;lock(requests)downloads=requests.Count(r=>r.EndsWith(".tgz"));
+            await KimiInstall.Install(progress,cancel,registry,root);
+            int again;lock(requests)again=requests.Count(r=>r.EndsWith(".tgz"));
+            Check(again==downloads,"an installed version is not downloaded again");
+        }
+        finally{listener.Stop();}
     }
 }

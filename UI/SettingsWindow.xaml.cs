@@ -18,6 +18,44 @@ internal partial class SettingsWindow : Window
     string accentColor=ThemeAccent.Default;
 
     void ManageComponents(object sender,RoutedEventArgs args)=>ComponentSetup.Show(this);
+
+    // Kimi Code desktop does not expose its agent. The CLI is installed from npm only on this button.
+    internal Button? KimiButton {get;private set;}
+    internal TextBlock? KimiStatus {get;private set;}
+    readonly CancellationTokenSource closing=new();
+    void KimiSetup(TextBox path,TextBlock current,string detected)
+    {
+        var status=Text(detected.Length>0?"":"Приложение Kimi Code и расширение VS Code не дают внешним программам доступ к агенту. "+
+            "Для работы в VibeCoder нужен Kimi Code CLI. Вход в учётную запись общий с приложением.",12,"Muted");
+        status.TextWrapping=TextWrapping.Wrap;status.Margin=new Thickness(1,6,0,0);
+        Button button=null!;
+        button=Btn(detected.Length>0?"Обновить Kimi Code CLI":"Установить Kimi Code CLI",async ()=>{
+            button.IsEnabled=false;
+            var progress=new Progress<string>(text=>status.Text=text);
+            try
+            {
+                var entry=await Task.Run(()=>KimiInstall.Install(progress,closing.Token),closing.Token);
+                // A manual path would hide the installed CLI.
+                if(path.Text.Trim().Length>0&&!File.Exists(path.Text.Trim()))path.Text="";
+                current.Text=path.Text.Trim().Length>0?path.Text.Trim():entry;
+                status.Text="Kimi Code CLI установлен: "+Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(entry))))+
+                    ". Если вход ещё не выполнен, войдите в приложении Kimi Code.";
+                button.Content="Обновить Kimi Code CLI";
+            }
+            catch(OperationCanceledException) when(closing.IsCancellationRequested){}
+            catch(OperationCanceledException){status.Text="Сервер npm не ответил вовремя. Повторите позже.";}
+            catch(Exception ex) when(ex is System.Net.Http.HttpRequestException or IOException or InvalidOperationException or UnauthorizedAccessException or InvalidDataException)
+            {
+                status.Text=ex.Message.Trim();
+            }
+            finally{button.IsEnabled=true;}
+        },"Tile","Скачать последнюю версию пакета @moonshot-ai/kimi-code из npm, проверить SHA-512 и распаковать в "+KimiInstall.Root);
+        button.HorizontalAlignment=HorizontalAlignment.Left;button.Margin=new Thickness(0,8,0,0);button.Foreground=Paint("Brand");
+        AgentFields.Children.Add(button);
+        AgentFields.Children.Add(status);
+        KimiButton=button;KimiStatus=status;
+        Closed+=(_,_)=>closing.Cancel();
+    }
     internal SettingsWindow(MainWindow owner,bool jira=false,string? apiAgent=null,bool git=false)
     {
         host=owner;
@@ -52,6 +90,7 @@ internal partial class SettingsWindow : Window
             var current=Text(detected.Length>0?detected:"Не найден",12,"Muted");
             current.Margin=new Thickness(1,3,0,0);
             AgentFields.Children.Add(current);
+            if(agent=="Kimi")KimiSetup(path,current,detected);
 
             var provider=agent switch{"Codex"=>"OpenAI","Claude"=>"Anthropic",_=>"Moonshot"};
             var state=Credentials.Read(Api.Key(agent))!=""?"ключ сохранён":"ключ не задан";
