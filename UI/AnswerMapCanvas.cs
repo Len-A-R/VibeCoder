@@ -130,8 +130,8 @@ internal sealed class AnswerMapCanvas:FrameworkElement
                     _=scene.Edit(new("unlink",link.From,link.To));break;
                 case Key.Escape when !scene.Empty||scene.SelectionMode:scene.ClearSelection();break;
                 case Key.A when ctrl:scene.SelectAll();break;
-                case Key.Enter when ctrl||!scene.Writable:scene.ShowSource();break;
-                case Key.Space when scene.Current.Children.Count>0:_=scene.Edit(new("fold",scene.Selected));break;
+                case Key.Enter when ctrl||!scene.Writable:if(scene.HasTopic)scene.ShowSource();break;
+                case Key.Space when scene.HasTopic&&scene.Current.Children.Count>0:_=scene.Edit(new("fold",scene.Selected));break;
                 case Key.Down:case Key.Right:scene.Step(1,shift);break;
                 case Key.Up:case Key.Left:scene.Step(-1,shift);break;
                 default:return;

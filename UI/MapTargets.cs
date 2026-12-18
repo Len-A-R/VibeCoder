@@ -22,7 +22,9 @@ internal sealed partial class AnswerMapScene
         if(edit.Action is "child" or "sibling" or "floating" or "create" or "summary-child" or "delete" or "delete-set" or "attach")
             ResetTarget(true);
         if(SelectedRegion!=null&&!State.Styles.Any(p=>p.Value.Region==SelectedRegion))SelectedRegion=null;
-        if(edit.Action is "summary" or "restore"||SummaryIndex>=State.Summaries.Count)SummaryIndex=-1;
+        if(edit.Action=="summary"&&SummaryIndex>=0&&edit.Selection is {} ids)
+            SummaryIndex=State.Summaries.FindIndex(s=>s.Members.Order().SequenceEqual(ids.Order()));
+        if(edit.Action=="restore"||SummaryIndex>=State.Summaries.Count)SummaryIndex=-1;
         if(Selected>=Map.Nodes.Count)Selected=0;
     }
 
@@ -60,6 +62,9 @@ internal sealed partial class AnswerMapScene
         ClearSelection(false);Choose(members);SelectedRegion=name;SelectionVersion++;Notify();
     }
 
+    float AddRadius=>Math.Clamp(10/Scale,7,18);
+    float SummaryPlus(SKRect box,int side)=>(side>0?box.Right:box.Left)+side*(AddRadius+6);
+
     bool TargetPress(double x,double y,bool probe=false)
     {
         if(Linking||ZoneMode||preview!=null||Saving)return false;
@@ -69,7 +74,7 @@ internal sealed partial class AnswerMapScene
             if(Bracket(i) is not {} s)continue;
             var rect=s.Box;
             float anchor=s.Side>0?rect.Left:rect.Right;
-            if(Writable&&SummaryIndex==i&&Distance(p,new(s.Side>0?rect.Right+16:rect.Left-16,rect.MidY))*Scale<=13)
+            if(Writable&&SummaryIndex==i&&Distance(p,new(SummaryPlus(rect,s.Side),rect.MidY))*Scale<=Math.Max(13,AddRadius*Scale+2))
             {
                 if(!probe)_=Edit(new("summary-child",Item:i));return true;
             }

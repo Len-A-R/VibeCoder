@@ -22,11 +22,13 @@ internal sealed partial class AnswerMapPane
         {
             form.Children.Add(Label("Сводка","Ink",true));
             var title=Input("Название сводки",selectedSummary.Title,120);
-            form.Children.Add(title);
+            form.Children.Add(title);title.IsReadOnly=!Scene.Writable;
             if(Scene.Writable)
             {
                 form.Children.Add(Tool("Добавить подтему","Добавить подтему сводки",()=>_=Scene.Edit(new("summary-child",Item:Scene.SummaryIndex)),true));
-                FormActions(form,Scene.State.Revision,()=>new("summary",Selection:selectedSummary.Members,Label:title.Text??""),
+                if(selectedSummary.Branches?.Length>0)form.Children.Add(Label("Если убрать сводку, её подтемы останутся у корня карты."));
+                FormActions(form,Scene.State.Revision,()=>new("summary",Selection:selectedSummary.Members,Label:
+                    string.IsNullOrWhiteSpace(title.Text)?throw new IOException("Введите название сводки."):title.Text),
                     ()=>new("summary",Selection:selectedSummary.Members));
             }
             return;

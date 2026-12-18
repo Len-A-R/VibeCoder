@@ -114,7 +114,7 @@ internal sealed partial class AnswerMapPane
 
     async Task CreateNow(int id,bool sibling)
     {
-        if(Blocked||!Scene.Writable||Scene.SelectionCount>1)return;
+        if(Blocked||!Scene.Writable||Scene.SelectionCount>1||(!Scene.HasTopic&&!Scene.Empty&&Scene.SelectedSummary==null))return;
         if(Scene.Linking)Scene.ToggleLink();
         if(Scene.SelectionMode&&Scene.SelectedSummary==null)Scene.ClearSelection();
         if(Scene.SelectedSummary!=null)await Scene.Edit(new("summary-child",Item:Scene.SummaryIndex));
@@ -125,7 +125,7 @@ internal sealed partial class AnswerMapPane
     internal void Inline(int id,bool create,bool sibling=false)
     {
         if(create){_=CreateNow(id,sibling);return;}
-        if(Blocked||!Scene.Writable||Scene.Linking||Scene.SelectionCount>1)return;
+        if(Blocked||!Scene.Writable||Scene.Linking||Scene.SelectionCount!=1)return;
         var node=Scene.Map.Nodes[id];
         var field=inlineName=Input("Название на карте",node.Title,160);
         field.Margin=new Thickness(0);field.MinWidth=field.MinHeight=0;field.TextWrapping=TextWrapping.Wrap;

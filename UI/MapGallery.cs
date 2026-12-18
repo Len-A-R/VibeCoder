@@ -86,7 +86,7 @@ internal sealed partial class AnswerMapPane
         if(inspector==null)return;
         var target=Scene.InspectorTarget;
         bool switched=lastTarget!=target;
-        if(!force&&switched&&(inspectorTab!=2||Scene.Empty||target=="art"))inspectorTab=DefaultTab();
+        if(!force&&switched&&(inspectorTab!=2||Scene.Empty||target=="art"||lastTarget=="art"))inspectorTab=DefaultTab();
         if(Scene.Empty&&propertyForm==null)inspectorTab=0;
         var key=$"{Scene.State.Arrangement}-{Scene.Overview}-{inspectorTab}-{target}-{Scene.SelectionVersion}-{Scene.State.Revision}";
         if(!force&&inspectorKey==key)return;

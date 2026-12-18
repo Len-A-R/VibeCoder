@@ -133,10 +133,10 @@ internal sealed partial class AnswerMapScene
             LabelLine(canvas,pen,text,TrimLine(pen,title,rect.Width-14),rect.Left+7,rect.Right-7,middle+pen.TextSize*.34f,2);
             if(selected&&Writable)
             {
-                float cx=edge+side*16;
-                pen.Color=new SKColor(35,143,239);canvas.DrawCircle(cx,middle,10,pen);
-                pen.Color=SKColors.White;pen.StrokeWidth=1.6f;
-                canvas.DrawLine(cx-5,middle,cx+5,middle,pen);canvas.DrawLine(cx,middle-5,cx,middle+5,pen);
+                float cx=SummaryPlus(rect,side),r=AddRadius;
+                pen.Color=new SKColor(35,143,239);canvas.DrawCircle(cx,middle,r,pen);
+                pen.Color=SKColors.White;pen.StrokeWidth=r*.16f;
+                canvas.DrawLine(cx-r/2,middle,cx+r/2,middle,pen);canvas.DrawLine(cx,middle-r/2,cx,middle+r/2,pen);
             }
         }
     }
