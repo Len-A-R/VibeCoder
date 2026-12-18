@@ -25,17 +25,16 @@ internal sealed partial class AnswerMapScene
         void Draw(MapZone z,bool selected)
         {
             var rect=ZoneRect(z);
-            var color=selected?accent:ink.WithAlpha(185);
-            paint.Style=SKPaintStyle.Fill;paint.Color=color.WithAlpha(dark?(byte)16:(byte)8);
-            canvas.DrawRoundRect(rect,6,6,paint);
-            paint.Style=SKPaintStyle.Stroke;paint.StrokeWidth=1.4f;paint.Color=color;
-            canvas.DrawRoundRect(rect,6,6,paint);
+            var fmt=z.Design??new();
+            var color=selected?accent:Resolve(fmt.BorderColor,ink.WithAlpha(185));
+            BoxStyle(canvas,rect,fmt,fmt.Shape,color.WithAlpha(dark?(byte)16:(byte)8),color,color,1.4f,selected);
             if(selected)Handles(canvas,rect,accent);
             var caption=ZoneCaption(z);
-            paint.Style=SKPaintStyle.Fill;canvas.DrawRoundRect(caption,5,5,paint);
-            paint.Color=dark&&!selected?SKColors.Black:SKColors.White;
-            int n=(int)paint.BreakText(z.Title,caption.Width-11);
-            canvas.DrawText(z.Title[..Math.Clamp(n,0,z.Title.Length)],caption.Left+6,caption.Bottom-6,paint);
+            paint.Style=SKPaintStyle.Fill;paint.Color=color;canvas.DrawRoundRect(caption,5,5,paint);
+            var text=fmt.Text??new();
+            var title=text.Transform(z.Title);
+            TextPaint(paint,text,title,12,3,Contrast(color));
+            LabelLine(canvas,paint,text,TrimLine(paint,title,caption.Width-11),caption.Left+6,caption.Right-5,caption.MidY+paint.TextSize*.35f);
         }
         foreach(var z in State.Zones)
             if(z.Id!=zoneDraft?.Id)Draw(z,!exporting&&z.Id==ZoneSelection);

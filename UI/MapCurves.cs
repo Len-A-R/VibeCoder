@@ -27,9 +27,9 @@ internal sealed partial class AnswerMapScene
                     left=Math.Min(left,p.X-10);right=Math.Max(right,p.X+10);
                     top=Math.Min(top,p.Y-10);bottom=Math.Max(bottom,p.Y+10);
                 }
-                var m=LabelPoint(curve,edge.Label);float w=paint.MeasureText(edge.Label)*.5f+10;
-                left=Math.Min(left,m.X-w);right=Math.Max(right,m.X+w);
-                top=Math.Min(top,m.Y-14);bottom=Math.Max(bottom,m.Y+14);
+                var pill=LinkLabel(curve,edge.Label,edge.Design?.Text,paint);
+                left=Math.Min(left,pill.Left);right=Math.Max(right,pill.Right);
+                top=Math.Min(top,pill.Top);bottom=Math.Max(bottom,pill.Bottom);
             }
         }
         for(int i=0;i<State.Summaries.Count;i++)
@@ -38,7 +38,12 @@ internal sealed partial class AnswerMapScene
             left=Math.Min(left,s.Box.Left-30);right=Math.Max(right,s.Box.Right+30);
             top=Math.Min(top,s.Box.Top-8);bottom=Math.Max(bottom,s.Box.Bottom+8);
         }
-        if(State.Styles.Values.Any(s=>s.Region!="")){top-=31;bottom+=12;left-=16;right+=16;}
+        foreach(var group in State.Styles.Where(p=>p.Value.Region!=""&&centers.ContainsKey(p.Key)).GroupBy(p=>p.Value.Region))
+        {
+            var (rect,label)=RegionBounds(group.Key,group.Select(x=>x.Key).ToArray());
+            left=Math.Min(left,rect.Left-6);right=Math.Max(right,rect.Right+6);
+            top=Math.Min(top,label.Top-6);bottom=Math.Max(bottom,rect.Bottom+6);
+        }
     }
     internal sealed record Curve(SKPoint A,SKPoint B,SKPoint C,SKPoint D,int Mode=0)
     {
@@ -103,16 +108,25 @@ internal sealed partial class AnswerMapScene
         return new(start,first,second,end,link.Design?.Stroke.Shape??0);
     }
 
-    internal SKPoint LabelPoint(Curve curve,string text)
+    internal SKRect LinkLabel(Curve curve,string text,MapText? format=null)
     {
-        if(text=="")return curve.At(.5f);
-        float dx=W/2+Math.Min(120,12+text.Length*4);
+        using var paint=new SKPaint();
+        return LinkLabel(curve,text,format,paint);
+    }
+    SKRect LinkLabel(Curve curve,string text,MapText? format,SKPaint paint)
+    {
+        format??=LinkDesign.Default.Text;
+        string title=format.Transform(text);
+        TextPaint(paint,format,title,12.5f,1,SKColors.Black);
+        float w=Math.Max(54,paint.MeasureText(title)+18),h=paint.TextSize*1.35f+8;
+        SKRect At(SKPoint middle)=>SKRect.Create(middle.X-w/2,middle.Y-h/2,w,h);
+        if(text=="")return At(curve.At(.5f));
         foreach(float t in new[]{.5f,.41f,.59f,.32f,.68f,.24f,.76f,.16f,.84f})
         {
             var p=curve.At(t);
-            if(!centers.Any(n=>Math.Abs(n.Value.X-p.X)<dx+(Card(n.Key).Width-W)/2&&Math.Abs(n.Value.Y-p.Y)<Card(n.Key).Height/2+16))return p;
+            if(!centers.Any(n=>Math.Abs(n.Value.X-p.X)<(w+Card(n.Key).Width)/2+3&&Math.Abs(n.Value.Y-p.Y)<(h+Card(n.Key).Height)/2+3))return At(p);
         }
-        return curve.At(.5f);
+        return At(curve.At(.5f));
     }
 
     static float SegmentDistance(SKPoint p,SKPoint a,SKPoint b)
@@ -144,8 +158,7 @@ internal sealed partial class AnswerMapScene
         foreach(var edge in State.Links.AsEnumerable().Reverse())
         {
             if(PathFor(edge) is not {} curve)continue;
-            var middle=LabelPoint(curve,edge.Label);
-            if(edge.Label!=""&&Math.Abs(cursor.X-middle.X)<Math.Min(120,edge.Label.Length*4+10)&&Math.Abs(cursor.Y-middle.Y)<12)return edge;
+            if(edge.Label!=""&&LinkLabel(curve,edge.Label,edge.Design?.Text).Contains(cursor.X,cursor.Y))return edge;
             var points=curve.Points;
             if(cursor.X<points.Min(p=>p.X)-tolerance||cursor.X>points.Max(p=>p.X)+tolerance||
                cursor.Y<points.Min(p=>p.Y)-tolerance||cursor.Y>points.Max(p=>p.Y)+tolerance)continue;
@@ -163,7 +176,7 @@ internal sealed partial class AnswerMapScene
     {
         if(!Writable||EdgeSelection==null||PathFor(EdgeSelection) is not {} curve)return -1;
         var list=curve.Points;
-        foreach(int i in new[]{1,2,0,3})if(Distance(Screen(list[i]),new((float)x,(float)y))<=9)return i;
+        foreach(int i in curve.Mode==0?new[]{1,2,0,3}:[0,3])if(Distance(Screen(list[i]),new((float)x,(float)y))<=9)return i;
         return -1;
     }
 
@@ -236,7 +249,7 @@ internal sealed partial class AnswerMapScene
         pressedEdge=id<0?LinkAt(x,y):null;
         if(pressedEdge!=null)
         {
-            EdgeSelection=pressedEdge;ResetSelection();ResetTarget();SelectionMode=false;
+            ClearObject();EdgeSelection=pressedEdge;ResetSelection();ResetTarget();SelectionMode=false;
             SelectionVersion++;Notify();return true;
         }
         if(EdgeSelection!=null){ClearEdge();Notify();}
@@ -320,17 +333,14 @@ internal sealed partial class AnswerMapScene
             Marker(canvas,path.A,path.At(.025f),line.Start,tone,k);
             Marker(canvas,path.D,path.At(.975f),line.End,tone,k);
             if(label.Length==0)return;
+            var pill=LinkLabel(path,label,design.Text,paint);
             label=design.Text.Transform(label);
-            var middle=LabelPoint(path,label);
-            TextPaint(paint,design.Text,label,12.5f,1,ink);
-            float w=Math.Max(54,paint.MeasureText(label)+18),h=paint.TextSize*1.35f+8;
-            var pill=SKRect.Create(middle.X-w/2,middle.Y-h/2,w,h);
-            var foreground=paint.Color;
+            var foreground=Resolve(design.Text.Color,ink);
             paint.Color=paper;canvas.DrawRoundRect(pill,6,6,paint);
             paint.Style=SKPaintStyle.Stroke;paint.Color=tone.WithAlpha(strong?(byte)225:(byte)110);
             paint.StrokeWidth=1;canvas.DrawRoundRect(pill,6,6,paint);
             paint.Style=SKPaintStyle.Fill;paint.Color=foreground;
-            LabelLine(canvas,paint,design.Text,label,pill.Left+6,pill.Right-6,middle.Y+paint.TextSize*.32f,2);
+            LabelLine(canvas,paint,design.Text,label,pill.Left+6,pill.Right-6,pill.MidY+paint.TextSize*.32f,2);
         }
         if(!State.HideLinks)
         foreach(var link in State.Links)

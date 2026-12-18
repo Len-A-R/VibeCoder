@@ -60,7 +60,7 @@ internal sealed partial class AnswerMapScene
         ClearSelection(false);Choose(members);SelectedRegion=name;SelectionVersion++;Notify();
     }
 
-    bool TargetPress(double x,double y)
+    bool TargetPress(double x,double y,bool probe=false)
     {
         if(Linking||ZoneMode||preview!=null||Saving)return false;
         var p=World(x,y);
@@ -71,10 +71,10 @@ internal sealed partial class AnswerMapScene
             float anchor=s.Side>0?rect.Left:rect.Right;
             if(Writable&&SummaryIndex==i&&Distance(p,new(s.Side>0?rect.Right+16:rect.Left-16,rect.MidY))*Scale<=13)
             {
-                _=Edit(new("summary-child",Item:i));return true;
+                if(!probe)_=Edit(new("summary-child",Item:i));return true;
             }
             if(rect.Contains(p.X,p.Y)||Math.Abs(p.X-(anchor-15*s.Side))<=16&&p.Y>=s.Top-4&&p.Y<=s.Bottom+4)
-            {PickSummary(i);return true;}
+            {if(!probe)PickSummary(i);return true;}
         }
         foreach(var group in State.Styles.Where(s=>s.Value.Region!="").GroupBy(s=>s.Value.Region))
         {
@@ -82,7 +82,7 @@ internal sealed partial class AnswerMapScene
             if(rect.Width==0)continue;
             var a=rect;var b=rect;a.Inflate(4/Scale,4/Scale);b.Inflate(-4/Scale,-4/Scale);
             if(label.Contains(p.X,p.Y)||a.Contains(p.X,p.Y)&&!b.Contains(p.X,p.Y))
-            {PickRegion(group.Key);return true;}
+            {if(!probe)PickRegion(group.Key);return true;}
         }
         return false;
     }

@@ -77,8 +77,13 @@ internal sealed partial class AnswerMapScene
     CardButton? heldButton;
     CardTask? heldTask;
     internal static SKRect ZoneRect(MapZone z)=>SKRect.Create((float)z.X,(float)z.Y,(float)z.Width,(float)z.Height);
-    internal static SKRect ZoneCaption(MapZone z)=>SKRect.Create((float)z.X,(float)z.Y-24,
-        Math.Max(48,Math.Min(420,z.Title.Length*8+23)),22);
+    internal static SKRect ZoneCaption(MapZone z)
+    {
+        float font=z.Design?.Text is {Size:>0} text?text.Size:12;
+        float w=Math.Clamp(z.Title.Length*font*.67f+23,48,Math.Max(420,(float)z.Width)),h=font*1.5f+4;
+        float offset=z.Design?.Text?.Align switch{2=>((float)z.Width-w)/2,3=>(float)z.Width-w,_=>0};
+        return SKRect.Create((float)z.X+Math.Max(0,offset),(float)z.Y-h-2,w,h);
+    }
     static SKPoint Corner(SKRect r,int i)=>new(i is 0 or 3?r.Left:r.Right,i is 0 or 1?r.Top:r.Bottom);
     int Grip(SKRect r,SKPoint p)
     {
@@ -116,7 +121,7 @@ internal sealed partial class AnswerMapScene
     }
     internal bool Interactive(double x,double y)
     {
-        if(ZoneMode)return true;
+        if(ZoneMode||TargetPress(x,y,true))return true;
         var p=World(x,y);
         if(ChosenZone is {} chosen&&Grip(ZoneRect(chosen),p)>=0)return true;
         if(SelectedArt is {} art&&Grip(InsideBox(Selected,art.Box),p)>=0)return true;

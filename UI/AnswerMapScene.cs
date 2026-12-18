@@ -66,7 +66,8 @@ internal sealed partial class AnswerMapScene
             if(EditingNode>=0&&centers.ContainsKey(EditingNode))EnsureVisible(EditingNode);
             if(EditingLink is {} link&&PathFor(link) is {} curve)
             {
-                var point=Screen(LabelPoint(curve,link.Label));
+                var pill=LinkLabel(curve,link.Label,link.Design?.Text);
+                var point=Screen(new(pill.MidX,pill.MidY));
                 tx+=Bound(point.X,width,85);ty+=Bound(point.Y,height,24);
             }
             Redraw?.Invoke();return;

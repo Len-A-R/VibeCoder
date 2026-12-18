@@ -100,7 +100,11 @@ internal sealed partial class AnswerMapPane:Grid
         Scene.EditingLink=link;
         positionField=()=>{
             if(Scene.State.Revision!=revision||Scene.PathFor(link) is not {} curve){EndInline();return;}
-            var middle=Scene.Screen(Scene.LabelPoint(curve,link.Label));
+            var pill=Scene.LinkLabel(curve,link.Label,link.Design?.Text);
+            var middle=Scene.Screen(new(pill.MidX,pill.MidY));
+            field.Width=Math.Clamp(pill.Width*Scene.Scale+12,128,Math.Max(128,Scene.ViewWidth-12));
+            field.Height=Math.Max(30,pill.Height*Scene.Scale+4);
+            field.FontSize=Math.Clamp((link.Design?.Text is {Size:>0} t?t.Size:13)*Scene.Scale,11,72);
             Canvas.SetLeft(field,Math.Clamp(middle.X-field.Width/2,1,Math.Max(1,Scene.ViewWidth-field.Width-1)));
             Canvas.SetTop(field,middle.Y-field.Height/2);
         };
