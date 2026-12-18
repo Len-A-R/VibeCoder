@@ -157,7 +157,8 @@ internal sealed partial class AnswerMapScene
         else path.CubicTo(mx,from.Y,mx,end.Y,end.X,end.Y);
         canvas.DrawPath(path,paint);
         paint.Style=SKPaintStyle.Fill;
-        canvas.DrawRoundRect(SKRect.Create(end.X-(vertical||reverse?vertical?17:34:0)*k,
-            end.Y-(vertical?reverse?11:0:5.5f)*k,34*k,11*k),3*k,3*k,paint);
+        float left=vertical?end.X-17*k:reverse?end.X-34*k:end.X;
+        float top=vertical?(reverse?end.Y-11*k:end.Y):end.Y-5.5f*k;
+        canvas.DrawRoundRect(SKRect.Create(left,top,34*k,11*k),3*k,3*k,paint);
     }
 }

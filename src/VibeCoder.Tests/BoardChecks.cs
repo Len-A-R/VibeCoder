@@ -45,13 +45,13 @@ static class BoardChecks
         var varied=empty.Initial();
         foreach(int width in new[]{182,324,210,270})
             varied=empty.Apply(varied,new("create",0,Style:new("Строка "+width,Design:new(Width:width))));
-        foreach(string axis in new[]{"tree","mind","vertical"})
+        foreach(string axis in new[]{"tree","mind","vertical","outline","auto"})
         {
             var s=empty.Apply(varied,new("arrange",Label:axis));
             var topics=empty.Edited(s).Nodes;
             var measured=MapCard.Measure(topics,s);
             measured[2]=new(null,324,122);
-            var positions=empty.Layout(s,false,measured);
+            var positions=empty.Layout(s,axis=="auto",measured);
             double Face(int i)=>axis=="vertical"?positions[i].Y-measured[i].Height/2:
                 positions[i].X-Math.Sign(positions[i].X)*measured[i].Width/2;
             check(topics[0].Children.GroupBy(i=>axis=="vertical"?1:Math.Sign(positions[i].X))
