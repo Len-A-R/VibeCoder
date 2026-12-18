@@ -48,6 +48,7 @@ internal sealed partial class AnswerMapPane
 #endif
             switch(e.Key)
             {
+                case Key.S when ctrl&&!shift&&Scene.Writable&&fileSave!=null:fileSave();break;
                 case Key.F10 when shift:ObjectMenu();break;
                 case Key.F when ctrl:Find();break;
                 case Key.Z when ctrl:History(shift);break;
@@ -132,7 +133,7 @@ internal sealed partial class AnswerMapPane
         return input;
     }
 
-    StackPanel Sheet(string heading)
+    StackPanel Sheet(string heading,double maxWidth=480)
     {
         if(Scene.Linking)Scene.ToggleLink();
         CloseOverlay();
@@ -146,7 +147,7 @@ internal sealed partial class AnswerMapPane
         fields.Children.Add(caption);
         var card=new Border{Child=new ScrollViewer{Content=fields,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled},Background=color("Paper"),BorderBrush=color("Edge"),
-            BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(13),MaxWidth=480,
+            BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(13),MaxWidth=maxWidth,
             Margin=new Thickness(10),VerticalAlignment=VerticalAlignment.Center};
         overlay=new Border{Background=new SolidColorBrush(Color.FromArgb(78,20,29,44)),Child=card};
         SetRowSpan(overlay,2);SetColumnSpan(overlay,2);Children.Add(overlay);

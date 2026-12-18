@@ -56,6 +56,36 @@ internal static partial class SelfTest
             "append linked Jira issue and file without losing positions or links");
         scene.Select(fix);await Layout();await Capture(w,"project-map");
         TextBox Input(string caption)=>Descendants<TextBox>(board).First(t=>AutomationProperties.GetName(t)==caption);
+        async Task FileCommand(string title)
+        {
+            board.Pane!.FileActions().Single(m=>m.Title==title).Run!();await Layout();
+        }
+        Check(Descendants<Button>(board).Any(b=>AutomationProperties.GetName(b)=="Файл")&&
+            board.Pane.FileActions().Where(m=>m.Title!="").Select(m=>m.Title).SequenceEqual(
+                ["Создать карту…","Открыть карту…","Сохранить","Переименовать…","Экспорт…","Удалить карту…"]),
+            "project file menu contains creation, opening, saving, renaming, export and deletion");
+        var originalBoard=board;
+        await FileCommand("Создать карту…");
+        board=(BoardPanel)w.Dock.ActiveContent;
+        Check(board!=originalBoard&&board.Info==null,"new map opens in a separate tab");
+        Input("Название карты").Text="Черновик проверки";
+        await Click("Создать карту");
+        Check(board.Info?.Title=="Черновик проверки","create empty map from File");
+        string scratchId=board.Info!.Id;
+        await FileCommand("Открыть карту…");
+        Input("Поиск по названию карты").Text="заказов";await Layout();await Capture(w,"map-open");
+        await Click(folder.Title);
+        Check(w.Dock.ActiveContent==originalBoard,"open existing map tab by title");
+        w.Open(w.Lookup(scratchId)!);await Layout();
+        await FileCommand("Удалить карту…");await Click("Оставить карту");
+        Check(w.Lookup(scratchId)!=null,"cancel deletion keeps map");
+        await FileCommand("Удалить карту…");await Click("Подтвердить удаление карты");
+        Check(w.Lookup(scratchId)==null,"delete only the confirmed map");
+        board=originalBoard;w.Open(w.Lookup(board.Info!.Id)!);await Layout();
+        await FileCommand("Экспорт…");
+        Check(AnswerMapScene.Formats.All(f=>Descendants<Button>(board).Any(b=>AutomationProperties.GetName(b)=="Сохранить "+f.Name)),
+            "all export formats available from File");
+        await Click("Закрыть");
         async Task EndName(string label="Название на карте")
         {
             var input=Input(label);
@@ -66,6 +96,21 @@ internal static partial class SelfTest
         Check(scene.Current.Title=="Новый узел 1"&&scene.Current.Parent==fix&&scene.EditingNode==scene.Selected,
             "plus creates a named child immediately");
         int fresh=scene.Selected;await EndName();
+        var version=board.Info!.Version;
+        await FileCommand("Сохранить");
+        Check(board.Info!.Version!=version&&scene.Selected==fresh&&scene.CanUndo,"save preserves selection and undo history");
+        await FileCommand("Переименовать…");
+        var rename=Input("Название карты");
+        Check(rename.ActualWidth<368&&rename.SelectedText==folder.Title&&!board.Pane!.CanvasView.IsEnabled,
+            "compact rename modal selects current title and blocks canvas");
+        await Capture(w,"map-rename-board");
+        rename.Text="   ";await Click("Сохранить название");
+        Check(board.Info.Title==folder.Title&&!board.Pane!.CanvasView.IsEnabled,"empty rename stays in dialog");
+        rename.Text="Проверка импорта";await Click("Сохранить название");
+        Check(board.Info.Title=="Проверка импорта"&&scene.Map.Nodes[0].Title==board.Info.Title&&scene.Selected==fresh&&scene.CanUndo,
+            "rename preserves active scene and undo history");
+        await FileCommand("Переименовать…");Input("Название карты").Text=folder.Title;await Click("Сохранить название");
+        Check(board.Pane!.CanvasView.IsEnabled&&scene.Map.Nodes[0].Title==folder.Title,"rename restores keyboard access");
         board.Pane.Inline(fresh,true,true);await Layout();
         Check(scene.Current.Title=="Новый узел 2"&&scene.Current.Parent==fix&&scene.Map.Nodes[fix].Children.Last()==scene.Selected,
             "sibling appears immediately after the selected topic");

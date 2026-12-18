@@ -121,7 +121,8 @@ internal sealed partial class SideWorkspace
                     if(engine!=MapEngine.For(chat))throw new IOException("Модель изменилась. Запустите анализ заново.");
                     return MapAnalysis.Analyze(map,scene.State,engine,host.Pref,cancel);
                 });
-                view.SaveToBoard(()=>host.NewBoard(sources:map.Sources.Select(p=>new BoardRef("answer",chat.Id,p.Key)).ToArray(),
+                view.FileCommands(()=>host.NewBoard(),()=>Task.FromResult(ProjectMaps.List(host.Db,chat.Folder,true)),
+                    board=>host.Open(host.BoardPage(board)),()=>host.NewBoard(sources:map.Sources.Select(p=>new BoardRef("answer",chat.Id,p.Key)).ToArray(),
                     title:chat.Title.Short(90)));
                 panel.Child=view;
             }

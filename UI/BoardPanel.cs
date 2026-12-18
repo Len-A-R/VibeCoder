@@ -25,6 +25,8 @@ internal sealed class BoardPanel:Grid
     readonly bool writable,files;
     readonly Action<BoardPart,MapNode> jump;
     readonly Action<BoardInfo?> changed;
+    readonly Action createBoard;
+    readonly Action<BoardInfo> openBoard;
     readonly Func<string,Element> excerpt;
     readonly Border content=new();
     readonly TextBlock notice;
@@ -37,8 +39,10 @@ internal sealed class BoardPanel:Grid
     internal AnswerMapPane? Pane {get;private set;}
     internal BoardInfo? Info=>doc?.Info;
     internal BoardPanel(IWorkspace service,string id,string group,string title,BoardRef[] initial,bool writable,bool files,
-        Func<bool> dark,Func<string,Brush> color,Func<string,Element> excerpt,Action<BoardPart,MapNode> jump,Action<BoardInfo?> changed)
+        Func<bool> dark,Func<string,Brush> color,Func<string,Element> excerpt,Action<BoardPart,MapNode> jump,Action<BoardInfo?> changed,
+        Action createBoard,Action<BoardInfo> openBoard)
     {
+        this.createBoard=createBoard;this.openBoard=openBoard;
         this.service=service;this.id=id;this.group=group;initialTitle=title;this.initial=initial;
         this.writable=writable;this.files=files;this.dark=dark;this.color=color;this.excerpt=excerpt;
         this.jump=jump;this.changed=changed;Background=color("Paper");
@@ -95,11 +99,11 @@ internal sealed class BoardPanel:Grid
     async Task Run(Func<Task> action)
     {
         if(working)return;
-        working=true;notice.Text="";
+        working=true;notice.Text="";notice.Foreground=color("Error");
         try{await action();}
         catch(Exception ex)
         {
-            notice.Text=ex.Message.Short(240);
+            notice.Foreground=color("Error");notice.Text=ex.Message.Short(240);
             if(content.Child is TextBlock)content.Child=ActionButton("Повторить",()=>_=Run(action));
         }
         finally{working=false;}
@@ -154,22 +158,42 @@ internal sealed class BoardPanel:Grid
         if(current.Engine is {} engine&&writable)
             Pane.Configure(null,null,()=>engine,(provider,cancel)=>MapJobs.RequestSuggestions(service,current.AgentChat,map,provider,cancel,current));
         Pane.ProjectTools(current.Parts.Length,current.Info.Pinned,ShowParts,()=>_=Run(()=>ChooseSources()),
-            ()=>_=Run(()=>Change("board-pin",accept:!current.Info.Pinned)),Reload,Settings);
+            ()=>_=Run(()=>Change("board-pin",accept:!current.Info.Pinned)),Reload);
+        Pane.FileCommands(createBoard,async ()=>(await Fetch(new("board-list"))).Boards??[],openBoard,()=>_=SaveBoard(),
+            doc.Info.Title,title=>UpdateBoard("board-rename",title),()=>Change("board-delete",accept:true));
         content.Child=Pane;
     }
 
-    void Settings()
+    async Task SaveBoard()
     {
-        choosing=true;
-        var name=Field("Название карты",doc!.Info.Title);
-        var actions=new WrapPanel();
-        actions.Children.Add(ActionButton("Сохранить",()=>_=Run(()=>Change("board-rename",name.Text??"")),true));
-        actions.Children.Add(ActionButton("Отмена",Reload));
-        actions.Children.Add(ActionButton("Удалить карту…",()=>Confirm("Удалить карту «"+doc.Info.Title+"»? Все исходные материалы сохранятся.",
-            ()=>Change("board-delete",accept:true))));
-        var panel=new StackPanel{Margin=new Thickness(14),MaxWidth=580};
-        panel.Children.Add(Label("Название карты","Ink",true));panel.Children.Add(name);panel.Children.Add(actions);
-        content.Child=panel;
+        if(working||Pane==null||doc==null||Pane.Scene.Saving)return;
+        await Run(async ()=>{
+            await UpdateBoard("board-save");
+            notice.Foreground=color("Brand");notice.Text="Карта сохранена";
+            _=ClearNotice(doc!.Info.Version);
+        });
+    }
+
+    async Task ClearNotice(string version)
+    {
+        await Task.Delay(1800);
+        if(doc?.Info.Version==version&&notice.Text=="Карта сохранена")notice.Text="";
+    }
+
+    async Task UpdateBoard(string action,string title="")
+    {
+        if(doc==null||Pane==null||Pane.Scene.Saving)throw new IOException("Дождитесь сохранения карты.");
+        var pane=Pane;
+        pane.IsEnabled=false;
+        try
+        {
+            var reply=await Fetch(new(action,BoardId:id,Version:doc.Info.Version,Text:doc.Stamp,Title:title));
+            if(Pane!=pane||reply.Board==null)throw new IOException("Обновите карту.");
+            doc=reply.Board;
+            if(action=="board-rename")pane.Scene.RenameProject(doc.Build());
+            changed(doc.Info);
+        }
+        finally{pane.IsEnabled=true;}
     }
 
     void Confirm(string text,Func<Task> run)

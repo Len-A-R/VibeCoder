@@ -63,7 +63,7 @@ public sealed partial class WorkspaceView
                     state=state with{Boards=[updated,..(state.Boards??[]).Where(b=>b.Id!=selected)]};
                 }
                 host.DrawTabs();host.version="";_=host.Refresh();
-            });
+            },()=>host.StartBoard(),board=>host.OpenDocument(Maps,board.Id));
     }
     void BoardJump(BoardPart source,MapNode node)
     {

@@ -39,11 +39,6 @@ internal sealed partial class AnswerMapPane
 #endif
     }
 
-    internal void SaveToBoard(Action start)
-    {
-        if(Scene.Writable)bar.Children.Add(IconButton("M6 3H18V21L12 16L6 21Z","Сохранить в карты проекта",start));
-    }
-
     void PickAnswers(MapSource[] options,Action<MapSource[]> open)
     {
         if(Scene.Linking)Scene.ToggleLink();

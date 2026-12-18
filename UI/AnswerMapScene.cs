@@ -176,6 +176,12 @@ internal sealed partial class AnswerMapScene
         ty=(float)(height/2-(a.Y+b.Y)/2*Scale);
         Notify();
     }
+    internal void RenameProject(AnswerMap renamed)
+    {
+        Map=renamed.Edited(State);
+        centers=Layout();
+        if(fit)Frame(fitAll);else Notify();
+    }
     internal void UpdateState(MapState state)
     {
         if(Saving||state.Revision<=State.Revision)return;

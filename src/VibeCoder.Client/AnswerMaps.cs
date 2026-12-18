@@ -65,7 +65,11 @@ public sealed partial class WorkspaceView
         view.Configure(()=>mapBodies.Keys.Select(item=>new MapSource(item.Text,item.At)).ToArray(),
             chosen=>_=Run(()=>OpenMap(chat,chosen)),Engine,!canAnalyze?null:(model,cancel)=>
                 MapJobs.RequestSuggestions(target,chat,scene.Map,model,cancel));
-        view.SaveToBoard(()=>host.StartBoard(new(chatItem?.Title.Short(90)??"Карта диалога","",
+        view.FileCommands(()=>host.StartBoard(),async ()=>{
+            var reply=await target.Call(new("board-list"));
+            if(reply.Error!="")throw new IOException(reply.Error);
+            return reply.Boards??[];
+        },board=>host.OpenDocument(Maps,board.Id),()=>host.StartBoard(new(chatItem?.Title.Short(90)??"Карта диалога","",
             scene.Map.Sources.Select(p=>new BoardRef("answer",chat,p.Key)).ToArray())));
         filePane.Child=view;
         filePane.IsVisible=true;ArrangeReading();

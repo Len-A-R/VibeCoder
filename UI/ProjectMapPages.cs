@@ -42,7 +42,7 @@ public partial class MainWindow
         return reply;
     }
 
-    PageState BoardPage(BoardInfo b)=>new(){Id=b.Id,Title=b.Title,Kind=Kind.ProjectMap,Folder=Pref.Folder};
+    internal PageState BoardPage(BoardInfo b)=>new(){Id=b.Id,Title=b.Title,Kind=Kind.ProjectMap,Folder=Pref.Folder};
     PageState? LookupBoard(string id)
     {
         if(open.GetValueOrDefault(id)?.Content is BoardPanel {DataContext:PageState page})return page;
@@ -75,7 +75,7 @@ public partial class MainWindow
                     tab.ContentId=summary.Id;open[summary.Id]=tab;
                 }
                 page.Title=summary.Title;RefreshHeader(tab,page);QueueNav();
-            });
+            },()=>NewBoard(),board=>Open(BoardPage(board)));
         return view;
     }
 

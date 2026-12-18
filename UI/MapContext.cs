@@ -122,7 +122,11 @@ internal sealed partial class AnswerMapPane
     internal void ObjectMenu(bool toolbar=false)
     {
         if(Blocked)return;
-        var items=ObjectActions();
+        ShowActions(ObjectActions(),toolbar?moreTool:null,"Действия");
+    }
+
+    void ShowActions(MapAction[] items,Button? anchor,string caption)
+    {
         if(items.Length==0)return;
 #if !WINDOWS
         if(OperatingSystem.IsAndroid()||OperatingSystem.IsIOS())
@@ -141,7 +145,7 @@ internal sealed partial class AnswerMapPane
                     row.HorizontalContentAlignment=HorizontalAlignment.Left;sheet.Children.Add(row);
                 }
             }
-            Choices("Действия",items);return;
+            Choices(caption,items);return;
         }
 #endif
         object Make(MapAction option)
@@ -164,11 +168,11 @@ internal sealed partial class AnswerMapPane
         var menu=new ContextMenu{MaxHeight=620};
         foreach(var option in items)menu.Items.Add(Make(option));
 #if WINDOWS
-        menu.PlacementTarget=toolbar?moreTool:CanvasView;
-        menu.Placement=toolbar?PlacementMode.Bottom:PlacementMode.MousePoint;menu.IsOpen=true;
+        menu.PlacementTarget=anchor!=null?anchor:CanvasView;
+        menu.Placement=anchor!=null?PlacementMode.Bottom:PlacementMode.MousePoint;menu.IsOpen=true;
 #else
-        menu.Placement=toolbar?PlacementMode.Bottom:PlacementMode.Pointer;
-        menu.Open(toolbar?moreTool!:CanvasView);
+        menu.Placement=anchor!=null?PlacementMode.Bottom:PlacementMode.Pointer;
+        menu.Open(anchor!=null?anchor:CanvasView);
 #endif
     }
 

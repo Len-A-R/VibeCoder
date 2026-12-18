@@ -52,14 +52,13 @@ internal sealed partial class AnswerMapPane
         return frame;
     }
 
-    internal void ProjectTools(int count,bool pinned,Action parts,Action add,Action pin,Action reload,Action settings)
+    internal void ProjectTools(int count,bool pinned,Action parts,Action add,Action pin,Action reload)
     {
-        bar.Children.Insert(0,IconButton("M2 7H9L11 4H21V20H2Z M2 10H21","Источники · "+count,parts));
-        if(Scene.Writable)bar.Children.Insert(1,IconButton("M4 3H15L20 8V13M4 3V21H12 M15 3V8H20 M18 14V22M14 18H22",
+        bar.Children.Insert(1,IconButton("M2 7H9L11 4H21V20H2Z M2 10H21","Источники · "+count,parts));
+        if(Scene.Writable)bar.Children.Insert(2,IconButton("M4 3H15L20 8V13M4 3V21H12 M15 3V8H20 M18 14V22M14 18H22",
             "Добавить источники",add));
         if(Scene.Writable)utilities.Children.Add(IconButton("M8 3H16M9 3V10L6 15H18L15 10V3M12 15V22",pinned?"Открепить":"Закрепить",pin,pinned));
         utilities.Children.Add(IconButton("M20 11A8 8 0 1 1 17 5L20 8M20 2V8H14","Обновить карту",reload));
-        if(Scene.Writable)utilities.Children.Add(IconButton("M3 11H4V12H3Z M11 11H12V12H11Z M19 11H20V12H19Z","Управление картой",settings));
         PlaceToolbar();
     }
 
@@ -95,7 +94,9 @@ internal sealed partial class AnswerMapPane
             SetColumn(primary,1);header.Children.Add(primary);
         }
         utilities.Children.Add(IconButton("M2 10A8 8 0 1 0 18 10A8 8 0 1 0 2 10 M16 16L22 22","Найти на карте · Ctrl+F",Find));
-        utilities.Children.Add(IconButton("M3 15V20H21V15 M12 2V15M7 10L12 15L17 10","Экспортировать карту",ExportMenu));
+        fileButton=Tool("Файл ▾","Файл",ShowFileMenu);
+        fileButton.Width=fileButton.MinWidth=61;fileButton.Padding=new Thickness(4);fileButton.Height=32;
+        bar.Children.Insert(0,fileButton);
         utilities.Children.Add(viewButton=IconButton("M4 3H20Q22 3 22 5V19Q22 21 20 21H4Q2 21 2 19V5Q2 3 4 3Z M14 3V21M17 7H19M17 11H19",
             "Раскладка и мини-карта",ShowView));
         top.Children.Add(header);Children.Add(top);
@@ -122,18 +123,19 @@ internal sealed partial class AnswerMapPane
 #else
         var width=header.Bounds.Width;
 #endif
-        bool narrow=width<664;
+        bool narrow=width<770;
         if(palette!=null)
         {
             SetColumn(palette,narrow?0:1);SetColumnSpan(palette,narrow?3:1);
             palette.Margin=new Thickness(0,0,0,narrow?3:0);
         }
         SetRow(bar,narrow?1:0);SetRow(utilities,narrow?1:0);
-        int left=Math.Max(1,bar.Children.Count),right=Math.Max(1,utilities.Children.Count);
+        int left=bar.Children.Count+1,right=Math.Max(1,utilities.Children.Count);
         header.ColumnDefinitions[0].Width=new GridLength(narrow?left:1,GridUnitType.Star);
         header.ColumnDefinitions[2].Width=new GridLength(narrow?right:1,GridUnitType.Star);
         var size=narrow&&width>0?Math.Clamp(Math.Floor((width-2)/(left+right)),24,32):32;
-        foreach(var b in bar.Children.OfType<Button>().Concat(utilities.Children.OfType<Button>()))b.Width=b.MinWidth=size;
+        foreach(var b in bar.Children.OfType<Button>().Concat(utilities.Children.OfType<Button>()))
+            b.Width=b.MinWidth=b==fileButton?Math.Max(53,size*2-2):size;
     }
 
     bool AllDone()=>Scene.Selection.All(id=>Scene.State.Styles.GetValueOrDefault(id)?.Details?.Progress==100);
