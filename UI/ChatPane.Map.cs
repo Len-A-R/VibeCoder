@@ -95,6 +95,7 @@ internal sealed partial class SideWorkspace
                 !(x.index==chat.History.Count-1&&chat.PendingSurvey!=null&&chat.ActiveSurvey==null))
             .Select(x=>Source(x.item,x.index)).Where(x=>!string.IsNullOrWhiteSpace(x.Text))
             .DistinctBy(x=>x.Key).ToArray();
+        var automation=new AnswerMapPane.AssistantSession();
         async Task BuildAsync()
         {
             try
@@ -114,13 +115,30 @@ internal sealed partial class SideWorkspace
                 var view=new AnswerMapPane(scene,()=>host.Pref.Dark,Paint,
                     n=>new MarkdownView(map.Excerpt(n),true,OpenSource),
                     n=>ReturnTo(chat)?.RevealAnswer(map.Sources[n.SourceIndex].Index,n),chat.ReadOnlyHistory?null:n=>ReturnTo(chat)?.AskAbout(n));
+                view.Follow(()=>Task.FromResult(AnswerMaps.NewAnswers(map,Options()).Select(s=>
+                    new BoardOption(new("answer",chat.Id,s.Key),s.Caption,chat.Agent,[])).ToArray()),async refs=>{
+                    if(!views.ContainsKey(tab)||panel.Child!=view)throw new IOException("Откройте карту заново.");
+                    var additions=AnswerMaps.NewAnswers(map,Options()).Where(s=>refs.Any(r=>r.Key==s.Key)).ToArray();
+                    if(additions.Length!=refs.Length)throw new IOException("Ответ изменился. Обновите список.");
+                    string[] keys=[..map.Sources.Select(s=>s.Key),..additions.Select(s=>s.Key)];
+                    string key=AnswerMap.KeyForSet(keys);
+                    if(owner.SideTabs.Any(t=>t!=tab&&t.MapChat==chat.Id&&t.MapKey==key))
+                        throw new IOException("Общая карта с этими ответами уже открыта.");
+                    AnswerMaps.Extend(host.Db,chat,map,scene.State.Revision,additions);
+                    tab.MapKeys=keys;tab.MapKey=key;tab.Caption="Общая карта · "+keys.Length;
+                    host.Changed(owner);host.MapUpdated();RefreshHeaders();
+                    await BuildAsync();
+                });
                 view.Configure(Options,selection=>{
                     var ids=selection.Select(s=>s.Key).ToArray();
                     ShowMap(chat,selection[0].Index,AnswerMap.KeyForSet(ids),ids.Length==1?null:ids);
                 },()=>MapEngine.For(chat),(engine,cancel)=>{
                     if(engine!=MapEngine.For(chat))throw new IOException("Модель изменилась. Запустите анализ заново.");
                     return MapAnalysis.Analyze(map,scene.State,engine,host.Pref,cancel);
-                });
+                },(engine,question,cancel)=>{
+                    if(engine!=MapEngine.For(chat))throw new IOException("Модель изменилась. Запустите запрос заново.");
+                    return MapAnalysis.Ask(map,scene.State,engine,question,host.Pref,cancel);
+                },automation);
                 view.FileCommands(()=>host.NewBoard(),()=>Task.FromResult(ProjectMaps.List(host.Db,chat.Folder,true)),
                     board=>host.Open(host.BoardPage(board)),()=>host.NewBoard(sources:map.Sources.Select(p=>new BoardRef("answer",chat.Id,p.Key)).ToArray(),
                     title:chat.Title.Short(90)));

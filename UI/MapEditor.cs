@@ -159,6 +159,7 @@ internal sealed partial class AnswerMapPane
     void CloseOverlay()
     {
         if(overlay==null||editorBusy)return;
+        activeQuestion?.Cancel();
         Children.Remove(overlay);overlay=null;
         top.IsEnabled=true;CanvasView.IsEnabled=true;contextItems.IsEnabled=true;
         CanvasView.Focus();

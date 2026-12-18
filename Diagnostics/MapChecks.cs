@@ -135,12 +135,40 @@ internal static partial class SelfTest
         int to=both.Map.Nodes.Single(n=>n.Title=="Уникальный индекс").Id;
         Check(both.State.Links.Count==1&&both.Map.Sources[1].Index==4,"preserve individual links in group map");
         int calls=0;
+        both.Select(from);await Layout();
+        var aiBefore=both.State.Revision;
+        int requests=0;
+        void AI(string title)=>shared.AssistantActions().Single(m=>m.Title==title).Run!();
+        shared.AskAgent=(engine,q,ct)=>{
+            requests++;
+            return Task.FromResult(q.Kind=="expand"?
+                new MapResponse("",[new("Проверить повторный импорт",["Сопоставить идентификаторы","Сверить количество строк"]),
+                    new("Проверить журнал",["Сравнить время и результат"])]):
+                new MapResponse("**Повторная загрузка** проверяет, не будет ли заказ записан дважды. Один и тот же идентификатор должен дать одну запись.",[]));
+        };
+        AI("Раскрыть ветку");await Layout();
+        Check(requests==0&&both.State.Revision==aiBefore,"expand requires approval");
+        Click(Tool(shared,"Запросить ответ агента"));await Layout();
+        var proposed=Descendants<CheckBox>(shared).Single(c=>AutomationProperties.GetName(c)=="Проверить журнал");
+        proposed.IsChecked=false;
+        Check(both.State.Revision==aiBefore,"expansion preview does not edit the map");
+        await Capture(w,"map-ai-expand");
+        Click(Tool(shared,"Добавить выбранные подтемы"));await Layout();
+        Check(both.State.Revision==aiBefore+1&&both.Current.Parent==from&&both.Current.Children.Count==2&&
+            !both.Map.Nodes.Any(n=>n.Title=="Проверить журнал"),"only selected subtrees added under the chosen topic");
+        await both.Undo();both.Select(from);await Layout();
+        Check(!both.Map.Nodes.Any(n=>n.Title=="Сопоставить идентификаторы"),"undo generated branches together");
+        AI("Объяснить узел");await Layout();Click(Tool(shared,"Запросить ответ агента"));await Layout();
+        await Capture(w,"map-ai-explain");
+        Click(Tool(shared,"Сохранить объяснение в узле"));await Layout();
+        Check(both.State.Styles[from].Comment.Contains("идентификатор")&&requests==2,"save Markdown explanation to comment");
+        await both.Undo();both.Select(from);await Layout();
         shared.Analyze=(engine,ct)=>{
             calls++;
             return Task.FromResult<MapSuggestion[]>([new(from,to,"проверяет","Повторная загрузка позволяет проверить, что индекс блокирует дубли."),
                 new(from+1,to+1,"проверяет","Откат проверяет целостность заказа при сбое.")]);
         };
-        Click(Tool(shared,"Предложить связи с помощью ИИ"));await Layout();
+        shared.AssistantActions().Single(m=>m.Title=="Найти дополнительные связи").Run!();await Layout();
         Check(calls==0,"analysis requires explicit confirmation");
         Click(Tool(shared,"Начать анализ"));await Layout();
         Check(calls==1&&both.State.Links.Count==1,"suggestions do not mutate saved map");
@@ -156,6 +184,30 @@ internal static partial class SelfTest
         Click(Tool(shared,"Показать в ответе"));await Layout();
         Check(Descendants<MarkdownView>(pane.ConversationScroll).Any(m=>m.Selection.Text.Contains("Повторить загрузку заказа")),
             "jump into second answer in combined map");
+        AI("Автопоиск связей");await Layout();Click(Tool(shared,"Включить автопоиск связей"));await Layout();
+        await shared.SearchAutomatically();await Layout();
+        Check(calls==2&&both.State.Links.Count==2,"automatic review never silently accepts links");
+        await both.Edit(new("move",from,X:8,Y:20));
+        await shared.SearchAutomatically();await Layout();
+        Check(calls==2,"camera and layout edits do not send new prompts");
+        await both.Edit(new("style",from,Style:new("Повторить загрузку заказа по внешнему ключу",Comment:"Сохранить вручную")));
+        await shared.SearchAutomatically();await Layout();
+        Check(calls==3,"automatic search follows changes in topic content");
+        AI("Автопоиск связей");await Layout();
+        chat.Add("Вы","Что дополнительно проверить?");
+        chat.Add("Codex","# Дополнение\n\n- Внешний ключ\n- Номер документа");
+        await shared.CheckUpdates(false);await Layout();await Capture(w,"map-ai-refresh");
+        Click(Tool(shared,"Добавить ответы в карту"));await Layout();
+        await WaitForRepo(()=>work.ActiveView is Border {Child:AnswerMapPane expanded}&&expanded.Scene.Map.Sources.Length==3,
+            "refresh existing tab from later responses",cancel);
+        var extended=(AnswerMapPane)((Border)work.ActiveView!).Child;
+        Check(extended.Scene.State.Styles[from].Comment=="Сохранить вручную"&&extended.Scene.State.Links.Count==2&&
+            extended.Scene.Map.Nodes.Any(n=>n.Title=="Внешний ключ"),"refresh preserves comments, titles and accepted links");
+        chat.Add("Codex","# Следующий шаг\n\n- Проверка отката");
+        extended.AssistantActions().Single(m=>m.Title=="Добавлять новые ответы").Run!();await Layout();
+        Click(Tool(extended,"Включить обновление из диалога"));await Layout();
+        await WaitForRepo(()=>work.ActiveView is Border {Child:AnswerMapPane updated}&&updated.Scene.Map.Sources.Length==4,
+            "opt-in automatic dialogue refresh",cancel);
         work.Close(work.Current!);
         work.NewTab();Click(((SideStart)work.ActiveView!).Chat);await Layout();
         var side=pane.SidePane!;

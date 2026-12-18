@@ -554,7 +554,7 @@ internal static partial class SelfTest
         }
         void Tap(SkiaSharp.SKPoint p){scene.Press(p.X,p.Y);scene.Release(p.X,p.Y);}
         AnswerMapPane.MapAction ActionFor(string name)=>board.Pane.ObjectActions().Single(m=>m.Title==name);
-        var menuItems=board.Pane.ObjectActions().Where(m=>m.Title!="").Select(m=>m.Title);
+        var menuItems=board.Pane.ObjectActions().Where(m=>m.Title!=""&&m.Title!="ИИ").Select(m=>m.Title);
         Check(menuItems.Take(8).SequenceEqual(["Комментарий","Стикер","Группа","Ярлык","Прогресс задачи","Уравнение","Ссылка","Список дел"]),
             "node context menu and actions");
         Check(ActionFor("Группа").Children!.Any(c=>c.Title==scene.State.Styles[fix].Region&&c.Checked==true),"active group is checked");

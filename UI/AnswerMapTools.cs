@@ -18,9 +18,11 @@ internal sealed partial class AnswerMapPane
     CancellationTokenSource? activeAnalysis;
     internal Func<MapEngine,CancellationToken,Task<MapSuggestion[]>>? Analyze {get;set;}
     internal void Configure(Func<MapSource[]>? sources,Action<MapSource[]>? open,Func<MapEngine> engine,
-        Func<MapEngine,CancellationToken,Task<MapSuggestion[]>>? analyze)
+        Func<MapEngine,CancellationToken,Task<MapSuggestion[]>>? analyze,
+        Func<MapEngine,MapQuestion,CancellationToken,Task<MapResponse>>? ask=null,AssistantSession? session=null)
     {
-        Analyze=analyze;
+        if(session!=null)Automation=session;
+        Analyze=analyze;AskAgent=ask;engineForMap=engine;
         if(sources!=null&&open!=null)
         {
             var choose=IconButton("M3 3H21V15H10L5 20V15H3Z M7 7H17M7 11H14","Выбрать ответы для общей карты",()=>{
@@ -28,14 +30,15 @@ internal sealed partial class AnswerMapPane
             });
             bar.Children.Add(choose);
         }
-        if(Scene.Writable&&Analyze!=null)
-            bar.Children.Add(IconButton("M10 3Q10 10 2 12Q10 13 10 21Q11 13 19 12Q11 10 10 3Z M19 2V8M16 5H22","Предложить связи с помощью ИИ",()=>{
-                if(!Blocked)Confirm(engine());
-            },true));
+        if(Scene.Writable&&(Analyze!=null||fetchUpdates!=null))
+            bar.Children.Add(assistantButton=IconButton("M10 3Q10 10 2 12Q10 13 10 21Q11 13 19 12Q11 10 10 3Z M19 2V8M16 5H22","ИИ и обновление карты",ShowAssistant,true));
+        Scene.Changed+=RevisionForSearch;
 #if WINDOWS
-        Unloaded+=(_,_)=>activeAnalysis?.Cancel();
+        Loaded+=(_,_)=>StartWatch();
+        Unloaded+=(_,_)=>StopWatch();
 #else
-        DetachedFromVisualTree+=(_,_)=>activeAnalysis?.Cancel();
+        AttachedToVisualTree+=(_,_)=>StartWatch();
+        DetachedFromVisualTree+=(_,_)=>StopWatch();
 #endif
     }
 
@@ -108,6 +111,7 @@ internal sealed partial class AnswerMapPane
     async Task RunAnalysis(MapEngine engine)
     {
         if(Analyze==null||activeAnalysis!=null)return;
+        int revision=Scene.State.Revision;
         using var cancel=activeAnalysis=new();
         contextItems.Children.Clear();
         contextItems.Children.Add(Label(engine.Agent+" ищет связи…","Brand",true));
@@ -118,7 +122,8 @@ internal sealed partial class AnswerMapPane
             var results=await Analyze(engine,cancel.Token);
             if(!cancel.IsCancellationRequested)
             {
-                if(results.Length==0)Message("Новых связей не найдено.");
+                if(Scene.State.Revision!=revision||engineForMap?.Invoke()!=engine)Message("Карта или модель изменилась. Повторите анализ.",true);
+                else if(results.Length==0)Message("Новых связей не найдено.");
                 else Review(results,0);
             }
         }

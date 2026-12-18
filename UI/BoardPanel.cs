@@ -153,10 +153,29 @@ internal sealed class BoardPanel:Grid
             var source=current.Parts[node.SourceIndex];
             if(source.Available)jump(source,node);else notice.Text="Источник недоступен.";
         }
-        Pane=new AnswerMapPane(scene,dark,color,n=>excerpt(map.Excerpt(n)),Jump,null,project:true);
+        var session=Pane?.Automation??new AnswerMapPane.AssistantSession();
+        var pane=Pane=new AnswerMapPane(scene,dark,color,n=>excerpt(map.Excerpt(n)),Jump,null,project:true);
         Pane.IsAnswerSource=i=>(uint)i<current.Parts.Length&&current.Parts[i].Ref.Kind=="answer";
-        if(current.Engine is {} engine&&writable)
-            Pane.Configure(null,null,()=>engine,(provider,cancel)=>MapJobs.RequestSuggestions(service,current.AgentChat,map,provider,cancel,current));
+        if(writable&&current.Parts.Any(p=>p.Ref.Kind=="answer"))
+            pane.Follow(async ()=>{
+                if(choosing||working||Pane!=pane)return [];
+                return (await Fetch(new("board-new-answers",BoardId:id))).Options??[];
+            },async refs=>{
+                if(choosing||working||Pane!=pane)throw new IOException("Карта изменилась. Обновите список.");
+                working=true;pane.IsEnabled=false;
+                try{await Change("board-append",sources:refs);}
+                finally{working=false;pane.IsEnabled=true;}
+            });
+        if(writable&&(current.Engine!=null||current.Parts.Any(p=>p.Ref.Kind=="answer")))
+        {
+            var providers=current.Agents??(current.Engine==null?[]:[new BoardAgent(current.AgentChat,current.Engine)]);
+            pane.Providers=providers;
+            BoardAgent Provider()=>providers.FirstOrDefault(a=>a.Id==session.Provider)??providers.First();
+            pane.Configure(null,null,()=>Provider().Engine,providers.Length==0?null:(engine,cancel)=>
+                MapJobs.RequestSuggestions(service,Provider().Id,map,engine,cancel,current,scene.State.Revision),
+                providers.Length==0?null:(engine,question,cancel)=>
+                    MapJobs.RequestTopic(service,Provider().Id,map,engine,question,cancel,current),session);
+        }
         Pane.ProjectTools(current.Parts.Length,current.Info.Pinned,ShowParts,()=>_=Run(()=>ChooseSources()),
             ()=>_=Run(()=>Change("board-pin",accept:!current.Info.Pinned)),Reload);
         Pane.FileCommands(createBoard,async ()=>(await Fetch(new("board-list"))).Boards??[],openBoard,()=>_=SaveBoard(),

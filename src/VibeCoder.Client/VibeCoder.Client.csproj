@@ -23,6 +23,8 @@
     <Compile Include="../../UI/MapRichText.cs" Link="MapRichText.cs" />
     <Compile Include="../../UI/MapTextLayout.cs" Link="MapTextLayout.cs" />
     <Compile Include="../../UI/MapDocuments.cs" Link="MapDocuments.cs" />
+    <Compile Include="../../UI/MapAssistantPanel.cs" Link="MapAssistantPanel.cs" />
+    <Compile Include="../../UI/MapAssistantWatch.cs" Link="MapAssistantWatch.cs" />
     <Compile Include="../../UI/MapFileMenu.cs" Link="MapFileMenu.cs" />
     <Compile Include="../../UI/MapContext.cs" Link="MapContext.cs" />
     <Compile Include="../../UI/MapPanelFields.cs" Link="MapPanelFields.cs" />

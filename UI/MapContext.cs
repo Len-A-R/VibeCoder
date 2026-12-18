@@ -103,6 +103,7 @@ internal sealed partial class AnswerMapPane
         }
         var objects=MapCard.Objects(Data(id));
         int sticker=art?.Art.Kind=="sticker"?art.Index:Array.FindLastIndex(objects,o=>o.Kind=="sticker");
+        if(AskAgent!=null&&one)list.Add(new("ИИ",Children:AssistantActions()));
         list.Add(new("Комментарий",()=>ShowNote(id,true),one));
         list.Add(SeparatorAction);
         list.Add(new("Стикер",Enabled:one,Children:[

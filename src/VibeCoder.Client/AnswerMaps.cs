@@ -11,7 +11,7 @@ public sealed partial class WorkspaceView
     bool mapExpanded;
     readonly Dictionary<(DateTime At,string Text),Border> mapBodies=[];
     Task OpenAnswerMap(string chat,Message answer)=>OpenMap(chat,[new(answer.Text,answer.At)]);
-    async Task OpenMap(string chat,MapSource[] sources)
+    async Task OpenMap(string chat,MapSource[] sources,AnswerMapPane.AssistantSession? session=null)
     {
         if(service==null||state==null||selected!=chat||filePane==null)return;
         int generation=fileRequest;
@@ -28,10 +28,10 @@ public sealed partial class WorkspaceView
             var result=await Call(new("map-edit",Id:chat,Text:map.Key,Map:edit,MapKeys:map.Keys));
             return result?.Map??throw new IOException("Изменения карты не сохранены. Проверьте подключение и права.");
         }
-        DisplayMap(chat,target,new AnswerMapScene(map,response.Map,!state.Observer,Save));
+        DisplayMap(chat,target,new AnswerMapScene(map,response.Map,!state.Observer,Save),session);
     }
 
-    void DisplayMap(string chat,IWorkspace target,AnswerMapScene scene)
+    void DisplayMap(string chat,IWorkspace target,AnswerMapScene scene,AnswerMapPane.AssistantSession? session=null)
     {
         if(filePane==null)return;
         IBrush BrushFor(string key)=>key switch{"Paper"=>Paper,"Ink"=>Ink,"Tint"=>Tint,"Brand"=>Accent,"Edge"=>Divider,"Error"=>Red,_=>Muted};
@@ -62,9 +62,23 @@ public sealed partial class WorkspaceView
         }
         var chatItem=state?.Chats.FirstOrDefault(x=>x.Id==chat);
         bool canAnalyze=state?.Observer==false&&(chatItem?.Edit!=true||state.AllowChanges);
-        view.Configure(()=>mapBodies.Keys.Select(item=>new MapSource(item.Text,item.At)).ToArray(),
+        MapSource[] Options()=>mapBodies.Keys.Select(item=>new MapSource(item.Text,item.At)).ToArray();
+        if(!state!.Observer)view.Follow(()=>Task.FromResult(AnswerMaps.NewAnswers(scene.Map,Options())
+            .Select(s=>new BoardOption(new("answer",chat,s.Key),s.Caption,agent,[])).ToArray()),async refs=>{
+            var original=scene.Map;
+            var additions=AnswerMaps.NewAnswers(original,Options()).Where(s=>refs.Any(r=>r.Key==s.Key)).ToArray();
+            if(disposed||target!=service||selected!=chat||additions.Length!=refs.Length)throw new IOException("Обновите список ответов.");
+            var reply=await target.Call(new("map-append",Id:chat,Text:original.Key,MapKeys:original.Keys,Accept:true,
+                Map:new("append",Expected:scene.State.Revision),Sources:refs));
+            if(reply.Error!="")throw new IOException(reply.Error);
+            if(reply.Map==null)throw new IOException("Обновите VibeCoder на компьютере.");
+            if(!disposed&&target==service&&selected==chat&&filePane?.Child==view)
+                await OpenMap(chat,[..original.Sources,..additions],view.Automation);
+        });
+        view.Configure(Options,
             chosen=>_=Run(()=>OpenMap(chat,chosen)),Engine,!canAnalyze?null:(model,cancel)=>
-                MapJobs.RequestSuggestions(target,chat,scene.Map,model,cancel));
+                MapJobs.RequestSuggestions(target,chat,scene.Map,model,cancel,revision:scene.State.Revision),
+                !canAnalyze?null:(model,question,cancel)=>MapJobs.RequestTopic(target,chat,scene.Map,model,question,cancel),session);
         view.FileCommands(()=>host.StartBoard(),async ()=>{
             var reply=await target.Call(new("board-list"));
             if(reply.Error!="")throw new IOException(reply.Error);

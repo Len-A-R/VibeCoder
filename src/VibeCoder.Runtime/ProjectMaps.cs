@@ -9,7 +9,8 @@ public sealed record BoardRef(string Kind,string Id,string Key="");
 public sealed record BoardInfo(string Id,string Title,string Group,bool Pinned,int Count,string Version,DateTime Updated,bool Files);
 public sealed record BoardOption(BoardRef Ref,string Title,string Detail,string[] Groups);
 public sealed record BoardPart(BoardRef Ref,string Title,string Text,DateTime At,bool Available=true);
-public sealed record BoardView(BoardInfo Info,BoardPart[] Parts,string Stamp,MapEngine? Engine,string AgentChat)
+public sealed record BoardAgent(string Id,MapEngine Engine);
+public sealed record BoardView(BoardInfo Info,BoardPart[] Parts,string Stamp,MapEngine? Engine,string AgentChat,BoardAgent[]? Agents=null)
 {
     public AnswerMap Build()=>AnswerMap.Project(Info.Title,Parts.Select(p=>new MapSource(p.Text,p.At)).ToArray(),
         Parts.Select(p=>p.Title).ToArray());
@@ -251,11 +252,21 @@ public sealed class ProjectMaps
         }
         string stamp=Hash(string.Join('|',parts.Select(p=>Hash(p.Title+"\n"+p.Text))));
         if((action is "board-edit" or "board-analyze" or "board-save"||action=="board-rename"&&r.Text!="")&&r.Text!=stamp)return new(Error:"Источники изменились. Обновите карту.");
-        PageState? provider=parts.Where(p=>p.Available&&p.Ref.Kind=="answer").Select(p=>pages[p.Ref.Id])
-            .FirstOrDefault(c=>r.Rights==null||c.Access==AgentAccess.ReadOnly||r.Rights.Edit&&c.Access==AgentAccess.Ask);
+        var providers=parts.Where(p=>p.Available&&p.Ref.Kind=="answer").Select(p=>pages[p.Ref.Id])
+            .Where(c=>r.Rights==null||c.Access==AgentAccess.ReadOnly||r.Rights.Edit&&c.Access==AgentAccess.Ask)
+            .DistinctBy(c=>c.Id).ToList();
+        if(!observer&&r.Rights is not {Edit:false}&&providers.Count==0&&!parts.Any(p=>p.Ref.Kind=="answer"))
+        {
+            foreach(var agentName in Protocol.Agents)
+                foreach(bool direct in mobile?new[]{true}:[false,true])
+                    providers.Add(new PageState{Agent=agentName,Model="",Access=AgentAccess.ReadOnly,Direct=direct,Folder=folder,
+                        Id="map-agent-"+agentName+(direct?"-api":"-cli")});
+        }
+        var provider=jobAction?providers.FirstOrDefault(c=>c.Id==r.Id):providers.FirstOrDefault();
         var engine=provider==null||observer?null:MapEngine.For(provider);
         info=info with{Count=parts.Count,Files=parts.Any(p=>p.Ref.Kind=="file")};
-        var view=new BoardView(info,parts.ToArray(),stamp,engine,provider?.Id??"");
+        var view=new BoardView(info,parts.ToArray(),stamp,engine,provider?.Id??"",
+            observer?null:providers.Select(c=>new BoardAgent(c.Id,MapEngine.For(c))).ToArray());
         var map=view.Build();
         var anchors=Anchors(map,view.Parts);
         var state=Restore(saved,map,anchors,view.Parts);
