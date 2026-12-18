@@ -10,6 +10,7 @@ public sealed partial class MapState
 
     internal void ImportHierarchy(MapState source,Dictionary<int,int> ids)
     {
+        foreach(var (id,d) in source.Adjustments)if(ids.TryGetValue(id,out var moved))Adjustments[moved]=d;
         foreach(var (id,parent) in source.ParentOverrides)
             if(ids.TryGetValue(id,out int node)&&node!=0)
                 ParentOverrides[node]=ids.GetValueOrDefault(parent,0);
@@ -65,7 +66,7 @@ public sealed partial class AnswerMap
         foreach(int id in roots)
         {
             state.ParentOverrides[id]=parent;
-            state.After.Remove(id);state.Floating.Remove(id);state.Offsets.Remove(id);
+            state.After.Remove(id);state.Floating.Remove(id);state.Offsets.Remove(id);state.Adjustments.Remove(id);
         }
         for(int p=parent;p>=0;p=nodes[p].Parent)state.Folded.Remove(p);
     }

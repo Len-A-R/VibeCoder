@@ -9,8 +9,8 @@ internal sealed partial class AnswerMapScene
     internal int SummaryIndex=>SelectionCount==1&&SelectedRegion==null&&EdgeSelection==null&&SelectedArt==null?
         State.Summaries.FindIndex(s=>s.Topic==Selected):-1;
     internal MapSummary? SelectedSummary=>SummaryIndex is >=0 and var index?State.Summaries[index]:null;
-    internal bool Empty=>!HasTopic&&SelectedSummary==null&&SelectedRegion==null&&ChosenZone==null&&EdgeSelection==null&&SelectedArt==null;
-    internal string InspectorTarget=>EdgeSelection!=null?"edge":SelectedSummary!=null?"summary":
+    internal bool Empty=>!Mixed&&!HasTopic&&SelectedSummary==null&&SelectedRegion==null&&ChosenZone==null&&EdgeSelection==null&&SelectedArt==null;
+    internal string InspectorTarget=>Mixed?"mixed":EdgeSelection!=null?"edge":SelectedSummary!=null?"summary":
         SelectedRegion!=null?"region":ChosenZone!=null?"zone":SelectedArt!=null?"art":
         !HasTopic?"map":Selected==0?"root":SelectionCount>1?"multi":"node";
 

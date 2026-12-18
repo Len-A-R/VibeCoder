@@ -32,7 +32,7 @@ public sealed record MapDetails(string Tag="",string Zone="",int Minutes=0,int P
 public sealed record MapSummary(int[] Members,string Title,int Topic=-1);
 public sealed record MapEdit(string Action,int Node=0,int Target=0,string Label="",double X=0,double Y=0,
     MapStyle? Style=null,MapState? Snapshot=null,int? Expected=null,int[]? Selection=null,MapRoute? Route=null,MapZone? Zone=null,int Item=0,
-    MapDesign? Design=null,TopicDesign? Topic=null,LinkDesign? Link=null,MapFragment? Fragment=null);
+    MapDesign? Design=null,TopicDesign? Topic=null,LinkDesign? Link=null,MapFragment? Fragment=null,MapObjectEdit? Objects=null);
 
 public sealed partial class MapState
 {
@@ -53,7 +53,7 @@ public sealed partial class MapState
     public Dictionary<string,TopicDesign> Regions {get;set;}=[];
     public Dictionary<int,MapPoint> Floating {get;set;}=[];
     public MapState Copy()=>new(){Revision=Revision,Folded=[..Folded],Excluded=[..Excluded],Offsets=new(Offsets),Links=[..Links],HideLinks=HideLinks,
-        ParentOverrides=new(ParentOverrides),ChildOrder=new(ChildOrder),Origins=new(Origins),
+        Adjustments=new(Adjustments),ParentOverrides=new(ParentOverrides),ChildOrder=new(ChildOrder),Origins=new(Origins),
         Parents=[..Parents],Styles=new(Styles),Arrangement=Arrangement,Design=Design,Floating=new(Floating),Regions=new(Regions),Serial=Serial,After=new(After),Summaries=[..Summaries],Zones=[..Zones]};
 }
 
@@ -241,6 +241,7 @@ public sealed partial class AnswerMap
         {
             case "group" or "move-set" or "delete-set" or "color-set" or "icon-set":
                 copy=original.EditSelection(nodes,copy,edit);break;
+            case "position-set" or "delete-objects":copy=original.EditObjects(copy,nodes,edit);break;
             case "paste":original.PasteBranches(copy,nodes,edit);break;
             case "reparent":MoveBranches(copy,nodes,edit);break;
             case "include":copy.Excluded.Clear();break;
@@ -293,7 +294,7 @@ public sealed partial class AnswerMap
             case "delete" when id>=original.Nodes.Count:
                 copy=original.EditSelection(nodes,copy,new("delete-set",Selection:[id]));break;
             case "arrange":
-                copy.Arrangement=edit.Label;copy.Offsets.Clear();break;
+                copy.Arrangement=edit.Label;copy.Offsets.Clear();copy.Adjustments.Clear();break;
             case "restore" when edit.Snapshot!=null&&edit.Expected!=null:
                 original.Validate(edit.Snapshot);copy=edit.Snapshot.Copy();break;
             case "fold" when nodes[id].Children.Count>0:
@@ -301,7 +302,7 @@ public sealed partial class AnswerMap
                 break;
             case "move" when Math.Abs(edit.X)<=500000&&Math.Abs(edit.Y)<=500000:
                 copy.Offsets[id]=new(edit.X,edit.Y);break;
-            case "layout":copy.Offsets.Clear();break;
+            case "layout":copy.Offsets.Clear();copy.Adjustments.Clear();break;
             case "toggle":copy.HideLinks=!copy.HideLinks;break;
             case "expand":copy.Folded.Clear();break;
             case "link" or "accept" when (uint)edit.Target<nodes.Count&&edit.Target!=id&&!nodes[edit.Target].Omitted:

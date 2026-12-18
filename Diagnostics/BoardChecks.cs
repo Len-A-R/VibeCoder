@@ -165,6 +165,42 @@ internal static partial class SelfTest
         Check(sample.Current.Parent==5&&sample.Current.Children.Count==2,"paste cut under new parent");
         await sample.Undo();await sample.Undo();await Layout();
         Check(sample.Map.Nodes.Count==21&&sample.Map.Nodes[18].Parent==3,"undo cut and paste");
+        sample.Choose([6,7,8]);await sample.ArrangeSelection("left");
+        Check(Math.Abs(sample.Box(6).Left-sample.Box(8).Left)<.01,"align left edges of different branches");
+        await sample.ArrangeSelection("vertical");
+        var aligned=new[]{6,7,8}.Select(sample.Box).OrderBy(b=>b.Top).ToArray();
+        Check(Math.Abs((aligned[1].Top-aligned[0].Bottom)-(aligned[2].Top-aligned[1].Bottom))<.01,"space topics by equal clear gaps");
+        await sample.Undo();await sample.Undo();await Layout();
+        var areaId=Guid.NewGuid().ToString("N");
+        await sample.Edit(new("draw-zone",Zone:new(areaId,"Тестовая зона",-380,-115,167,90)));
+        board.Pane.Dismiss();
+        await sample.Edit(new("metadata",5,Style:new(Details:new(Sticker:"★"))));
+        await sample.Edit(new("link",1,3,"Проверить",Route:new(4,4,new(-450,-350),new(-450,200))));
+        sample.Frame();sample.Select(6);await Layout();
+        void AddPart(SkiaSharp.SKPoint point)
+        {
+            var p=sample.Screen(point);sample.Press(p.X,p.Y,true);sample.Release(p.X,p.Y);
+        }
+        var zoneBox=AnswerMapScene.ZoneCaption(sample.State.Zones.Single());
+        AddPart(new(zoneBox.MidX,zoneBox.MidY));
+        Check(sample.AlignCount==2&&sample.Mixed&&sample.PickedObjects().Zones.Single()==areaId,"Ctrl selects topic and zone");
+        await sample.ArrangeSelection("top");
+        Check(Math.Abs(sample.State.Zones.Single().Y-sample.Box(6).Top)<.01,"align a zone and a topic");
+        await sample.Undo();sample.Select(6);AddPart(new(zoneBox.MidX,zoneBox.MidY));
+        var star=sample.InsideBox(5,sample.Card(5).Items.First().Box);
+        AddPart(new(star.MidX,star.MidY));
+        var edge=sample.State.Links.Single();
+        var edgeLabel=sample.LinkLabel(sample.PathFor(edge)!,edge.Label);
+        AddPart(new(edgeLabel.MidX,edgeLabel.MidY));await Layout();
+        Check(sample.ObjectCount==4&&sample.PickedObjects() is {Links.Length:1,Art.Length:1,Zones.Length:1},
+            "mixed selection of a topic, zone, sticker and relation");
+        await Capture(w,"map-heterogeneous");
+        await Click("Удалить выделенные ветки");await Click("Подтвердить удаление выделения");
+        Check(sample.State.Zones.Count==0&&sample.State.Links.Count==0&&sample.Card(5).Items.Count==0&&sample.Map.Nodes.Count==20,
+            "delete heterogeneous selection atomically");
+        await sample.Undo();await Layout();
+        Check(sample.State.Zones.Count==1&&sample.State.Links.Count==1&&sample.Card(5).Items.Count==1&&sample.Map.Nodes.Count==21,
+            "single undo restores heterogeneous objects");
         await FileCommand("Открыть карту…");
         Input("Поиск по названию карты").Text="заказов";await Layout();await Capture(w,"map-open");
         await Click(folder.Title);

@@ -194,7 +194,7 @@ internal sealed partial class AnswerMapPane
         }
         Item("Выделить все ветки · Ctrl+A",Scene.SelectAll);
         if(Scene.State.Folded.Count>0)Item("Раскрыть все ветки",()=>_=Scene.Edit(new("expand")));
-        if(Scene.State.Offsets.Count>0)Item("Сбросить ручные смещения",()=>_=Scene.Edit(new("layout")));
+        if(Scene.State.Offsets.Count>0||Scene.State.Adjustments.Count>0)Item("Сбросить ручные смещения",()=>_=Scene.Edit(new("layout")));
         if(Scene.Selection.Any(id=>id!=0))Item("Удалить выделение · Delete",RemoveSelection);
         if(Scene.State.Excluded.Count>0)Item("Вернуть исключённые ветки",()=>_=Scene.Edit(new("include")));
 #if !WINDOWS

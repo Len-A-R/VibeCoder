@@ -364,9 +364,10 @@ internal sealed partial class AnswerMapScene
         foreach(var link in State.Links)
         {
             bool selected=link==EdgeSelection&&!exporting;
+            bool picked=!exporting&&pickedLinks.Contains(new(link.From,link.To));
             var shown=selected&&dragEdge!=null?dragEdge:link;
             if(PathFor(shown) is not {} path)continue;
-            bool hot=selected||link==HotEdge&&!exporting;
+            bool hot=selected||picked||link==HotEdge&&!exporting;
             var automatic=State.Design.ThemedLinks?NodeTone(Map.Nodes[link.From],palette,ink.Red>140):palette[2];
             var tone=Resolve(link.Design?.Stroke.Color??"",automatic.WithAlpha((byte)(exporting||hot||link.From==Selected||link.To==Selected?235:175)));
             if(controls&&selected&&Writable)

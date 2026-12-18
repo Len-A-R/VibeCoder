@@ -32,13 +32,19 @@ internal sealed partial class AnswerMapPane
     void BatchTools()
     {
         var tools=new WrapPanel();
-        tools.Children.Add(Label("Выделено · "+Scene.SelectionCount,"Brand",true));
+        tools.Children.Add(Label("Выделено · "+Scene.ObjectCount,"Brand",true));
         if(Scene.Writable)
         {
-            tools.Children.Add(Tool("Объединить","Объединить в область · Ctrl+Shift+B",CreateGroup,true));
+            if(Scene.AlignCount>=2)
+            {
+                Button align=null!;
+                align=Tool("Выровнять","Выровнять и распределить",()=>ShowActions(ArrangementMenu().Children!,align,"Выравнивание"),true);
+                tools.Children.Add(align);
+            }
+            if(!Scene.Mixed)tools.Children.Add(Tool("Объединить","Объединить в область · Ctrl+Shift+B",CreateGroup,true));
             if(Scene.Selection.Any(id=>Scene.State.Styles.GetValueOrDefault(id)?.Region.Length>0))
                 tools.Children.Add(Tool("Разгруппировать","Убрать из области",()=>_=Scene.Edit(new("group",Selection:Scene.Selection))));
-            tools.Children.Add(Tool("Цвет","Цвет выделенных узлов",BatchColor));
+            if(!Scene.Mixed)tools.Children.Add(Tool("Цвет","Цвет выделенных узлов",BatchColor));
             tools.Children.Add(Tool("Удалить","Удалить выделенные ветки",RemoveSelection));
         }
         tools.Children.Add(Tool("Снять выделение","Снять выделение · Esc",()=>Scene.ClearSelection()));
@@ -95,17 +101,19 @@ internal sealed partial class AnswerMapPane
     {
         if(Blocked||!Scene.Writable)return;
         var ids=Scene.Selection.Where(id=>id!=0).ToArray();
-        if(ids.Length==0)return;
-        if(ids.Length==1&&Scene.Map.Custom(ids[0])){ConfirmDelete(ids[0]);return;}
+        if(ids.Length==0&&!Scene.Mixed)return;
+        if(!Scene.Mixed&&ids.Length==1&&Scene.Map.Custom(ids[0])){ConfirmDelete(ids[0]);return;}
         var remove=ids.ToHashSet();
         foreach(var node in Scene.Map.Nodes.OrderBy(n=>n.Depth))if(!node.Omitted&&remove.Contains(node.Parent))remove.Add(node.Id);
-        var panel=Sheet("Убрать ветки с карты?");
+        var parts=Scene.Mixed?Scene.PickedObjects():null;
+        var panel=Sheet(Scene.Mixed?"Удалить выделенные объекты?":"Убрать ветки с карты?");
+        if(Scene.Mixed)panel.Children.Add(Label("Всего выделено · "+Scene.ObjectCount));
         panel.Children.Add(Label($"Узлов с учётом дочерних · {remove.Count}. Их связи также будут удалены. Диалоги, заметки и файлы сохранятся."));
         var error=Label("","Error");panel.Children.Add(error);
         var actions=new WrapPanel();int revision=Scene.State.Revision;
         actions.Children.Add(Tool("Удалить","Подтвердить удаление выделения",()=>{
             if(Scene.State.Revision!=revision){error.Text="Карта изменилась. Выберите узлы заново.";return;}
-            _=CommitEdit(new("delete-set",Selection:ids),error);
+            _=CommitEdit(new(parts==null?"delete-set":"delete-objects",Selection:ids,Objects:parts),error);
         },true));
         actions.Children.Add(Tool("Отмена","Оставить ветки",CloseOverlay));
         panel.Children.Add(actions);

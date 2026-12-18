@@ -222,6 +222,7 @@ internal sealed partial class AnswerMapScene
             }
             if(direction!=0||edit.Action is "delete" or "delete-set" or "create" or "child" or "sibling" or "fold" or "include")ResetSelection();
             if(edit.Action=="delete-set"){Selected=0;SelectionMode=fresh=false;}
+            if(edit.Action=="delete-objects")ClearSelection(false);
             if(edit.Action=="delete")Selected=Map.Nodes[edit.Node].Parent;
             if(edit.Action is "delete" or "delete-set" or "fold" or "restore" or "create" or "child" or "sibling")searchTarget=null;
             insertedTopic=next.Parents.Count>State.Parents.Count;
@@ -302,7 +303,7 @@ internal sealed partial class AnswerMapScene
     }
     void ResetSelection()
     {
-        others.Clear();anchor=-1;SelectionVersion++;
+        ClearPicks();others.Clear();anchor=-1;SelectionVersion++;
     }
     internal void SelectionTool()
     {
@@ -318,7 +319,7 @@ internal sealed partial class AnswerMapScene
     }
     internal void Choose(IEnumerable<int> ids,int lead=-1)
     {
-        ClearObject();ClearEdge();var set=ids.Where(centers.ContainsKey).ToHashSet();
+        ClearPicks();ClearObject();ClearEdge();var set=ids.Where(centers.ContainsKey).ToHashSet();
         if(set.Count==0){ClearSelection();return;}
         ResetTarget(true);Selected=set.Contains(lead)?lead:set.Min();
         others.Clear();others.UnionWith(set);others.Remove(Selected);
@@ -350,6 +351,7 @@ internal sealed partial class AnswerMapScene
         branchDrop=null;dragIds=[];
         int id=Hit(x,y);pressed=id;dragged=false;
         down=corner=new(x,y);origin=new(tx,ty);
+        if((toggle||SelectionMode)&&!shift&&TogglePart(id,x,y)){pressed=-6;return;}
         if(id<0&&!toggle&&!shift&&!SelectionMode&&TargetPress(x,y)){pressed=-6;return;}
         if(!toggle&&!shift&&(!SelectionMode||ZoneMode)&&ObjectPress(x,y,id)){pressed=-4;return;}
         if(!toggle&&!shift&&EdgePress(x,y,id)){pressed=-3;return;}
@@ -431,7 +433,7 @@ internal sealed partial class AnswerMapScene
                 return bounds.IntersectsWith(SKRect.Create((float)(pos.X-card.Width*Scale/2),(float)(pos.Y-card.Height*Scale/2),
                     (float)card.Width*Scale,(float)card.Height*Scale));
             }).ToArray();
-            Choose(additive?Selection.Concat(set):set);
+            Marquee(bounds,set);
             return;
         }
         boxMode=false;

@@ -148,7 +148,7 @@ internal sealed partial class AnswerMapPane:Grid
         var w=flyout.Bounds.Width;var h=flyout.Bounds.Height;
 #endif
         flyout.MaxWidth=Math.Max(90,Math.Min(390,Scene.ViewWidth-20));
-        if(reviewing||Scene.Error!=""||Scene.ZoneMode||Scene.SelectionCount>1)
+        if(reviewing||Scene.Error!=""||Scene.ZoneMode||Scene.Mixed||Scene.SelectionCount>1)
         {flyout.Margin=new Thickness(8);return;}
         var p=Scene.ActionPosition((float)w,(float)h);
         flyout.Margin=new Thickness(p.X,p.Y,0,0);
@@ -177,6 +177,7 @@ internal sealed partial class AnswerMapPane:Grid
         if(Scene.Error!="")contextItems.Children.Add(Label(Scene.Error,"Error"));
         if(Scene.ZoneMode){contextItems.Children.Add(Label("Протяните рамку зоны на карте. Esc — отмена.","Brand"));return;}
         if(Scene.Linking){contextItems.Children.Add(Label("Выберите второй узел или порт.","Brand"));return;}
+        if(Scene.Mixed){BatchTools();return;}
         if(Scene.Empty||Scene.SelectedSummary!=null||Scene.SelectedRegion!=null)return;
         if(Scene.SelectionCount>1){BatchTools();return;}
         if(Scene.SelectedArt!=null||Scene.ZoneSelection!=null||Scene.EdgeSelection!=null)return;

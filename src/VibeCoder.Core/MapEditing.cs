@@ -190,6 +190,7 @@ public sealed partial class AnswerMap
         }
         if(state.ParentOverrides.Count>0||state.ChildOrder.Count>0)_=Edited(state);
         if(size>250000)throw new IOException("Слишком большой объём заметок в карте.");
+        Require(state.Adjustments!=null&&state.Adjustments.All(e=>Valid(e.Key)&&Math.Abs(e.Value.X)<=500000&&Math.Abs(e.Value.Y)<=500000));
         Require(state.Folded.All(Valid)&&state.Offsets.All(e=>Valid(e.Key)&&Math.Abs(e.Value.X)<=500000&&Math.Abs(e.Value.Y)<=500000));
         var pairs=new HashSet<(int,int)>();
         foreach(var link in state.Links)

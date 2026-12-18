@@ -37,7 +37,7 @@ internal sealed partial class AnswerMapScene
             LabelLine(canvas,paint,text,TrimLine(paint,title,caption.Width-11),caption.Left+6,caption.Right-5,caption.MidY+paint.TextSize*.35f);
         }
         foreach(var z in State.Zones)
-            if(z.Id!=zoneDraft?.Id)Draw(z,!exporting&&z.Id==ZoneSelection);
+            if(z.Id!=zoneDraft?.Id)Draw(z,!exporting&&(z.Id==ZoneSelection||pickedZones.Contains(z.Id)));
         if(!exporting&&zoneDraft!=null)Draw(zoneDraft,true);
     }
 
@@ -50,7 +50,7 @@ internal sealed partial class AnswerMapScene
         {
             var rect=InsideBox(id,item.Box);
             DrawArt(canvas,details,item.Art,rect,tone);
-            if(!exporting&&id==Selected&&item.Index==ArtIndex&&Writable)Handles(canvas,rect,new SKColor(28,139,220));
+            if(!exporting&&Writable&&(id==Selected&&item.Index==ArtIndex||pickedArt.Contains(new(id,item.Index))))Handles(canvas,rect,new SKColor(28,139,220));
         }
         using var paint=new SKPaint{IsAntialias=true,StrokeCap=SKStrokeCap.Round,StrokeJoin=SKStrokeJoin.Round};
         foreach(var button in card.Buttons)

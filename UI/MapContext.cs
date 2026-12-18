@@ -15,6 +15,7 @@ internal sealed partial class AnswerMapScene
     internal void ContextAt(double x,double y)
     {
         if(Saving||preview!=null||Linking||ZoneMode)return;
+        if(Mixed){MenuRequested?.Invoke();return;}
         var point=World(x,y);
         int id=Hit(x,y);
         if(id>=0)
@@ -56,6 +57,14 @@ internal sealed partial class AnswerMapPane
     {
         int id=Scene.Selected;
         if(!Scene.Writable)return [new("Подробности",Properties)];
+        if(Scene.Mixed)
+        {
+            var selected=new List<MapAction>();
+            if(Scene.AlignCount>=2)selected.Add(ArrangementMenu());
+            selected.Add(new("Удалить выделение",RemoveSelection));
+            selected.Add(new("Снять выделение",()=>Scene.ClearSelection()));
+            return selected.ToArray();
+        }
         if(Scene.EdgeSelection is {} link)return [
             new("Подпись связи",()=>NameLink(link)),new("Настроить связь",Properties),
             new("Удалить связь",()=>_=Scene.Edit(new("unlink",link.From,link.To)))];
@@ -115,6 +124,7 @@ internal sealed partial class AnswerMapPane
             list.Add(new("Переименовать",()=>Inline(id,false)));
             list.Add(new(Scene.SelectedSummary!=null?"Изменить сводку":"Изменить узел",Properties));
         }
+        if(Scene.AlignCount>=2)list.Add(ArrangementMenu());
         list.Add(new("Ветви",Children:[
             new("Переместить выше",()=>_=Scene.Reorder(-1),Scene.CanReorder(-1)),
             new("Переместить ниже",()=>_=Scene.Reorder(1),Scene.CanReorder(1)),

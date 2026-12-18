@@ -81,6 +81,8 @@ public sealed partial class AnswerMap
             spacing?.Place(0);
             if(attachments)PlaceAttachments(points,nodes,state,cards,spacing);
         }
+        foreach(var (id,delta) in state.Adjustments)
+            if(points.TryGetValue(id,out var p))points[id]=new(p.X+delta.X,p.Y+delta.Y);
         return points;
     }
 
