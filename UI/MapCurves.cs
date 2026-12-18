@@ -229,6 +229,7 @@ internal sealed partial class AnswerMapScene
         {
             EdgeSelection=State.Links.LastOrDefault(e=>e.From==source&&e.To==target);
             SelectionVersion++;Notify();
+            if(EdgeSelection is {} link)RenameLink?.Invoke(link);
         }
     }
 

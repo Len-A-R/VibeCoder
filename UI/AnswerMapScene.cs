@@ -193,6 +193,7 @@ internal sealed partial class AnswerMapScene
     {
         if(Saving||preview!=null&&edit.Action!="accept")return;
         if(!Writable&&edit.Action is not ("fold" or "expand" or "toggle"))return;
+        bool insertedTopic=false;
         Saving=true;
         try
         {
@@ -214,6 +215,7 @@ internal sealed partial class AnswerMapScene
             if(edit.Action=="delete-set"){Selected=0;SelectionMode=fresh=false;}
             if(edit.Action=="delete")Selected=Map.Nodes[edit.Node].Parent;
             if(edit.Action is "delete" or "delete-set" or "fold" or "restore" or "create" or "child" or "sibling")searchTarget=null;
+            insertedTopic=next.Parents.Count>State.Parents.Count;
             ClearObject();State=next;Map=Map.Original.Edited(next);AfterLinkChange(edit);
             if(edit.Action is "change-zone" or "draw-zone")ZoneSelection=edit.Zone?.Id;
             if(edit.Action=="metadata"&&edit.Item>0&&Selected==edit.Node)ArtIndex=edit.Item-1;
@@ -247,6 +249,12 @@ internal sealed partial class AnswerMapScene
             }
             else if(fit)Frame(fitAll);
             else Notify();
+        }
+        if(Error==""&&Writable)
+        {
+            if(insertedTopic&&edit.Action is "child" or "sibling" or "summary" or "floating" or "create")
+                Quick?.Invoke(Selected);
+            if(edit.Action=="draw-zone"&&ChosenZone is {} zone)ZoneName?.Invoke(zone);
         }
     }
     internal async Task Reveal(int id)

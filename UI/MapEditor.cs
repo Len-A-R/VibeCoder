@@ -53,7 +53,7 @@ internal sealed partial class AnswerMapPane
                 case Key.Z when ctrl:History(shift);break;
                 case Key.Y when ctrl:History(true);break;
                 case Key.Insert when Scene.Writable:Inline(Scene.Selected,true);break;
-                case Key.F2 when Scene.Writable&&Scene.SelectedRegion!=null:GroupSheet();break;
+                case Key.F2 when Scene.Writable&&Scene.SelectedRegion is {} region:RenameGroup(region);break;
                 case Key.F2 when Scene.Writable:Inline(Scene.Selected,false);break;
                 case Key.B when ctrl&&shift&&Scene.Writable:CreateGroup();break;
                 case Key.Delete or Key.Back when Scene.Writable:RemoveSelection();break;

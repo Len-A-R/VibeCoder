@@ -130,15 +130,23 @@ internal sealed partial class AnswerMapPane
             form.Children.Add(Tool("Сводка · "+summary.Title.Short(24),summary.Title,()=>{CloseOverlay();_=Scene.Reveal(summary.Topic);}));
     }
 
-    void RenameZone(MapZone zone)
+    void RenameGroup(string region)
+    {
+        var ids=Scene.State.Styles.Where(p=>p.Value.Region==region).Select(p=>p.Key).ToArray();
+        RenameCaption("Название группы",region,48,()=>Scene.RegionBounds(region,ids).Tag,
+            name=>new("group",Selection:ids,Label:name));
+    }
+    void RenameZone(MapZone zone)=>RenameCaption("Название зоны",zone.Title,80,()=>AnswerMapScene.ZoneCaption(zone),
+        name=>new("change-zone",Zone:zone with{Title=name}));
+    void RenameCaption(string label,string current,int limit,Func<SkiaSharp.SKRect> bounds,Func<string,MapEdit> change)
     {
         if(Blocked||!Scene.Writable)return;
-        var field=inlineName=Input("Название зоны",zone.Title,80);
+        var field=inlineName=Input(label,current,limit);
         field.Margin=new Thickness(0);field.Width=190;
         int revision=Scene.State.Revision;
         positionField=()=>{
             if(Scene.State.Revision!=revision){EndInline();return;}
-            var pos=Scene.Screen(new((float)zone.X,(float)zone.Y));
+            var box=bounds();var pos=Scene.Screen(new(box.Left,box.Bottom));
             Canvas.SetLeft(field,Math.Clamp(pos.X,2,Math.Max(2,Scene.ViewWidth-196)));
             Canvas.SetTop(field,Math.Clamp(pos.Y-32,2,Math.Max(2,Scene.ViewHeight-36)));
         };
@@ -147,8 +155,7 @@ internal sealed partial class AnswerMapPane
             if(inlineName!=field)return;
             string name=field.Text?.Trim()??"";
             EndInline();
-            if(Scene.State.Revision==revision&&name!=""&&name!=zone.Title)
-                _=Scene.Edit(new("change-zone",Zone:zone with{Title=name}));
+            if(Scene.State.Revision==revision&&name!=""&&name!=current)_=Scene.Edit(change(name));
         }
         field.KeyDown+=(_,e)=>{
             if(e.Key==Key.Escape){e.Handled=true;EndInline();}

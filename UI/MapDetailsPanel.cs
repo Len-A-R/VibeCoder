@@ -32,7 +32,8 @@ internal sealed partial class AnswerMapPane
         form.Children.Add(actions);
     }
 
-    internal void InsertDetail(string kind)
+    internal void InsertDetail(string kind)=>_=InsertAndEdit(kind);
+    async Task InsertAndEdit(string kind)
     {
         if(Blocked||!Scene.Writable||!Scene.HasTopic)return;
         int id=Scene.Selected;
@@ -45,14 +46,14 @@ internal sealed partial class AnswerMapPane
             bool tag=kind=="Ярлык";
             var empty=ids.Where(n=>tag?Data(n).Tag=="":Data(n).Progress<0).ToArray();
             if(empty.Length==0){if(tag)DetailSheet(kind);else TaskSheet();return;}
-            _=Scene.Edit(new("metadata",Target:tag?1:2,Selection:empty,
+            await Scene.Edit(new("metadata",Target:tag?1:2,Selection:empty,
                 Style:new(Details:tag?new(Tag:"Ярлык"):new(Minutes:60,Progress:0))));
         }
         else if(ids.Length!=1)return;
         else if(kind=="Заметка")
         {
-            if(style.Comment!=""){ShowNote(id);return;}
-            _=Scene.Edit(new("style",id,Style:style with{Comment="Заметка"}));
+            if(style.Comment!=""){ShowNote(id,true);return;}
+            await Scene.Edit(new("style",id,Style:style with{Comment="Заметка"}));
         }
         else
         {
@@ -64,9 +65,16 @@ internal sealed partial class AnswerMapPane
                 "Уравнение" when data.Formula==""=>data with{Formula="x = y"},
                 _=>null};
             if(next==null){DetailSheet(kind);return;}
-            _=Scene.Edit(new("metadata",id,Style:new(Details:next),Item:kind is "Стикер" or "Иллюстрация"?MapCard.Objects(next).Length:0));
+            await Scene.Edit(new("metadata",id,Style:new(Details:next),Item:kind is "Стикер" or "Иллюстрация"?MapCard.Objects(next).Length:0));
         }
-        CanvasView.Focus();
+        if(Scene.Error!=""||Scene.Selected!=id||Blocked)return;
+        switch(kind)
+        {
+            case "Заметка":ShowNote(id,true);break;
+            case "Задача":TaskSheet();break;
+            case "Стикер" or "Иллюстрация":Properties();break;
+            default:DetailSheet(kind);break;
+        }
     }
 
     void DetailSheet(string kind)
@@ -157,6 +165,7 @@ internal sealed partial class AnswerMapPane
             if(!int.TryParse(time.Text,out int duration)||duration<0||duration>5256000/factor)throw new IOException("Укажите длительность целым числом.");
             return Apply(duration*factor,(int)Math.Round(slider.Value));
         },()=>Apply(0,-1));
+        time.Focus();time.SelectAll();
     }
 
     void DetailInfo(StackPanel form,int id,MapDetails data)

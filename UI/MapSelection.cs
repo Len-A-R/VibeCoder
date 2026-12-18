@@ -48,14 +48,16 @@ internal sealed partial class AnswerMapPane
             (Scene.SelectionCount>6?"   …":"")));
     }
 
-    void CreateGroup()
+    void CreateGroup()=>_=AddGroup();
+    async Task AddGroup()
     {
         if(Blocked||!Scene.Writable||!Scene.HasTopic)return;
         var ids=Scene.Selection;
         var groups=Scene.State.Styles.Values.Select(s=>s.Region).ToHashSet();
         int n=1;while(groups.Contains("Группа "+n))n++;
-        _=Scene.Edit(new("group",Selection:ids,Label:"Группа "+n));
         CanvasView.Focus();
+        await Scene.Edit(new("group",Selection:ids,Label:"Группа "+n));
+        if(Scene.SelectedRegion is {} name&&Scene.Error=="")RenameGroup(name);
     }
 
     void GroupSheet()
@@ -127,8 +129,8 @@ internal sealed partial class AnswerMapPane
         if(Blocked||!Scene.Writable||Scene.SelectionCount>1||(!Scene.HasTopic&&!Scene.Empty&&Scene.SelectedSummary==null))return;
         if(Scene.Linking)Scene.ToggleLink();
         if(Scene.SelectionMode&&Scene.SelectedSummary==null)Scene.ClearSelection();
-        await Scene.Edit(new(sibling&&Scene.SelectedSummary==null?"sibling":"child",id));
         CanvasView.Focus();
+        await Scene.Edit(new(sibling&&Scene.SelectedSummary==null?"sibling":"child",id));
     }
 
     internal void Inline(int id,bool create,bool sibling=false)

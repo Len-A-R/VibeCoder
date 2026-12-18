@@ -56,13 +56,20 @@ internal static partial class SelfTest
             "append linked Jira issue and file without losing positions or links");
         scene.Select(fix);await Layout();await Capture(w,"project-map");
         TextBox Input(string caption)=>Descendants<TextBox>(board).First(t=>AutomationProperties.GetName(t)==caption);
+        async Task EndName(string label="Название на карте")
+        {
+            var input=Input(label);
+            Check(input.SelectedText==input.Text&&input.Text.Length>0,"new caption selected in editor · "+label);
+            input.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));await Layout();
+        }
         await Click("Добавить дочерний узел");
-        Check(scene.Current.Title=="Новый узел 1"&&scene.Current.Parent==fix&&!Descendants<TextBox>(board).Any(),
+        Check(scene.Current.Title=="Новый узел 1"&&scene.Current.Parent==fix&&scene.EditingNode==scene.Selected,
             "plus creates a named child immediately");
-        int fresh=scene.Selected;
+        int fresh=scene.Selected;await EndName();
         board.Pane.Inline(fresh,true,true);await Layout();
         Check(scene.Current.Title=="Новый узел 2"&&scene.Current.Parent==fix&&scene.Map.Nodes[fix].Children.Last()==scene.Selected,
             "sibling appears immediately after the selected topic");
+        await EndName();
         await scene.Undo();await Layout();
         board.Pane.NodeEditor(false);await Layout();
         Input("Название узла").Text="Проверить повторную загрузку";
@@ -137,7 +144,7 @@ internal static partial class SelfTest
         scene.Press(firstPoint.X,firstPoint.Y,true);scene.Release(firstPoint.X,firstPoint.Y);
         await Layout();
         Check(scene.SelectionCount==2&&scene.Selection.Contains(fix),"Ctrl-click selects several cards");
-        await Click("Объединить в область · Ctrl+Shift+B");
+        await Click("Объединить в область · Ctrl+Shift+B");await EndName("Название группы");
         Check(scene.SelectedRegion=="Группа 1"&&scene.State.Styles[manual].Region=="Группа 1"&&scene.State.Styles[fix].Region=="Группа 1",
             "one boundary edit for two selected nodes");
         await Click("Стиль выделения");await Layout();await Capture(w,"map-multi");
@@ -198,7 +205,8 @@ internal static partial class SelfTest
         int summaryId=scene.Selected;
         Check(scene.SelectedSummary?.Title=="Сводка"&&scene.Selection.SequenceEqual([summaryId])&&!PanelOpen(),
             "summary appears as a selected node without opening a form");
-        scene.QuickTitle(summaryId);await Layout();
+        Check(scene.EditingNode==summaryId&&Input("Название на карте").SelectedText=="Сводка","automatic summary editing");
+        await Capture(w,"map-summary-edit");
         var summaryTitle=Input("Название на карте");summaryTitle.Text="Риски импорта";
         summaryTitle.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));await Layout();
         Check(scene.SelectedSummary?.Title=="Риски импорта"&&scene.Current.Title=="Риски импорта","rename summary directly on canvas");
@@ -207,25 +215,26 @@ internal static partial class SelfTest
         Check(scene.State.Offsets.ContainsKey(summaryId),"move summary like a topic");
         await scene.Undo();await Layout();
         scene.Select(summaryId);scene.StartLink();scene.Select(fix);await Layout();
-        Check(scene.State.Links.Any(l=>l.From==summaryId&&l.To==fix),"link from a summary node");
+        Check(scene.State.Links.Any(l=>l.From==summaryId&&l.To==fix)&&scene.EditingLink!=null,"edit a new link immediately");
+        board.Pane.Dismiss();
         await scene.Undo();await Layout();
         scene.Choose([Node("Повторный импорт"),Node("Сбой при записи")]);await Layout();
         await Click("Добавить зону");
-        Check(scene.ChosenZone?.Title=="Зона 1"&&!PanelOpen(),"one click inserts a selected free zone");
+        Check(scene.ChosenZone?.Title=="Зона 1"&&!PanelOpen(),"one click inserts a selected free zone");await EndName("Название зоны");
         await scene.Undo();await Layout();
         scene.DrawZoneMode();scene.Press(160,280);scene.Move(780,450);scene.Release(780,450);await Layout();
         var zone=scene.State.Zones.Single();
-        Check(zone.Title=="Зона 1","draw a free canvas zone without a naming prompt");
+        Check(zone.Title=="Зона 1","draw a named zone");await EndName("Название зоны");
         var caption=AnswerMapScene.ZoneCaption(zone);var tag=scene.Screen(new(caption.MidX,caption.MidY));
         scene.Press(tag.X,tag.Y);scene.Release(tag.X,tag.Y);await Layout();
         var zoneTitle=Input("Название зоны");zoneTitle.Text="Импорт";zoneTitle.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));await Layout();
         Check(scene.State.Zones.Single().Title=="Импорт","rename standalone zone by clicking its label");
         scene.Select(fix);await Layout();await Click("Ярлык узла");
         Check(scene.State.Styles[fix].Details?.Tag=="Ярлык"&&!PanelOpen(),"one click adds tag");
+        Input("Ярлык").Text="Обязательно";await Click("Применить к узлам");
         await Click("Длительность и прогресс");
         Check(scene.State.Styles[fix].Details is {Minutes:60,Progress:0}&&!PanelOpen(),"one click adds task");
-        board.Pane.ObjectActions().Single(m=>m.Title=="Ярлык").Run!();await Layout();Input("Ярлык").Text="Обязательно";await Click("Применить к узлам");
-        board.Pane.ObjectActions().Single(m=>m.Title=="Прогресс задачи").Run!();await Layout();Input("Длительность").Text="3";await Click("75%");
+        Input("Длительность").Text="3";await Click("75%");
         await Capture(w,"map-duration");await Click("Применить к узлам");
         Check(scene.State.Summaries.Single().Members.Length==2&&scene.State.Styles[fix].Details is {Tag:"Обязательно",Minutes:180,Progress:75}&&
               scene.State.Zones.Single().Title=="Импорт","independent summary, zone, task and tag");
@@ -239,11 +248,12 @@ internal static partial class SelfTest
                 "Стикер"=>scene.SelectedArt?.Art.Kind=="sticker",
                 "Иллюстрация"=>scene.SelectedArt?.Art.Kind=="illustration",
                 _=>scene.Card(fix).Buttons.Any(b=>b.Kind=="url")},"immediate insertion "+kind);
+            Check(board.Pane.Dismiss(),"insertion opens editor · "+kind);
             await scene.Undo();await Layout();
         }
         board.Pane.InsertDetail("Список дел");await Layout();
         Check(scene.Card(fix).Tasks.Single().Text=="Новое дело"&&!PanelOpen(),"checklist on canvas without a form");
-        board.Pane.ObjectActions().Single(m=>m.Title=="Список дел").Run!();await Layout();Input("Список дел").Text="Собрать\nПроверить";
+        Input("Список дел").Text="Собрать\nПроверить";
         await Click("Применить к узлам");
         var todo=scene.InsideBox(fix,scene.Card(fix).Tasks.First().Box);
         var pointTask=scene.Screen(new(todo.Left+8,todo.MidY));
@@ -251,7 +261,7 @@ internal static partial class SelfTest
         Check(scene.State.Styles[fix].Details!.Checklist.StartsWith("[x] "),"checklist items toggle on the canvas");
         board.Pane.InsertDetail("Уравнение");await Layout();
         Check(scene.State.Styles[fix].Details!.Formula!=""&&!PanelOpen(),"formula added without a form");
-        board.Pane.ObjectActions().Single(m=>m.Title=="Уравнение").Run!();await Layout();Input("Уравнение").Text="x² + y² = 1";await Click("Применить к узлам");
+        Input("Уравнение").Text="x² + y² = 1";await Click("Применить к узлам");
         Check(scene.State.Styles[fix].Details!.Formula.Contains("²"),"attach equation");
         board.Pane.BatchColor();await Layout();await Capture(w,"map-palette");await Click("Зелёный");
         var imageData=await File.ReadAllBytesAsync(Path.Combine(Out,"map-duration.png"),cancel);
@@ -373,14 +383,14 @@ internal static partial class SelfTest
         await Option("Толщина · Линия сводки",2);
         await Click("Цвет · Ответвления");await Click("Цвет · Ответвления #78C99E");
         Check(scene.State.Format(summaryId) is {Brace.Width:2,Branch.Color:"#78C99E"},"summary brace and branches styled independently");
-        await Click("Добавить дочерний узел");int child1=scene.Selected;
+        await Click("Добавить дочерний узел");int child1=scene.Selected;await EndName();
         scene.PickSummary(0);await Layout();
         bracket=scene.Bracket(0)!.Value;
         Tap(scene.Screen(new(bracket.Side>0?bracket.Box.Right+16:bracket.Box.Left-16,bracket.Box.MidY)));await Layout();
-        int child2=scene.Selected;
-        board.Pane.Inline(child2,true,true);await Layout();int child3=scene.Selected;
-        await Click("Добавить дочерний узел");int grandchild=scene.Selected;
-        board.Pane.Inline(grandchild,true,true);await Layout();
+        int child2=scene.Selected;await EndName();
+        board.Pane.Inline(child2,true,true);await Layout();int child3=scene.Selected;await EndName();
+        await Click("Добавить дочерний узел");int grandchild=scene.Selected;await EndName();
+        board.Pane.Inline(grandchild,true,true);await Layout();await EndName();
         Check(scene.Map.Nodes[summaryId].Children.SequenceEqual([child1,child2,child3])&&
             scene.Map.Nodes[child3].Children.SequenceEqual([grandchild,scene.Selected]),"three summary branches with two children");
         scene.PickSummary(0);scene.Frame();await Layout();await Capture(w,"map-summary-style");

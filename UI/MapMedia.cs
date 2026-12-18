@@ -170,7 +170,10 @@ internal sealed partial class AnswerMapPane
             if((data.Media?.Length??0)>=12)throw new IOException("На узле уже 12 вложений.");
             var file=await MapMedia.Store(input,name,kind);
             if(revision!=Scene.State.Revision||overlay==null)throw new IOException("Карта изменилась. Выберите файл заново.");
-            await CommitEdit(new("metadata",id,Style:new(Details:data with{Media=[..data.Media??[],file]})),message);
+            var next=data with{Media=[..data.Media??[],file]};
+            int selection=kind=="image"?MapCard.Objects(next).Length:0;
+            await CommitEdit(new("metadata",id,Style:new(Details:next),Item:selection),message);
+            if(selection>0&&Scene.Error==""&&Scene.SelectedArt!=null)Properties();
         }
         async Task Pick()
         {

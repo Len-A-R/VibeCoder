@@ -98,7 +98,7 @@ internal sealed partial class AnswerMapPane
             new("Выбрать цвет",()=>StickerPalette(sticker),sticker>=0)]));
         list.Add(SeparatorAction);
         list.Add(new("Группа",Children:groupMenu.ToArray()));
-        if(Scene.SelectedRegion!=null)list.Add(new("Переименовать группу",GroupSheet));
+        if(Scene.SelectedRegion is {} region)list.Add(new("Переименовать группу",()=>RenameGroup(region)));
         list.Add(SeparatorAction);
         list.Add(new("Ярлык",()=>Edit("Ярлык")));
         list.Add(new("Прогресс задачи",()=>Edit("Задача")));
