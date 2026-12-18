@@ -56,6 +56,30 @@ static class BoardChecks
             check(topics[0].Children.GroupBy(i=>axis=="vertical"?1:Math.Sign(positions[i].X))
                 .All(g=>g.Max(Face)-g.Min(Face)<.01),"align incoming topic faces · "+axis);
         }
+        var asset=new MapAsset(Guid.NewGuid().ToString("N"),"план.txt","file");
+        var exchange=lists.Apply(changedParent,new("metadata",2,Style:new(Details:new(Tag:"Проверка",Url:"https://example.org/",Media:[asset]))));
+        exchange=lists.Apply(exchange,new("style",2,Style:exchange.Styles[2] with{Comment="Строка 1\nСтрока 2"}));
+        exchange=lists.Apply(exchange,new("link",2,7,"Зависит от"));
+        exchange=lists.Apply(exchange,new("fold",2));
+        exchange=lists.Apply(exchange,new("appearance",Design:new(Variant:3,Compact:true)));
+        var portable=MapDocument.Capture(lists,exchange);
+        var packed=MapFiles.Native(portable,_=>"test"u8.ToArray());
+        var unpacked=MapFiles.Load(packed,".vmap",out var files);
+        var round=unpacked.Root().Edited(unpacked.State);
+        check(round.Nodes[2].Parent==5&&round.Nodes[1].Markup!=null&&unpacked.State.Design.Variant==3&&
+            unpacked.State.Links.Single().Label=="Зависит от"&&files[asset.Id].SequenceEqual("test"u8.ToArray()),
+            "native editable document preserves hierarchy, styling, Markdown, links and attachment data");
+        foreach(string ext in new[]{"mm","xmind"})
+        {
+            var binary=ext=="mm"?MapFiles.FreeMind(lists,exchange):MapFiles.XMind(lists,exchange);
+            var imported=MapFiles.Load(binary,ext,out _);
+            var modelTree2=imported.Root().Edited(imported.State);
+            var item=modelTree2.Nodes.Single(n=>n.Title=="Резерв");
+            check(modelTree2.Nodes.Count==lists.Nodes.Count&&modelTree2.Nodes[item.Parent].Title.StartsWith("Материал М3")&&
+                imported.State.Folded.Contains(item.Id)&&imported.State.Styles[item.Id].Comment=="Строка 1\nСтрока 2"&&
+                imported.State.Styles[item.Id].Details?.Url=="https://example.org/"&&imported.State.Links.Single().From==item.Id,
+                "exchange round trip preserves branches, notes, web links and relationships · "+ext);
+        }
         var fresh=empty.Initial();
         var full=string.Join(" ",Enumerable.Repeat("Тестовые данные созданы в DVLP и прошли проверку.",6));
         var parsed=new AnswerMap("# Ответ\n\n- "+full,DateTime.UnixEpoch,"Codex");
