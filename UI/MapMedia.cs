@@ -65,7 +65,7 @@ internal sealed partial class AnswerMapScene
         foreach(var b in imageCache.Values)b?.Dispose();
         imageCache.Clear();
     }
-    static bool VectorSticker(SKCanvas canvas,SKRect rect,string value)
+    static bool VectorSticker(SKCanvas canvas,SKRect rect,string value,string color)
     {
         // Built-in stickers remain portable even without a symbol or emoji font.
         var (shape,fill,rim)=value switch
@@ -86,8 +86,8 @@ internal sealed partial class AnswerMapScene
         using var path=SKPath.ParseSvgPathData(shape);
         using var paint=new SKPaint{IsAntialias=true,Color=SKColors.White,StrokeJoin=SKStrokeJoin.Round,StrokeWidth=4,Style=SKPaintStyle.Stroke};
         canvas.Save();canvas.Translate(rect.Left,rect.Top);canvas.Scale(rect.Width/32,rect.Height/32);
-        canvas.DrawPath(path,paint);paint.Color=SKColor.Parse("#"+fill);paint.Style=SKPaintStyle.Fill;canvas.DrawPath(path,paint);
-        paint.Color=SKColor.Parse("#"+rim);paint.Style=SKPaintStyle.Stroke;paint.StrokeWidth=1.35f;
+        canvas.DrawPath(path,paint);paint.Color=Resolve(color,SKColor.Parse("#"+fill));paint.Style=SKPaintStyle.Fill;canvas.DrawPath(path,paint);
+        paint.Color=color==""?SKColor.Parse("#"+rim):Mix(paint.Color,SKColors.Black,.32f);paint.Style=SKPaintStyle.Stroke;paint.StrokeWidth=1.35f;
         canvas.DrawPath(path,paint);
         canvas.Restore();return true;
     }
@@ -96,7 +96,8 @@ internal sealed partial class AnswerMapScene
     {
         if(art.Kind=="sticker")
         {
-            if(VectorSticker(canvas,rect,art.Value))return;
+            if(VectorSticker(canvas,rect,art.Value,art.Color))return;
+            tone=Resolve(art.Color,tone);
             using var sticker=new SKPaint{Color=tone,IsAntialias=true,Typeface=bold.Value,TextSize=rect.Height*.86f};
             var text=art.Value;
             var size=sticker.MeasureText(text);

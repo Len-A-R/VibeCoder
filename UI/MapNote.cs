@@ -37,8 +37,7 @@ internal sealed partial class AnswerMapPane
         switch(kind)
         {
             case "note":ShowNote(node);return;
-            case "url" when data.PendingUrl&&Scene.Writable:DetailSheet("Ссылка");return;
-            case "url":_=OpenUrl(data.Url);return;
+            case "url":_=FollowReference(node);return;
             case "image":
                 var art=MapCard.Objects(data)[index];
                 if(data.Media?.FirstOrDefault(f=>f.Id==art.Value) is {} picture)_=OpenMedia(picture,true);

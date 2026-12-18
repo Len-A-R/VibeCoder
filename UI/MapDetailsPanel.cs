@@ -58,7 +58,7 @@ internal sealed partial class AnswerMapPane
         {
             var next=kind switch{
                 "Список дел" when data.Checklist==""=>data with{Checklist="Новое дело"},
-                "Ссылка" when data.Url==""&&!data.PendingUrl=>data with{PendingUrl=true},
+                "Ссылка" when data.Url==""&&data.Reference==null&&!data.PendingUrl=>data with{PendingUrl=true},
                 "Стикер"=>MapCard.WithObjects(data,[..MapCard.Objects(data),new("sticker","★",46)]),
                 "Иллюстрация"=>MapCard.WithObjects(data,[..MapCard.Objects(data),new("illustration","Горы",100)]),
                 "Уравнение" when data.Formula==""=>data with{Formula="x = y"},
@@ -71,6 +71,7 @@ internal sealed partial class AnswerMapPane
 
     void DetailSheet(string kind)
     {
+        if(kind=="Ссылка"){LinkDialog();return;}
         if(Blocked||!Scene.Writable)return;
         int revision=Scene.State.Revision,id=Scene.Selected;
         var ids=Scene.Selection;

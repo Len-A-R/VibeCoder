@@ -150,6 +150,7 @@ internal sealed class BoardPanel:Grid
             if(source.Available)jump(source,node);else notice.Text="Источник недоступен.";
         }
         Pane=new AnswerMapPane(scene,dark,color,n=>excerpt(map.Excerpt(n)),Jump,null,project:true);
+        Pane.IsAnswerSource=i=>(uint)i<current.Parts.Length&&current.Parts[i].Ref.Kind=="answer";
         if(current.Engine is {} engine&&writable)
             Pane.Configure(null,null,()=>engine,(provider,cancel)=>MapJobs.RequestSuggestions(service,current.AgentChat,map,provider,cancel,current));
         Pane.ProjectTools(current.Parts.Length,current.Info.Pinned,ShowParts,()=>_=Run(()=>ChooseSources()),
