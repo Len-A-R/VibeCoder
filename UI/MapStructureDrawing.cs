@@ -61,19 +61,21 @@ internal sealed partial class AnswerMapScene
         else if(mode=="table")
         {
             float pitch=(float)MapStructures.RowPitch(State);
+            bool uniform=State.Styles.Values.All(s=>s.Design?.Structure is null or 0);
             float end=centers.Keys.Where(i=>!independent.Contains(i)).Max(i=>Box(i).Right)+14;
             (float Top,float Bottom) Cell(int id)
             {
                 var actual=Box(id);
                 float margin=(pitch-H)/2,top=actual.Top-margin,bottom=actual.Bottom+margin;
                 bool leaf=true;
-                foreach(int child in Map.Nodes[id].Children)
+                bool local=State.Format(id).Structure!=0;
+                if(!local)foreach(int child in Map.Nodes[id].Children)
                 {
                     if(independent.Contains(child)||!centers.ContainsKey(child))continue;
                     var span=Cell(child);leaf=false;
                     top=Math.Min(top,span.Top);bottom=Math.Max(bottom,span.Bottom);
                 }
-                var box=new SKRect(actual.Left-14,top,leaf?end:actual.Right+14,bottom);
+                var box=new SKRect(actual.Left-14,top,leaf&&uniform?end:actual.Right+14,bottom);
                 paint.Style=SKPaintStyle.Fill;paint.Color=color(Map.Nodes[id]).WithAlpha((byte)(id==0?22:10));
                 canvas.DrawRect(box,paint);paint.Style=SKPaintStyle.Stroke;paint.Color=ink.WithAlpha(65);paint.StrokeWidth=1;
                 canvas.DrawRect(box,paint);

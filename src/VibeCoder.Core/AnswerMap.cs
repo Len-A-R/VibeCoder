@@ -350,6 +350,6 @@ public sealed partial class AnswerMap
                 new(node.Depth*(Width+44)+delta.X,y+delta.Y);
             return y;
         }
-        Place(nodes[0]);return PositionTopics(centers,state,nodes);
+        Place(nodes[0]);return PositionTopics(centers,state,nodes,compact);
     }
 }

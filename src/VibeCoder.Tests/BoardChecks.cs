@@ -164,6 +164,45 @@ static class BoardChecks
             "local structure overrides its ancestor");
         var mirrored=empty.Layout(empty.Apply(hierarchy,new("format",1,Topic:new(Structure:2))));
         check(mirrored[6].X<mirrored[5].X,"bracket follows the visible subtree on the left");
+        // Cross each project structure with every pair of nested overrides. Include a large
+        // drawing, checklist, detached branch and summary so nominal card sizes cannot pass.
+        var mixedLayout=empty.Initial();
+        foreach(int parent in new[]{0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,8,11,12})
+            mixedLayout=empty.Apply(mixedLayout,new("child",parent));
+        mixedLayout=empty.Apply(mixedLayout,new("summary",Selection:[3,4],Label:"Результат"));
+        mixedLayout=empty.Apply(mixedLayout,new("child",19));
+        mixedLayout=empty.Apply(mixedLayout,new("floating",X:60,Y:0));
+        mixedLayout=empty.Apply(mixedLayout,new("child",21));
+        mixedLayout=empty.Apply(mixedLayout,new("metadata",7,Style:new(Details:new(Illustration:"Горы",Checklist:"Проверить\nСогласовать"))));
+        mixedLayout=empty.Apply(mixedLayout,new("group",Selection:[11,12],Label:"Проверка"));
+        mixedLayout.Offsets[10]=new(17,26);
+        foreach(string layout in new[]{"auto","mind","tree","vertical","outline","two-sided","table","grid","timeline","fishbone"})
+        {
+            for(int outer=1;outer<=6;outer++)
+            for(int inner=1;inner<=6;inner++)
+            {
+                var sample=mixedLayout.Copy();sample.Arrangement=layout;
+                sample.Design=sample.Design with{Compact=outer%2==0,Uniform=inner%3==0};
+                sample.Styles[1]=sample.Styles[1] with{Design=new(Structure:outer)};
+                sample.Styles[3]=sample.Styles[3] with{Design=new(Structure:inner,Width:304)};
+                sample.Styles[5]=sample.Styles[5] with{Design=new(Structure:inner)};
+                sample.Styles[21]=sample.Styles[21] with{Design=new(Structure:outer)};
+                var treeNodes=empty.Edited(sample).Nodes;
+                var uniform=MapCard.UniformWidth(treeNodes,sample);
+                var cards=treeNodes.Select(n=>MapCard.For(n,sample,uniform)).ToArray();
+                var points=empty.Layout(sample);
+                if(points.Count!=treeNodes.Count||!points.SequenceEqual(empty.Layout(sample)))
+                    throw new Exception($"Missing or unstable topics {layout} {outer}/{inner}");
+                foreach(var (a,p) in points)
+                foreach(var (b,q) in points)
+                    if(a<b&&Math.Abs(p.X-q.X)<(cards[a].Width+cards[b].Width)/2+5&&
+                       Math.Abs(p.Y-q.Y)<(cards[a].Height+cards[b].Height)/2+5)
+                        throw new Exception($"Collision {layout} {outer}/{inner} nodes {a}/{b}");
+                if(sample.Offsets.Count!=1||sample.Offsets[10]!=new MapPoint(17,26))
+                    throw new Exception("Layout changed manual offsets");
+            }
+            check(true,"36 mixed branch arrangements avoid overlaps · "+layout);
+        }
         var reference=empty.Apply(hierarchy,new("metadata",2,Style:new(Details:new(Reference:new("node",5)))));
         var remapped=empty.Apply(reference,new("delete",2));
         check(!remapped.Styles.Values.Any(s=>s.Details?.Reference!=null),"remove deleted link owner");

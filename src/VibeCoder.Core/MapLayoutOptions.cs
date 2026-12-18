@@ -58,7 +58,7 @@ public sealed partial class AnswerMap
         }
     }
 
-    static Dictionary<int,MapPoint> PositionTopics(Dictionary<int,MapPoint> points,MapState state,List<MapNode> nodes)
+    static Dictionary<int,MapPoint> PositionTopics(Dictionary<int,MapPoint> points,MapState state,List<MapNode> nodes,bool outline=false)
     {
         var settings=state.Design;
         ApplyStructures(points,state,nodes);
@@ -72,29 +72,21 @@ public sealed partial class AnswerMap
             }
         }
         MapCard.Space(points,state,nodes);
-        if(state.Floating.Count>0||state.Summaries.Count>0)
-            PlaceAttachments(points,nodes,state);
-        if(!settings.Overlap||state.Styles.Values.Any(s=>s.Design?.Structure>0))
+        bool mixed=state.Styles.Any(p=>p.Value.Design?.Structure>0&&!state.Folded.Contains(p.Key)&&nodes[p.Key].Children.Count!=0);
+        bool attachments=state.Floating.Count>0||state.Summaries.Count>0;
+        if(mixed||!settings.Overlap||attachments)
         {
             double uniform=MapCard.UniformWidth(nodes,state);
-            var placed=new List<(double Left,double Top,double Right,double Bottom)>();
-            foreach(int id in points.Keys.OrderBy(i=>nodes[i].Depth).ThenBy(i=>points[i].Y).ToArray())
-            {
-                var c=MapCard.For(nodes[id],state,uniform);
-                var p=points[id];double left=p.X-c.Width/2,right=p.X+c.Width/2,top=p.Y-c.Height/2;
-                foreach(var other in placed.Where(o=>o.Right>left-6&&o.Left<right+6).OrderBy(o=>o.Top))
-                    if(other.Bottom>top-6&&other.Top<top+c.Height+6)top=other.Bottom+6;
-                points[id]=new(p.X,top+c.Height/2);
-                placed.Add((left,top,right,top+c.Height));
-            }
+            var cards=nodes.Select(n=>MapCard.For(n,state,uniform)).ToArray();
+            var spacing=mixed||!settings.Overlap?new BranchSpacing(points,nodes,state,cards,outline):null;
+            spacing?.Place(0);
+            if(attachments)PlaceAttachments(points,nodes,state,cards,spacing);
         }
         return points;
     }
 
-    static void PlaceAttachments(Dictionary<int,MapPoint> points,List<MapNode> nodes,MapState state)
+    static void PlaceAttachments(Dictionary<int,MapPoint> points,List<MapNode> nodes,MapState state,MapCard[] cards,BranchSpacing? spacing)
     {
-        double uniform=MapCard.UniformWidth(nodes,state);
-        var cards=nodes.Select(n=>MapCard.For(n,state,uniform)).ToArray();
         double[] heights=new double[nodes.Count];
         for(int i=nodes.Count-1;i>=0;i--)
             heights[i]=Math.Max(cards[i].Height+18,state.Folded.Contains(i)?0:nodes[i].Children.Sum(c=>heights[c]));
@@ -115,6 +107,7 @@ public sealed partial class AnswerMap
         }
         foreach(var (id,p) in state.Floating)Branch(id,p.X,p.Y,1);
         ApplyStructures(points,state,nodes,attached);
+        if(spacing!=null)foreach(int id in state.Floating.Keys.Order())spacing.Place(id);
         // Summaries may themselves include subtopics of an earlier summary.
         var remaining=state.Summaries.ToList();
         while(remaining.Count>0)
@@ -137,6 +130,7 @@ public sealed partial class AnswerMap
                 attached.Clear();
                 Branch(summary.Topic,x,y,dir);
                 ApplyStructures(points,state,nodes,attached);
+                spacing?.Place(summary.Topic,dir);
             }
             if(before==remaining.Count)break;
         }
