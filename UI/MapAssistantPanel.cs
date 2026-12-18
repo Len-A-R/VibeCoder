@@ -50,85 +50,90 @@ internal sealed partial class AnswerMapPane
             list.Add(new("Агент карты",Children:Providers.DistinctBy(p=>p.Engine).Select(p=>
                 new MapAction(p.Engine.Caption,()=>{
                     if(Automation.AutoLinks!=null)ToggleAutoLinks();
-                    Automation.Provider=p.Id;
+                    Automation.Provider=p.Id;Automation.Engine=null;
                 },Checked:p.Id==current)).ToArray()));
         }
         return list.ToArray();
     }
     internal Func<MapEngine,CancellationToken,Task<ModelInfo[]>>? ListModels;
-    // The agent of the map with the model chosen for its requests.
-    internal MapEngine EngineNow()
+    // The agent and model that map requests use: the choice made here, or those of the dialog.
+    internal MapEngine EngineNow()=>Automation.Engine is {} chosen&&MapEngine.ValidModel(chosen.Model)?chosen:engineForMap!();
+    void ChooseEngine(MapEngine? engine)
     {
-        var dialog=engineForMap!();
-        return Automation.Models.TryGetValue(dialog.Family,out var model)&&MapEngine.ValidModel(model)?dialog with{Model=model}:dialog;
-    }
-    void ChooseModel(string? model)
-    {
-        var dialog=engineForMap!();
-        if(model==null||model==dialog.Model)Automation.Models.Remove(dialog.Family);else Automation.Models[dialog.Family]=model;
+        Automation.Engine=engine==engineForMap!()?null:engine;
         // Automatic search was confirmed for another model. It has to be switched on again.
         if(Automation.AutoLinks is {} auto&&auto!=EngineNow())ToggleAutoLinks();
     }
-    // The caption of the agent doubles as a quick switch of its model, and of the agent when a map has several.
+    // The caption of the agent doubles as a quick switch of the agent, its connection and its model.
     internal StackPanel EngineChoice(Action<MapEngine> changed)
     {
         var box=new StackPanel();
         var list=new StackPanel();
         int turn=0;
         Button head=null!;
-        head=Tool("","Выбрать модель для запросов карты",()=>_=Toggle());
+        head=Tool("","Выбрать агента и модель для запросов карты",()=>{
+            if(list.Children.Count>0){turn++;list.Children.Clear();}
+            else _=Load();
+        });
         head.HorizontalAlignment=HorizontalAlignment.Left;head.Foreground=color("Brand");
         void Caption(){head.Content=EngineNow().Caption+"  ▾";}
         Caption();
         box.Children.Add(head);
-        box.Children.Add(new ScrollViewer{Content=list,MaxHeight=230,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+        box.Children.Add(new ScrollViewer{Content=list,MaxHeight=260,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
-        void Pick(Action apply)
+        void Pick(MapEngine? engine,bool models)
         {
-            turn++;apply();list.Children.Clear();Caption();changed(EngineNow());
+            turn++;ChooseEngine(engine);list.Children.Clear();Caption();changed(EngineNow());
+            // After another agent is picked its models are offered at once.
+            if(models)_=Load();
         }
-        void Row(string title,bool current,Action apply)
+        void Row(string title,bool current,Action run)
         {
-            var row=Tool((current?"✓  ":"     ")+title,title,()=>Pick(apply));
+            var row=Tool((current?"✓  ":"     ")+title,title,run);
             row.HorizontalAlignment=HorizontalAlignment.Stretch;row.HorizontalContentAlignment=HorizontalAlignment.Left;
             list.Children.Add(row);
         }
-        async Task Toggle()
+        async Task Load()
         {
             int mine=++turn;
-            if(list.Children.Count>0){list.Children.Clear();return;}
-            list.Children.Add(Label("Загрузка списка моделей…"));
+            list.Children.Clear();
             var dialog=engineForMap!();
+            var now=EngineNow();
+            list.Children.Add(Label("Загрузка моделей "+now.Agent+"…"));
             ModelInfo[] models=[];
             string problem="";
-            try{if(ListModels!=null)models=await ListModels(dialog,default);}
+            try{if(ListModels!=null)models=await ListModels(now,default);}
             catch(Exception ex) when(ex is IOException or InvalidOperationException or OperationCanceledException or
                 System.Net.Http.HttpRequestException or System.ComponentModel.Win32Exception){problem=ex.Message.Short(200);}
-            if(mine!=turn||engineForMap!()!=dialog)return;
+            if(mine!=turn)return;
             list.Children.Clear();
-            string now=EngineNow().Model;
-            Row("Как в диалоге  ·  "+(dialog.Model==""?"Авто":dialog.Model),now==dialog.Model,()=>ChooseModel(null));
-            var ids=models.Where(m=>m.Id!=dialog.Model&&MapEngine.ValidModel(m.Id)).DistinctBy(m=>m.Id).Take(60).ToList();
-            if(now!=dialog.Model&&ids.All(m=>m.Id!=now))ids.Insert(0,new(now,now,[],""));
+            Row("Как в диалоге  ·  "+dialog.Caption,now==dialog,()=>Pick(null,false));
+            list.Children.Add(Label("Модель  ·  "+now.Agent+" "+(now.Direct?"API":"CLI")));
+            var ids=models.Where(m=>MapEngine.ValidModel(m.Id)).DistinctBy(m=>m.Id).Take(60).ToList();
+            if(now.Model!=""&&ids.All(m=>m.Id!=now.Model))ids.Insert(0,new(now.Model,now.Model,[],""));
+            Row("Авто",now.Model=="",()=>Pick(now with{Model=""},false));
             foreach(var model in ids)
-                Row(model.Name==model.Id||model.Name==""?model.Id:model.Name+"  ·  "+model.Id,now==model.Id,()=>ChooseModel(model.Id));
+                Row(model.Name==model.Id||model.Name==""?model.Id:model.Name+"  ·  "+model.Id,now.Model==model.Id,()=>Pick(now with{Model=model.Id},false));
             if(problem!="")list.Children.Add(Label("Список моделей недоступен: "+problem,"Error"));
-            var custom=Input("Идентификатор другой модели","",100);
             list.Children.Add(Label("Другая модель: введите идентификатор и нажмите Enter"));
+            var custom=Input("Идентификатор другой модели","",100);
             custom.KeyDown+=(_,e)=>{
                 if(e.Key!=Key.Enter)return;
                 e.Handled=true;
                 string id=custom.Text?.Trim()??"";
-                if(id!=""&&MapEngine.ValidModel(id))Pick(()=>ChooseModel(id));
+                if(id!=""&&MapEngine.ValidModel(id))Pick(now with{Model=id},false);
             };
             list.Children.Add(custom);
-            var others=Providers.DistinctBy(p=>p.Engine).Where(p=>p.Engine!=dialog).ToArray();
-            if(others.Length>0)list.Children.Add(Label("Другой агент карты"));
-            foreach(var other in others)
-                Row(other.Engine.Caption,false,()=>{
-                    if(Automation.AutoLinks!=null)ToggleAutoLinks();
-                    Automation.Provider=other.Id;
-                });
+            list.Children.Add(Label("Агент"));
+            foreach(string agent in Protocol.Agents)
+                foreach(bool direct in new[]{false,true})
+                {
+                    bool same=now.Agent==agent&&now.Direct==direct;
+                    // The dialog keeps its own model. Another agent starts with its default one.
+                    var other=dialog.Agent==agent&&dialog.Direct==direct?dialog:new MapEngine(agent,"",direct);
+                    Row(agent+"  ·  "+(direct?"API":"CLI"),same,()=>{if(!same)Pick(other,true);});
+                }
+            list.Children.Add(Label("Фрагменты карты получит выбранный агент. Для CLI нужен установленный клиент, для API — ключ в настройках."));
         }
         return box;
     }

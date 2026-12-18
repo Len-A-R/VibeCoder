@@ -16,8 +16,8 @@ internal sealed partial class AnswerMapPane
     internal sealed class AssistantSession
     {
         internal string? Provider;
-        // The model picked for map requests, per agent and connection. Absent means the model of the dialog.
-        internal readonly Dictionary<string,string> Models=[];
+        // The agent and model picked for map requests. Absent means those of the dialog.
+        internal MapEngine? Engine;
         internal MapEngine? AutoLinks;
         internal bool AutoUpdates;
         internal string? LastAnalysis;

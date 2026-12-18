@@ -31,10 +31,10 @@ public sealed class MapJobs:IDisposable
             var reply=job.Result.Result;
             Release(job);return reply;
         }
-        // The agent and its connection come from the dialog. The model may be chosen for this request.
+        // The dialog decides who may ask. The agent, its connection and the model are chosen for this request.
         var engine=new MapEngine(request.Agent??"",request.Model??"",request.Direct);
         if(request.Action!="map-analyze"||!request.Accept||!engine.Fits(MapEngine.For(chat)))
-            return new(Error:"Подтвердите анализ с агентом диалога и допустимой моделью.");
+            return new(Error:"Подтвердите анализ и проверьте агента и модель.");
         if(!engine.Direct&&mobile)return new(Error:"Для запуска CLI подключите компьютер.");
         if(current is {Result.IsCompleted:false})return new(Error:"Анализ уже выполняется. Дождитесь его завершения.");
         try

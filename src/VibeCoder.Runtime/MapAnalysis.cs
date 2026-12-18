@@ -13,9 +13,8 @@ public sealed record MapEngine(string Agent,string Model,bool Direct)
         return new(chat.Agent,config.Model,config.Direct);
     }
     public string Caption=>Agent+" · "+(Direct?"API":"CLI")+" · "+(Model==""?"Авто":Model);
-    // A map request may use another model of the same agent and connection as its dialog.
-    public bool Fits(MapEngine dialog)=>Agent==dialog.Agent&&Direct==dialog.Direct&&(Model==dialog.Model||ValidModel(Model));
-    public string Family=>Agent+(Direct?"/api":"/cli");
+    // A map request runs apart from its dialog, read-only. It may use any known agent, connection and model.
+    public bool Fits(MapEngine dialog)=>this==dialog||Protocol.Agents.Contains(Agent)&&ValidModel(Model);
     public static bool ValidModel(string? model)=>model is {Length:<=100}&&model.All(c=>char.IsAsciiLetterOrDigit(c)||"._:-/[]@+".Contains(c))&&
         !model.StartsWith('-');
 }
