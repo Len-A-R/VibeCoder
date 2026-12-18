@@ -113,7 +113,7 @@ internal sealed partial class AnswerMapScene
         float y0=(float)centers.Values.Min(p=>p.Y)-H/2-50,y1=(float)centers.Values.Max(p=>p.Y)+H/2+32;
         double left=x0,top=y0,right=x1,bottom=y1;
         DecorationBounds(ref left,ref top,ref right,ref bottom);
-        x0=(float)left;y0=(float)top;x1=(float)right;y1=(float)bottom;
+        x0=(float)left-20;y0=(float)top-20;x1=(float)right+20;y1=(float)bottom+20;
         var legend=new List<string>();
         foreach(var edge in State.Links)legend.Add(Map.Nodes[edge.From].Title+"  →  "+Map.Nodes[edge.To].Title+
             (edge.Label==""?"":"   ·   "+edge.Label)+(edge.Ai?" (ИИ)":""));

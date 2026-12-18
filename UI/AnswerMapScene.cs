@@ -223,7 +223,13 @@ internal sealed partial class AnswerMapScene
             if(direction!=0||edit.Action is "delete" or "delete-set" or "create" or "child" or "sibling" or "fold" or "include")ResetSelection();
             if(edit.Action=="delete-set"){Selected=0;SelectionMode=fresh=false;}
             if(edit.Action=="delete-objects")ClearSelection(false);
-            if(edit.Action=="delete")Selected=Map.Nodes[edit.Node].Parent;
+            if(edit.Action=="delete")
+            {
+                int parent=Map.Nodes[edit.Node].Parent;
+                var removed=new HashSet<int>{edit.Node};
+                foreach(var n in Map.Nodes.OrderBy(n=>n.Depth))if(removed.Contains(n.Parent))removed.Add(n.Id);
+                Selected=parent-removed.Count(i=>i<parent&&Map.Custom(i));
+            }
             if(edit.Action is "delete" or "delete-set" or "fold" or "restore" or "create" or "child" or "sibling")searchTarget=null;
             insertedTopic=next.Parents.Count>State.Parents.Count;
             ClearObject();State=next;Map=Map.Original.Edited(next);AfterLinkChange(edit);

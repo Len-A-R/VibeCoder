@@ -147,6 +147,20 @@ internal sealed partial class AnswerMapScene
             var shift=horizontal?new MapPoint(delta,0):new MapPoint(0,delta);
             if(id>=0)shifts[id]=shift;else zones[zone]=shift;
         }
+        // Aligning topics that originally shared a row must not stack their cards.
+        if(!distribute)
+        {
+            float edge=float.NegativeInfinity;
+            foreach(var item in items.Where(i=>i.Id>=0).OrderBy(i=>horizontal?i.Rect.Top:i.Rect.Left))
+            {
+                var rect=item.Rect;
+                float cross=horizontal?rect.Top:rect.Left;
+                float offset=Math.Max(0,edge-cross);
+                var shift=shifts[item.Id];
+                shifts[item.Id]=horizontal?shift with{Y=offset}:shift with{X=offset};
+                edge=(horizontal?rect.Bottom:rect.Right)+offset+12;
+            }
+        }
         return Edit(new("position-set",Objects:PickedObjects() with{TopicShifts=shifts,ZoneShifts=zones}));
     }
 }

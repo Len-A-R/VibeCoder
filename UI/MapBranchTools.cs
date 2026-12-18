@@ -6,22 +6,21 @@ internal sealed partial class AnswerMapScene
 {
     // Private to this running application. Never put source material on the system clipboard.
     static MapFragment? clipboard;
-    internal bool CanPaste=>clipboard!=null&&Writable&&SelectionCount<=1;
+    internal bool CanPaste=>clipboard!=null&&Writable&&!Mixed&&SelectionCount<=1;
     internal async Task CopySelection(bool cut)
     {
-        if(Saving||!HasTopic||cut&&(!Writable||Selection.Contains(0)))return;
+        if(Saving||Mixed||!HasTopic||cut&&(!Writable||Selection.Contains(0)))return;
         try
         {
             var ids=Selection;
             var fragment=Map.CopyBranches(State,ids);
             if(cut)
             {
-                var removed=fragment.Summaries.Select(s=>s.Title).ToHashSet();
-                var selected=ids.ToHashSet();
-                void Add(int id){selected.Add(id);foreach(int child in Map.Nodes[id].Children)Add(child);}
+                var selected=new HashSet<int>();
+                void Add(int id){if(!selected.Add(id))return;foreach(int child in Map.Nodes[id].Children)Add(child);}
                 foreach(int id in ids)Add(id);
                 foreach(var summary in State.Summaries)
-                    if(removed.Contains(summary.Title)&&summary.Members.All(selected.Contains))Add(summary.Topic);
+                    if(summary.Members.All(selected.Contains))Add(summary.Topic);
                 await Edit(new("delete-set",Selection:selected.ToArray()));
                 if(Error!="")return;
             }

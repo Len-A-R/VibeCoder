@@ -9,6 +9,11 @@ internal static partial class SelfTest
     static async Task BoardChecks(MainWindow w,CancellationToken cancel)
     {
         async Task Layout(){await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);w.UpdateLayout();}
+        var example=new AnswerMap("# Что проверить дополнительно\n\n**Материал М2** — склад № 000001 «Склад материалов».\n\n- 2 единицы из 6 заказа А находятся в адресном резерве.\n- Свободная PN `PN14598-M2-FREE` — 10 шт.\n- Свободная SN `SN14598-M2-FREE` — 1 шт.\n- Без номерных карточек — 7 шт.\n\n**Материал М3** — проверка запаздывающей поставки и повторной закупки.\n\n- `Z14598-001` — утверждённая заявка, ожидается 6 шт.\n- `Z14598-002` — черновик на 7 шт.",DateTime.UnixEpoch,"Codex");
+        var proof=example.Initial();
+        Check(example.Nodes[1].Children.Count==4&&example.Nodes[6].Children.Count==2&&
+            example.Nodes[3].Markup?.Runs.Any(r=>r.Mark==TopicMark.Code)==true,"M2 and M3 own four and two formatted list items");
+        File.WriteAllBytes(Path.Combine(Out,"map-materials.png"),AnswerMapScene.Export(example,proof,"png"));
         var project=Directory.CreateDirectory(Path.Combine(App.DataDir,"Orders")).FullName;
         File.WriteAllText(Path.Combine(project,"import.sql"),"SELECT COUNT(*) FROM orders;");
         w.Switch(project);w.Pref.Dark=false;w.ApplyTheme();w.Width=1440;w.Height=860;
