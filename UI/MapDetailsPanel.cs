@@ -34,10 +34,39 @@ internal sealed partial class AnswerMapPane
 
     internal void InsertDetail(string kind)
     {
-        if(Blocked||Scene.SelectionCount!=1)return;
-        if(kind=="Заметка"){ShowNote(Scene.Selected);return;}
+        if(Blocked||!Scene.Writable||!Scene.HasTopic)return;
+        int id=Scene.Selected;
+        var ids=Scene.Selection;
+        var style=Scene.State.Styles.GetValueOrDefault(id)??new();
+        var data=Data(id);
         if(kind is "Вложение" or "Аудиозаметка" or "Локальное изображение"){MediaMenu(kind);return;}
-        DetailSheet(kind);
+        if(kind is "Ярлык" or "Задача")
+        {
+            bool tag=kind=="Ярлык";
+            var empty=ids.Where(n=>tag?Data(n).Tag=="":Data(n).Progress<0).ToArray();
+            if(empty.Length==0){if(tag)DetailSheet(kind);else TaskSheet();return;}
+            _=Scene.Edit(new("metadata",Target:tag?1:2,Selection:empty,
+                Style:new(Details:tag?new(Tag:"Ярлык"):new(Minutes:60,Progress:0))));
+        }
+        else if(ids.Length!=1)return;
+        else if(kind=="Заметка")
+        {
+            if(style.Comment!=""){ShowNote(id);return;}
+            _=Scene.Edit(new("style",id,Style:style with{Comment="Заметка"}));
+        }
+        else
+        {
+            var next=kind switch{
+                "Список дел" when data.Checklist==""=>data with{Checklist="Новое дело"},
+                "Ссылка" when data.Url==""&&!data.PendingUrl=>data with{PendingUrl=true},
+                "Стикер"=>MapCard.WithObjects(data,[..MapCard.Objects(data),new("sticker","★",46)]),
+                "Иллюстрация"=>MapCard.WithObjects(data,[..MapCard.Objects(data),new("illustration","Горы",100)]),
+                "Уравнение" when data.Formula==""=>data with{Formula="x = y"},
+                _=>null};
+            if(next==null){DetailSheet(kind);return;}
+            _=Scene.Edit(new("metadata",id,Style:new(Details:next),Item:kind is "Стикер" or "Иллюстрация"?MapCard.Objects(next).Length:0));
+        }
+        CanvasView.Focus();
     }
 
     void DetailSheet(string kind)
@@ -45,12 +74,10 @@ internal sealed partial class AnswerMapPane
         if(Blocked||!Scene.Writable)return;
         int revision=Scene.State.Revision,id=Scene.Selected;
         var ids=Scene.Selection;
-        var style=Scene.State.Styles.GetValueOrDefault(id)??new();
         var data=Data(id);
         string old=kind switch{
             "Ярлык"=>data.Tag,
-            "Заметка"=>style.Comment,"Список дел"=>data.Checklist,"Ссылка"=>data.Url,
-            "Стикер"=>data.Sticker,"Иллюстрация"=>data.Illustration,"Уравнение"=>data.Formula,_=>""};
+            "Список дел"=>data.Checklist,"Ссылка"=>data.Url,"Уравнение"=>data.Formula,_=>""};
         var form=PropertyForm(kind);
         string hint=kind switch{
             "Ярлык"=>"Короткая подпись под названием",
@@ -60,16 +87,14 @@ internal sealed partial class AnswerMapPane
             _=>Scene.Current.Title.Short(70)};
         form.Children.Add(Label(hint));
         var input=Input(kind,old,kind switch{"Ярлык"=>60,"Список дел"=>8000,
-            "Заметка"=>4000,"Уравнение"=>512,"Стикер"=>24,"Иллюстрация"=>48,_=>2048});
-        if(kind is "Заметка" or "Список дел" or "Уравнение")
+            "Уравнение"=>512,_=>2048});
+        if(kind is "Список дел" or "Уравнение")
         {
             input.Height=kind=="Уравнение"?72:140;
             input.TextWrapping=TextWrapping.Wrap;input.AcceptsReturn=kind!="Уравнение";
         }
         form.Children.Add(input);
         string[] samples=kind switch{
-            "Стикер"=>["★","✓","!","?","♥","☀","⚑","◆","→","✎"],
-            "Иллюстрация"=>["График","Схема","Горы","Цель"],
             "Уравнение"=>["²","³","₁","₂","√","∑","π","∞","α","β","Δ","±","×","÷","≤","≥","≠","≈","∫","∂"],
             "Ярлык"=>Scene.State.Styles.Values.Select(s=>s.Details?.Tag).OfType<string>().Where(x=>x!="").Distinct().Take(8).ToArray(),
             _=>[]};
@@ -92,13 +117,9 @@ internal sealed partial class AnswerMapPane
         {
             value=value.Trim();
             if(kind=="Ярлык")return new("metadata",Target:1,Selection:ids,Style:new(Details:new(Tag:value)));
-            if(kind=="Заметка")return new("style",id,Style:style with{Comment=value});
-            if(kind=="Иллюстрация"&&value!=""&&!samples.Contains(value))throw new IOException("Выберите иллюстрацию из списка.");
             var next=kind switch{
                 "Список дел"=>data with{Checklist=value},
-                "Ссылка"=>data with{Url=value},
-                "Стикер"=>MapCard.WithObjects(data,[..MapCard.Objects(data),new("sticker",value,46)]),
-                "Иллюстрация"=>MapCard.WithObjects(data,[..MapCard.Objects(data),new("illustration",value,100)]),
+                "Ссылка"=>data with{Url=value,PendingUrl=false},
                 "Уравнение"=>data with{Formula=value},_=>data};
             return new("metadata",id,Style:new(Details:next));
         }
@@ -106,8 +127,8 @@ internal sealed partial class AnswerMapPane
             var value=input.Text??"";
             if(string.IsNullOrWhiteSpace(value))throw new IOException("Заполните поле.");
             return Write(value);
-        },old==""?null:()=>Write(""));
-        if(kind is not ("Стикер" or "Иллюстрация")){input.Focus();input.SelectAll();}
+        },old==""&&!(kind=="Ссылка"&&data.PendingUrl)?null:()=>Write(""));
+        input.Focus();input.SelectAll();
     }
 
     void TaskSheet()
@@ -117,8 +138,9 @@ internal sealed partial class AnswerMapPane
         var ids=Scene.Selection;
         var data=Data(Scene.Selected);
         form.Children.Add(Label(ids.Length==1?Scene.Current.Title.Short(64):"Выбрано узлов · "+ids.Length));
-        var time=Input("Длительность",data.Minutes==0?"1":data.Minutes.ToString(),8);
-        var unit=new ComboBox{ItemsSource=new[]{"Минуты","Часы","Дни"},SelectedIndex=data.Minutes==0?1:0,MinWidth=110,Margin=new Thickness(3)};
+        int initialUnit=data.Minutes>0&&data.Minutes%1440==0?2:data.Minutes%60==0?1:0;
+        var time=Input("Длительность",(data.Minutes/(initialUnit==2?1440:initialUnit==1?60:1)).ToString(),8);
+        var unit=new ComboBox{ItemsSource=new[]{"Минуты","Часы","Дни"},SelectedIndex=initialUnit,MinWidth=110,Margin=new Thickness(3)};
         var row=new WrapPanel();time.Width=105;row.Children.Add(time);row.Children.Add(unit);
         form.Children.Add(Label("Длительность","Ink",true));form.Children.Add(row);
         int start=Math.Max(0,data.Progress);

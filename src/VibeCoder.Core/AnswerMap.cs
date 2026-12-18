@@ -23,7 +23,7 @@ public readonly record struct MapPoint(double X,double Y);
 public sealed record MapStyle(string Title="",string Comment="",int Color=0,int Icon=0,string Region="",MapDetails? Details=null,TopicDesign? Design=null);
 public sealed record MapAsset(string Id,string Name,string Kind,double Aspect=1);
 public sealed record MapDetails(string Tag="",string Zone="",int Minutes=0,int Progress=-1,string Checklist="",string Url="",
-    string Sticker="",string Illustration="",string Formula="",MapAsset[]? Media=null,MapArt[]? Art=null);
+    string Sticker="",string Illustration="",string Formula="",MapAsset[]? Media=null,MapArt[]? Art=null,bool PendingUrl=false);
 public sealed record MapSummary(int[] Members,string Title,int Topic=-1);
 public sealed record MapEdit(string Action,int Node=0,int Target=0,string Label="",double X=0,double Y=0,
     MapStyle? Style=null,MapState? Snapshot=null,int? Expected=null,int[]? Selection=null,MapRoute? Route=null,MapZone? Zone=null,int Item=0,

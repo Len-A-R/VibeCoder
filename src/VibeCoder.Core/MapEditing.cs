@@ -97,6 +97,15 @@ public sealed partial class AnswerMap
             foreach(int id in ids)if(id<Nodes.Count&&!ids.Contains(nodes[id].Parent))result.Excluded.Add(id);
             return result;
         }
+        if(edit.Action=="group")
+        {
+            string target=edit.Label?.Trim()??"";
+            foreach(string name in ids.Select(i=>next.Styles.GetValueOrDefault(i)?.Region??"").Where(s=>s!=""&&s!=target).Distinct())
+            {
+                if(next.Styles.Any(p=>p.Value.Region==name&&!ids.Contains(p.Key)))continue;
+                if(next.Regions.Remove(name,out var format)&&target!="")next.Regions.TryAdd(target,format);
+            }
+        }
         foreach(int id in ids)
         {
             if(edit.Action=="move-set")

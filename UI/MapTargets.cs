@@ -22,6 +22,7 @@ internal sealed partial class AnswerMapScene
     {
         if(edit.Action is "child" or "sibling" or "floating" or "create" or "delete" or "delete-set" or "attach")
             ResetTarget(true);
+        if(edit.Action=="group"&&edit.Label.Trim()!="")SelectedRegion=edit.Label.Trim();
         if(SelectedRegion!=null&&!State.Styles.Any(p=>p.Value.Region==SelectedRegion))SelectedRegion=null;
         if(Selected>=Map.Nodes.Count)Selected=0;
     }

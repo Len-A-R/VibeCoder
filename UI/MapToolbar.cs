@@ -80,13 +80,13 @@ internal sealed partial class AnswerMapPane
             primary.Children.Add(summaryTool=IconButton("M3 3Q6 3 6 6V9Q6 12 9 12Q6 12 6 15V18Q6 21 3 21 M10 12H13 M14 9H22V15H14Z",
                 "Сводка выбранных узлов",CreateSummary));
             primary.Children.Add(groupTool=IconButton("M2 8V3H7 M10 3H14 M17 3H22V8 M22 11V14 M22 17V21H17 M14 21H10 M7 21H2V17 M2 14V11",
-                "Группировка выделенных элементов",GroupSheet));
+                "Группировка выделенных элементов",CreateGroup));
             primary.Children.Add(zoneTool=IconButton("M4 3H20Q22 3 22 5V19Q22 21 20 21H4Q2 21 2 19V5Q2 3 4 3Z M2 10H9Q12 10 12 7V3",
-                "Нарисовать зону",()=>{if(!Blocked){Scene.DrawZoneMode();CanvasView.Focus();}}));
+                "Добавить зону",()=>{if(!Blocked){Scene.CreateZone();CanvasView.Focus();}}));
             primary.Children.Add(tagTool=IconButton("M2 13L12 3H20Q21 3 21 4V12L11 22Z M15 8A1.2 1.2 0 1 0 17.4 8A1.2 1.2 0 1 0 15 8",
-                "Ярлык узла",()=>DetailSheet("Ярлык")));
+                "Ярлык узла",()=>InsertDetail("Ярлык")));
             primary.Children.Add(doneTool=IconButton("M10 19H4Q2 19 2 17V5Q2 3 4 3H18Q20 3 20 5V10 M6 8H16 M6 12H10 M12 17A5 5 0 1 0 22 17A5 5 0 1 0 12 17 M14.5 17L16.5 19L19.5 15",
-                "Длительность и прогресс",TaskSheet));
+                "Длительность и прогресс",()=>InsertDetail("Задача")));
             primary.Children.Add(addTool=IconButton("M2 12H22M12 2V22","Добавить дочерний узел",()=>Inline(Scene.Selected,true),false,17));
             var more=moreTool=IconButton("M2 7L11 16L20 7","Ещё действия",MoreActions,false,10);
             more.Width=more.MinWidth=20;primary.Children.Add(more);
@@ -166,6 +166,7 @@ internal sealed partial class AnswerMapPane
         if(Blocked)return;
         var choices=new List<(string Title,Action Run)>();
         void Item(string label,Action action)=>choices.Add((label,action));
+        Item("Нарисовать зону рамкой",()=>{Scene.DrawZoneMode();CanvasView.Focus();});
         Item("Плавающая тема",()=>Scene.AddFloating(Scene.ViewWidth*.72,Scene.ViewHeight*.26));
         if(Scene.SelectionCount==1)
         {
@@ -177,6 +178,7 @@ internal sealed partial class AnswerMapPane
             Item("Добавить соседний узел · Enter",()=>Inline(Scene.Selected,true,true));
             Item("Переименовать на карте",()=>Inline(Scene.Selected,false));
         }
+        if(Scene.SelectedRegion!=null)Item("Свойства группы",Properties);
         if(Scene.HasTopic&&Scene.State.Styles.GetValueOrDefault(Scene.Selected)?.Region is {Length:>0} region)
             Item("Выбрать группу · "+region,()=>Scene.Choose(Scene.State.Styles.Where(p=>p.Value.Region==region).Select(p=>p.Key),Scene.Selected));
         if(Scene.SelectedSummary!=null)Item("Свойства сводки",Properties);

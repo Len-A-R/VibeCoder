@@ -71,7 +71,22 @@ internal sealed partial class AnswerMapPane
                 var image=data.Media!.First(a=>a.Id==art.Value);
                 form.Children.Add(Tool(image.Name.Short(28),"Открыть изображение",()=>_=OpenMedia(image,true),true));
             }
-            else form.Children.Add(Label(art.Value));
+            else
+            {
+                form.Children.Add(Label(art.Value));
+                if(Scene.Writable)
+                {
+                    var choices=new WrapPanel();
+                    string[] values=art.Kind=="sticker"?["★","✓","!","?","♥","☀","⚑","◆","→","✎"]:["График","Схема","Горы","Цель"];
+                    foreach(string value in values)
+                        choices.Children.Add(Tool(value,"Выбрать "+value,()=>{
+                            var objects=MapCard.Objects(data);
+                            objects[item.Index]=art with{Value=value};
+                            _=Scene.Edit(new("metadata",id,Style:new(Details:MapCard.WithObjects(data,objects)),Item:item.Index+1));
+                        },value==art.Value));
+                    form.Children.Add(choices);
+                }
+            }
             if(!Scene.Writable)return;
             if(art.Kind!="image")form.Children.Add(Tool("Добавить ещё","Добавить объект",()=>InsertDetail(art.Kind=="sticker"?"Стикер":"Иллюстрация")));
             form.Children.Add(Label("Положение относительно текста"));
@@ -95,6 +110,7 @@ internal sealed partial class AnswerMapPane
                 form.Children.Add(Tool("Назначить ярлык","Изменить ярлыки",()=>DetailSheet("Ярлык")));
                 form.Children.Add(Tool("Длительность и прогресс","Параметры задач",TaskSheet));
                 form.Children.Add(Tool("Группа","Изменить группу",GroupSheet));
+                if(Scene.SelectedRegion!=null)form.Children.Add(Tool("Разгруппировать","Убрать из области",()=>_=Scene.Edit(new("group",Selection:Scene.Selection))));
                 form.Children.Add(Tool("Удалить выделение","Удалить выделенные ветки",RemoveSelection));
             }
             return;
@@ -113,6 +129,8 @@ internal sealed partial class AnswerMapPane
             var links=new WrapPanel();
             links.Children.Add(Tool("Ярлык","Изменить ярлык",()=>DetailSheet("Ярлык")));
             links.Children.Add(Tool("Задача","Параметры задачи",TaskSheet));
+            links.Children.Add(Tool("Уравнение","Изменить уравнение",()=>DetailSheet("Уравнение")));
+            links.Children.Add(Tool("Ссылка","Изменить ссылку",()=>DetailSheet("Ссылка")));
             links.Children.Add(Tool("Список дел","Изменить список дел",()=>DetailSheet("Список дел")));
             form.Children.Add(links);
         }

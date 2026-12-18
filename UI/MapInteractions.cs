@@ -90,6 +90,14 @@ internal sealed partial class AnswerMapScene
         for(int i=0;i<4;i++)if(Distance(Corner(r,i),p)*Scale<=8)return i;
         return -1;
     }
+    internal void CreateZone()
+    {
+        if(!Writable||Saving||preview!=null)return;
+        var center=World(width/2,height/2);
+        ClearSelection(false);
+        double w=Math.Clamp(width*.45/Scale,140,450),h=Math.Clamp(height*.36/Scale,110,310);
+        _=Edit(new("draw-zone",Zone:new(Guid.NewGuid().ToString("N"),NextZoneName(),center.X-w/2,center.Y-h/2,w,h)));
+    }
     internal void DrawZoneMode()
     {
         if(!Writable||Saving||preview!=null)return;
@@ -242,7 +250,7 @@ internal sealed partial class AnswerMapScene
                 await Edit(new(isNew?"draw-zone":"change-zone",Zone:zone));
                 if(Error==""){ZoneSelection=zone.Id;SelectionVersion++;Notify();}
             }
-            if(editZone&&(!isNew||dragged)&&(!dragged||isNew)&&Error=="")ZoneName?.Invoke(zone);
+            if(editZone&&!isNew&&!dragged&&Error=="")ZoneName?.Invoke(zone);
             SelectionVersion++;Notify();return;
         }
         if(art!=null&&dragged&&target>=0&&Writable)

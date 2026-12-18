@@ -35,7 +35,7 @@ internal sealed partial class AnswerMapPane
         tools.Children.Add(Label("Выделено · "+Scene.SelectionCount,"Brand",true));
         if(Scene.Writable)
         {
-            tools.Children.Add(Tool("Объединить","Объединить в область · Ctrl+Shift+B",GroupSheet,true));
+            tools.Children.Add(Tool("Объединить","Объединить в область · Ctrl+Shift+B",CreateGroup,true));
             if(Scene.Selection.Any(id=>Scene.State.Styles.GetValueOrDefault(id)?.Region.Length>0))
                 tools.Children.Add(Tool("Разгруппировать","Убрать из области",()=>_=Scene.Edit(new("group",Selection:Scene.Selection))));
             tools.Children.Add(Tool("Цвет","Цвет выделенных узлов",BatchColor));
@@ -48,6 +48,16 @@ internal sealed partial class AnswerMapPane
             (Scene.SelectionCount>6?"   …":"")));
     }
 
+    void CreateGroup()
+    {
+        if(Blocked||!Scene.Writable||Scene.SelectionCount<2)return;
+        var ids=Scene.Selection;
+        var groups=Scene.State.Styles.Values.Select(s=>s.Region).ToHashSet();
+        int n=1;while(groups.Contains("Группа "+n))n++;
+        _=Scene.Edit(new("group",Selection:ids,Label:"Группа "+n));
+        CanvasView.Focus();
+    }
+
     void GroupSheet()
     {
         if(Blocked||!Scene.Writable)return;
@@ -57,7 +67,7 @@ internal sealed partial class AnswerMapPane
         int n=1;while(groups.Contains("Группа "+n))n++;
         var fields=Sheet("Группа узлов");
         fields.Children.Add(Label("Выбрано узлов · "+ids.Length));
-        var input=Input("Название группы","Группа "+n,48);
+        var input=Input("Название группы",Scene.SelectedRegion??"Группа "+n,48);
         fields.Children.Add(input);
         var names=new WrapPanel();
         foreach(var name in groups.Take(12))names.Children.Add(Tool(name.Short(23),name,()=>input.Text=name));

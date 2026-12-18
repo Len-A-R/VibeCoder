@@ -133,9 +133,7 @@ internal static partial class SelfTest
         await Layout();
         Check(scene.SelectionCount==2&&scene.Selection.Contains(fix),"Ctrl-click selects several cards");
         await Click("Объединить в область · Ctrl+Shift+B");
-        Input("Название группы").Text="Правила импорта";
-        await Click("Сохранить группу");
-        Check(scene.State.Styles[manual].Region=="Правила импорта"&&scene.State.Styles[fix].Region=="Правила импорта",
+        Check(scene.SelectedRegion=="Группа 1"&&scene.State.Styles[manual].Region=="Группа 1"&&scene.State.Styles[fix].Region=="Группа 1",
             "one boundary edit for two selected nodes");
         await Click("Стиль выделения");await Layout();await Capture(w,"map-multi");
         var prev=scene.State;
@@ -207,30 +205,51 @@ internal static partial class SelfTest
         Check(scene.State.Links.Any(l=>l.From==summaryId&&l.To==fix),"link from a summary node");
         await scene.Undo();await Layout();
         scene.Choose([Node("Повторный импорт"),Node("Сбой при записи")]);await Layout();
-        await Click("Нарисовать зону");scene.Press(160,280);scene.Move(780,450);scene.Release(780,450);await Layout();
-        var zoneTitle=Input("Название зоны");zoneTitle.Text="Тестирование";zoneTitle.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));await Layout();
+        await Click("Добавить зону");
+        Check(scene.ChosenZone?.Title=="Зона 1"&&!PanelOpen(),"one click inserts a selected free zone");
+        await scene.Undo();await Layout();
+        scene.DrawZoneMode();scene.Press(160,280);scene.Move(780,450);scene.Release(780,450);await Layout();
         var zone=scene.State.Zones.Single();
-        Check(zone.Title=="Тестирование","draw and name a free canvas zone");
+        Check(zone.Title=="Зона 1","draw a free canvas zone without a naming prompt");
         var caption=AnswerMapScene.ZoneCaption(zone);var tag=scene.Screen(new(caption.MidX,caption.MidY));
         scene.Press(tag.X,tag.Y);scene.Release(tag.X,tag.Y);await Layout();
-        zoneTitle=Input("Название зоны");zoneTitle.Text="Импорт";zoneTitle.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));await Layout();
+        var zoneTitle=Input("Название зоны");zoneTitle.Text="Импорт";zoneTitle.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));await Layout();
         Check(scene.State.Zones.Single().Title=="Импорт","rename standalone zone by clicking its label");
         scene.Select(fix);await Layout();await Click("Ярлык узла");
-        Input("Ярлык").Text="Обязательно";await Click("Применить к узлам");
-        await Click("Длительность и прогресс");Input("Длительность").Text="3";await Click("75%");
+        Check(scene.State.Styles[fix].Details?.Tag=="Ярлык"&&!PanelOpen(),"one click adds tag");
+        await Click("Длительность и прогресс");
+        Check(scene.State.Styles[fix].Details is {Minutes:60,Progress:0}&&!PanelOpen(),"one click adds task");
+        board.Pane.Properties();await Layout();
+        await Click("Изменить ярлык");Input("Ярлык").Text="Обязательно";await Click("Применить к узлам");
+        await Click("Параметры задачи");Input("Длительность").Text="3";await Click("75%");
         await Capture(w,"map-duration");await Click("Применить к узлам");
         Check(scene.State.Summaries.Single().Members.Length==2&&scene.State.Styles[fix].Details is {Tag:"Обязательно",Minutes:180,Progress:75}&&
               scene.State.Zones.Single().Title=="Импорт","independent summary, zone, task and tag");
         Check(scene.State.Styles[manual].Region!=""&&scene.State.Styles[manual].Comment.Contains("сети"),"task does not replace existing annotations");
         scene.Frame();await Layout();await Capture(w,"map-topics");
-        board.Pane.InsertDetail("Список дел");await Layout();Input("Список дел").Text="Собрать\nПроверить";
+        await Click("Скрыть панель карты");
+        foreach(string kind in new[]{"Заметка","Стикер","Иллюстрация","Ссылка"})
+        {
+            board.Pane.InsertDetail(kind);await Layout();
+            Check(!PanelOpen()&&kind switch{
+                "Заметка"=>scene.State.Styles[fix].Comment=="Заметка",
+                "Стикер"=>scene.SelectedArt?.Art.Kind=="sticker",
+                "Иллюстрация"=>scene.SelectedArt?.Art.Kind=="illustration",
+                _=>scene.Card(fix).Buttons.Any(b=>b.Kind=="url")},"immediate insertion "+kind);
+            await scene.Undo();await Layout();
+        }
+        board.Pane.InsertDetail("Список дел");await Layout();
+        Check(scene.Card(fix).Tasks.Single().Text=="Новое дело"&&!PanelOpen(),"checklist on canvas without a form");
+        board.Pane.Properties();await Layout();await Click("Изменить список дел");Input("Список дел").Text="Собрать\nПроверить";
         await Click("Применить к узлам");
         await Click("Скрыть панель карты");
         var todo=scene.InsideBox(fix,scene.Card(fix).Tasks.First().Box);
         var pointTask=scene.Screen(new(todo.Left+8,todo.MidY));
         scene.Press(pointTask.X,pointTask.Y);scene.Release(pointTask.X,pointTask.Y);await Layout();
         Check(scene.State.Styles[fix].Details!.Checklist.StartsWith("[x] "),"checklist items toggle on the canvas");
-        board.Pane.InsertDetail("Уравнение");await Layout();Input("Уравнение").Text="x² + y² = 1";await Click("Применить к узлам");
+        board.Pane.InsertDetail("Уравнение");await Layout();
+        Check(scene.State.Styles[fix].Details!.Formula!=""&&!PanelOpen(),"formula added without a form");
+        board.Pane.Properties();await Layout();await Click("Изменить уравнение");Input("Уравнение").Text="x² + y² = 1";await Click("Применить к узлам");
         Check(scene.State.Styles[fix].Details!.Formula.Contains("²"),"attach equation");
         board.Pane.BatchColor();await Layout();await Capture(w,"map-palette");await Click("Зелёный");
         var imageData=await File.ReadAllBytesAsync(Path.Combine(Out,"map-duration.png"),cancel);

@@ -215,7 +215,8 @@ internal sealed partial class AnswerMapScene
             if(edit.Action=="delete")Selected=Map.Nodes[edit.Node].Parent;
             if(edit.Action is "delete" or "delete-set" or "fold" or "restore" or "create" or "child" or "sibling")searchTarget=null;
             ClearObject();State=next;Map=Map.Original.Edited(next);AfterLinkChange(edit);
-            if(edit.Action=="change-zone")ZoneSelection=edit.Zone?.Id;
+            if(edit.Action is "change-zone" or "draw-zone")ZoneSelection=edit.Zone?.Id;
+            if(edit.Action=="metadata"&&edit.Item>0&&Selected==edit.Node)ArtIndex=edit.Item-1;
             if(edit.Action=="place-art"&&edit.Node==edit.Target&&Selected==edit.Node)ArtIndex=edit.Item;
             RepairTarget(edit);
             if(edit.Action is "create" or "child" or "sibling" or "floating")

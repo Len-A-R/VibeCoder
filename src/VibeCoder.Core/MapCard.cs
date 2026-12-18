@@ -85,7 +85,7 @@ public sealed class MapCard
         var lines=data.Checklist.ReplaceLineEndings("\n").Split('\n');
         var icons=new List<(string Kind,int Index)>();
         if(style.Comment!="")icons.Add(("note",0));
-        if(data.Url!="")icons.Add(("url",0));
+        if(data.Url!=""||data.PendingUrl)icons.Add(("url",0));
         for(int i=0;i<(data.Media?.Length??0);i++)
             if(data.Media![i].Kind!="image")icons.Add((data.Media[i].Kind,i));
         if(objects.Length==0&&icons.Count==0&&string.IsNullOrWhiteSpace(data.Checklist))return;
