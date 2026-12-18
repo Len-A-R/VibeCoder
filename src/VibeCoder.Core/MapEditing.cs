@@ -41,6 +41,8 @@ public sealed partial class MapState
                 var mapped=ids.TryGetValue(link.Node,out int related)&&target!=related?link with{Node=related}:null;
                 Styles[target]=style with{Details=data with{Reference=mapped}};
             }
+            else if(data?.Reference?.Kind=="source"&&source.Origins.ContainsKey(id)&&!Origins.ContainsKey(target))
+                Styles[target]=style with{Details=data with{Reference=null}};
             else Styles[target]=style;
         }
         foreach(var (id,point) in source.Offsets)if(ids.TryGetValue(id,out int target))Offsets[target]=point;
@@ -82,7 +84,9 @@ public sealed partial class AnswerMap
             int id=Nodes.Count;
             var title=state.Styles[id].Title;
             var rich=ParseTitle(title);
-            Nodes.Add(new(id,parent,p.Depth+1,parent==0?p.Children.Count:p.Group,0,0,rich?.Text??title,title){SourceIndex=-1,Omitted=p.Omitted,Markup=rich});
+            var origin=state.Origins.TryGetValue(id,out int index)?source.Nodes[index]:null;
+            Nodes.Add(new(id,parent,p.Depth+1,parent==0?p.Children.Count:p.Group,origin?.Start??0,origin?.Length??0,rich?.Text??title,title)
+                {SourceIndex=origin?.SourceIndex??-1,Omitted=p.Omitted,Markup=rich});
             if(!p.Omitted)
             {
                 int at=state.After.TryGetValue(id,out var sibling)?p.Children.IndexOf(sibling):-1;
@@ -178,7 +182,7 @@ public sealed partial class AnswerMap
             {
                 Require(detail.Url==""&&!detail.PendingUrl&&link.Kind switch{
                     "node"=>Valid(link.Node)&&link.Node!=id&&link.Key=="",
-                    "source"=>id<Nodes.Count&&Nodes[id].SourceIndex>=0&&link.Node==-1&&link.Key=="",
+                    "source"=>(id<Nodes.Count&&Nodes[id].SourceIndex>=0||state.Origins.ContainsKey(id))&&link.Node==-1&&link.Key=="",
                     "file" or "folder"=>link.Node==-1&&Guid.TryParseExact(link.Key,"N",out _),
                     _=>false});
             }

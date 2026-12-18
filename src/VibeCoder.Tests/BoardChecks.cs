@@ -28,6 +28,16 @@ static class BoardChecks
         customRoot=lists.Apply(customRoot,new("reparent",2,9));
         var drop=lists.Apply(customRoot,new("delete",9));
         check(lists.Edited(drop).Nodes[3].Omitted&&lists.Edited(drop).Nodes[2].Omitted,"delete actual moved descendants");
+        var cross=lists.Apply(changedParent,new("link",2,6,"проверка"));
+        var subtreeCopy=lists.CopyBranches(cross,[2,5]);
+        var pasted=lists.Apply(cross,new("paste",1,Fragment:subtreeCopy));
+        var pastedTree=lists.Edited(pasted);
+        check(subtreeCopy.Topics.Length==5&&pastedTree.Nodes[9].Parent==1&&pastedTree.Nodes[10].Parent==9&&
+            pastedTree.Nodes[9].EditTitle==lists.Nodes[5].EditTitle&&pastedTree.Nodes[10].Start==lists.Nodes[2].Start&&
+            pasted.Links.Any(e=>e.From==10&&e.To==12),"copy subtree once with source anchors, internal links and Markdown");
+        var elsewhere=empty.Apply(new(),new("paste",0,Fragment:subtreeCopy));
+        check(elsewhere.Origins.Count==0&&elsewhere.Links.Count==1&&empty.Edited(elsewhere).Nodes[1].SourceIndex==-1,
+            "paste across maps without foreign source indices");
         var fresh=empty.Initial();
         var full=string.Join(" ",Enumerable.Repeat("Тестовые данные созданы в DVLP и прошли проверку.",6));
         var parsed=new AnswerMap("# Ответ\n\n- "+full,DateTime.UnixEpoch,"Codex");

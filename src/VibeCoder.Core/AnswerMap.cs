@@ -32,7 +32,7 @@ public sealed record MapDetails(string Tag="",string Zone="",int Minutes=0,int P
 public sealed record MapSummary(int[] Members,string Title,int Topic=-1);
 public sealed record MapEdit(string Action,int Node=0,int Target=0,string Label="",double X=0,double Y=0,
     MapStyle? Style=null,MapState? Snapshot=null,int? Expected=null,int[]? Selection=null,MapRoute? Route=null,MapZone? Zone=null,int Item=0,
-    MapDesign? Design=null,TopicDesign? Topic=null,LinkDesign? Link=null);
+    MapDesign? Design=null,TopicDesign? Topic=null,LinkDesign? Link=null,MapFragment? Fragment=null);
 
 public sealed partial class MapState
 {
@@ -241,6 +241,7 @@ public sealed partial class AnswerMap
         {
             case "group" or "move-set" or "delete-set" or "color-set" or "icon-set":
                 copy=original.EditSelection(nodes,copy,edit);break;
+            case "paste":original.PasteBranches(copy,nodes,edit);break;
             case "reparent":MoveBranches(copy,nodes,edit);break;
             case "include":copy.Excluded.Clear();break;
             case "appearance" or "format" or "format-level" or "link-format" or "region-format" or "reset-style" or "theme":
