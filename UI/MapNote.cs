@@ -74,7 +74,7 @@ internal sealed partial class AnswerMapPane
         catch(Exception ex){StopAudio();contextItems.Children.Add(Label(ex.Message.Short(140),"Error"));}
     }
 
-    internal void ShowNote(int node)
+    internal void ShowNote(int node,bool editing=false)
     {
         if(Blocked||Scene.Selected!=node)return;
         var style=Scene.State.Styles.GetValueOrDefault(node)??new();
@@ -87,7 +87,7 @@ internal sealed partial class AnswerMapPane
         var layout=new StackPanel();
         layout.Children.Add(tools);layout.Children.Add(content);
         var error=Label("","Error");layout.Children.Add(error);
-        bool read=style.Comment.Length!=0;
+        bool read=!editing&&style.Comment.Length!=0;
         var card=new Border{Background=color("Paper"),Padding=new Thickness(9),BorderBrush=color("Edge"),
             BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(11),Child=layout};
         var layer=new Canvas{Background=Brushes.Transparent,ClipToBounds=true};
@@ -164,6 +164,6 @@ internal sealed partial class AnswerMapPane
         layer.PointerPressed+=(_,e)=>{if(e.Source==layer)Save();};
 #endif
         Render();
-        if(!read)editor.Focus();
+        if(!read){editor.Focus();if(editing)editor.SelectAll();}
     }
 }

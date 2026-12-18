@@ -96,11 +96,12 @@ internal sealed partial class AnswerMapPane
         return swatch;
     }
     string? colorField;
-    void PaletteField(StackPanel form,string title,string value,Action<string> apply)
+    void PaletteField(StackPanel form,string title,string value,Action<string> apply,bool dialog=false)
     {
         if(colorField!=title)return;
         void Set(string hex)
         {
+            if(dialog){apply(hex);return;}
             if(Blocked)return;
             colorField=null;
             if(hex!=value)apply(hex);else UpdateInspector(true);

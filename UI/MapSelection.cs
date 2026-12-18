@@ -50,7 +50,7 @@ internal sealed partial class AnswerMapPane
 
     void CreateGroup()
     {
-        if(Blocked||!Scene.Writable||Scene.SelectionCount<2)return;
+        if(Blocked||!Scene.Writable||!Scene.HasTopic)return;
         var ids=Scene.Selection;
         var groups=Scene.State.Styles.Values.Select(s=>s.Region).ToHashSet();
         int n=1;while(groups.Contains("Группа "+n))n++;

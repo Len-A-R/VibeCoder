@@ -68,6 +68,7 @@ internal sealed partial class AnswerMapPane:Grid
             VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(9,5,12,10)});
         scene.ActivatePart+=ActivatePart;
         scene.ZoneName+=RenameZone;
+        scene.MenuRequested+=()=>ObjectMenu();
         InstallPlayback();
         scene.Jump+=n=>{if(n.SourceIndex>=0&&!reviewing)jump(n);};
         scene.RenameLink+=NameLink;

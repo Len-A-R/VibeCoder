@@ -82,6 +82,10 @@ internal sealed class AnswerMapCanvas:FrameworkElement
         Unloaded+=(_,_)=>{window?.RemoveHook(WheelHook);window=null;scene.ReleaseImages();pixels=null;};
 #else
         SizeChanged+=(_,e)=>scene.Resize(e.NewSize.Width,e.NewSize.Height);
+        Holding+=(_,e)=>{
+            if(e.HoldingState!=HoldingState.Started||right)return;
+            down=false;scene.CancelDrag();scene.ContextAt(e.Position.X,e.Position.Y);e.Handled=true;
+        };
         PointerPressed+=(_,e)=>{
             if(down)return;
             var p=e.GetPosition(this);Focus();e.Handled=true;

@@ -27,7 +27,7 @@ internal sealed partial class AnswerMapPane
             try{_=CommitEdit(make(),error);}catch(Exception ex){error.Text=ex.Message.Short();}
         }
         actions.Children.Add(Tool("Сохранить","Применить к узлам",()=>Submit(apply),true));
-        actions.Children.Add(Tool("Отмена","Закрыть без изменений",()=>{if(overlay!=null)CloseOverlay();else HideView();}));
+        actions.Children.Add(Tool("Отмена","Закрыть без изменений",CloseOverlay));
         if(clear!=null)actions.Children.Add(Tool("Убрать","Убрать с карты",()=>Submit(clear)));
         form.Children.Add(actions);
     }
@@ -78,12 +78,11 @@ internal sealed partial class AnswerMapPane
         var data=Data(id);
         string old=kind switch{
             "Ярлык"=>data.Tag,
-            "Список дел"=>data.Checklist,"Ссылка"=>data.Url,"Уравнение"=>data.Formula,_=>""};
-        var form=PropertyForm(kind);
+            "Список дел"=>data.Checklist,"Уравнение"=>data.Formula,_=>""};
+        var form=Sheet(kind);
         string hint=kind switch{
             "Ярлык"=>"Короткая подпись под названием",
             "Список дел"=>"Одна строка на дело. Отмечайте пункты прямо в узле.",
-            "Ссылка"=>"Веб-адрес HTTP или HTTPS",
             "Уравнение"=>"Введите формулу. Можно использовать знаки и индексы из палитры.",
             _=>Scene.Current.Title.Short(70)};
         form.Children.Add(Label(hint));
@@ -120,7 +119,6 @@ internal sealed partial class AnswerMapPane
             if(kind=="Ярлык")return new("metadata",Target:1,Selection:ids,Style:new(Details:new(Tag:value)));
             var next=kind switch{
                 "Список дел"=>data with{Checklist=value},
-                "Ссылка"=>data with{Url=value,PendingUrl=false},
                 "Уравнение"=>data with{Formula=value},_=>data};
             return new("metadata",id,Style:new(Details:next));
         }
@@ -128,14 +126,14 @@ internal sealed partial class AnswerMapPane
             var value=input.Text??"";
             if(string.IsNullOrWhiteSpace(value))throw new IOException("Заполните поле.");
             return Write(value);
-        },old==""&&!(kind=="Ссылка"&&data.PendingUrl)?null:()=>Write(""));
+        },old==""?null:()=>Write(""));
         input.Focus();input.SelectAll();
     }
 
     void TaskSheet()
     {
         if(Blocked||!Scene.Writable)return;
-        var form=PropertyForm("Длительность и прогресс");
+        var form=Sheet("Прогресс задачи");
         var ids=Scene.Selection;
         var data=Data(Scene.Selected);
         form.Children.Add(Label(ids.Length==1?Scene.Current.Title.Short(64):"Выбрано узлов · "+ids.Length));
@@ -182,7 +180,7 @@ internal sealed partial class AnswerMapPane
             var check=new CheckBox{IsChecked=marked,Content=Label(title,"Ink"),IsEnabled=Scene.Writable,Margin=new Thickness(4,1,4,1)};
             check.Click+=(_,_)=>{
                 lines[index]=(check.IsChecked==true?"[x] ":"")+title;
-                _=Scene.Edit(new("metadata",id,Style:new(Details:data with{Checklist=string.Join("\n",lines)})));
+                CloseOverlay();_=Scene.Edit(new("metadata",id,Style:new(Details:data with{Checklist=string.Join("\n",lines)})));
             };
             form.Children.Add(check);
         }

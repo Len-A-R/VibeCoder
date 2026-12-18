@@ -14,7 +14,7 @@ internal sealed partial class AnswerMapPane
     internal void Properties()
     {
         if(Blocked)return;
-        OpenInspector(2);
+        FillProperties(Sheet("Редактирование"));
     }
     void FillProperties(StackPanel form)
     {
@@ -25,7 +25,7 @@ internal sealed partial class AnswerMapPane
             form.Children.Add(title);title.IsReadOnly=!Scene.Writable;
             if(Scene.Writable)
             {
-                form.Children.Add(Tool("Добавить подтему","Добавить подтему сводки",()=>_=Scene.Edit(new("child",selectedSummary.Topic)),true));
+                form.Children.Add(Tool("Добавить подтему","Добавить подтему сводки",()=>{CloseOverlay();_=Scene.Edit(new("child",selectedSummary.Topic));},true));
                 if(Scene.Current.Children.Count>0)form.Children.Add(Label("Если убрать сводку, её подтемы останутся у корня карты."));
                 FormActions(form,Scene.State.Revision,()=>new("summary",Selection:selectedSummary.Members,Label:
                     string.IsNullOrWhiteSpace(title.Text)?throw new IOException("Введите название сводки."):title.Text),
@@ -57,7 +57,7 @@ internal sealed partial class AnswerMapPane
             if(!Scene.Writable){name.IsReadOnly=true;return;}
             FormActions(form,Scene.State.Revision,()=>new("relabel",link.From,link.To,name.Text??""),
                 ()=>new("unlink",link.From,link.To));
-            form.Children.Add(Tool("Сбросить изгиб","Вернуть автоматическую форму",()=>_=Scene.Edit(new("route",link.From,link.To))));
+            form.Children.Add(Tool("Сбросить изгиб","Вернуть автоматическую форму",()=>{CloseOverlay();_=Scene.Edit(new("route",link.From,link.To));}));
             return;
         }
         if(Scene.SelectedArt is {} item)
@@ -82,13 +82,13 @@ internal sealed partial class AnswerMapPane
                         choices.Children.Add(Tool(value,"Выбрать "+value,()=>{
                             var objects=MapCard.Objects(data);
                             objects[item.Index]=art with{Value=value};
-                            _=Scene.Edit(new("metadata",id,Style:new(Details:MapCard.WithObjects(data,objects)),Item:item.Index+1));
+                            CloseOverlay();_=Scene.Edit(new("metadata",id,Style:new(Details:MapCard.WithObjects(data,objects)),Item:item.Index+1));
                         },value==art.Value));
                     form.Children.Add(choices);
                 }
             }
             if(!Scene.Writable)return;
-            if(art.Kind!="image")form.Children.Add(Tool("Добавить ещё","Добавить объект",()=>InsertDetail(art.Kind=="sticker"?"Стикер":"Иллюстрация")));
+            if(art.Kind!="image")form.Children.Add(Tool("Добавить ещё","Добавить объект",()=>{CloseOverlay();InsertDetail(art.Kind=="sticker"?"Стикер":"Иллюстрация");}));
             form.Children.Add(Label("Положение относительно текста"));
             var position=new ComboBox{ItemsSource=new[]{"Сверху","Справа","Снизу","Слева"},SelectedIndex=art.Side,Margin=new Thickness(3)};
             form.Children.Add(position);
@@ -99,20 +99,12 @@ internal sealed partial class AnswerMapPane
                 if(!int.TryParse(size.Text,out int pixels)||pixels is <18 or >480)throw new IOException("Размер должен быть от 18 до 480.");
                 return new("place-art",id,id,X:pixels,Y:position.SelectedIndex,Item:item.Index);
             },()=>new("remove-art",id,Item:item.Index));
-            form.Children.Add(Tool("К свойствам узла","Свойства родительского узла",Scene.DeselectObject));
+            form.Children.Add(Tool("К узлу","Изменить родительский узел",()=>{CloseOverlay();Scene.DeselectObject();Properties();}));
             return;
         }
         if(Scene.SelectionCount>1)
         {
             form.Children.Add(Label("Выделено · "+Scene.SelectionCount,"Ink",true));
-            if(Scene.Writable)
-            {
-                form.Children.Add(Tool("Назначить ярлык","Изменить ярлыки",()=>DetailSheet("Ярлык")));
-                form.Children.Add(Tool("Длительность и прогресс","Параметры задач",TaskSheet));
-                form.Children.Add(Tool("Группа","Изменить группу",GroupSheet));
-                if(Scene.SelectedRegion!=null)form.Children.Add(Tool("Разгруппировать","Убрать из области",()=>_=Scene.Edit(new("group",Selection:Scene.Selection))));
-                form.Children.Add(Tool("Удалить выделение","Удалить выделенные ветки",RemoveSelection));
-            }
             return;
         }
         var node=Scene.Current;
@@ -123,17 +115,6 @@ internal sealed partial class AnswerMapPane
         }
         var style=Scene.State.Styles.GetValueOrDefault(node.Id);
         if(style?.Details!=null)DetailInfo(form,node.Id,style.Details);
-        if(style?.Comment.Length>0)form.Children.Add(Tool("Заметка","Открыть заметку",()=>ShowNote(node.Id)));
-        if(Scene.Writable)
-        {
-            var links=new WrapPanel();
-            links.Children.Add(Tool("Ярлык","Изменить ярлык",()=>DetailSheet("Ярлык")));
-            links.Children.Add(Tool("Задача","Параметры задачи",TaskSheet));
-            links.Children.Add(Tool("Уравнение","Изменить уравнение",()=>DetailSheet("Уравнение")));
-            links.Children.Add(Tool("Ссылка","Изменить ссылку",()=>DetailSheet("Ссылка")));
-            links.Children.Add(Tool("Список дел","Изменить список дел",()=>DetailSheet("Список дел")));
-            form.Children.Add(links);
-        }
         if(node.SourceIndex>=0)
         {
             form.Children.Add(Label("Исходный фрагмент","Muted",true));
@@ -143,10 +124,10 @@ internal sealed partial class AnswerMapPane
         {
             var other=edge.From==node.Id?edge.To:edge.From;
             string label=(edge.From==node.Id?"→ ":"← ")+(edge.Label==""?"":edge.Label+" · ")+Scene.Map.Nodes[other].Title;
-            form.Children.Add(Tool(label.Short(30),label,()=>_=Scene.Reveal(other)));
+            form.Children.Add(Tool(label.Short(30),label,()=>{CloseOverlay();_=Scene.Reveal(other);}));
         }
         foreach(var summary in Scene.State.Summaries.Where(s=>s.Members.Contains(node.Id)))
-            form.Children.Add(Tool("Сводка · "+summary.Title.Short(24),summary.Title,()=>_=Scene.Reveal(summary.Topic)));
+            form.Children.Add(Tool("Сводка · "+summary.Title.Short(24),summary.Title,()=>{CloseOverlay();_=Scene.Reveal(summary.Topic);}));
     }
 
     void RenameZone(MapZone zone)

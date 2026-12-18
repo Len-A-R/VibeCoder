@@ -324,7 +324,7 @@ internal sealed partial class AnswerMapScene
     }
     internal void Press(double x,double y,bool toggle=false,bool shift=false,bool pan=false,bool touch=false)
     {
-        if(pan){pressed=-5;down=new(x,y);origin=new(tx,ty);return;}
+        if(pan){pressed=-5;dragged=false;down=new(x,y);origin=new(tx,ty);return;}
         if(Overview&&NavigateOverview(x,y,false)){pressed=-2;return;}
         int id=Hit(x,y);pressed=id;dragged=false;
         down=corner=new(x,y);origin=new(tx,ty);
@@ -358,7 +358,11 @@ internal sealed partial class AnswerMapScene
     {
         if(pressed is not int id)return;
         if(id==-6)return;
-        if(id==-5){tx=(float)(origin.X+x-down.X);ty=(float)(origin.Y+y-down.Y);fit=false;Redraw?.Invoke();return;}
+        if(id==-5)
+        {
+            if(!dragged&&Math.Abs(x-down.X)+Math.Abs(y-down.Y)<5)return;
+            dragged=true;tx=(float)(origin.X+x-down.X);ty=(float)(origin.Y+y-down.Y);fit=false;Redraw?.Invoke();return;
+        }
         if(id==-4){ObjectMove(x,y);return;}
         if(id==-2){NavigateOverview(x,y,true);return;}
         if(id==-3){DragLink(x,y);return;}
@@ -386,7 +390,8 @@ internal sealed partial class AnswerMapScene
     {
         if(pressed is not int id)return;
         pressed=null;
-        if(id==-6||id==-5||id==-2||preview!=null)return;
+        if(id==-5){if(!dragged&&Math.Abs(x-down.X)+Math.Abs(y-down.Y)<5)ContextAt(x,y);return;}
+        if(id==-6||id==-2||preview!=null)return;
         if(id==-4){_=ObjectRelease(x,y);return;}
         if(id==-3){EndLink(x,y);return;}
         if(boxMode&&dragged)

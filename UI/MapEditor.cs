@@ -48,6 +48,7 @@ internal sealed partial class AnswerMapPane
 #endif
             switch(e.Key)
             {
+                case Key.F10 when shift:ObjectMenu();break;
                 case Key.F when ctrl:Find();break;
                 case Key.Z when ctrl:History(shift);break;
                 case Key.Y when ctrl:History(true);break;
@@ -239,7 +240,7 @@ internal sealed partial class AnswerMapPane
         }
         var buttons=new WrapPanel();
         buttons.Children.Add(Tool("Сохранить","Сохранить узел",Save,true));
-        buttons.Children.Add(Tool("Сбросить","Сбросить поля",()=>UpdateInspector(true)));
+        buttons.Children.Add(Tool("Сбросить","Сбросить поля",()=>{CloseOverlay();Properties();}));
         if(Scene.Map.Custom(node.Id))buttons.Children.Add(Tool("Удалить…","Удалить ветку",()=>ConfirmDelete(node.Id)));
         form.Children.Add(buttons);
         title.KeyDown+=(_,e)=>{if(e.Key==Key.Enter){e.Handled=true;Save();}};

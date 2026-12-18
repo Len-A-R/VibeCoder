@@ -214,9 +214,9 @@ internal sealed partial class AnswerMapPane
             download.IsEnabled=present;row.Children.Add(download);
             if(!present)row.Children.Add(Label("На другом устройстве"));
             else if(asset.Kind is "image" or "audio")row.Children.Add(Tool(asset.Kind=="audio"?"▶":"Открыть","Открыть материал",()=>{if(asset.Kind=="audio")PlayAudio(asset);else _=OpenMedia(asset,true);}));
-            if(Scene.Writable)row.Children.Add(Tool("×","Открепить файл",()=>_=Scene.Edit(new("metadata",id,
+            if(Scene.Writable)row.Children.Add(Tool("×","Открепить файл",()=>{CloseOverlay();_=Scene.Edit(new("metadata",id,
                 Style:new(Details:MapCard.WithObjects(data with{Media=data.Media!.Where(a=>a.Id!=asset.Id).ToArray()},
-                    MapCard.Objects(data).Where(o=>o.Kind!="image"||o.Value!=asset.Id)))))));
+                    MapCard.Objects(data).Where(o=>o.Kind!="image"||o.Value!=asset.Id))))); }));
             form.Children.Add(row);
         }
     }

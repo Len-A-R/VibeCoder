@@ -167,25 +167,26 @@ internal sealed partial class AnswerMapPane
         if(Blocked)return;
         var choices=new List<(string Title,Action Run)>();
         void Item(string label,Action action)=>choices.Add((label,action));
+        if(!Scene.Empty)Item("Контекстное меню",()=>ObjectMenu(true));
         Item("Нарисовать зону рамкой",()=>{Scene.DrawZoneMode();CanvasView.Focus();});
         Item("Плавающая тема",()=>Scene.AddFloating(Scene.ViewWidth*.72,Scene.ViewHeight*.26));
         if(Scene.SelectionCount==1)
         {
             foreach(string kind in new[]{"Заметка","Список дел","Ссылка","Вложение","Аудиозаметка","Стикер","Иллюстрация","Локальное изображение","Уравнение"})
                 Item(kind,()=>InsertDetail(kind));
-            Item(Scene.SelectedSummary!=null?"Свойства сводки":"Свойства узла",()=>NodeEditor(false));
+            Item(Scene.SelectedSummary!=null?"Изменить сводку":"Изменить узел",()=>NodeEditor(false));
             Item("Цвет узла",BatchColor);
             Item("Быстро добавить потомка · Tab",()=>Inline(Scene.Selected,true));
             Item("Добавить соседний узел · Enter",()=>Inline(Scene.Selected,true,true));
             Item("Переименовать на карте",()=>Inline(Scene.Selected,false));
         }
-        if(Scene.SelectedRegion!=null)Item("Свойства группы",Properties);
+        if(Scene.SelectedRegion!=null)Item("Изменить группу",GroupSheet);
         if(Scene.HasTopic&&Scene.State.Styles.GetValueOrDefault(Scene.Selected)?.Region is {Length:>0} region)
             Item("Выбрать группу · "+region,()=>Scene.Choose(Scene.State.Styles.Where(p=>p.Value.Region==region).Select(p=>p.Key),Scene.Selected));
-        if(Scene.EdgeSelection!=null)Item("Свойства связи",Properties);
+        if(Scene.EdgeSelection!=null)Item("Изменить связь",Properties);
         if(Scene.ZoneSelection!=null||Scene.ArtIndex>=0)
         {
-            Item("Свойства объекта",Properties);
+            Item("Изменить объект",Properties);
             Item("Удалить объект",Scene.RemoveObject);
         }
         Item("Выделить все ветки · Ctrl+A",Scene.SelectAll);
@@ -205,7 +206,7 @@ internal sealed partial class AnswerMapPane
         var menu=new ContextMenu{MaxHeight=620};
         foreach(var option in choices)
         {
-            if(option.Title is "Вложение" or "Стикер" or "Свойства узла" or "Быстро добавить потомка · Tab" or "Выделить все ветки · Ctrl+A")
+            if(option.Title is "Вложение" or "Стикер" or "Изменить узел" or "Быстро добавить потомка · Tab" or "Выделить все ветки · Ctrl+A")
                 menu.Items.Add(new Separator());
             var item=new MenuItem{Header=option.Title};
             item.Click+=(_,_)=>option.Run();

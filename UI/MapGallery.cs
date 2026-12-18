@@ -66,28 +66,17 @@ internal sealed partial class AnswerMapPane
         inspector.Width=Math.Min(322,Math.Max(width-16,235));
         SetColumn(inspector,floatingInspector?0:1);
     }
-    StackPanel? propertyForm;
-    StackPanel PropertyForm(string name)
-    {
-        propertyForm=new StackPanel();
-        OpenInspector(2);
-        var form=propertyForm!;
-        propertyForm=null;
-        form.Children.Add(Label(name,"Ink",true));
-        return form;
-    }
-
     string? lastTarget;
     int lastTab;
     ScrollViewer? currentScroll;
-    int DefaultTab()=>Scene.Empty?0:Scene.SelectedArt!=null||!Scene.Writable?2:1;
+    int DefaultTab()=>Scene.Empty||Scene.SelectedArt!=null||!Scene.Writable?0:1;
     void UpdateInspector(bool force=false)
     {
         if(inspector==null)return;
         var target=Scene.InspectorTarget;
         bool switched=lastTarget!=target;
-        if(!force&&switched&&(inspectorTab!=2||Scene.Empty||target=="art"||lastTarget=="art"))inspectorTab=DefaultTab();
-        if(Scene.Empty&&propertyForm==null)inspectorTab=0;
+        if(!force&&switched)inspectorTab=DefaultTab();
+        if(Scene.Empty||target=="art"||!Scene.Writable)inspectorTab=0;
         var key=$"{Scene.State.Arrangement}-{Scene.Overview}-{inspectorTab}-{target}-{Scene.SelectionVersion}-{Scene.State.Revision}";
         if(!force&&inspectorKey==key)return;
         var previous=switched||lastTab!=inspectorTab?null:currentScroll;
@@ -108,15 +97,13 @@ internal sealed partial class AnswerMapPane
         }
         var header=Columns((Tab(0,"Карта","Виды карты"),1),
             (Tab(1,"Стиль","Стиль выделения",Scene.Writable&&!Scene.Empty&&target!="art"),1),
-            (Tab(2,"Свойства","Свойства выделения",!Scene.Empty),1.25),(Tool("×","Скрыть панель карты",HideView),0));
+            (Tool("×","Скрыть панель карты",HideView),0));
         var container=new Grid();
         container.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
         container.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
         container.Children.Add(header);
         inspector.Child=null;
-        if(inspectorTab==2&&propertyForm!=null)fields.Children.Add(propertyForm);
-        else if(inspectorTab==2)FillProperties(fields);
-        else if(inspectorTab==1)StylePanel(fields);
+        if(inspectorTab==1)StylePanel(fields);
         else
         {
             if(Scene.Writable)MapOptions(fields);

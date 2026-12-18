@@ -82,7 +82,6 @@ internal static partial class SelfTest
         Check(scene.State.Parents.Count==0&&scene.Selected==fix,"delete only manual nodes");
         await scene.Undo();await Layout();
         Check(scene.Current.Id==manual&&scene.State.Styles[manual].Comment.Contains("сети"),"undo deletion with metadata");
-        await Click("Скрыть панель карты");
         await scene.Edit(new("style",fix,Style:new("Защита от дублей",Color:2,Icon:4,Region:"Контроль качества")));
         await scene.Edit(new("fold",fix));
         await Click("Найти на карте · Ctrl+F");
@@ -104,7 +103,13 @@ internal static partial class SelfTest
         Check(narrowScene.Scale==oldScale&&narrowScene.Position(narrowScene.Selected).Y+27*oldScale<=132,"keyboard keeps rename target visible without shrinking the map");
         var newModes=AnswerMapPane.Structures.Take(6).ToArray();
         await Click("Раскладка и мини-карта");
-        Check(PanelOpen(),"sidebar opens on explicit toolbar click");
+        Check(PanelOpen()&&!Descendants<Button>(board).Any(b=>b.Content as string=="Свойства"),"sidebar contains only map and style");
+        var zoomControl=Descendants<Button>(board).Single(b=>AutomationProperties.GetName(b)=="Масштаб 100%");
+        var beforePan=zoomControl.TranslatePoint(new Point(),board.Pane.CanvasView);
+        scene.Pan(25,18);await Layout();
+        Check(beforePan==zoomControl.TranslatePoint(new Point(),board.Pane.CanvasView)&&beforePan.Y>scene.ViewHeight-70&&
+              beforePan.X>scene.ViewWidth-220,"zoom strip fixed at bottom right of canvas");
+        scene.Pan(-25,-18);scene.Frame();await Layout();
         await Click("Виды карты");await Click("Расположение веток");
         foreach(var mode in newModes)
         {
@@ -219,15 +224,13 @@ internal static partial class SelfTest
         Check(scene.State.Styles[fix].Details?.Tag=="Ярлык"&&!PanelOpen(),"one click adds tag");
         await Click("Длительность и прогресс");
         Check(scene.State.Styles[fix].Details is {Minutes:60,Progress:0}&&!PanelOpen(),"one click adds task");
-        board.Pane.Properties();await Layout();
-        await Click("Изменить ярлык");Input("Ярлык").Text="Обязательно";await Click("Применить к узлам");
-        await Click("Параметры задачи");Input("Длительность").Text="3";await Click("75%");
+        board.Pane.ObjectActions().Single(m=>m.Title=="Ярлык").Run!();await Layout();Input("Ярлык").Text="Обязательно";await Click("Применить к узлам");
+        board.Pane.ObjectActions().Single(m=>m.Title=="Прогресс задачи").Run!();await Layout();Input("Длительность").Text="3";await Click("75%");
         await Capture(w,"map-duration");await Click("Применить к узлам");
         Check(scene.State.Summaries.Single().Members.Length==2&&scene.State.Styles[fix].Details is {Tag:"Обязательно",Minutes:180,Progress:75}&&
               scene.State.Zones.Single().Title=="Импорт","independent summary, zone, task and tag");
         Check(scene.State.Styles[manual].Region!=""&&scene.State.Styles[manual].Comment.Contains("сети"),"task does not replace existing annotations");
         scene.Frame();await Layout();await Capture(w,"map-topics");
-        await Click("Скрыть панель карты");
         foreach(string kind in new[]{"Заметка","Стикер","Иллюстрация","Ссылка"})
         {
             board.Pane.InsertDetail(kind);await Layout();
@@ -240,16 +243,15 @@ internal static partial class SelfTest
         }
         board.Pane.InsertDetail("Список дел");await Layout();
         Check(scene.Card(fix).Tasks.Single().Text=="Новое дело"&&!PanelOpen(),"checklist on canvas without a form");
-        board.Pane.Properties();await Layout();await Click("Изменить список дел");Input("Список дел").Text="Собрать\nПроверить";
+        board.Pane.ObjectActions().Single(m=>m.Title=="Список дел").Run!();await Layout();Input("Список дел").Text="Собрать\nПроверить";
         await Click("Применить к узлам");
-        await Click("Скрыть панель карты");
         var todo=scene.InsideBox(fix,scene.Card(fix).Tasks.First().Box);
         var pointTask=scene.Screen(new(todo.Left+8,todo.MidY));
         scene.Press(pointTask.X,pointTask.Y);scene.Release(pointTask.X,pointTask.Y);await Layout();
         Check(scene.State.Styles[fix].Details!.Checklist.StartsWith("[x] "),"checklist items toggle on the canvas");
         board.Pane.InsertDetail("Уравнение");await Layout();
         Check(scene.State.Styles[fix].Details!.Formula!=""&&!PanelOpen(),"formula added without a form");
-        board.Pane.Properties();await Layout();await Click("Изменить уравнение");Input("Уравнение").Text="x² + y² = 1";await Click("Применить к узлам");
+        board.Pane.ObjectActions().Single(m=>m.Title=="Уравнение").Run!();await Layout();Input("Уравнение").Text="x² + y² = 1";await Click("Применить к узлам");
         Check(scene.State.Styles[fix].Details!.Formula.Contains("²"),"attach equation");
         board.Pane.BatchColor();await Layout();await Capture(w,"map-palette");await Click("Зелёный");
         var imageData=await File.ReadAllBytesAsync(Path.Combine(Out,"map-duration.png"),cancel);
@@ -277,7 +279,6 @@ internal static partial class SelfTest
         Check(Input("Размер объекта").Text!="146","object inspector follows selected picture");
         Input("Размер объекта").Text="160";await Click("Применить к узлам");
         Check(scene.SelectedArt?.Art.Size==160,"object remains selected after inspector edit");
-        await Click("Скрыть панель карты");await Layout();
         void Transfer(int from,int to,int dock)
         {
             var pic=scene.InsideBox(from,scene.Card(from).Items.First().Box);
