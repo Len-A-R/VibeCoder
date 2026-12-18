@@ -80,8 +80,12 @@ internal sealed partial class AnswerMapPane
         string GroupOf(int n)=>Scene.State.Styles.GetValueOrDefault(n)?.Region??"";
         var groups=Scene.State.Styles.Values.Select(s=>s.Region).Where(s=>s!="").Distinct().Order().ToArray();
         void Assign(string name)=>_=Scene.Edit(new("group",Selection:ids,Label:name));
+        var selectedGroups=ids.Select(GroupOf).Where(s=>s!="").ToHashSet();
         var groupMenu=new List<MapAction>{
-            new("Создать",CreateGroup),new("Удалить",()=>Assign(""),ids.Any(n=>GroupOf(n)!=""))};
+            new("Создать",CreateGroup),new("Удалить",()=>{
+                int[] members=Scene.State.Styles.Where(p=>selectedGroups.Contains(p.Value.Region)).Select(p=>p.Key).ToArray();
+                _=Scene.Edit(new("group",Selection:members));
+            },selectedGroups.Count==1)};
         if(groups.Length>0)groupMenu.Add(SeparatorAction);
         foreach(var name in groups)
         {

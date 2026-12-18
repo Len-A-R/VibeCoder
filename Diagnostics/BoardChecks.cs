@@ -347,6 +347,48 @@ internal static partial class SelfTest
             Check(scene.Error=="","set "+title);
         }
         void Tap(SkiaSharp.SKPoint p){scene.Press(p.X,p.Y);scene.Release(p.X,p.Y);}
+        AnswerMapPane.MapAction ActionFor(string name)=>board.Pane.ObjectActions().Single(m=>m.Title==name);
+        var menuItems=board.Pane.ObjectActions().Where(m=>m.Title!="").Select(m=>m.Title);
+        Check(menuItems.Take(8).SequenceEqual(["Комментарий","Стикер","Группа","Ярлык","Прогресс задачи","Уравнение","Ссылка","Список дел"]),
+            "node context menu and actions");
+        Check(ActionFor("Группа").Children!.Any(c=>c.Title==scene.State.Styles[fix].Region&&c.Checked==true),"active group is checked");
+        ActionFor("Комментарий").Run!();await Layout();
+        Input("Текст заметки").Text="Комментарий к теме";await Click("Сохранить заметку");
+        Check(scene.State.Styles[fix].Comment=="Комментарий к теме","edit comment through context menu");
+        await scene.Undo();await Layout();
+        ActionFor("Стикер").Children!.Single(c=>c.Title=="Добавить").Run!();await Layout();
+        Check(scene.SelectedArt?.Art.Kind=="sticker"&&board.Pane.Dismiss(),"edit inserted sticker");
+        ActionFor("Стикер").Children!.Single(c=>c.Title=="Выбрать цвет").Run!();await Layout();
+        await Capture(w,"map-sticker-colors");await Click("Цвет стикера #3261C7");
+        Check(scene.SelectedArt?.Art.Color=="#3261C7","individual sticker color");
+        ActionFor("Стикер").Children!.Single(c=>c.Title=="Удалить").Run!();await Layout();
+        Check(scene.Card(fix).Items.Count==0,"remove a sticker from the context menu");
+        ActionFor("Ссылка").Run!();await Layout();
+        ComboBox LinkChoice(string name)=>Descendants<ComboBox>(board).Single(b=>AutomationProperties.GetName(b)==name);
+        Check(LinkChoice("Тип ссылки").Items.Count==5,"answer node supports five link types");
+        await Option("Тип ссылки",1);
+        Check(Descendants<Button>(board).Any(b=>AutomationProperties.GetName(b)=="Выбрать файл…"),"local file picker");
+        await Option("Тип ссылки",2);
+        Check(Descendants<Button>(board).Any(b=>AutomationProperties.GetName(b)=="Выбрать папку…"),"local folder picker");
+        await Option("Тип ссылки",3);
+        int targetIndex=scene.Map.Nodes.Where(n=>n.Id!=fix&&!n.Omitted).TakeWhile(n=>n.Id!=risk).Count();
+        await Option("Узел назначения",targetIndex);await Capture(w,"map-node-link");
+        await Click("Применить к узлам");
+        var nodeLink=scene.InsideBox(fix,scene.Card(fix).Buttons.Single(b=>b.Kind=="url").Box);
+        Tap(scene.Screen(new(nodeLink.MidX,nodeLink.MidY)));await Layout();
+        Check(scene.Selected==risk,"follow a link to a topic");
+        await scene.Undo();scene.Select(fix);await Layout();
+        ActionFor("Ссылка").Run!();await Layout();await Option("Тип ссылки",4);await Click("Применить к узлам");
+        Check(scene.State.Styles[fix].Details?.Reference?.Kind=="source","create source link");
+        await scene.Undo();scene.Select(manual);await Layout();
+        ActionFor("Ссылка").Run!();await Layout();
+        Check(LinkChoice("Тип ссылки").Items.Count==4,"manually added nodes do not offer a reply source");
+        await Click("Закрыть без изменений");
+        scene.Select(fix);await Layout();await Click("Добавить дочерний узел");
+        var addedTitle=scene.Current.Title;
+        Input("Название на карте").Text="Отмена черновика";Check(board.Pane.Dismiss()&&scene.Current.Title==addedTitle,
+            "escape keeps new topic with its generated name");
+        await scene.Undo();scene.Frame();await Layout();
         scene.ClearSelection();await Layout();
         Check(scene.Empty&&!PanelOpen(),"empty canvas stays without an inspector");
         await Click("Раскладка и мини-карта");
