@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Text;
-using System.Windows.Automation;
 using System.Windows.Input;
 using Microsoft.Win32;
 using static VibeCoder.MainWindow;
@@ -131,8 +130,6 @@ internal partial class GitPanel
             return Count(files.Count);
         });
     }
-    static string Plural(int n,string one,string few,string many)=>
-        n+" "+(n%10==1&&n%100!=11?one:n%10 is >=2 and <=4&&n%100 is <12 or >14?few:many);
     static string Count(int n)=>n+" "+(n%10==1&&n%100!=11?"файле":"файлах");
 
     // A file, its extension and every folder above it, the way Git matches them from the repository root.
@@ -227,96 +224,8 @@ internal partial class GitPanel
         });
     }
 
-    // ---- History and blame of one file. Both only read the repository. ----
+    // ---- History and blame of one file: both only read the repository. ----
 
-    void ShowHistory(GitChange file)
-    {
-        string repo=root;
-        var (window,list,status)=Browser("История · "+file.Path,820);
-        list.View=Columns(("Коммит",76,"Short"),("Дата",128,"When"),("Автор",150,"Author"),("Описание",420,"Subject"));
-        list.MouseDoubleClick+=(_,_)=>{if(list.SelectedItem is Row row)host.OpenGraph(new(row.Short,row.Hash));};
-        window.Show();
-        _=Load();
-        async Task Load()
-        {
-            try
-            {
-                string text=await GitRead(repo,lifetime,"log","--follow","-n","1000","--no-show-signature",
-                    "--format=%H%x1f%h%x1f%at%x1f%an%x1f%s","--",file.Path);
-                var rows=text.Split('\n',StringSplitOptions.RemoveEmptyEntries).Select(l=>l.Split('\u001f')).Where(p=>p.Length==5)
-                    .Select(p=>new Row(p[1],p[0],DateTimeOffset.FromUnixTimeSeconds(long.Parse(p[2])).LocalDateTime.ToString("dd.MM.yyyy HH:mm"),p[3],p[4])).ToList();
-                list.ItemsSource=rows;
-                status.Text=rows.Count==0?"Файл ещё не входил в коммиты.":
-                    Plural(rows.Count,"коммит","коммита","коммитов")+(rows.Count>=1000?" и более":"")+". Двойной щелчок открывает коммит на графе.";
-            }
-            catch(Exception ex) when(ex is IOException or InvalidOperationException){status.Text=ex.Message.Trim();}
-            catch(OperationCanceledException){}
-        }
-    }
-
-    void ShowBlame(GitChange file)
-    {
-        string repo=root;
-        var (window,list,status)=Browser("Авторство строк · "+file.Path,1000);
-        list.View=Columns(("Стр.",52,"Number"),("Коммит",76,"Short"),("Автор",130,"Author"),("Дата",100,"When"),("Строка",620,"Subject"));
-        list.FontFamily=new FontFamily("Cascadia Mono, Consolas");
-        list.MouseDoubleClick+=(_,_)=>{if(list.SelectedItem is Row {Hash.Length:>0} row&&!row.Hash.All(c=>c=='0'))host.OpenGraph(new(row.Short,row.Hash));};
-        window.Show();
-        _=Load();
-        async Task Load()
-        {
-            try
-            {
-                // A deleted file is blamed as it was last committed.
-                string[] revision=file.Code=='D'?["HEAD"]:[];
-                string text=await GitRead(repo,lifetime,["blame","--porcelain",..revision,"--",file.Path]);
-                var rows=new List<Row>();
-                var authors=new Dictionary<string,(string Author,string At)>();
-                string hash="";int number=0;
-                foreach(string raw in text.Split('\n'))
-                {
-                    if(raw.StartsWith('\t'))
-                    {
-                        var known=authors.GetValueOrDefault(hash);
-                        bool pending=hash.All(c=>c=='0');
-                        rows.Add(new(pending?"—":hash[..7],hash,pending?"":known.At,pending?"Не в коммите":known.Author,raw[1..].TrimEnd('\r'),number));
-                        continue;
-                    }
-                    var parts=raw.Split(' ');
-                    if(parts.Length>=3&&parts[0].Length==40&&parts[0].All(Uri.IsHexDigit)){hash=parts[0];number=int.Parse(parts[2]);continue;}
-                    if(raw.StartsWith("author "))authors[hash]=(raw[7..],authors.GetValueOrDefault(hash).At);
-                    else if(raw.StartsWith("author-time ")&&long.TryParse(raw[12..],out long unix))
-                        authors[hash]=(authors.GetValueOrDefault(hash).Author,DateTimeOffset.FromUnixTimeSeconds(unix).LocalDateTime.ToString("dd.MM.yyyy"));
-                }
-                list.ItemsSource=rows;
-                status.Text=Plural(rows.Count,"строка","строки","строк")+(text.Length>=1_000_000?" (показано начало файла)":"")+". Двойной щелчок открывает коммит на графе.";
-            }
-            catch(Exception ex) when(ex is IOException or InvalidOperationException){status.Text=ex.Message.Trim();}
-            catch(OperationCanceledException){}
-        }
-    }
-
-    internal sealed record Row(string Short,string Hash,string When,string Author,string Subject,int Number=0);
-    static GridView Columns(params (string Title,double Width,string Field)[] columns)
-    {
-        var view=new GridView();
-        foreach(var (title,width,field) in columns)
-            view.Columns.Add(new GridViewColumn{Header=title,Width=width,DisplayMemberBinding=new System.Windows.Data.Binding(field)});
-        return view;
-    }
-    (Window Window,ListView List,TextBlock Status) Browser(string title,double width)
-    {
-        var window=Dialog(host,title,width,620);
-        window.ResizeMode=ResizeMode.CanResize;window.ShowInTaskbar=false;
-        var dock=new DockPanel{Margin=new Thickness(14,10,14,12)};
-        var status=Text("Чтение истории Git…",12.5,"Muted");status.Margin=new Thickness(2,0,0,8);
-        dock.Place(status,System.Windows.Controls.Dock.Top);
-        var list=new ListView{BorderThickness=new Thickness(1)};
-        VirtualizingPanel.SetIsVirtualizing(list,true);VirtualizingPanel.SetVirtualizationMode(list,VirtualizationMode.Recycling);
-        AutomationProperties.SetName(list,title);
-        dock.Children.Add(list);
-        window.Content=dock;
-        window.KeyDown+=(_,e)=>{if(e.Key==Key.Escape)window.Close();};
-        return (window,list,status);
-    }
+    void ShowHistory(GitChange file)=>new GitFileWindow(host,root,file,false,lifetime).Show();
+    void ShowBlame(GitChange file)=>new GitFileWindow(host,root,file,true,lifetime).Show();
 }

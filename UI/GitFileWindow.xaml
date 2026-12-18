@@ -1,0 +1,154 @@
+<Window x:Class="VibeCoder.GitFileWindow" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:VibeCoder" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+ MinWidth="760" MinHeight="420" Width="1400" Height="860"
+ Background="{DynamicResource Paper}" Foreground="{DynamicResource Ink}" UseLayoutRounding="True" PreviewKeyDown="KeyPressed">
+ <Window.Resources>
+  <Style x:Key="Glyph" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+   <Setter Property="FontSize" Value="12"/><Setter Property="Padding" Value="8,6"/>
+   <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+  </Style>
+  <!-- A borderless icon inside a row: opens the commit on the graph. -->
+  <Style x:Key="Link" TargetType="Button">
+   <Setter Property="Focusable" Value="False"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/><Setter Property="FontSize" Value="10.5"/>
+   <Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="Content" Value="&#xE8A7;"/>
+   <Setter Property="ToolTip" Value="Открыть коммит на графе"/>
+   <Setter Property="Template">
+    <Setter.Value><ControlTemplate TargetType="Button">
+     <Border x:Name="Back" Background="Transparent" CornerRadius="3" Padding="4,1">
+      <ContentPresenter VerticalAlignment="Center"/>
+     </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+       <Setter TargetName="Back" Property="Background" Value="{DynamicResource Tint}"/>
+       <Setter Property="Foreground" Value="{DynamicResource Brand}"/>
+      </Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value>
+   </Setter>
+  </Style>
+  <Style x:Key="Age" TargetType="Border">
+   <Setter Property="Width" Value="9"/><Setter Property="Height" Value="9"/><Setter Property="CornerRadius" Value="2"/>
+   <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style x:Key="Note" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+   <Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="FontSize" Value="11.5"/>
+   <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+
+  <DataTemplate x:Key="RevisionItem">
+   <StackPanel Orientation="Horizontal">
+    <Border Style="{StaticResource Age}" Background="{Binding Age}" Margin="0,0,8,0"/>
+    <TextBlock Text="{Binding Short}" FontFamily="Cascadia Mono, Consolas" FontSize="12" Foreground="{DynamicResource Muted}"
+               VerticalAlignment="Center" Margin="0,0,8,0"/>
+    <TextBlock Text="{Binding Subject}" MaxWidth="390" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+    <TextBlock Text="{Binding Day}" Style="{StaticResource Note}" Margin="10,0,0,0"/>
+   </StackPanel>
+  </DataTemplate>
+
+  <!-- One commit of the file history: author, date and hash, subject, file path with its change. -->
+  <DataTemplate x:Key="CommitItem">
+   <Grid Margin="9,6,6,7" Background="Transparent">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <DockPanel>
+     <Button DockPanel.Dock="Right" Style="{StaticResource Link}" Click="OpenCommit" Margin="4,0,0,0"/>
+     <TextBlock DockPanel.Dock="Right" Text="{Binding Short}" FontFamily="Cascadia Mono, Consolas" Style="{StaticResource Note}" Margin="8,0,0,0"/>
+     <TextBlock DockPanel.Dock="Right" Text="{Binding When}" Style="{StaticResource Note}"/>
+     <Border Style="{StaticResource Age}" Background="{Binding Age}" Margin="0,0,8,0"/>
+     <TextBlock Text="{Binding Author}" FontWeight="SemiBold" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+    </DockPanel>
+    <TextBlock Grid.Row="1" Text="{Binding Subject}" FontSize="12.5" TextTrimming="CharacterEllipsis" Margin="17,3,0,0"/>
+    <DockPanel Grid.Row="2" Margin="17,4,0,0">
+     <Border Background="{Binding BadgeBrush}" Width="14" Height="14" CornerRadius="3" Margin="0,0,6,0">
+      <TextBlock Text="{Binding Badge}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource Paper}"
+                 HorizontalAlignment="Center" VerticalAlignment="Center"/>
+     </Border>
+     <TextBlock Text="{Binding Path}" Style="{StaticResource Note}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}"/>
+    </DockPanel>
+   </Grid>
+  </DataTemplate>
+
+  <!-- A line of the blamed file. The annotation is shown at the first line of each block of one commit. -->
+  <Style x:Key="BlameList" TargetType="ListBox" BasedOn="{StaticResource GitCodeList}">
+   <Setter Property="ItemContainerStyle">
+    <Setter.Value><Style TargetType="ListBoxItem">
+     <Setter Property="Template">
+      <Setter.Value><ControlTemplate TargetType="ListBoxItem">
+       <Grid Height="{DynamicResource GitRowHeight}" Background="Transparent">
+        <Grid.ColumnDefinitions>
+         <ColumnDefinition Width="330"/><ColumnDefinition Width="44"/><ColumnDefinition Width="44"/><ColumnDefinition/>
+        </Grid.ColumnDefinitions>
+        <Border Background="{DynamicResource Rail}" BorderBrush="{DynamicResource Edge}" BorderThickness="{Binding Rule}"
+                Cursor="{Binding Cursor}" MouseLeftButtonUp="AnnotationClick" ToolTip="{Binding Tip}">
+         <DockPanel Margin="0,0,4,0">
+          <Border DockPanel.Dock="Left" Width="3" Background="{Binding Bar}" Margin="0,0,7,0"/>
+          <Button DockPanel.Dock="Right" Style="{StaticResource Link}" Click="OpenCommit" Visibility="{Binding Shown}" Margin="3,0,0,0"/>
+          <TextBlock DockPanel.Dock="Right" Text="{Binding Head.Short}" Style="{StaticResource Note}" FontSize="11.5" Margin="8,0,0,0"/>
+          <TextBlock DockPanel.Dock="Right" Text="{Binding Head.Day}" Style="{StaticResource Note}" FontFamily="Segoe UI" FontSize="11.5"/>
+          <Border Style="{StaticResource Age}" Background="{Binding Head.Age}" Visibility="{Binding Shown}" Margin="0,0,7,0"/>
+          <TextBlock Text="{Binding Head.Subject}" FontFamily="Segoe UI" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+         </DockPanel>
+        </Border>
+        <Border Grid.Column="1" Background="{DynamicResource Rail}">
+         <TextBlock Text="{Binding Old}" FontSize="11" Foreground="{DynamicResource Muted}" HorizontalAlignment="Right" Margin="0,0,6,0" VerticalAlignment="Center"/>
+        </Border>
+        <Border Grid.Column="2" Background="{DynamicResource Rail}" BorderBrush="{DynamicResource Edge}" BorderThickness="0,0,1,0">
+         <TextBlock Text="{Binding New}" FontSize="11" Foreground="{DynamicResource Muted}" HorizontalAlignment="Right" Margin="0,0,6,0" VerticalAlignment="Center"/>
+        </Border>
+        <Border Grid.Column="3" x:Name="Fill"/>
+        <local:DiffCode Grid.Column="3" DataContext="{Binding Code}" Margin="6,0,8,0" VerticalAlignment="Center"
+                        TextWrapping="NoWrap" Foreground="{DynamicResource Ink}"/>
+        <Border Grid.ColumnSpan="4" x:Name="Selection" IsHitTestVisible="False"/>
+       </Grid>
+       <ControlTemplate.Triggers>
+        <DataTrigger Binding="{Binding Kind}" Value="old"><Setter TargetName="Fill" Property="Background" Value="#33F35462"/></DataTrigger>
+        <DataTrigger Binding="{Binding Kind}" Value="new"><Setter TargetName="Fill" Property="Background" Value="#332ACA6F"/></DataTrigger>
+        <Trigger Property="IsSelected" Value="True">
+         <Setter TargetName="Selection" Property="Background" Value="{DynamicResource Brand}"/>
+         <Setter TargetName="Selection" Property="Opacity" Value=".17"/>
+        </Trigger>
+       </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value>
+     </Setter>
+    </Style></Setter.Value>
+   </Setter>
+  </Style>
+ </Window.Resources>
+
+ <Grid>
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+  <DockPanel Margin="16,11,14,9">
+   <StackPanel x:Name="Navigation" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+    <Button x:Name="Older" Style="{StaticResource Glyph}" Content="&#xE76B;" Click="Step" ToolTip="Более ранняя ревизия (Alt+←)"
+            AutomationProperties.Name="Более ранняя ревизия"/>
+    <Button x:Name="Newer" Style="{StaticResource Glyph}" Content="&#xE76C;" Click="Step" ToolTip="Более поздняя ревизия (Alt+→)"
+            AutomationProperties.Name="Более поздняя ревизия" Margin="3,0,8,0"/>
+    <ComboBox x:Name="Revision" Width="470" ItemTemplate="{StaticResource RevisionItem}" SelectionChanged="RevisionChanged"
+              AutomationProperties.Name="Ревизия" MaxDropDownHeight="520"/>
+   </StackPanel>
+   <TextBlock x:Name="Heading" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
+   <Image x:Name="FileIcon" Width="16" Height="16" VerticalAlignment="Center" Margin="0,1,6,0"/>
+   <TextBlock x:Name="Location" FontSize="13" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+  </DockPanel>
+  <local:GitTimeline x:Name="Timeline" Grid.Row="1" Height="48" Margin="16,0,14,10"/>
+  <Border Grid.Row="2" BorderBrush="{DynamicResource Edge}" BorderThickness="0,1,0,0">
+   <Grid>
+    <ListBox x:Name="Lines" Style="{StaticResource BlameList}" Visibility="Collapsed" AutomationProperties.Name="Авторство строк"
+             PreviewKeyDown="CopyLines"/>
+    <Grid x:Name="History" Visibility="Collapsed">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="380" MinWidth="220"/><ColumnDefinition Width="5"/><ColumnDefinition MinWidth="300"/></Grid.ColumnDefinitions>
+     <ListBox x:Name="Commits" ItemTemplate="{StaticResource CommitItem}" BorderThickness="0" Background="{DynamicResource Paper}"
+              HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+              VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+              SelectionChanged="CommitChanged" AutomationProperties.Name="Коммиты файла"/>
+     <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="{DynamicResource Edge}" Width="1"/>
+     <local:GitDiffViewer x:Name="Diff" Grid.Column="2"/>
+    </Grid>
+    <TextBlock x:Name="Notice" Foreground="{DynamicResource Muted}" FontSize="13" TextWrapping="Wrap" TextAlignment="Center"
+               HorizontalAlignment="Center" VerticalAlignment="Center" Margin="30" IsHitTestVisible="False"/>
+   </Grid>
+  </Border>
+ </Grid>
+</Window>

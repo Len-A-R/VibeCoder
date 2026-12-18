@@ -65,16 +65,24 @@ internal static partial class SelfTest
 
             int commits=(await Git("log","--follow","--format=%H","--",src)).Split('\n',StringSplitOptions.RemoveEmptyEntries).Length;
             Run(src,"История файла…");
-            await expect(()=>commits>0&&w.OwnedWindows.OfType<Window>().Any(x=>x.Title.StartsWith("История")&&Descendants<ListView>(x).Any(l=>l.Items.Count==commits)),
+            await expect(()=>commits>0&&w.OwnedWindows.OfType<GitFileWindow>().Any(x=>x.Title.StartsWith("История")&&x.Ready&&x.Revisions.Count==commits),
                 "file history lists the commits of the file");
-            var history=w.OwnedWindows.OfType<Window>().First(x=>x.Title.StartsWith("История"));
+            var history=w.OwnedWindows.OfType<GitFileWindow>().First(x=>x.Title.StartsWith("История"));
+            await expect(()=>Descendants<GitDiffViewer>(history).Any(d=>d.Comparison!=null),"file history shows the change of the selected commit");
             await Capture(history,"git-file-history");history.Close();
             Run(src,"Авторство строк (Blame)…");
             int lines=(await Git("show","HEAD:"+src)).TrimEnd('\n').Split('\n').Length;
-            await expect(()=>w.OwnedWindows.OfType<Window>().Any(x=>x.Title.StartsWith("Авторство")&&Descendants<ListView>(x).Any(l=>l.Items.Count>=lines)),
+            await expect(()=>w.OwnedWindows.OfType<GitFileWindow>().Any(x=>x.Title.StartsWith("Авторство")&&x.Ready&&x.Rows.Count(r=>r.New!=null)>=lines),
                 "blame shows the author of every line");
-            var blame=w.OwnedWindows.OfType<Window>().First(x=>x.Title.StartsWith("Авторство"));
-            await Capture(blame,"git-file-blame");blame.Close();
+            var blame=w.OwnedWindows.OfType<GitFileWindow>().First(x=>x.Title.StartsWith("Авторство"));
+            var shown=blame.Rows.ToList();
+            Check(blame.Revisions.Count==commits+1&&blame.Revisions[0].Pending&&blame.Current==0,"blame starts at the working copy above the file commits");
+            Check(shown.Where(r=>r.New!=null).All(r=>r.Owner!=null)&&shown.Any(r=>r.Kind=="new"&&r.Owner!.Pending)&&
+                shown.First().Head!=null,"every line has its commit, uncommitted lines are marked and blocks are annotated");
+            await Capture(blame,"git-file-blame");
+            blame.Choose(1);
+            await expect(()=>blame.Ready&&blame.Current==1&&blame.Rows.All(r=>r.Owner is {Pending:false}),"blame of a commit has no uncommitted lines");
+            await Capture(blame,"git-file-blame-commit");blame.Close();
 
             string patch=Path.Combine(App.DataDir,"discount.patch");
             answers["Патч"]=patch;
