@@ -95,6 +95,7 @@ internal sealed partial class AnswerMapPane
         Switch(form,"Выровнять карту",d.Balance,b=>Appearance(d with{Balance=b}));
         Switch(form,"Компактная карта",d.Compact,b=>Appearance(d with{Compact=b}));
         Section(form,"Отображение тем");
+        Switch(form,"Подгонять узлы под текст",d.AutoSize,b=>Appearance(d with{AutoSize=b}));
         Switch(form,"Одинаковая ширина тем",d.Uniform,b=>Appearance(d with{Uniform=b}));
         Switch(form,"Показать все заметки",d.Notes,b=>Appearance(d with{Notes=b}));
         Switch(form,"Автоцвет плавающих тем",d.AutoFloat,b=>Appearance(d with{AutoFloat=b}));

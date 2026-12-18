@@ -94,6 +94,32 @@ internal static partial class SelfTest
                 sample.Map.Nodes.Any(o=>o.Id!=n.Id&&o.Id!=n.Parent&&sample.Box(o.Id).Contains(p.X,p.Y))),
                 "mixed connector avoids other cards · "+n.Title);
         }
+        var fullTitle="Тестовые данные созданы в DVLP и прошли проверку. Сопоставьте количество строк до и после импорта, затем проверьте итоговый отчёт.";
+        await sample.Edit(new("style",1,Style:sample.State.Styles[1] with{Title=fullTitle}));
+        await sample.Edit(new("style",2,Style:sample.State.Styles[2] with{Title="Откройте раздел «Снабжение» и проверьте варианты заявок для выбранного подразделения.",
+            Design=new(Structure:1,Width:218,Text:new(Size:15)),Details=new(Tag:"Проверка")}));
+        await sample.Edit(new("style",3,Style:sample.State.Styles[3] with{Title="Рекомендую начать с варианта № 68 и сравнить результаты расчёта."}));
+        sample.ClearSelection();sample.Frame();await Layout();
+        Check(sample.Caption(1) is {Lines.Length:>2} lines&&string.Join(" ",lines.Lines)==fullTitle&&
+            sample.Card(1).Width>AnswerMap.Width&&sample.Card(1).Height>AnswerMap.Height,"full long title wraps without ellipsis");
+        Check(sample.Card(2).Title.Width==218&&sample.Card(2).Title.Height>AnswerMap.Height,"manual width wraps and grows vertically");
+        Check(sample.Map.Nodes.All(a=>sample.Map.Nodes.All(b=>a.Id==b.Id||!sample.Box(a.Id).IntersectsWith(sample.Box(b.Id)))),
+            "auto-sized topics do not overlap in mixed layout");
+        await Capture(w,"map-auto-size");
+        await Click("Раскладка и мини-карта");
+        await Click("Подгонять узлы под текст");
+        Check(!sample.State.Design.AutoSize&&sample.Caption(1)==null&&sample.Current.Id==0,"switch to compact captions");
+        await Click("Подгонять узлы под текст");
+        Check(sample.State.Design.AutoSize&&sample.Caption(1) is {} restored&&string.Join(" ",restored.Lines)==fullTitle,
+            "restoring automatic size reveals the original text");
+        await Capture(w,"map-auto-setting");
+        await Click("Скрыть панель карты");
+        var raw=new AnswerMap("# Тест\n\n- "+new string('Ж',340)+"🧭",DateTime.UnixEpoch,"Codex");
+        var longScene=new AnswerMapScene(raw,new(),false,_=>throw new NotSupportedException());
+        Check(string.Concat(longScene.Caption(1)!.Lines)==raw.Nodes[1].Title&&longScene.Caption(1)!.Lines.All(line=>!char.IsHighSurrogate(line[^1])),
+            "long unbroken identifiers and emoji survive wrapping");
+        Check(System.Text.Encoding.UTF8.GetString(AnswerMapScene.Export(sample.Map,sample.State,"md")).Contains("итоговый отчёт"),
+            "full title reaches map export");
         await FileCommand("Открыть карту…");
         Input("Поиск по названию карты").Text="заказов";await Layout();await Capture(w,"map-open");
         await Click(folder.Title);

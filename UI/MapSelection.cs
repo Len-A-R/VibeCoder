@@ -138,7 +138,7 @@ internal sealed partial class AnswerMapPane
         if(create){_=CreateNow(id,sibling);return;}
         if(Blocked||!Scene.Writable||Scene.Linking||Scene.SelectionCount!=1)return;
         var node=Scene.Map.Nodes[id];
-        var field=inlineName=Input("Название на карте",node.Title,160);
+        var field=inlineName=Input("Название на карте",node.Title,Math.Max(node.Title.Length,8000));
         field.Margin=new Thickness(0);field.MinWidth=field.MinHeight=0;field.TextWrapping=TextWrapping.Wrap;
         field.VerticalContentAlignment=VerticalAlignment.Center;
         field.BorderThickness=new Thickness(0);
@@ -172,8 +172,10 @@ internal sealed partial class AnswerMapPane
             field.Width=box.Width*scale;field.Height=box.Height*scale;
             field.FontSize=Scene.State.FontSize(node)*scale;
             var style=Scene.State.Styles.GetValueOrDefault(id);
-            field.Padding=new Thickness(AnswerMapScene.TextInset(style)*scale,
-                0,(node.Children.Count>0?32:11)*scale,AnswerMapScene.HasBadge(style)?20*scale:0);
+            var layout=Scene.Caption(id);
+            field.Padding=new Thickness((layout?.Left??AnswerMapScene.TextInset(style))*scale,
+                0,(layout?.Right??(node.Children.Count>0?32:11))*scale,
+                (layout?.Footer??(AnswerMapScene.HasBadge(style)?20:0))*scale);
             Canvas.SetLeft(field,pos.X-field.Width/2);
             Canvas.SetTop(field,pos.Y-field.Height/2);
         };

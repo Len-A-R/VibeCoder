@@ -51,7 +51,7 @@ internal sealed partial class AnswerMapScene
     {
         Map=map.Edited(state);State=state;Writable=writable;this.save=save;
         fitAll=MapStructures.Special(state.Arrangement)||state.Summaries.Count>0;
-        centers=map.Layout(state);
+        centers=Layout();
         Selected=0;
     }
 
@@ -153,11 +153,12 @@ internal sealed partial class AnswerMapScene
     (float Zoom,float X,float Y,bool Fit) beforePreview;
     Dictionary<int,MapPoint> Layout()
     {
-        if(preview==null&&searchTarget==null)return Map.Layout(State,compact);
+        var measuredCards=MeasureCards();
+        if(preview==null&&searchTarget==null)return Map.Layout(State,compact,measuredCards);
         var visible=State.Copy();
         foreach(var id in preview!=null?new[]{preview.From,preview.To}:new[]{searchTarget!.Value})
             for(int p=Map.Nodes[id].Parent;p>=0;p=Map.Nodes[p].Parent)visible.Folded.Remove(p);
-        return Map.Layout(visible,compact);
+        return Map.Layout(visible,compact,measuredCards);
     }
     internal void Preview(MapLink? link)
     {
@@ -603,12 +604,21 @@ internal sealed partial class AnswerMapScene
             bool marked=badge!="";
             if(style?.Details is {} info)
             {
-                if(marked)DrawBadge(canvas,info,box,tone,paper,badge);
+                if(marked)DrawBadge(canvas,info,box,tone,paper,badge,Caption(id)?.Badge);
             }
             if(EditingNode==id)return;
             var font=look.Text??new();
             string value=TitleOf(n);
             TextPaint(paint,font,value,State.FontSize(n),WeightFor(n,selected),fore);
+            if(Caption(id) is {} caption)
+            {
+                float first=y-(caption.Footer+(caption.Lines.Length-1)*caption.Pitch)*.5f-
+                    (paint.FontMetrics.Ascent+paint.FontMetrics.Descent)*.5f;
+                for(int row=0;row<caption.Lines.Length;row++)
+                    LabelLine(canvas,paint,font,caption.Lines[row],box.Left+caption.Left,box.Right-caption.Right,
+                        first+row*caption.Pitch,summary||id==0&&State.Design.Variant!=0?2:1);
+                return;
+            }
             float lhs=box.Left+indent,rhs=box.Right-(parent?32:11);
             if(shape is 4 or 5){lhs+=7;rhs-=7;}
             float available=Math.Max(4,rhs-lhs);

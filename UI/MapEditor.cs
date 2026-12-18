@@ -182,7 +182,7 @@ internal sealed partial class AnswerMapPane
         var style=Scene.State.Styles.GetValueOrDefault(node.Id)??new();
         int revision=Scene.State.Revision;
         form.Children.Add(Label("Узел","Ink",true));
-        var title=Input("Название узла",node.Title,160);
+        var title=Input("Название узла",node.Title,Math.Max(node.Title.Length,8000));
         form.Children.Add(Label("Название","Ink",true));form.Children.Add(title);
         var comment=Input("Комментарий",style.Comment,4000);
         comment.TextWrapping=TextWrapping.Wrap;comment.AcceptsReturn=true;comment.Height=76;

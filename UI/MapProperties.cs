@@ -21,7 +21,7 @@ internal sealed partial class AnswerMapPane
         if(Scene.SelectedSummary is {} selectedSummary)
         {
             form.Children.Add(Label("Сводка","Ink",true));
-            var title=Input("Название сводки",selectedSummary.Title,160);
+            var title=Input("Название сводки",selectedSummary.Title,8000);
             form.Children.Add(title);title.IsReadOnly=!Scene.Writable;
             if(Scene.Writable)
             {

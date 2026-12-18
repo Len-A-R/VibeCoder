@@ -53,7 +53,7 @@ internal sealed partial class AnswerMapScene
         return string.Join(" · ",text);
     }
 
-    static void DrawBadge(SKCanvas canvas,MapDetails data,SKRect box,SKColor color,SKColor background,string text)
+    static void DrawBadge(SKCanvas canvas,MapDetails data,SKRect box,SKColor color,SKColor background,string text,string[]? rows)
     {
         using var paint=new SKPaint{IsAntialias=true,Color=color,Typeface=regular.Value,TextSize=10.5f};
         if(data.Progress>=0)
@@ -63,7 +63,16 @@ internal sealed partial class AnswerMapScene
             paint.Color=color;canvas.DrawLine(l,box.Bottom-4,l+(r-l)*data.Progress/100,box.Bottom-4,paint);
         }
         if(text=="")return;
-        while(text.Length>1&&paint.MeasureText(text)>W-45)text=text[..^1];
+        if(rows is {Length:>0})
+        {
+            float top=box.Bottom-10-rows.Length*14;
+            var pill=SKRect.Create(box.Left+14,top,Math.Min(box.Width-28,rows.Max(line=>paint.MeasureText(line))+12),rows.Length*14+2);
+            paint.Color=Mix(background,color,.11f);canvas.DrawRoundRect(pill,5,5,paint);
+            paint.Color=color;
+            for(int i=0;i<rows.Length;i++)canvas.DrawText(rows[i],pill.Left+6,top+11+i*14,paint);
+            return;
+        }
+        text=TrimLine(paint,text,Math.Max(1,box.Width-45));
         float x=box.Left+14,y=box.Bottom-17;
         var bounds=SKRect.Create(x,y-8,paint.MeasureText(text)+12,15);
         paint.Color=Mix(background,color,.11f);canvas.DrawRoundRect(bounds,5,5,paint);

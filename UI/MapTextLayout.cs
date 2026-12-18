@@ -1,0 +1,118 @@
+using System.Globalization;
+using SkiaSharp;
+
+namespace VibeCoder;
+
+internal sealed partial class AnswerMapScene
+{
+    internal sealed record TopicLines(string[] Lines,float Left,float Right,float Pitch,string[] Badge)
+    {
+        internal float Footer=>Badge.Length==0?0:Badge.Length*14+8;
+    }
+    TopicLines?[] captions=[];
+    MapCard[] cards=[];
+    MapState? measured;
+    AnswerMap? measuredMap;
+    internal TopicLines? Caption(int id)=>captions[id];
+    internal MapCard Card(int id)=>cards[id];
+
+    // Wrap at word boundaries where possible, and at whole graphemes for long identifiers.
+    // Using offsets into the original string avoids repeatedly copying a long remaining tail.
+    static string[] WrapLabel(string value,float width,SKPaint normal,SKPaint? selected=null)
+    {
+        if(value.Length==0)return [""];
+        int[] starts=StringInfo.ParseCombiningCharacters(value);
+        int At(int index)=>index==starts.Length?value.Length:starts[index];
+        bool Fits(int start,int end)
+        {
+            var text=value.AsSpan(At(start),At(end)-At(start));
+            return normal.MeasureText(text)<=width&&(selected==null||selected.MeasureText(text)<=width);
+        }
+        var result=new List<string>();
+        for(int i=0;i<starts.Length;)
+        {
+            int lo=i+1,hi=Math.Min(starts.Length,i+32);
+            while(hi<starts.Length&&Fits(i,hi)){lo=hi;hi=Math.Min(starts.Length,i+2*(hi-i));}
+            while(lo<hi)
+            {
+                int mid=(lo+hi+1)/2;
+                if(Fits(i,mid))lo=mid;else hi=mid-1;
+            }
+            int next=lo;
+            if(lo<starts.Length&&!char.IsWhiteSpace(value[At(lo)]))
+            {
+                for(int p=lo-1;p>i;p--)
+                    if(char.IsWhiteSpace(value[At(p)])){next=p;break;}
+            }
+            result.Add(value[At(i)..At(next)].TrimEnd());
+            i=next;
+            while(i<starts.Length&&char.IsWhiteSpace(value[At(i)]))i++;
+        }
+        return result.ToArray();
+    }
+
+    MapCard[] MeasureCards()
+    {
+        if(measured==State&&measuredMap==Map)return cards;
+        var nodes=Map.Nodes;
+        captions=new TopicLines?[nodes.Count];
+        if(!State.Design.AutoSize)cards=MapCard.Measure(nodes,State);
+        else
+        {
+            cards=new MapCard[nodes.Count];
+            using var paint=new SKPaint{IsAntialias=true};
+            using var boldPaint=new SKPaint{IsAntialias=true};
+            using var badgePaint=new SKPaint{IsAntialias=true,Typeface=regular.Value,TextSize=10.5f};
+            using var detailPaint=new SKPaint{IsAntialias=true,Typeface=regular.Value,TextSize=12.5f};
+            var summaries=State.Summaries.Select(s=>s.Topic).ToHashSet();
+            var widths=new float[nodes.Count];
+            int DetailCount(string text,double width)=>WrapLabel(text,(float)width,detailPaint).Length;
+            void Prepare(MapNode n,string text)
+            {
+                var font=State.Format(n.Id).Text??new();
+                TextPaint(paint,font,text,State.FontSize(n),WeightFor(n,false),SKColors.Black);
+                TextPaint(boldPaint,font,text,State.FontSize(n),WeightFor(n,true),SKColors.Black);
+            }
+            float uniform=0;
+            foreach(var n in nodes)
+            {
+                var style=State.Styles.GetValueOrDefault(n.Id);
+                var fmt=State.Format(n.Id);
+                var text=TitleOf(n);
+                Prepare(n,text);
+                float left=TextInset(style),right=n.Children.Count>0?32:11;
+                float size=paint.TextSize;
+                float min=summaries.Contains(n.Id)?84:W;
+                float max=Math.Max(360,size*12);
+                float natural=text.Length>2048?max:Math.Max(paint.MeasureText(text),boldPaint.MeasureText(text))+left+right+5;
+                natural=Math.Max(natural,badgePaint.MeasureText(Badge(style?.Details))+44);
+                float requested=fmt.Width==0?Math.Clamp(MathF.Ceiling(natural),min,max):fmt.Width;
+                float padding=ShapeFor(n,fmt) switch{4=>.29f,5=>.25f,_=>0};
+                widths[n.Id]=Math.Max(requested,MathF.Ceiling((left+right+size*1.6f+4)/(1-padding)));
+                if(n.Id>0&&!n.Omitted)uniform=Math.Max(uniform,widths[n.Id]);
+            }
+            foreach(var n in nodes)
+            {
+                int id=n.Id;
+                var style=State.Styles.GetValueOrDefault(id);
+                var text=TitleOf(n);
+                Prepare(n,text);
+                float w=State.Design.Uniform&&id!=0?uniform:widths[id];
+                int shape=ShapeFor(n,State.Format(id));
+                float inset=shape==4?w*.145f:shape==5?Math.Min(24,w*.15f):0;
+                float left=TextInset(style)+inset,right=(n.Children.Count>0?32:11)+inset;
+                var rows=WrapLabel(text,w-left-right-3,paint,boldPaint);
+                var badge=Badge(style?.Details);
+                var tags=badge==""?Array.Empty<string>():WrapLabel(badge,w-44,badgePaint);
+                float pitch=MathF.Ceiling(Math.Max(paint.FontSpacing,boldPaint.FontSpacing)+1);
+                var label=captions[id]=new TopicLines(rows,left,right,pitch,tags);
+                float h=rows.Length*pitch+label.Footer+16;
+                if(shape==4)h/= .70f;
+                h=Math.Max(h,shape==4?76:shape==5?96:summaries.Contains(id)?32:H);
+                cards[id]=new MapCard(style,w,Math.Ceiling(h),State.Design.Notes,DetailCount);
+            }
+        }
+        measured=State;measuredMap=Map;
+        return cards;
+    }
+}
