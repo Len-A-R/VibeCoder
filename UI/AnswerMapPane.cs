@@ -62,6 +62,10 @@ internal sealed partial class AnswerMapPane:Grid
         contextItems.LayoutUpdated+=(_,_)=>VisibleActions(flyout);
         scene.Redraw+=()=>PlaceActions(flyout);
         stage.Children.Insert(1,flyout);
+        // Keep navigation in viewport coordinates, independent of pan and zoom.
+        stage.Children.Insert(2,new Viewbox{Child=zoomStrip,Stretch=Stretch.Uniform,
+            StretchDirection=StretchDirection.DownOnly,HorizontalAlignment=HorizontalAlignment.Right,
+            VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(9,5,12,10)});
         scene.ActivatePart+=ActivatePart;
         scene.ZoneName+=RenameZone;
         InstallPlayback();

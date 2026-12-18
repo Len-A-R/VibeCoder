@@ -114,14 +114,13 @@ internal sealed partial class AnswerMapPane
         container.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
         container.Children.Add(header);
         inspector.Child=null;
-        if(zoomStrip?.Parent is StackPanel old)old.Children.Remove(zoomStrip);
         if(inspectorTab==2&&propertyForm!=null)fields.Children.Add(propertyForm);
         else if(inspectorTab==2)FillProperties(fields);
         else if(inspectorTab==1)StylePanel(fields);
         else
         {
             if(Scene.Writable)MapOptions(fields);
-            AddZoom(fields);
+            else fields.Children.Add(Label("Для изменения оформления нужен доступ к редактированию."));
         }
         var scroll=currentScroll=new ScrollViewer{Content=fields,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
@@ -158,15 +157,6 @@ internal sealed partial class AnswerMapPane
             form.Children.Add(choices);
             form.Children.Add(Label("Смена вида сбросит ручные смещения. Их можно вернуть отменой."));
         }
-    }
-
-    void AddZoom(StackPanel form)
-    {
-        if(zoomStrip!=null){zoomStrip.HorizontalAlignment=HorizontalAlignment.Center;form.Children.Add(zoomStrip);}
-        var mini=Tool(Scene.Overview?"Скрыть мини-карту":"Показать мини-карту","Мини-карта",()=>{
-            Scene.ToggleOverview();if(floatingInspector)HideView();
-        },true);
-        form.Children.Add(mini);
     }
 
     async Task SelectStructure(string mode,bool compact)

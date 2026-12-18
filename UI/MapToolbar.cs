@@ -99,7 +99,8 @@ internal sealed partial class AnswerMapPane
         utilities.Children.Add(viewButton=IconButton("M4 3H20Q22 3 22 5V19Q22 21 20 21H4Q2 21 2 19V5Q2 3 4 3Z M14 3V21M17 7H19M17 11H19",
             "Раскладка и мини-карта",ShowView));
         top.Children.Add(header);Children.Add(top);
-        topicCount=Label("","Muted");
+        topicCount=Label("","Muted");topicCount.VerticalAlignment=VerticalAlignment.Center;
+        zoom.Width=56;zoom.Padding=new Thickness(2);
         zoomTools.Children.Add(topicCount);
         var minus=Tool("−","Уменьшить",()=>Scene.Zoom(1/1.2));
         minus.Width=minus.MinWidth=32;minus.Margin=new Thickness(0);minus.Padding=new Thickness(3);
@@ -108,7 +109,7 @@ internal sealed partial class AnswerMapPane
         zoomTools.Children.Add(IconButton("M3 12H21M12 3V21","Увеличить",()=>Scene.Zoom(1.2),false,12));
         zoomTools.Children.Add(IconButton("M2 9V2H9 M15 2H22V9 M22 15V22H15 M9 22H2V15","Показать всю карту",()=>Scene.Frame()));
         zoomTools.Children.Add(IconButton("M1 3H23V21H1Z M5 7H14V14H5Z M17 17H20","Переключить мини-карту",Scene.ToggleOverview));
-        zoomStrip=ZoomBar(zoomTools);zoomStrip.Margin=new Thickness(6,4,10,7);
+        zoomStrip=ZoomBar(zoomTools);
         zoomStrip.HorizontalAlignment=HorizontalAlignment.Right;
         header.SizeChanged+=(_,_)=>PlaceToolbar();
         PlaceToolbar();
@@ -138,7 +139,7 @@ internal sealed partial class AnswerMapPane
     bool AllDone()=>Scene.Selection.All(id=>Scene.State.Styles.GetValueOrDefault(id)?.Details?.Progress==100);
     void ToolbarState()
     {
-        if(topicCount!=null)topicCount.Text="Темы · "+Scene.Map.Nodes.Count(n=>!n.Omitted);
+        if(topicCount!=null)topicCount.Text="Темы: "+Scene.Map.Nodes.Count(n=>!n.Omitted);
         if(palette==null)return;
         palette.IsEnabled=!reviewing&&!Scene.Saving;
         connectTool!.IsEnabled=Scene.SelectionCount is 1 or 2;
