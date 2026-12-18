@@ -173,7 +173,7 @@ public sealed partial class AnswerMap
         {
             "code"=>ProjectPath(b.Target)&&b.Repo==""&&b.Node==""&&(b.First>0||b.Hash=="")&&(b.Hash==""||Hex(b.Hash,32))&&
                 (b.Before==""||Hex(b.Before,16))&&(b.After==""||Hex(b.After,16)),
-            "jira"=>plain&&b.Repo==""&&ChatEdit.ValidTicket(b.Target)&&b.Target!="",
+            "jira"=>plain&&b.Repo==""&&Jira.IssueKey(b.Target),
             "branch"=>plain&&repo&&RefName(b.Target,"refs/heads/"),
             "remote"=>plain&&repo&&RefName(b.Target,"refs/remotes/"),
             "tag"=>plain&&repo&&RefName(b.Target,"refs/tags/"),

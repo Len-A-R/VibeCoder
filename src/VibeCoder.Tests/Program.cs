@@ -21,6 +21,7 @@ void Check(bool ok,string label)
 if(args is ["links",..])
 {
     LinkChecks.Model(Check);LinkChecks.Fragments(Check);LinkChecks.Cards(Check);
+    await LinkChecks.Service(root,Check);
     Console.WriteLine($"PASS {count} · links");
     return;
 }
@@ -122,6 +123,7 @@ try
     }
     await BoardChecks.Run(root,folder,Check);
     LinkChecks.Model(Check);LinkChecks.Fragments(Check);LinkChecks.Cards(Check);
+    await LinkChecks.Service(root,Check);
     var wifi=DeviceAddress.Describe(IPAddress.Parse("192.168.0.147"),"Wi-Fi","Realtek",NetworkInterfaceType.Wireless80211,true);
     var wsl=DeviceAddress.Describe(IPAddress.Parse("172.27.48.1"),"vEthernet (WSL (Hyper-V firewall))","Hyper-V",NetworkInterfaceType.Ethernet,false);
     var vbox=DeviceAddress.Describe(IPAddress.Parse("192.168.56.1"),"Ethernet 2","VirtualBox Host-Only Ethernet Adapter",NetworkInterfaceType.Ethernet,false);

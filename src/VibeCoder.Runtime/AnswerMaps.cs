@@ -100,6 +100,9 @@ public static class AnswerMaps
     {
         bool write=request.Action=="map-edit";
         if(write&&(observer||request.Map==null))return new(Error:"Изменение карты недоступно.");
+        // Bindings belong to project maps. An answer map lives inside one chat and has no project addresses.
+        if(write&&request.Map!.Action is "bind" or "rebind" or "unbind" or "anchor")return new(Error:"Привязки доступны в картах проекта.");
+        if(write&&request.Map!.Fragment is {} piece)request=request with{Map=request.Map with{Fragment=piece.Unbound()}};
         try
         {
             var map=Resolve(chat,history,request);

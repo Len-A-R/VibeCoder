@@ -38,6 +38,18 @@ public sealed class ProjectMaps
                 foreach(var source in doc.Sources.Where(s=>s.Kind=="jira"))yield return source.Id;
     }
 
+    // Bindings and anchors are addressed by identifier, so the stored state answers without rebuilding the sources.
+    internal static (BoardInfo Info,MapState State)? Peek(Store db,string folder,string id,bool files)
+    {
+        try
+        {
+            if(!AnswerMap.BoardId(id)||db.Get(Prefix(folder)+id) is not {} json||JsonSerializer.Deserialize<Saved>(json) is not {} doc||
+                doc.Info.Files&&!files||doc.State?.Styles==null)return null;
+            return (doc.Info,doc.State);
+        }
+        catch(JsonException){return null;}
+    }
+
     public static BoardInfo[] List(Store db,string folder,bool files)=>db.MapHeaders(Prefix(folder))
         .Select(s=>JsonSerializer.Deserialize<BoardInfo>(s)!).Where(b=>files||!b.Files)
         .OrderByDescending(b=>b.Pinned).ThenByDescending(b=>b.Updated).ToArray();
@@ -139,10 +151,10 @@ public sealed class ProjectMaps
     }
 
     public static bool Modifies(string action)=>action is "board-create" or "board-append" or "board-edit" or "board-pin"
-        or "board-rename" or "board-save" or "board-delete" or "board-remove" or "board-import" or "board-restore";
+        or "board-rename" or "board-save" or "board-delete" or "board-remove" or "board-import" or "board-restore" or "board-branch";
     public static bool Handles(string action)=>action is "board-list" or "board-options" or "board-answers" or "board-create"
         or "board-open" or "board-append" or "board-edit" or "board-save" or "board-pin" or "board-rename" or "board-delete"
-        or "board-analyze" or "board-poll" or "board-stop" or "board-remove" or "board-import" or "board-versions" or "board-restore" or "board-new-answers";
+        or "board-analyze" or "board-poll" or "board-stop" or "board-remove" or "board-import" or "board-versions" or "board-restore" or "board-new-answers" or "board-branch";
 
     internal Reply Handle(Request request,bool observer,MapJobs jobs,Preferences prefs,bool mobile=false,IAgent? agent=null)
     {
@@ -162,9 +174,9 @@ public sealed class ProjectMaps
             return new(Options:Answers(chat).Reverse().Select(a=>new BoardOption(a.Ref,a.Title,a.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm"),[])).ToArray());
         }
         var name=r.Title?.Trim()??"";
-        if(action is "board-create" or "board-import" or "board-rename"&&(name.Length is 0 or >100||name.Any(char.IsControl)))
+        if(action is "board-create" or "board-import" or "board-branch" or "board-rename"&&(name.Length is 0 or >100||name.Any(char.IsControl)))
             return new(Error:"Введите название карты до 100 символов.");
-        bool create=action is "board-create" or "board-import";
+        bool create=action is "board-create" or "board-import" or "board-branch";
         string id=create?"board-"+Token():r.BoardId;
         if(id is not {Length:38}||!id.StartsWith("board-",StringComparison.Ordinal)||!Guid.TryParseExact(id[6..],"N",out _))
             return new(Error:"Некорректный идентификатор карты.");
@@ -187,6 +199,15 @@ public sealed class ProjectMaps
             var document=new MapDocument(name,snapshot);document.Validate();
             snapshot=snapshot.Copy();snapshot.Revision=0;
             saved=saved with{Anchors=["root"],State=snapshot};
+        }
+        if(action=="board-branch")
+        {
+            // A branch split off into its own map stays inside the project, so it keeps its bindings.
+            var piece=r.Map?.Fragment??throw new IOException("Выберите ветвь для новой карты.");
+            var blank=AnswerMap.Project(name,[],[]);
+            var grown=blank.Apply(new MapState(),new("paste",0,Fragment:piece));
+            grown.Revision=0;
+            saved=saved with{Anchors=["root"],State=grown};
         }
         if(action=="board-versions")return new(id,Versions:db.Versions(key,files));
         if(action=="board-new-answers")

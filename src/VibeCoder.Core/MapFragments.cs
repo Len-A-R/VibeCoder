@@ -1,7 +1,11 @@
 namespace VibeCoder;
 
 public sealed record BranchTopic(int Parent,MapStyle Style,bool Folded,int Origin=-1);
-public sealed record MapFragment(string SourceKey,BranchTopic[] Topics,MapLink[] Links,MapSummary[] Summaries,Dictionary<string,TopicDesign> Regions);
+public sealed record MapFragment(string SourceKey,BranchTopic[] Topics,MapLink[] Links,MapSummary[] Summaries,Dictionary<string,TopicDesign> Regions)
+{
+    public MapFragment Unbound()=>this with{Topics=Topics?.Select(t=>t?.Style?.Details is {} d&&(d.Bindings!=null||d.Anchor!="")?
+        t with{Style=t.Style with{Details=d with{Bindings=null,Anchor=""}}}:t!).ToArray()!};
+}
 
 public sealed partial class AnswerMap
 {
