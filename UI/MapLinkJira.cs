@@ -242,24 +242,125 @@ internal sealed partial class AnswerMapPane
         _=Load(lastProject,lastType);
     }
 
+    // How long ago Jira saw a change: «5 мин назад», «вчера», «12.03.2026».
+    static string Ago(string updated)
+    {
+        var text=System.Text.RegularExpressions.Regex.Replace(updated??"",@"([+-]\d{2})(\d{2})$","$1:$2");
+        if(!DateTimeOffset.TryParse(text,System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out var at))return "";
+        var span=DateTimeOffset.Now-at;
+        if(span.TotalMinutes<1)return "только что";
+        if(span.TotalHours<1)return (int)span.TotalMinutes+" мин назад";
+        if(span.TotalDays<1)return (int)span.TotalHours+" ч назад";
+        if(at.LocalDateTime.Date==DateTime.Today.AddDays(-1))return "вчера";
+        if(span.TotalDays<7)return (int)Math.Ceiling(span.TotalDays)+" дн. назад";
+        return at.LocalDateTime.ToString("dd.MM.yyyy");
+    }
+    // Issue types look like in Jira: a red bug, a blue task, a green story, a purple epic.
+    static Element IssueTypeIcon(string type)
+    {
+        string kind=type.ToLowerInvariant();
+        var (tone,mark)=kind switch{
+            _ when kind.Contains("ошиб")||kind.Contains("bug")||kind.Contains("дефект")=>("#E5484D","M8,5.2 A2.8,2.8 0 1 1 7.99,5.2 Z"),
+            _ when kind.Contains("подзад")||kind.Contains("sub")=>("#0090FF","M4.5,4.5 H8.5 V8.5 H4.5 Z M7.5,7.5 H11.5 V11.5 H7.5 Z"),
+            _ when kind.Contains("истор")||kind.Contains("story")=>("#30A46C","M5,4 H11 V12.5 L8,10 L5,12.5 Z"),
+            _ when kind.Contains("эпик")||kind.Contains("epic")=>("#8E4EC6","M9,3 L5,9 H8 L7,13 L11,7 H8 Z"),
+            _ when kind.Contains("задач")||kind.Contains("task")=>("#3E63DD","M4.6,8.2 L7,10.6 L11.4,5.6"),
+            _=>("#7C8A96","M5,8 H11")};
+        var icon=new Grid{Width=16,Height=16};
+        icon.Children.Add(Shape("M3,1.5 H13 A1.5,1.5 0 0 1 14.5,3 V13 A1.5,1.5 0 0 1 13,14.5 H3 A1.5,1.5 0 0 1 1.5,13 V3 A1.5,1.5 0 0 1 3,1.5 Z",Tone(tone),null));
+        bool filled=mark.EndsWith('Z');
+        icon.Children.Add(Shape(mark,filled?Tone("#FFFFFF"):null,Tone("#FFFFFF"),filled?.6:1.6));
+#if WINDOWS
+        System.Windows.Controls.ToolTipService.SetToolTip(icon,type==""?"Задача":type);
+#else
+        ToolTip.SetTip(icon,type==""?"Задача":type);
+#endif
+        return icon;
+    }
+    // A status lozenge coloured by its Jira category: grey to do, blue in progress, green done.
+    Border StatusPill(string status,string category)
+    {
+        string tone=category switch{"indeterminate"=>"#3E63DD","done"=>"#30A46C",_=>"#687076"};
+        var text=new TextBlock{Text=status.ToUpperInvariant(),FontSize=10.5,Foreground=Tone(tone),TextWrapping=TextWrapping.NoWrap,
+#if WINDOWS
+            FontWeight=FontWeights.SemiBold
+#else
+            FontWeight=FontWeight.SemiBold
+#endif
+        };
+        return new Border{Child=text,Background=Tone(tone,34),CornerRadius=new CornerRadius(4),Padding=new Thickness(6,1,6,1),
+            Margin=new Thickness(8,0,0,0),VerticalAlignment=VerticalAlignment.Center};
+    }
+    Button IssueRow(IssueLink issue,bool bound,Action pick)
+    {
+        var grid=new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+        grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+        var icon=IssueTypeIcon(issue.Type);icon.VerticalAlignment=VerticalAlignment.Top;icon.Margin=new Thickness(0,2,9,0);
+        grid.Children.Add(icon);
+        var body=new StackPanel();SetColumn(body,1);grid.Children.Add(body);
+        var head=new Grid();
+        head.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+        head.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+        head.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+        var line=new StackPanel{Orientation=Orientation.Horizontal};
+        var key=Label(issue.Key,"Brand",true);key.Margin=new Thickness(0);key.TextWrapping=TextWrapping.NoWrap;key.VerticalAlignment=VerticalAlignment.Center;
+        line.Children.Add(key);
+        if(issue.Status!="")line.Children.Add(StatusPill(issue.Status,issue.Category));
+        if(bound)
+        {
+            var mark=Label("✓ уже привязана","Brand");mark.Margin=new Thickness(8,0,0,0);mark.FontSize=11.5;mark.VerticalAlignment=VerticalAlignment.Center;
+            line.Children.Add(mark);
+        }
+        head.Children.Add(line);
+        string when=Ago(issue.Updated);
+        var meta=Label(string.Join("  ·  ",new[]{issue.Assignee,when}.Where(t=>t!="")));
+        meta.Margin=new Thickness(10,0,0,0);meta.FontSize=11.5;meta.TextWrapping=TextWrapping.NoWrap;meta.TextTrimming=TextTrimming.CharacterEllipsis;
+        meta.VerticalAlignment=VerticalAlignment.Center;meta.HorizontalAlignment=HorizontalAlignment.Right;
+        SetColumn(meta,2);head.Children.Add(meta);
+        body.Children.Add(head);
+        var title=Label(issue.Title.ReplaceLineEndings(" "),"Ink");title.FontSize=13;title.Margin=new Thickness(0,3,0,0);
+        title.TextTrimming=TextTrimming.CharacterEllipsis;
+#if WINDOWS
+        title.MaxHeight=38;
+#else
+        title.MaxLines=2;
+#endif
+        body.Children.Add(title);
+        var row=Tool("",issue.Key+"  ·  "+issue.Title.Short(200)+(bound?"  ·  уже привязана":""),pick);
+        row.Content=grid;row.HorizontalAlignment=HorizontalAlignment.Stretch;row.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+        row.Padding=new Thickness(10,7,10,7);row.Margin=new Thickness(0,1,6,1);
+        row.IsEnabled=!bound;
+        return row;
+    }
+
     internal void IssuePicker(int node,MapBinding? replace=null)
     {
         if(Blocked||Links==null||!Scene.Writable)return;
-        var form=Sheet("Привязать задачу Jira",540);
+        var form=Sheet("Привязать задачу Jira к узлу «"+Scene.Map.Nodes[node].Title.Short(40)+"»",620);
         var dialog=overlay;
-        form.Children.Add(Label("Узел: "+Scene.Map.Nodes[node].Title.Short(70)));
         var search=Input("Ключ задачи или текст","",200);
-#if !WINDOWS
-        search.Watermark="Ключ задачи или текст";
-#endif
-        form.Children.Add(search);
-        var scoped=new CheckBox{Content="Только по фильтру JQL из настроек",IsChecked=true,Margin=new Thickness(3,0,3,4)};
-        form.Children.Add(scoped);
-        var status=Label("Загрузка задач…");form.Children.Add(status);
+        form.Children.Add(SearchBox(search,"Ключ задачи или слова из названия, например OKP-14598"));
+        bool scoped=true;
+        Action<bool>? onScope=null;
+        var mine=Tool("По фильтру из настроек","Искать только среди задач фильтра JQL из настроек",()=>onScope?.Invoke(true),true);
+        var all=Tool("Во всём Jira","Искать среди всех доступных задач",()=>onScope?.Invoke(false));
+        var status=Label("Загрузка задач…");status.VerticalAlignment=VerticalAlignment.Center;status.Margin=new Thickness(0,3,3,3);
+        var scopes=new StackPanel{Orientation=Orientation.Horizontal};scopes.Children.Add(mine);scopes.Children.Add(all);
+        var bar=Columns((status,1),(scopes,0));bar.Margin=new Thickness(0,0,0,4);
+        form.Children.Add(bar);
         var rows=new StackPanel();
-        form.Children.Add(Scroller(rows,Math.Clamp(Scene.ViewHeight-320,160,340)));
+        form.Children.Add(Scroller(rows,Math.Clamp(Scene.ViewHeight-300,180,420)));
         var error=Label("","Error");form.Children.Add(error);
         int request=0;
+        void Scope(bool only)
+        {
+            if(scoped==only)return;
+            scoped=only;
+            mine.Background=color(only?"Tint":"Paper");mine.Foreground=color(only?"Brand":"Ink");
+            all.Background=color(only?"Paper":"Tint");all.Foreground=color(only?"Ink":"Brand");
+            _=Load();
+        }
         async Task Load()
         {
             int turn=++request;
@@ -267,24 +368,27 @@ internal sealed partial class AnswerMapPane
             status.Text="Поиск…";error.Text="";
             try
             {
-                var found=(await LinkCall(new("link-issues",Link:new(Text:text,Scoped:scoped.IsChecked==true)))).Link?.Issues??[];
+                var found=(await LinkCall(new("link-issues",Link:new(Text:text,Scoped:scoped)))).Link?.Issues??[];
                 if(turn!=request||dialog!=overlay)return;
                 rows.Children.Clear();
                 foreach(var issue in found)
                 {
                     bool bound=BindingsOf(node).Any(b=>b.Kind=="jira"&&b.Target.Equals(issue.Key,StringComparison.OrdinalIgnoreCase)&&b.Id!=replace?.Id);
-                    var row=ListRow(issue.Key+"  ·  "+issue.Title,issue.Status+(issue.Assignee==""?"":"  ·  "+issue.Assignee)+(issue.Type==""?"":"  ·  "+issue.Type)+(bound?"  ·  уже привязана":""),
-                        ()=>_=Bind(node,new(MapBinding.NewId(),"jira",issue.Key,issue.Title.ReplaceLineEndings(" ").Short(120)),replace,error));
-                    row.IsEnabled=!bound;rows.Children.Add(row);
+                    rows.Children.Add(IssueRow(issue,bound,()=>_=Bind(node,new(MapBinding.NewId(),"jira",issue.Key,issue.Title.ReplaceLineEndings(" ").Short(120)),replace,error)));
                 }
-                status.Text=found.Length==0?"Задачи не найдены.":text==""?"Недавно обновлённые задачи":"Найденные задачи";
+                status.Text=found.Length==0?(text==""?"Задач нет.":"Ничего не найдено. Попробуйте ключ задачи или другие слова."+(scoped?" Или ищите во всём Jira.":"")):
+                    (text==""?"Недавно обновлённые":"Найдено")+" · "+found.Length;
             }
             catch(Exception ex) when(Expected(ex)){if(turn==request&&dialog==overlay){status.Text="";rows.Children.Clear();error.Text=ex.Message.Short(260);}}
         }
+        onScope=Scope;
         var find=Debounce(Load,380);
         search.TextChanged+=(_,_)=>find();
-        scoped.Click+=(_,_)=>_=Load();
-        search.KeyDown+=(_,e)=>{if(e.Key==Key.Enter){e.Handled=true;_=Load();}};
+        search.KeyDown+=(_,e)=>{
+            if(e.Key==Key.Enter){e.Handled=true;_=Load();}
+            // Down moves into the list, so a found issue is bound with the keyboard alone.
+            else if(e.Key==Key.Down&&rows.Children.OfType<Button>().FirstOrDefault(b=>b.IsEnabled) is {} first){e.Handled=true;first.Focus();}
+        };
         search.Focus();
         _=Load();
     }

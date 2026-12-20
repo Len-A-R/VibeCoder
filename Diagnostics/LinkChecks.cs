@@ -252,7 +252,10 @@ internal static partial class SelfTest
             pane.CloseOverlay();
             await Sheet("map-link-jira-move",()=>pane.MoveIssue(issue),()=>Shown("Отправить на проверку"));
             pane.CloseOverlay();
-            await Sheet("map-link-jira-find",()=>pane.IssuePicker(4),()=>Shown("OKP-12347"));
+            await Sheet("map-link-jira-find",()=>pane.IssuePicker(3),()=>Shown("OKP-12347"));
+            Check(Shown("В РАБОТЕ")&&Shown("ЗАКРЫТА")&&Shown("Иванов И.")&&Shown("Недавно обновлённые · 3")&&
+                Descendants<Button>(board).Single(b=>AutomationProperties.GetName(b)?.StartsWith("OKP-12347")==true) is {IsEnabled:false}&&Shown("✓ уже привязана"),
+                "issue rows show the status, the assignee and which issue the node already has");
             pane.CloseOverlay();
             await Sheet("map-link-jira-create",()=>pane.CreateIssue(5),()=>Shown("Подсистема")&&Named("Создать").IsEnabled);
             Check(Descendants<TextBox>(board).Any(t=>t.Text=="Сверить резерв с адресным хранением"),"the new issue takes its title from the node");

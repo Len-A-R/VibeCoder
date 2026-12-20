@@ -111,6 +111,23 @@ internal sealed partial class AnswerMapPane
         line.Children.Add(chevron);line.Children.Add(FileIcon(name,folder,open));
         return line;
     }
+    // A search field with a magnifier and a hint while it is empty.
+    Element SearchBox(TextBox search,string hint)
+    {
+        search.Margin=new Thickness(0,4,0,6);
+#if WINDOWS
+        var box=new Grid();box.Children.Add(search);
+        var line=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(7,9,7,0),IsHitTestVisible=false};
+        var glyph=Label("\uE721");glyph.FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");glyph.Margin=new Thickness(0,4,7,0);glyph.FontSize=12;
+        line.Children.Add(glyph);line.Children.Add(Label(hint));
+        box.Children.Add(line);
+        search.TextChanged+=(_,_)=>Show(line,search.Text=="");
+        return box;
+#else
+        search.Watermark=hint;
+        return search;
+#endif
+    }
     static ScrollViewer Scroller(Element content,double height)=>new(){Content=content,Height=height,
         VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
     // Typing must not send a request per key. Only the latest pause triggers the search.
@@ -164,18 +181,7 @@ internal sealed partial class AnswerMapPane
         double height=Math.Clamp(Scene.ViewHeight-230,220,480);
 
         var search=Input("Поиск файла по имени","",120);
-        search.Margin=new Thickness(0,4,0,6);
-#if WINDOWS
-        var searchBox=new Grid();searchBox.Children.Add(search);
-        var hint=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(7,9,7,0),IsHitTestVisible=false};
-        var glyph=Label("\uE721");glyph.FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");glyph.Margin=new Thickness(0,4,7,0);glyph.FontSize=12;
-        hint.Children.Add(glyph);hint.Children.Add(Label("Найти файл по имени…   Ctrl+P"));
-        searchBox.Children.Add(hint);
-        search.TextChanged+=(_,_)=>Show(hint,search.Text=="");
-#else
-        search.Watermark="Найти файл по имени…";
-        Element searchBox=search;
-#endif
+        var searchBox=SearchBox(search,"Найти файл по имени…   Ctrl+P");
         var tree=new StackPanel();
         var files=new StackPanel();files.Children.Add(searchBox);
         files.Children.Add(Scroller(tree,height-44));
