@@ -246,14 +246,7 @@ internal sealed partial class AnswerMapPane
     static string Ago(string updated)
     {
         var text=System.Text.RegularExpressions.Regex.Replace(updated??"",@"([+-]\d{2})(\d{2})$","$1:$2");
-        if(!DateTimeOffset.TryParse(text,System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out var at))return "";
-        var span=DateTimeOffset.Now-at;
-        if(span.TotalMinutes<1)return "только что";
-        if(span.TotalHours<1)return (int)span.TotalMinutes+" мин назад";
-        if(span.TotalDays<1)return (int)span.TotalHours+" ч назад";
-        if(at.LocalDateTime.Date==DateTime.Today.AddDays(-1))return "вчера";
-        if(span.TotalDays<7)return (int)Math.Ceiling(span.TotalDays)+" дн. назад";
-        return at.LocalDateTime.ToString("dd.MM.yyyy");
+        return DateTimeOffset.TryParse(text,System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out var at)?Ago(at):"";
     }
     // Issue types look like in Jira: a red bug, a blue task, a green story, a purple epic.
     static Element IssueTypeIcon(string type)
@@ -277,61 +270,13 @@ internal sealed partial class AnswerMapPane
 #endif
         return icon;
     }
-    // A status lozenge coloured by its Jira category: grey to do, blue in progress, green done.
-    Border StatusPill(string status,string category)
-    {
-        string tone=category switch{"indeterminate"=>"#3E63DD","done"=>"#30A46C",_=>"#687076"};
-        var text=new TextBlock{Text=status.ToUpperInvariant(),FontSize=10.5,Foreground=Tone(tone),TextWrapping=TextWrapping.NoWrap,
-#if WINDOWS
-            FontWeight=FontWeights.SemiBold
-#else
-            FontWeight=FontWeight.SemiBold
-#endif
-        };
-        return new Border{Child=text,Background=Tone(tone,34),CornerRadius=new CornerRadius(4),Padding=new Thickness(6,1,6,1),
-            Margin=new Thickness(8,0,0,0),VerticalAlignment=VerticalAlignment.Center};
-    }
+    // The status lozenge is coloured by its Jira category: grey to do, blue in progress, green done.
     Button IssueRow(IssueLink issue,bool bound,Action pick)
     {
-        var grid=new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
-        grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
-        var icon=IssueTypeIcon(issue.Type);icon.VerticalAlignment=VerticalAlignment.Top;icon.Margin=new Thickness(0,2,9,0);
-        grid.Children.Add(icon);
-        var body=new StackPanel();SetColumn(body,1);grid.Children.Add(body);
-        var head=new Grid();
-        head.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
-        head.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
-        head.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
-        var line=new StackPanel{Orientation=Orientation.Horizontal};
-        var key=Label(issue.Key,"Brand",true);key.Margin=new Thickness(0);key.TextWrapping=TextWrapping.NoWrap;key.VerticalAlignment=VerticalAlignment.Center;
-        line.Children.Add(key);
-        if(issue.Status!="")line.Children.Add(StatusPill(issue.Status,issue.Category));
-        if(bound)
-        {
-            var mark=Label("✓ уже привязана","Brand");mark.Margin=new Thickness(8,0,0,0);mark.FontSize=11.5;mark.VerticalAlignment=VerticalAlignment.Center;
-            line.Children.Add(mark);
-        }
-        head.Children.Add(line);
-        string when=Ago(issue.Updated);
-        var meta=Label(string.Join("  ·  ",new[]{issue.Assignee,when}.Where(t=>t!="")));
-        meta.Margin=new Thickness(10,0,0,0);meta.FontSize=11.5;meta.TextWrapping=TextWrapping.NoWrap;meta.TextTrimming=TextTrimming.CharacterEllipsis;
-        meta.VerticalAlignment=VerticalAlignment.Center;meta.HorizontalAlignment=HorizontalAlignment.Right;
-        SetColumn(meta,2);head.Children.Add(meta);
-        body.Children.Add(head);
-        var title=Label(issue.Title.ReplaceLineEndings(" "),"Ink");title.FontSize=13;title.Margin=new Thickness(0,3,0,0);
-        title.TextTrimming=TextTrimming.CharacterEllipsis;
-#if WINDOWS
-        title.MaxHeight=38;
-#else
-        title.MaxLines=2;
-#endif
-        body.Children.Add(title);
-        var row=Tool("",issue.Key+"  ·  "+issue.Title.Short(200)+(bound?"  ·  уже привязана":""),pick);
-        row.Content=grid;row.HorizontalAlignment=HorizontalAlignment.Stretch;row.HorizontalContentAlignment=HorizontalAlignment.Stretch;
-        row.Padding=new Thickness(10,7,10,7);row.Margin=new Thickness(0,1,6,1);
-        row.IsEnabled=!bound;
-        return row;
+        var head=new List<Element>{CardText(issue.Key,"Brand",true)};
+        if(issue.Status!="")head.Add(Pill(issue.Status.ToUpperInvariant(),issue.Category switch{"indeterminate"=>"#3E63DD","done"=>"#30A46C",_=>"#687076"}));
+        return CardRow(IssueTypeIcon(issue.Type),head,string.Join("  ·  ",new[]{issue.Assignee,Ago(issue.Updated)}.Where(t=>t!="")),
+            CardTitle(issue.Title),issue.Key+"  ·  "+issue.Title.Short(200),bound,pick);
     }
 
     internal void IssuePicker(int node,MapBinding? replace=null)
@@ -341,26 +286,16 @@ internal sealed partial class AnswerMapPane
         var dialog=overlay;
         var search=Input("Ключ задачи или текст","",200);
         form.Children.Add(SearchBox(search,"Ключ задачи или слова из названия, например OKP-14598"));
+        Action? onScope=null;
         bool scoped=true;
-        Action<bool>? onScope=null;
-        var mine=Tool("По фильтру из настроек","Искать только среди задач фильтра JQL из настроек",()=>onScope?.Invoke(true),true);
-        var all=Tool("Во всём Jira","Искать среди всех доступных задач",()=>onScope?.Invoke(false));
+        var scopes=Segments(["По фильтру из настроек","Во всём Jira"],0,i=>{if(scoped==(i==0))return;scoped=i==0;onScope?.Invoke();});
         var status=Label("Загрузка задач…");status.VerticalAlignment=VerticalAlignment.Center;status.Margin=new Thickness(0,3,3,3);
-        var scopes=new StackPanel{Orientation=Orientation.Horizontal};scopes.Children.Add(mine);scopes.Children.Add(all);
         var bar=Columns((status,1),(scopes,0));bar.Margin=new Thickness(0,0,0,4);
         form.Children.Add(bar);
         var rows=new StackPanel();
         form.Children.Add(Scroller(rows,Math.Clamp(Scene.ViewHeight-300,180,420)));
         var error=Label("","Error");form.Children.Add(error);
         int request=0;
-        void Scope(bool only)
-        {
-            if(scoped==only)return;
-            scoped=only;
-            mine.Background=color(only?"Tint":"Paper");mine.Foreground=color(only?"Brand":"Ink");
-            all.Background=color(only?"Paper":"Tint");all.Foreground=color(only?"Ink":"Brand");
-            _=Load();
-        }
         async Task Load()
         {
             int turn=++request;
@@ -381,7 +316,7 @@ internal sealed partial class AnswerMapPane
             }
             catch(Exception ex) when(Expected(ex)){if(turn==request&&dialog==overlay){status.Text="";rows.Children.Clear();error.Text=ex.Message.Short(260);}}
         }
-        onScope=Scope;
+        onScope=()=>_=Load();
         var find=Debounce(Load,380);
         search.TextChanged+=(_,_)=>find();
         search.KeyDown+=(_,e)=>{

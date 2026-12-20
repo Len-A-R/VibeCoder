@@ -111,20 +111,23 @@ internal sealed partial class AnswerMapPane
         line.Children.Add(chevron);line.Children.Add(FileIcon(name,folder,open));
         return line;
     }
-    // A search field with a magnifier and a hint while it is empty.
+    // A search field with a magnifier and a hint while it is empty. The text starts after the magnifier.
     Element SearchBox(TextBox search,string hint)
     {
         search.Margin=new Thickness(0,4,0,6);
+        var lens=Shape("M6.5,2 A4.5,4.5 0 1 0 6.51,2 Z M9.8,9.8 L13.5,13.5",null,(SolidColorBrush)color("Muted"),1.4);
+        lens.Width=lens.Height=16;lens.IsHitTestVisible=false;lens.VerticalAlignment=VerticalAlignment.Center;
 #if WINDOWS
+        search.Padding=new Thickness(22,0,2,0);search.VerticalContentAlignment=VerticalAlignment.Center;
         var box=new Grid();box.Children.Add(search);
-        var line=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(7,9,7,0),IsHitTestVisible=false};
-        var glyph=Label("\uE721");glyph.FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");glyph.Margin=new Thickness(0,4,7,0);glyph.FontSize=12;
-        line.Children.Add(glyph);line.Children.Add(Label(hint));
-        box.Children.Add(line);
-        search.TextChanged+=(_,_)=>Show(line,search.Text=="");
+        lens.HorizontalAlignment=HorizontalAlignment.Left;lens.Margin=new Thickness(10,4,0,6);box.Children.Add(lens);
+        var text=Label(hint);text.IsHitTestVisible=false;text.VerticalAlignment=VerticalAlignment.Center;text.Margin=new Thickness(31,4,8,6);
+        box.Children.Add(text);
+        search.TextChanged+=(_,_)=>Show(text,search.Text=="");
         return box;
 #else
-        search.Watermark=hint;
+        lens.Margin=new Thickness(8,0,2,0);
+        search.InnerLeftContent=lens;search.Watermark=hint;
         return search;
 #endif
     }
@@ -259,11 +262,6 @@ internal sealed partial class AnswerMapPane
         }
         string[] Recent()=>recentCode.Concat(Scene.State.Bindings().Where(x=>x.Binding.Kind=="code").Select(x=>x.Binding.Target))
             .Distinct().Take(6).ToArray();
-        TextBlock Caption(string title)
-        {
-            var caption=Label(title.ToUpperInvariant(),"Muted",true);caption.FontSize=10.5;caption.Margin=new Thickness(4,8,3,2);
-            return caption;
-        }
         Button FileRow(string file,string detail,double indent,bool nested=false)
         {
             var row=ListRow(file[(file.LastIndexOf('/')+1)..],detail,()=>_=Select(file),indent,nested?TreeIcon(file,false,false):FileIcon(file));
@@ -600,34 +598,165 @@ internal sealed partial class AnswerMapPane
         form.Children.Add(actions);
     }
 
+    // ---- Cards of picker lists ----
+
+    static string Ago(DateTimeOffset at)
+    {
+        var span=DateTimeOffset.Now-at;
+        if(span.TotalMinutes<1)return "только что";
+        if(span.TotalHours<1)return (int)span.TotalMinutes+" мин назад";
+        if(span.TotalDays<1)return (int)span.TotalHours+" ч назад";
+        if(at.LocalDateTime.Date==DateTime.Today.AddDays(-1))return "вчера";
+        if(span.TotalDays<7)return (int)Math.Ceiling(span.TotalDays)+" дн. назад";
+        return at.LocalDateTime.ToString("dd.MM.yyyy");
+    }
+    static string Ago(DateTime at)=>at==default?"":Ago(new DateTimeOffset(at.Kind==DateTimeKind.Unspecified?DateTime.SpecifyKind(at,DateTimeKind.Utc):at));
+    static readonly FontFamily monoFont=new(OperatingSystem.IsWindows()?"Cascadia Mono, Consolas":"Cascadia Mono, Menlo, DejaVu Sans Mono, monospace");
+    // A small rounded label: a status, the current branch, a short hash.
+    Border Pill(string text,string? tone=null,bool mono=false)
+    {
+        var label=new TextBlock{Text=text,FontSize=mono?11.5:10.5,TextWrapping=TextWrapping.NoWrap,
+            Foreground=tone==null?color("Muted"):Tone(tone),VerticalAlignment=VerticalAlignment.Center};
+        if(mono)label.FontFamily=monoFont;
+#if WINDOWS
+        else label.FontWeight=FontWeights.SemiBold;
+#else
+        else label.FontWeight=FontWeight.SemiBold;
+#endif
+        return new Border{Child=label,Background=tone==null?color("Code"):Tone(tone,34),CornerRadius=new CornerRadius(4),
+            Padding=new Thickness(5,0,5,1),Margin=new Thickness(0,0,6,0),VerticalAlignment=VerticalAlignment.Center};
+    }
+    TextBlock CardText(string text,string tone="Ink",bool strong=false,double size=12.5)
+    {
+        var label=Label(text,tone,strong);label.Margin=new Thickness(0,0,6,0);label.FontSize=size;
+        label.TextWrapping=TextWrapping.NoWrap;label.TextTrimming=TextTrimming.CharacterEllipsis;label.VerticalAlignment=VerticalAlignment.Center;
+        return label;
+    }
+    TextBlock CardTitle(string text,int lines=2)
+    {
+        var title=Label(text.ReplaceLineEndings(" "),"Ink");title.FontSize=13;title.Margin=new Thickness(0,3,0,0);
+        title.TextTrimming=TextTrimming.CharacterEllipsis;
+        if(lines==1)title.TextWrapping=TextWrapping.NoWrap;
+#if WINDOWS
+        else title.MaxHeight=19*lines;
+#else
+        else title.MaxLines=lines;
+#endif
+        return title;
+    }
+    // One entry of a picker: an icon, a head line with badges and grey details on the right, then an optional second line.
+    // A taken entry stays visible, dimmed and marked, so the user sees why it cannot be chosen.
+    Button CardRow(Element icon,IEnumerable<Element> head,string meta,Element? second,string name,bool taken,Action pick)
+    {
+        var grid=new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+        grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+        icon.VerticalAlignment=VerticalAlignment.Top;icon.Margin=new Thickness(0,2,9,0);
+        grid.Children.Add(icon);
+        var body=new StackPanel();SetColumn(body,1);grid.Children.Add(body);
+        var top=new Grid();
+        top.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+        top.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+        var line=new StackPanel{Orientation=Orientation.Horizontal,ClipToBounds=true};
+        foreach(var item in head)line.Children.Add(item);
+        if(taken)line.Children.Add(CardText("✓ уже привязана","Brand",false,11.5));
+        top.Children.Add(line);
+        if(meta!="")
+        {
+            var right=CardText(meta,"Muted",false,11.5);right.Margin=new Thickness(10,0,0,0);
+            SetColumn(right,1);top.Children.Add(right);
+        }
+        body.Children.Add(top);
+        if(second!=null)body.Children.Add(second);
+        var row=Tool("",name+(taken?"  ·  уже привязана":""),pick);
+        row.Content=grid;row.HorizontalAlignment=HorizontalAlignment.Stretch;row.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+        row.Padding=new Thickness(10,7,10,7);row.Margin=new Thickness(0,1,6,1);row.IsEnabled=!taken;
+        // The card shows everything already; a tooltip would only cover the next entries.
+#if WINDOWS
+        row.ToolTip=null;
+#else
+        ToolTip.SetTip(row,null);
+#endif
+        return row;
+    }
+    TextBlock Caption(string title)
+    {
+        var caption=Label(title.ToUpperInvariant(),"Muted",true);caption.FontSize=10.5;caption.Margin=new Thickness(4,8,3,2);
+        return caption;
+    }
+    // Git icons in the colours of their kind: a branch, a remote branch, a tag, a commit, a repository.
+    static Element GitIcon(string kind)
+    {
+        var icon=new Grid{Width=16,Height=16};
+        string tone=kind switch{"branch"=>"#12A594","remote"=>"#7C8A96","tag"=>"#C29100","commit"=>"#8E4EC6",_=>"#F76B15"};
+        var ink=Tone(tone);
+        switch(kind)
+        {
+            case "branch" or "remote":
+                icon.Children.Add(Shape("M5,4.5 V11.5 M5,10 C5,7.5 11,8.5 11,5.5",null,ink,1.4));
+                icon.Children.Add(Shape("M3.4,3.2 A1.6,1.6 0 1 0 6.6,3.2 A1.6,1.6 0 1 0 3.4,3.2 Z M3.4,12.8 A1.6,1.6 0 1 0 6.6,12.8 A1.6,1.6 0 1 0 3.4,12.8 Z M9.4,4 A1.6,1.6 0 1 0 12.6,4 A1.6,1.6 0 1 0 9.4,4 Z",Tone(tone,60),ink,1.2));
+                break;
+            case "tag":
+                icon.Children.Add(Shape("M2.5,2.5 H8 L13.5,8 L8,13.5 L2.5,8 Z",Tone(tone,40),ink,1.2));
+                icon.Children.Add(Shape("M4.6,5.2 A0.9,0.9 0 1 0 6.4,5.2 A0.9,0.9 0 1 0 4.6,5.2 Z",ink,null));
+                break;
+            case "commit":
+                icon.Children.Add(Shape("M1.5,8 H4.8 M11.2,8 H14.5",null,ink,1.4));
+                icon.Children.Add(Shape("M4.8,8 A3.2,3.2 0 1 0 11.2,8 A3.2,3.2 0 1 0 4.8,8 Z",Tone(tone,40),ink,1.4));
+                break;
+            default:
+                icon.Children.Add(Shape("M3.5,12 V3.5 A1,1 0 0 1 4.5,2.5 H12.5 V10.5 H5 A1.5,1.5 0 0 0 3.5,12 A1.5,1.5 0 0 0 5,13.5 H12.5 V10.5",Tone(tone,40),ink,1.2));
+                break;
+        }
+        return icon;
+    }
+    // A segmented switch: one of a few buttons is active. The callback gets the index of the pressed one.
+    StackPanel Segments(string[] titles,int active,Action<int> pick)
+    {
+        var line=new StackPanel{Orientation=Orientation.Horizontal};
+        var buttons=new List<Button>();
+        for(int i=0;i<titles.Length;i++)
+        {
+            int index=i;
+            var b=Tool(titles[i],titles[i],()=>{
+                for(int j=0;j<buttons.Count;j++){buttons[j].Background=j==index?color("Tint"):Brushes.Transparent;buttons[j].Foreground=color(j==index?"Brand":"Ink");}
+                pick(index);
+            },i==active);
+            buttons.Add(b);line.Children.Add(b);
+        }
+        return line;
+    }
+
     // ---- Git ----
 
     internal void GitPicker(int node,string kind,MapBinding? replace=null)
     {
         if(Blocked||Links==null||!Scene.Writable)return;
-        string heading=kind switch{"branch"=>"Привязать ветку Git","commit"=>"Привязать коммит Git","tag"=>"Привязать тег Git",_=>"Привязать репозиторий Git"};
-        var form=Sheet(heading,540);
+        string what=kind switch{"branch"=>"ветку","commit"=>"коммит","tag"=>"тег",_=>"репозиторий"};
+        var form=Sheet("Привязать "+what+" Git к узлу «"+Scene.Map.Nodes[node].Title.Short(40)+"»",620);
         var dialog=overlay;
-        form.Children.Add(Label("Узел: "+Scene.Map.Nodes[node].Title.Short(70)));
-        var status=Label("Поиск репозиториев…");
+        var status=Label("Поиск репозиториев…");status.VerticalAlignment=VerticalAlignment.Center;status.Margin=new Thickness(0,3,3,3);
         var repoBox=new StackPanel();form.Children.Add(repoBox);
         var search=Input(kind=="commit"?"Хеш, текст сообщения или автор":"Поиск по названию","",200);
-#if !WINDOWS
-        search.Watermark=kind=="commit"?"Хеш, текст сообщения или автор":"Поиск по названию";
-#endif
         var rows=new StackPanel();
         var error=Label("","Error");
-        if(kind!="repo")form.Children.Add(search);
-        form.Children.Add(status);
-        form.Children.Add(Scroller(rows,Math.Clamp(Scene.ViewHeight-300,160,360)));
+        if(kind!="repo")form.Children.Add(SearchBox(search,kind switch{
+            "commit"=>"Хеш, слова из сообщения или автор","tag"=>"Название тега, например v1.4",_=>"Название ветки, например develop или OKP-8233"}));
+        int scope=0;
+        Action<int>? onScope=null;
+        Element side=kind=="branch"?Segments(["Все","Локальные","Удалённые"],0,i=>onScope?.Invoke(i)):new Border();
+        var graphRow=new StackPanel{Orientation=Orientation.Horizontal};
+        if(kind=="commit")side=graphRow;
+        var bar=Columns((status,1),(side,0));bar.Margin=new Thickness(0,0,0,4);
+        form.Children.Add(bar);
+        form.Children.Add(Scroller(rows,Math.Clamp(Scene.ViewHeight-300,180,420)));
         form.Children.Add(error);
         RepoLink[] repos=[];
         RepoLink? repo=null;
         RefLink[] refs=[];
         int request=0;
         void Pick(MapBinding binding)=>_=Bind(node,binding,replace,error);
-        var graphRow=new WrapPanel();
-        if(kind=="commit")form.Children.Insert(form.Children.IndexOf(status),graphRow);
+        bool Taken(string type,string target,string where)=>BindingsOf(node).Any(b=>b.Id!=replace?.Id&&b.Kind==type&&b.Target==target&&b.Repo==where);
         // The full graph of the window: branches, merges, details and the filter of the Git section.
         void OpenGraph()
         {
@@ -643,23 +772,43 @@ internal sealed partial class AnswerMapPane
             }))return;
             CloseOverlay();
         }
+        Element HashLine(string hash,string subject)
+        {
+            var line=new Grid{Margin=new Thickness(0,3,0,0)};
+            line.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+            line.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+            line.Children.Add(Pill(hash[..Math.Min(7,hash.Length)],null,true));
+            var text=CardText(subject.ReplaceLineEndings(" "),"Muted");SetColumn(text,1);line.Children.Add(text);
+            return line;
+        }
+        Button RefRow(RefLink item)
+        {
+            var probe=new MapBinding(MapBinding.NewId(),item.Kind,item.Name,Repo:repo!.Id);
+            string name=probe.ShortTarget;
+            var head=new List<Element>();
+            int slash=item.Kind=="remote"?name.IndexOf('/'):-1;
+            if(slash>0)head.Add(CardText(name[..(slash+1)],"Muted",false,13));
+            var title=CardText(slash>0?name[(slash+1)..]:name,"Ink",true,13);
+            if(slash>0)title.Margin=new Thickness(0,0,6,0);
+            head.Add(title);
+            if(item.Kind=="branch"&&repo.Branch!=""&&item.Name=="refs/heads/"+repo.Branch)head.Add(Pill("ТЕКУЩАЯ","#12A594"));
+            return CardRow(GitIcon(item.Kind),head,Ago(item.At),item.Hash==""?null:HashLine(item.Hash,item.Subject),
+                name+"  ·  "+item.Subject.Short(120),Taken(item.Kind,item.Name,repo.Id),()=>Pick(probe));
+        }
         void DrawRefs()
         {
             rows.Children.Clear();
             string query=search.Text?.Trim()??"";
-            var shown=refs.Where(r=>(kind=="tag"?r.Kind=="tag":r.Kind!="tag")&&r.Name.Contains(query,StringComparison.OrdinalIgnoreCase)).Take(300).ToArray();
-            foreach(var group in shown.GroupBy(r=>r.Kind))
+            bool current(RefLink r)=>r.Kind=="branch"&&repo!.Branch!=""&&r.Name=="refs/heads/"+repo.Branch;
+            var shown=refs.Where(r=>(kind=="tag"?r.Kind=="tag":r.Kind!="tag")&&(kind!="branch"||scope==0||(scope==1)==(r.Kind=="branch"))&&
+                r.Name.Contains(query,StringComparison.OrdinalIgnoreCase)).OrderByDescending(current).ThenByDescending(r=>r.At).Take(300).ToArray();
+            foreach(var group in shown.GroupBy(r=>r.Kind).OrderBy(g=>g.Key=="branch"?0:1))
             {
-                if(kind=="branch")rows.Children.Add(Label(group.Key=="branch"?"Локальные ветки":"Удалённые ветки","Ink",true));
-                foreach(var item in group)
-                {
-                    var probe=new MapBinding(MapBinding.NewId(),item.Kind,item.Name,Repo:repo!.Id);
-                    rows.Children.Add(ListRow((repo.Branch!=""&&item.Name=="refs/heads/"+repo.Branch?"● ":"")+probe.ShortTarget,
-                        item.Hash[..Math.Min(7,item.Hash.Length)]+"  "+item.Subject+"  ·  "+item.At.ToLocalTime().ToString("dd.MM.yyyy"),()=>Pick(probe)));
-                }
+                if(kind=="branch")rows.Children.Add(Caption((group.Key=="branch"?"Локальные":"Удалённые")+" · "+group.Count()));
+                foreach(var item in group)rows.Children.Add(RefRow(item));
             }
             status.Text=shown.Length==0?(kind=="tag"?"Теги не найдены.":"Ветки не найдены."):
-                kind=="tag"?"Теги репозитория":"Ветки репозитория. Привязка не переключает рабочую копию.";
+                kind=="tag"?"Теги · "+shown.Length:"Привязка не переключает рабочую копию.";
         }
         async Task Load()
         {
@@ -671,9 +820,15 @@ internal sealed partial class AnswerMapPane
                 if(kind=="repo")
                 {
                     foreach(var item in repos)
-                        rows.Children.Add(ListRow(item.Name,item.Branch==""?"":"Текущая ветка: "+item.Branch,
-                            ()=>Pick(new(MapBinding.NewId(),"repo","",item.Id==""?item.Name:"",item.Id))));
-                    status.Text="Репозитории проекта";return;
+                    {
+                        var head=new List<Element>{CardText(item.Name,"Ink",true,13)};
+                        if(item.Branch!="")head.Add(Pill(item.Branch,"#12A594"));
+                        string id=item.Id==""?item.Name:"";
+                        rows.Children.Add(CardRow(GitIcon("repo"),head,"",null,item.Name+(item.Branch==""?"":"  ·  "+item.Branch),
+                            BindingsOf(node).Any(b=>b.Id!=replace?.Id&&b.Kind=="repo"&&b.Repo==item.Id&&b.Label==id),
+                            ()=>Pick(new(MapBinding.NewId(),"repo","",id,item.Id))));
+                    }
+                    status.Text="Репозитории проекта · "+repos.Length;return;
                 }
                 status.Text="Загрузка…";
                 if(kind=="commit")
@@ -683,9 +838,15 @@ internal sealed partial class AnswerMapPane
                     var found=(await LinkCall(new("link-commits",Link:new(Repo:repo.Id,Text:search.Text?.Trim()??"")))).Revisions??[];
                     if(turn!=request||dialog!=overlay)return;
                     foreach(var c in found)
-                        rows.Children.Add(ListRow(c.Hash+"  "+c.Subject,c.Author+"  ·  "+c.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm")+(c.Labels==""?"":"  ·  "+c.Labels.Short(60)),
+                    {
+                        var head=new List<Element>{Pill(c.Hash[..Math.Min(7,c.Hash.Length)],null,true)};
+                        foreach(var label in c.Labels.Split(',',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries).Take(3))
+                            head.Add(Pill(label.Replace("HEAD -> ","").Replace("tag: ",""),label.StartsWith("tag:")?"#C29100":"#12A594"));
+                        rows.Children.Add(CardRow(GitIcon("commit"),head,string.Join("  ·  ",new[]{c.Author,Ago(c.At)}.Where(t=>t!="")),CardTitle(c.Subject),
+                            c.Hash+"  "+c.Subject.Short(160),Taken("commit",c.Full,repo.Id),
                             ()=>Pick(new(MapBinding.NewId(),"commit",c.Full,c.Subject.ReplaceLineEndings(" ").Short(72),repo.Id))));
-                    status.Text=found.Length==0?"Коммиты не найдены.":search.Text?.Trim()==""?"Последние коммиты всех веток":"Найденные коммиты";
+                    }
+                    status.Text=found.Length==0?"Коммиты не найдены.":(search.Text?.Trim()==""?"Последние коммиты всех веток":"Найдено")+" · "+found.Length;
                     return;
                 }
                 refs=(await LinkCall(new("link-refs",Link:new(Repo:repo.Id)))).Link?.Refs??[];
@@ -693,8 +854,12 @@ internal sealed partial class AnswerMapPane
             }
             catch(Exception ex) when(Expected(ex)){if(turn==request){status.Text="";error.Text=ex.Message.Short(240);}}
         }
+        onScope=i=>{scope=i;if(repo!=null)DrawRefs();};
         var find=Debounce(Load);
         search.TextChanged+=(_,_)=>{if(kind=="commit")find();else if(repo!=null)DrawRefs();};
+        search.KeyDown+=(_,e)=>{
+            if(e.Key==Key.Down&&rows.Children.OfType<Button>().FirstOrDefault(b=>b.IsEnabled) is {} first){e.Handled=true;first.Focus();}
+        };
         _=Start();
         async Task Start()
         {
@@ -711,7 +876,7 @@ internal sealed partial class AnswerMapPane
                         if(choice.SelectedIndex<0||repos[choice.SelectedIndex]==repo)return;
                         repo=repos[choice.SelectedIndex];_=Load();
                     };
-                    repoBox.Children.Add(Label("Репозиторий"));repoBox.Children.Add(choice);
+                    repoBox.Children.Add(Columns((Label("Репозиторий"),0),(choice,1)));
                 }
                 await Load();
                 if(kind!="repo")search.Focus();
