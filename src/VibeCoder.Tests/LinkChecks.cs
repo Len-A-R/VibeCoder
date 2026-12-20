@@ -139,6 +139,15 @@ internal static partial class LinkChecks
         var marked=twice.ToList();marked[160]="    // the second copy differs just above";
         var told=CodeAnchor.Locate(bound,string.Join("\n",marked));
         check(told is {State:"moved",First:42},"surrounding context singles out one of two identical copies");
+        // The fragment moved to the end together with its neighbours, and an identical text with other neighbours took its old place.
+        var relocated=lines.ToList();
+        foreach(int i in new[]{37,38,39,45,46,47})relocated[i]="    // other code "+i;
+        relocated.Add("// tail");relocated.AddRange(lines.Skip(37).Take(11));
+        check(CodeAnchor.Locate(bound,string.Join("\n",relocated)) is {State:"moved",First:125,Last:129},
+            "an identical text left in the old place does not hold the binding when the fragment moved with its context");
+        var touched=lines.ToList();touched[39]="    // a comment above";
+        check(CodeAnchor.Locate(bound,string.Join("\n",touched)) is {State:"exact",First:41,Last:45},
+            "the only copy stays in place when just a neighbouring line changed");
 
         var rewritten=shifted.ToList();rewritten[45]="    var total = Sum(all);";
         var changed=CodeAnchor.Locate(bound,string.Join("\n",rewritten));

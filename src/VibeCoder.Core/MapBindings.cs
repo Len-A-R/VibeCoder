@@ -102,8 +102,13 @@ public static class CodeAnchor
         string Preview(int first)=>lines[first-1].Trim().Short(120);
         bool Equal(int start)=>binding.Hash.Length==32&&Window(marks,start,count).ToString("X16")==binding.Hash[..16]&&
             Digest(lines,start,count)==binding.Hash[16..];
-        if(binding.Hash==""||binding.Last<=lines.Length&&Equal(binding.First-1))
+        int Score(int start)=>(binding.Before==Near(marks,start-Context,start)?1:0)+(binding.After==Near(marks,start+count,start+count+Context)?1:0);
+        if(binding.Hash=="")
             return binding.Last<=lines.Length?new("exact",binding.First,binding.Last,[]):new("changed",binding.First,binding.Last,[]);
+        // The same text in the old place is the fragment only together with its old neighbours. Otherwise the
+        // fragment may have moved and left an identical copy behind, so every copy is weighed below.
+        if(binding.Last<=lines.Length&&Equal(binding.First-1)&&Score(binding.First-1)==2)return new("exact",binding.First,binding.Last,[]);
+        Resolution At(Match m,Match[] all)=>new(m.First==binding.First?"exact":"moved",m.First,m.Last,all);
         var found=new List<Match>();
         if(count<=lines.Length&&ulong.TryParse(binding.Hash.AsSpan(0,16),System.Globalization.NumberStyles.HexNumber,null,out ulong wanted))
         {
@@ -114,20 +119,19 @@ public static class CodeAnchor
             {
                 if(hash==wanted&&Digest(lines,start,count)==binding.Hash[16..])
                 {
-                    int score=(binding.Before==Near(marks,start-Context,start)?1:0)+(binding.After==Near(marks,start+count,start+count+Context)?1:0);
-                    found.Add(new(start+1,start+count,score,Preview(start+1)));
+                    found.Add(new(start+1,start+count,Score(start),Preview(start+1)));
                     if(found.Count>=50)break;
                 }
                 if(start+count>=lines.Length)break;
                 hash=(hash-marks[start]*top)*Base+marks[start+count];
             }
         }
-        if(found.Count==1)return new("moved",found[0].First,found[0].Last,found.ToArray());
+        if(found.Count==1)return At(found[0],found.ToArray());
         if(found.Count>1)
         {
             // Identical copies are told apart only by both neighbouring contexts.
             var best=found.Where(m=>m.Score==2).ToArray();
-            if(best.Length==1)return new("moved",best[0].First,best[0].Last,found.ToArray());
+            if(best.Length==1)return At(best[0],found.ToArray());
             return new("ambiguous",binding.First,binding.Last,found.OrderByDescending(m=>m.Score).ThenBy(m=>Math.Abs(m.First-binding.First)).ToArray());
         }
         // The text itself was edited. Offer the span between its surviving neighbours, never jump there silently.
