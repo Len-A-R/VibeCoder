@@ -21,8 +21,11 @@ namespace VibeCoder;
 internal sealed class BoardLinks
 {
     internal Action<string,int,int>? OpenCode {get;init;}
-    internal Action<string,string>? OpenIssue {get;init;}
+    // Returns false when the window cannot show this issue. The map then shows the issue card itself.
+    internal Func<string,string,Task<bool>>? OpenIssue {get;init;}
     internal Func<MapBinding,bool>? OpenGit {get;init;}
+    // Opens the window's commit graph of a repository for choosing a commit. The callback binds the chosen one.
+    internal Func<string,string,Func<string,string,Task<string>>,bool>? PickCommit {get;init;}
     // Opens or activates the tab of a map and returns its panel.
     internal Func<string,Task<BoardPanel?>>? OpenBoard {get;init;}
     internal MapTrail Trail {get;}=new();
@@ -215,7 +218,7 @@ internal sealed class BoardPanel:Grid
         string board=id;
         pane.ProjectLinks(new MapLinkHost{
             Call=request=>service.Call(request),Board=board,Files=files,Trail=links.Trail,
-            OpenCode=links.OpenCode,OpenGit=links.OpenGit,
+            OpenCode=links.OpenCode,OpenGit=links.OpenGit,PickCommit=links.PickCommit,
             OpenIssue=links.OpenIssue==null?null:key=>links.OpenIssue(key,scene.State.Bindings()
                 .FirstOrDefault(x=>x.Binding.Kind=="jira"&&x.Binding.Target==key).Binding?.Label??""),
             OpenMap=Go,

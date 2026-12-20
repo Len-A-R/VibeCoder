@@ -8,7 +8,8 @@ namespace VibeCoder;
 public sealed record IssueLink(string Key,string Title,string Status,string Category,string Assignee,string Priority,
     string[] Versions,string Updated,DateTime Fetched,string Type="",string Project="",bool Missing=false);
 public sealed record JiraChoice(string Id,string Name,string Detail="");
-// Kind is string, text, number, date, option, options, user, users or labels. Anything else cannot be filled in by the form.
+// Kind is string, text, number, date, datetime, option, options, cascade, user, users, group, groups, labels, issue or json.
+// A json field takes the value exactly as the Jira REST API expects it, so no required field blocks the form.
 public sealed record JiraField(string Id,string Name,string Kind,bool Required,JiraChoice[]? Options=null);
 public sealed record JiraValue(string Id,string Kind,string Value);
 public sealed record JiraForm(JiraChoice[] Projects,JiraChoice[] Types,JiraChoice[] Priorities,JiraChoice[] Versions,JiraField[] Fields,
@@ -141,17 +142,29 @@ public static partial class Jira
         var allowed=meta.Items("allowedValues").Select(Choice).Where(c=>c.Id!="").ToArray();
         string kind=type switch
         {
+            _ when custom.EndsWith(":gh-sprint")=>"number",
+            _ when custom.EndsWith(":gh-epic-link")=>"issue",
+            "option-with-child" when allowed.Length>0=>"cascade",
             "string" when custom.EndsWith(":textarea")||id is "description" or "environment"=>"text",
             "string"=>"string",
             "number"=>"number",
             "date"=>"date",
+            "datetime"=>"datetime",
             "user"=>"user",
+            "group"=>"group",
+            "array" when items=="group"=>"groups",
             "array" when items=="string"=>"labels",
             "array" when items=="user"=>"users",
             "array" when allowed.Length>0=>"options",
             _ when allowed.Length>0=>"option",
-            _=>"unsupported"
+            _=>"json"
         };
+        // A cascading list offers each parent and each parent with a child. The id carries both: "parent/child".
+        if(kind=="cascade")allowed=meta.Items("allowedValues").SelectMany(p=>{
+            var parent=Choice(p);
+            return new[]{parent}.Concat(p.Items("children").Select(Choice).Where(c=>c.Id!="")
+                .Select(c=>new JiraChoice(parent.Id+"/"+c.Id,parent.Name+" › "+c.Name)));
+        }).Where(c=>c.Id!="").ToArray();
         return new(id,meta.Str("name") is {Length:>0} name?name:id,kind,meta?["required"]?.GetValue<bool>()==true,allowed.Length==0?null:allowed);
     }
     static readonly HashSet<string> Standard=["project","issuetype","summary","description","priority","assignee","fixVersions","reporter"];
@@ -225,12 +238,31 @@ public static partial class Jira
             "number"=>double.TryParse(text.Replace(',','.'),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double n)?n:
                 throw new JiraRejected("Введите число в поле «"+value.Id+"»."),
             "option"=>new JsonObject{["id"]=text},
+            "cascade"=>text.Split('/',2) is [var parent,var child]?new JsonObject{["id"]=parent,["child"]=new JsonObject{["id"]=child}}:new JsonObject{["id"]=text},
+            "group"=>new JsonObject{["name"]=text},
+            "groups"=>new JsonArray(text.Split(',',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).Select(g=>(JsonNode)new JsonObject{["name"]=g}).ToArray()),
+            "issue"=>IssueKey(text)?text.ToUpperInvariant():throw new JiraRejected("Укажите ключ задачи в поле «"+value.Id+"»."),
+            "datetime"=>DateTime.TryParseExact(text,["yyyy-MM-dd HH:mm","yyyy-MM-dd H:mm","yyyy-MM-dd"],System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeLocal,out var at)?Stamp(at):throw new JiraRejected("Введите дату и время в поле «"+value.Id+"» как ГГГГ-ММ-ДД ЧЧ:ММ."),
+            "json"=>Raw(text,value.Id),
             "options"=>new JsonArray(text.Split(',',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).Select(id=>(JsonNode)new JsonObject{["id"]=id}).ToArray()),
             "user"=>Person(text),
             "users"=>new JsonArray(Person(text)),
             "labels"=>new JsonArray(text.Split([' ',','],StringSplitOptions.RemoveEmptyEntries).Select(x=>(JsonNode)x).ToArray()),
             _=>throw new JiraRejected("Поле «"+value.Id+"» заполняется только в Jira.")
         };
+    }
+    // Jira expects an offset without a colon: 2026-12-20T14:30:00.000+0300.
+    static string Stamp(DateTime local)
+    {
+        var offset=TimeZoneInfo.Local.GetUtcOffset(local);
+        return local.ToString("yyyy-MM-dd'T'HH:mm:ss.fff",System.Globalization.CultureInfo.InvariantCulture)+
+            (offset<TimeSpan.Zero?"-":"+")+offset.Duration().ToString("hhmm",System.Globalization.CultureInfo.InvariantCulture);
+    }
+    static JsonNode Raw(string text,string id)
+    {
+        try{return JsonNode.Parse(text,documentOptions:new(){MaxDepth=16})??throw new JiraRejected("Поле «"+id+"»: пустое значение JSON.");}
+        catch(System.Text.Json.JsonException){throw new JiraRejected("Поле «"+id+"»: введите значение в формате JSON, например {\"id\":\"10001\"} или \"текст\".");}
     }
     static void Fill(JsonObject fields,JiraValue[]? values,bool creating=true)
     {
@@ -242,12 +274,18 @@ public static partial class Jira
         }
     }
 
-    internal static async Task<string> Create(HttpClient http,JiraDraft draft,CancellationToken cancel)
+    // Every issue created here carries the token of its form in an issue property. After a lost reply
+    // only that token identifies the issue: titles repeat, and a similar issue must never be bound instead.
+    internal const string RequestProperty="vibecoder.request";
+
+    // Marked is false when the server refused issue properties and the issue was created without the token.
+    internal static async Task<(string Key,bool Marked)> Create(HttpClient http,JiraDraft draft,string token,CancellationToken cancel)
     {
         string summary=draft.Summary?.ReplaceLineEndings(" ").Trim()??"";
         if(summary.Length is 0 or >255)throw new JiraRejected("Введите название задачи до 255 символов.");
         if(string.IsNullOrWhiteSpace(draft.Project)||string.IsNullOrWhiteSpace(draft.Type))throw new JiraRejected("Выберите проект и тип задачи.");
         if(draft.Description is {Length:>32000})throw new JiraRejected("Описание длиннее 32 000 символов.");
+        if(token is not {Length:>=16 and <=64})throw new JiraRejected("Некорректный запрос создания задачи.");
         var fields=new JsonObject
         {
             ["project"]=new JsonObject{["key"]=draft.Project},["issuetype"]=new JsonObject{["id"]=draft.Type},["summary"]=summary
@@ -257,18 +295,43 @@ public static partial class Jira
         if(!string.IsNullOrEmpty(draft.Assignee))fields["assignee"]=Person(draft.Assignee);
         if(draft.Versions is {Length:>0} versions)fields["fixVersions"]=new JsonArray(versions.Select(v=>(JsonNode)new JsonObject{["id"]=v}).ToArray());
         Fill(fields,draft.Fields);
-        using var r=await http.PostAsJsonAsync("rest/api/2/issue",new JsonObject{["fields"]=fields},cancel);
-        await Accept(r,cancel);
-        var created=await r.Content.ReadFromJsonAsync<JsonNode>(cancel);
-        return created.Str("key") is {Length:>0} key?key:throw new HttpRequestException("Jira не вернула ключ созданной задачи.");
+        var body=new JsonObject
+        {
+            ["fields"]=fields,
+            ["properties"]=new JsonArray(new JsonObject{["key"]=RequestProperty,["value"]=new JsonObject{["token"]=token}})
+        };
+        try{return (await Post(body),true);}
+        catch(JiraRejected refused) when(refused.Message.Contains("properties",StringComparison.OrdinalIgnoreCase))
+        {
+            // A refusal had no effect, so sending the issue once more without the property is safe.
+            body.Remove("properties");
+            return (await Post(body),false);
+        }
+        async Task<string> Post(JsonObject request)
+        {
+            using var r=await http.PostAsJsonAsync("rest/api/2/issue",request,cancel);
+            await Accept(r,cancel);
+            var created=await r.Content.ReadFromJsonAsync<JsonNode>(cancel);
+            return created.Str("key") is {Length:>0} key?key:throw new HttpRequestException("Jira не вернула ключ созданной задачи.");
+        }
     }
 
-    // After a lost reply the issue may already exist. Only an exact match by the same author counts.
-    internal static async Task<string> Recent(HttpClient http,JiraDraft draft,CancellationToken cancel)
+    // After a lost reply the issue may already exist. Only an issue that carries this very token counts:
+    // the title narrows the search, the token decides.
+    internal static async Task<string> Recent(HttpClient http,JiraDraft draft,string token,CancellationToken cancel)
     {
         string summary=draft.Summary.ReplaceLineEndings(" ").Trim();
-        var rows=await Query(http,"project = "+Quote(draft.Project)+" AND reporter = currentUser() AND created >= \"-15m\" ORDER BY created DESC",20,cancel);
-        return rows.Select(Link).FirstOrDefault(l=>l.Title==summary)?.Key??"";
+        var rows=await Query(http,"project = "+Quote(draft.Project)+" AND reporter = currentUser() AND created >= \"-7d\" ORDER BY created DESC",50,cancel);
+        foreach(var issue in rows.Select(Link).Where(l=>l.Title==summary&&IssueKey(l.Key)))
+        {
+            using var r=await http.GetAsync("rest/api/2/issue/"+Uri.EscapeDataString(issue.Key)+"/properties/"+RequestProperty,cancel);
+            if(r.StatusCode==System.Net.HttpStatusCode.NotFound)continue;
+            await Accept(r,cancel);
+            var property=await r.Content.ReadFromJsonAsync<JsonNode>(cancel);
+            if(property?["value"]?["token"]?.GetValueKind()==System.Text.Json.JsonValueKind.String&&property["value"]!["token"]!.GetValue<string>()==token)
+                return issue.Key;
+        }
+        return "";
     }
 
     internal static async Task<IssueLink> One(HttpClient http,string key,CancellationToken cancel)

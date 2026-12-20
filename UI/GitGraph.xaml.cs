@@ -95,6 +95,40 @@ internal partial class GitGraph : UserControl
         source=CancellationTokenSource.CreateLinkedTokenSource(lifetime);
         return source.Token;
     }
+    // A map asked for a commit. The graph stays the same graph; the bar only adds the way back to the node.
+    Func<GitCommit,Task<string>>? picking;
+    string pickCaption="";
+    internal bool Picking=>picking!=null;
+    internal void StartPick(string node,Func<GitCommit,Task<string>> bind)
+    {
+        picking=bind;pickCaption="Выберите коммит для узла «"+node+"» и нажмите «Привязать» или дважды щёлкните его.";
+        PickText.Text=pickCaption;PickText.Foreground=Paint("Ink");
+        PickBar.Visibility=Visibility.Visible;
+    }
+    internal void EndPick(){picking=null;PickBar.Visibility=Visibility.Collapsed;}
+    void PickCancelClick(object sender,RoutedEventArgs e)=>EndPick();
+    void PickClick(object sender,RoutedEventArgs e)=>_=PickSelected();
+    void CommitDoubleClick(object sender,System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if(picking==null)return;
+        for(var node=e.OriginalSource as DependencyObject;node!=null&&node!=Commits;node=node is Visual?VisualTreeHelper.GetParent(node):LogicalTreeHelper.GetParent(node))
+            if(node is ListBoxItem){_=PickSelected();return;}
+    }
+    internal async Task PickSelected()
+    {
+        if(picking is not {} bind)return;
+        if(Commits.SelectedItem is not GitCommit commit){PickText.Text="Сначала выберите коммит в списке.";PickText.Foreground=Paint("Error");return;}
+        PickButton.IsEnabled=false;
+        try
+        {
+            string error=await bind(commit);
+            if(picking!=bind)return;
+            if(error==""){EndPick();host.Info("Коммит "+commit.ShortHash+" привязан к узлу карты.");}
+            else{PickText.Text=error;PickText.Foreground=Paint("Error");}
+        }
+        finally{PickButton.IsEnabled=true;}
+    }
+
     internal void ShowHistory(GitTarget? target)
     {
         if(Target==target&&loading!=null&&rows.Count==0)return;

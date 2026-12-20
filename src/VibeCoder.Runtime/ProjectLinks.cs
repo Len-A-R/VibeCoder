@@ -21,8 +21,8 @@ public sealed record LinkReply(LinkState[]? States=null,IssueLink[]? Issues=null
 public sealed class ProjectLinks(string folder,Store db,Preferences prefs,object gate)
 {
     public static bool Handles(string action)=>action.StartsWith("link-",StringComparison.Ordinal);
-    public static bool Reads(string action)=>action is "link-state" or "link-repos" or "link-refs" or "link-commits" or "link-issues"
-        or "link-jira-form" or "link-jira-users" or "link-jira-moves" or "link-back";
+    public static bool Reads(string action)=>action is "link-state" or "link-repos" or "link-refs" or "link-commits" or "link-commit" or "link-commit-diff" or "link-issues"
+        or "link-jira-form" or "link-jira-users" or "link-jira-moves" or "link-jira-issue" or "link-back";
     sealed record Cache(string Site,Dictionary<string,IssueLink> Items);
     static readonly ConcurrentDictionary<string,Task<string>> creating=new();
     static readonly ConcurrentDictionary<string,SemaphoreSlim> moving=new();
@@ -82,6 +82,11 @@ public sealed class ProjectLinks(string folder,Store db,Preferences prefs,object
                 case "link-repos":return new(Link:new(Repos:await Repos(cancel)));
                 case "link-refs":return new(Link:new(Refs:await Refs(Root(q.Repo),cancel)));
                 case "link-commits":return await Commits(Root(q.Repo),q.Text?.Trim()??"",q.Key??"",cancel);
+                case "link-commit":return await Commit(Root(q.Repo),q.Key??"","",cancel);
+                case "link-commit-diff":
+                    // A diff shows file contents, so it needs the same permission as reading the files.
+                    if(!files)return new(Error:"Для просмотра изменений нужен доступ к файлам проекта.");
+                    return await Commit(Root(q.Repo),q.Key??"",q.Text??"",cancel);
                 case "link-issues":
                 {
                     if(q.Text is not {Length:<=200})return new(Error:"Запрос длиннее 200 символов.");
@@ -101,6 +106,17 @@ public sealed class ProjectLinks(string folder,Store db,Preferences prefs,object
                     if(q.Key!=""&&!Jira.IssueKey(q.Key))return new(Error:"Проверьте ключ Jira.");
                     using var http=Jira.Open(prefs);
                     return new(Link:new(Users:await Jira.Users(http,q.Project??"",q.Key,q.Text,cancel)));
+                }
+                case "link-jira-issue":
+                {
+                    // Any bound issue, not only those of the saved filter. Read only.
+                    using var http=Jira.Open(prefs);
+                    var issue=(await Jira.Links(http,[q.Key],cancel)).Single();
+                    Remember([issue]);
+                    var known=issue.Missing?Known().GetValueOrDefault(issue.Key)??issue:issue;
+                    known=known with{Missing=issue.Missing};
+                    // The same description as the chip tooltip, formatted here once for every client.
+                    return new(Link:new(Issue:known,Notice:Tip(known)));
                 }
                 case "link-jira-moves":
                 {
@@ -361,6 +377,17 @@ public sealed class ProjectLinks(string folder,Store db,Preferences prefs,object
         return new(Revisions:rows.ToArray());
     }
 
+    // The files of one commit, or the diff of one of its files, in the repository of the binding. Read only.
+    static async Task<Reply> Commit(string root,string hash,string path,CancellationToken cancel)
+    {
+        if(hash.Length is not (40 or 64)||!hash.All(Uri.IsHexDigit))return new(Error:"Укажите полный SHA коммита.");
+        var details=await GitHistory.Details(root,hash,cancel);
+        if(path=="")return new(Changes:details.Files.Select(f=>new Change(f.Code,f.Path)).ToArray(),Live:details.Message);
+        if(!details.Files.Any(f=>f.Path==path))return new(Error:"В коммите нет такого файла.");
+        return new(Diff:await GitRead(root,cancel,"show","--format=","--root","--diff-merges=first-parent","--no-show-signature","--no-color",
+            "--no-textconv","--no-ext-diff","--no-renames","-U5",hash,"--",":(top,literal)"+path));
+    }
+
     async Task<LinkState[]> Git(string repo,MapBinding[] bindings,CancellationToken cancel)
     {
         string name=repo==""?"":repo+" · ";
@@ -411,6 +438,8 @@ public sealed class ProjectLinks(string folder,Store db,Preferences prefs,object
         bool uncertain=done=="?";
         var task=creating.GetOrAdd(mark,_=>Run());
         try{return await Created(await task);}
+        // Not an error: the issue may exist. The form offers to check again or, by an explicit choice, to create a new one.
+        catch(Unconfirmed ex){return new(Link:new(Conflict:true,Notice:ex.Message));}
         finally{creating.TryRemove(new(mark,task));}
 
         async Task<string> Run()
@@ -419,17 +448,27 @@ public sealed class ProjectLinks(string folder,Store db,Preferences prefs,object
             using var limit=new CancellationTokenSource(TimeSpan.FromSeconds(60));
             using var http=Jira.Open(prefs);
             string key="";
-            if(uncertain)key=await Jira.Recent(http,draft,limit.Token);
-            if(key=="")
+            if(uncertain)
+            {
+                // The issue was sent once already. Only the issue with this request's token may be bound, and nothing is sent again.
+                key=await Jira.Recent(http,draft,q.Token,limit.Token);
+                if(key=="")throw new Unconfirmed("Задача с отметкой этого запроса в Jira не найдена. Поиск Jira может обновляться с задержкой: проверьте ещё раз через минуту или посмотрите задачи в Jira. Если задачи там нет, создайте её заново.");
+            }
+            else
             {
                 lock(gate)db.Set(mark,"?");
-                try{key=await Jira.Create(http,draft,limit.Token);}
+                try{key=(await Jira.Create(http,draft,q.Token,limit.Token)).Key;}
                 catch(JiraRejected){lock(gate)db.Set(mark,"");throw;}
+                // No connection was established, so the request certainly did not reach Jira.
+                catch(HttpRequestException ex) when(ex.HttpRequestError is HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError)
+                {
+                    lock(gate)db.Set(mark,"");throw;
+                }
                 catch(Exception ex) when(Network(ex)||ex is OperationCanceledException)
                 {
-                    try{key=await Jira.Recent(http,draft,limit.Token);}
+                    try{key=await Jira.Recent(http,draft,q.Token,limit.Token);}
                     catch(Exception again) when(Network(again)||again is OperationCanceledException){}
-                    if(key=="")throw new Unconfirmed("Связь с Jira прервалась, и создание задачи не подтверждено. Повторите попытку: уже созданная задача будет найдена, а не создана заново.");
+                    if(key=="")throw new Unconfirmed("Связь с Jira прервалась, и создание задачи не подтверждено. «Проверить ещё раз» найдёт задачу, если Jira её всё-таки создала. Если её нет и в Jira, создайте задачу заново.");
                 }
             }
             lock(gate)db.Set(mark,key);

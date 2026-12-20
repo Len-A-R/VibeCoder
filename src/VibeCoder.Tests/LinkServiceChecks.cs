@@ -14,12 +14,17 @@ sealed class FakeJira:HttpMessageHandler
     {
         public string Key="",Title="",Status="Открыта",Category="new",Assignee="";
         public string[] Versions=[];
+        public JsonObject Properties=new();
+        // Not yet in the search index, as right after creation on a busy server.
+        public bool Unindexed;
     }
     internal readonly Dictionary<string,Item> Issues=new(StringComparer.OrdinalIgnoreCase);
     internal readonly List<string> Log=[];
     internal int Searches,Created,Moved,Deleted,Next=100;
-    internal bool Offline,LoseCreate,LoseMove,Strict;
+    internal bool Offline,LoseCreate,LoseMove,Strict,SlowIndex,NoProperties;
     internal string Reject="";
+    // Created by someone else with the same title right after ours.
+    internal string Decoy="";
     internal TimeSpan Delay;
     internal JsonNode? Body;
     internal bool Authorized;
@@ -78,7 +83,7 @@ sealed class FakeJira:HttpMessageHandler
         {
             Log.Add(method+" "+path);
             if(request.Headers.Authorization!=null)Authorized=true;
-            if(Offline)throw new HttpRequestException("Нет соединения с сервером.");
+            if(Offline)throw new HttpRequestException(HttpRequestError.ConnectionError,"Нет соединения с сервером.");
             var body=text==""?null:JsonNode.Parse(text);
             if(method=="DELETE"){Deleted++;return new(HttpStatusCode.NoContent);}
             if(method=="POST"&&path=="rest/api/2/search")
@@ -92,7 +97,7 @@ sealed class FakeJira:HttpMessageHandler
                     if(Strict&&quoted.Any(k=>!Issues.ContainsKey(k)))return Refuse("jql","Задача не существует.");
                     rows=quoted.Where(Issues.ContainsKey).Select(k=>Issues[k]);
                 }
-                else if(jql.StartsWith("project ="))rows=Issues.Values.Where(i=>i.Key.StartsWith(quoted[0]+"-")).Reverse();
+                else if(jql.StartsWith("project ="))rows=Issues.Values.Where(i=>i.Key.StartsWith(quoted[0]+"-")&&!i.Unindexed).Reverse();
                 else rows=Issues.Values.Where(i=>quoted.Any(q=>i.Title.Contains(q,StringComparison.OrdinalIgnoreCase)||i.Key.Equals(q,StringComparison.OrdinalIgnoreCase)));
                 var found=rows.ToArray();
                 return Json(new JsonObject{["total"]=found.Length,["issues"]=new JsonArray(found.Select(i=>(JsonNode)Row(i)).ToArray())});
@@ -100,17 +105,29 @@ sealed class FakeJira:HttpMessageHandler
             if(method=="POST"&&path=="rest/api/2/issue")
             {
                 if(Reject!="")return Refuse("summary",Reject);
+                if(NoProperties&&body!["properties"]!=null)return Refuse("properties","Field 'properties' is not supported.");
                 var fields=body!["fields"]!;
-                string key=fields["project"]!["key"]!.GetValue<string>()+"-"+Next++;
-                Issues[key]=new Item{Key=key,Title=fields["summary"]!.GetValue<string>()};
+                string project=fields["project"]!["key"]!.GetValue<string>(),key=project+"-"+Next++;
+                var item=Issues[key]=new Item{Key=key,Title=fields["summary"]!.GetValue<string>(),Unindexed=SlowIndex};
+                foreach(var p in body["properties"]?.AsArray()??[])item.Properties[p!["key"]!.GetValue<string>()]=p["value"]!.DeepClone();
                 Created++;Body=body;
+                if(Decoy!=""){string other=project+"-"+Next++;Issues[other]=new Item{Key=other,Title=Decoy};Decoy="";}
                 if(LoseCreate){LoseCreate=false;throw new HttpRequestException("Соединение разорвано.");}
                 return Json(new JsonObject{["key"]=key},HttpStatusCode.Created);
             }
             if(path=="rest/api/2/project")return Json(new JsonArray(new JsonObject{["key"]="OKP",["name"]="Планирование"}));
             if(path=="rest/api/2/issue/createmeta/OKP/issuetypes")
                 return Json(new JsonObject{["values"]=new JsonArray(new JsonObject{["id"]="10001",["name"]="Задача",["subtask"]=false},
-                    new JsonObject{["id"]="10002",["name"]="Подзадача",["subtask"]=true})});
+                    new JsonObject{["id"]="10002",["name"]="Подзадача",["subtask"]=true},new JsonObject{["id"]="10003",["name"]="Заявка",["subtask"]=false})});
+            if(path=="rest/api/2/issue/createmeta/OKP/issuetypes/10003")
+                return Json(new JsonObject{["values"]=new JsonArray(
+                    new JsonObject{["fieldId"]="customfield_10012",["name"]="Площадка",["required"]=true,
+                        ["schema"]=new JsonObject{["type"]="option-with-child",["custom"]="com.atlassian.jira.plugin.system.customfieldtypes:cascadingselect"},
+                        ["allowedValues"]=new JsonArray(new JsonObject{["id"]="7",["value"]="Склад",
+                            ["children"]=new JsonArray(new JsonObject{["id"]="71",["value"]="Приёмка"})})},
+                    new JsonObject{["fieldId"]="customfield_10013",["name"]="Тип запроса",["required"]=true,
+                        ["schema"]=new JsonObject{["type"]="sd-customerrequesttype",["custom"]="com.atlassian.servicedesk:vp-origin"}},
+                    new JsonObject{["fieldId"]="customfield_10014",["name"]="Начало",["required"]=true,["schema"]=new JsonObject{["type"]="datetime"}})});
             if(path=="rest/api/2/issue/createmeta/OKP/issuetypes/10001")
                 return Json(new JsonObject{["values"]=new JsonArray(
                     new JsonObject{["fieldId"]="summary",["name"]="Тема",["required"]=true,["schema"]=new JsonObject{["type"]="string"}},
@@ -129,6 +146,8 @@ sealed class FakeJira:HttpMessageHandler
                 var parts=path[prefix.Length..].Split('/');
                 if(!Issues.TryGetValue(parts[0],out var item))return new(HttpStatusCode.NotFound);
                 if(parts.Length==1&&method=="GET")return Json(Row(item));
+                if(parts is [_,"properties",var name]&&method=="GET")
+                    return item.Properties[name] is {} value?Json(new JsonObject{["key"]=name,["value"]=value.DeepClone()}):new(HttpStatusCode.NotFound);
                 if(parts is [_,"transitions"]&&method=="GET")return Json(new JsonObject{["transitions"]=Steps(item)});
                 if(parts is [_,"transitions"]&&method=="POST")
                 {
@@ -304,6 +323,13 @@ internal static partial class LinkChecks
         check(state[branch.Id].Broken&&state[mark.Id].Broken&&!state[commit.Id].Broken&&!state[remote.Id].Broken&&state[branch.Id].Tip.Contains("удалена"),
             "a deleted branch or tag is shown as broken while the commit stays reachable");
         await Link("link-commits",new(Repo:"services/orders",Key:sha));
+        var commitView=await Ok(Link("link-commit",new(Repo:"services/orders",Key:sha)));
+        var patch=await Ok(Link("link-commit-diff",new(Repo:"services/orders",Key:sha,Text:"orders.txt")));
+        var hidden=await host.Execute(new Request("link-commit-diff",Link:new(Repo:"services/orders",Key:sha,Text:"orders.txt")){Rights=device},false,default);
+        check(commitView.Changes is [{Path:"orders.txt"}]&&commitView.Live.Contains("Исправлена проверка остатков")&&patch.Diff.Contains("+правка")&&
+            hidden.Error.Contains("доступ к файлам")&&(await Link("link-commit",new(Repo:"tools",Key:sha))).Error!=""&&
+            (await Link("link-commit-diff",new(Repo:"services/orders",Key:sha,Text:"../secret"))).Error!="",
+            "a commit opens with its message, files and diffs in its own repository, and diffs need the file permission");
         check(Fingerprint(orders)+Fingerprint(tools)==before,"resolving and browsing Git bindings never changes a repository");
 
         // ---- Links between maps ----
@@ -374,7 +400,7 @@ internal static partial class LinkChecks
             "existing issues are found by title and by key");
 
         var form=(await Ok(Link("link-jira-form",new(Project:"OKP")))).Link!.Form!;
-        check(form.Projects is [{Id:"OKP"}]&&form.Types is [{Id:"10001"}]&&form.Priorities.Length==2&&form.Versions is [{Id:"500"}]&&
+        check(form.Projects is [{Id:"OKP"}]&&form.Types is [{Id:"10001"},{Id:"10003"}]&&form.Priorities.Length==2&&form.Versions is [{Id:"500"}]&&
             form.Fields is [{Id:"customfield_10010",Kind:"option",Required:true,Options:[{Id:"7",Name:"Склад"}]}],
             "the create form takes types, versions and required custom fields from Jira");
         var draft=new JiraDraft("OKP","10001","Проверка остатков","Описание из узла",Priority:"2",Versions:["500"],Fields:[new("customfield_10010","option","7")]);
@@ -394,17 +420,41 @@ internal static partial class LinkChecks
         check(fake.Body!["fields"]!["project"]!["key"]!.GetValue<string>()=="OKP"&&fake.Body["fields"]!["customfield_10010"]!["id"]!.GetValue<string>()=="7"&&
             fake.Body["fields"]!["fixVersions"]![0]!["id"]!.GetValue<string>()=="500"&&fake.Body["fields"]!["description"]!.GetValue<string>()=="Описание из узла",
             "the new issue carries the fields of the form");
-        fake.LoseCreate=true;
-        var survived=await Ok(Link("link-jira-create",new(Token:Guid.NewGuid().ToString("N"),Draft:draft with{Summary="Потерянный ответ"}),true));
-        check(fake.Created==2&&fake.Issues[survived.Link!.Issue!.Key].Title=="Потерянный ответ","an issue created just before the connection broke is found, not created again");
+        check(fake.Body!["properties"]![0]!["key"]!.GetValue<string>()==Jira.RequestProperty&&
+            fake.Body["properties"]![0]!["value"]!["token"]!.GetValue<string>()==token,"the new issue carries the token of its form");
+        fake.Add("OKP-90","Потерянный ответ");
+        fake.LoseCreate=true;fake.Decoy="Потерянный ответ";
+        var survived=await Ok(Link("link-jira-create",new(Token:Guid.NewGuid().ToString("N"),Draft:draft with{Summary="Потерянный ответ",Description="Другое описание"}),true));
+        var mine=survived.Link!.Issue!.Key;
+        check(fake.Created==2&&mine!="OKP-90"&&fake.Issues[mine].Properties.Count==1&&fake.Issues.Values.Count(i=>i.Title=="Потерянный ответ")==3,
+            "after a lost reply only the issue with the request's token is bound, never an older or newer one with the same title");
+        // The issue was created, but the search index does not show it yet.
+        string lagToken=Guid.NewGuid().ToString("N");
+        var lagging=draft with{Summary="Ещё не в индексе"};
+        fake.LoseCreate=true;fake.SlowIndex=true;
+        var pending=await Ok(Link("link-jira-create",new(Token:lagToken,Draft:lagging),true));
+        fake.SlowIndex=false;
+        var recheck=await Ok(Link("link-jira-create",new(Token:lagToken,Draft:lagging),true));
+        check(pending.Link is {Conflict:true,Issue:null}&&pending.Link.Notice.Contains("не подтверждено")&&
+            recheck.Link is {Conflict:true,Issue:null}&&recheck.Link.Notice.Contains("не найдена")&&fake.Created==3,
+            "an unconfirmed creation is reported, and checking again never sends the issue a second time");
+        foreach(var i in fake.Issues.Values)i.Unindexed=false;
+        var indexed=await Ok(Link("link-jira-create",new(Token:lagToken,Draft:lagging),true));
+        check(indexed.Link!.Issue!.Title=="Ещё не в индексе"&&fake.Created==3&&fake.Issues.Values.Count(i=>i.Title=="Ещё не в индексе")==1,
+            "checking again after indexing finds the issue created by the lost request");
+        fake.NoProperties=true;
+        var plain=await Ok(Link("link-jira-create",new(Token:Guid.NewGuid().ToString("N"),Draft:draft with{Summary="Старый сервер"}),true));
+        fake.NoProperties=false;
+        check(plain.Link!.Issue!.Title=="Старый сервер"&&fake.Created==4&&fake.Body!["properties"]==null,
+            "a server without issue properties still creates the issue once");
         string refusedToken=Guid.NewGuid().ToString("N");
         var third=draft with{Summary="Отклонённая"};
         fake.Reject="Поле «Тема» заполнено неверно.";
         var refused=await Link("link-jira-create",new(Token:refusedToken,Draft:third),true);
         fake.Reject="";
         var wrongField=await Link("link-jira-create",new(Token:Guid.NewGuid().ToString("N"),Draft:third with{Fields=[new("reporter","user","name:root")]}),true);
-        check(refused.Error.Contains("заполнено неверно")&&wrongField.Error!=""&&fake.Created==2,"a refusal from Jira is shown as is and nothing is created");
-        check((await Ok(Link("link-jira-create",new(Token:refusedToken,Draft:third),true))).Link!.Issue!.Title=="Отклонённая"&&fake.Created==3,
+        check(refused.Error.Contains("заполнено неверно")&&wrongField.Error!=""&&fake.Created==4,"a refusal from Jira is shown as is and nothing is created");
+        check((await Ok(Link("link-jira-create",new(Token:refusedToken,Draft:third),true))).Link!.Issue!.Title=="Отклонённая"&&fake.Created==5,
             "the corrected form is accepted after a refusal");
         fake.Offline=true;
         string offlineToken=Guid.NewGuid().ToString("N");
@@ -418,13 +468,36 @@ internal static partial class LinkChecks
         var fresh=new MapBinding(Id(),"jira","OKP-50");
         await Edit(tasks,new("bind",5,Binding:fresh));
         var cut=await Ok(host.Call(new("link-state",BoardId:tasks,Link:new(Refresh:true))));
-        check(offline.Error.Contains("не подтверждено")&&fake.Created==3&&cut.Link!.Notice.Contains("Jira недоступна")&&
+        check(offline.Error.Contains("Jira недоступна")&&fake.Created==5&&cut.Link!.Notice.Contains("Jira недоступна")&&
             cut.Link.States!.Single(s=>s.Id==jira[1].Id).Status=="В работе"&&
             (await Link("link-jira-moves",new(Key:"OKP-1"))).Error.Contains("Jira недоступна"),
             "without a connection the saved details stay visible and the reason is stated");
         fake.Offline=false;
-        check((await Ok(Link("link-jira-create",new(Token:offlineToken,Draft:fourth),true))).Link!.Issue!.Title=="Без сети"&&fake.Created==4&&
-            fake.Issues.Values.Count(i=>i.Title=="Без сети")==1,"a retry after an outage creates the issue exactly once");
+        check((await Ok(Link("link-jira-create",new(Token:offlineToken,Draft:fourth),true))).Link!.Issue!.Title=="Без сети"&&fake.Created==6&&
+            fake.Issues.Values.Count(i=>i.Title=="Без сети")==1,"a retry after a connection that never opened creates the issue exactly once");
+
+        var request=(await Ok(Link("link-jira-form",new(Project:"OKP",Type:"10003")))).Link!.Form!;
+        check(request.Fields is [{Id:"customfield_10012",Kind:"cascade",Options:[{Id:"7",Name:"Склад"},{Id:"7/71",Name:"Склад › Приёмка"}]},
+            {Id:"customfield_10013",Kind:"json",Required:true},{Id:"customfield_10014",Kind:"datetime"}],
+            "a cascading list, a date with time and a field of unknown type can all be filled in by the form");
+        var special=new JiraDraft("OKP","10003","Заявка на площадку",Fields:[new("customfield_10012","cascade","7/71"),
+            new("customfield_10013","json","{\"value\":\"Доступ\"}"),new("customfield_10014","datetime","2026-12-20 14:30")]);
+        int issuesBefore=fake.Created;
+        var badJson=await Link("link-jira-create",new(Token:Guid.NewGuid().ToString("N"),Draft:special with{Fields=[..special.Fields!.SkipLast(2),
+            new("customfield_10013","json","{value"),special.Fields![2]]}),true);
+        check(badJson.Error.Contains("формате JSON")&&fake.Created==issuesBefore,"malformed JSON is refused before anything is sent to Jira");
+        await Ok(Link("link-jira-create",new(Token:Guid.NewGuid().ToString("N"),Draft:special),true));
+        var sent=fake.Body!["fields"]!;
+        check(sent["customfield_10012"]!.ToJsonString()=="{\"id\":\"7\",\"child\":{\"id\":\"71\"}}"&&
+            sent["customfield_10013"]!["value"]!.GetValue<string>()=="Доступ"&&
+            Regex.IsMatch(sent["customfield_10014"]!.GetValue<string>(),@"^2026-12-20T14:30:00\.000[+-]\d{4}$")&&fake.Created==issuesBefore+1,
+            "special fields reach Jira in the format of its REST API");
+
+        // ---- Any bound issue can be opened ----
+        var card=(await Ok(Link("link-jira-issue",new(Key:"OKP-3")))).Link!;
+        var lostCard=(await Ok(Link("link-jira-issue",new(Key:"OKP-404")))).Link!;
+        check(card.Issue is {Key:"OKP-3",Missing:false}&&card.Notice.Contains("Статус: Открыта")&&lostCard.Issue!.Missing&&
+            (await Link("link-jira-issue",new(Key:"not a key"))).Error!="","the card of any bound issue comes from the computer, not only from the saved filter");
 
         // ---- Status changes ----
         var moves=(await Ok(Link("link-jira-moves",new(Key:"OKP-1")))).Link!;

@@ -96,7 +96,8 @@ public partial class MainWindow
     BoardLinks? mapLinks;
     internal BoardLinks MapLinks=>mapLinks??=new(){
         OpenCode=(path,first,last)=>OpenFile(Path.GetFullPath(path,Pref.Folder),first,last),
-        OpenIssue=OpenIssue,OpenGit=binding=>{_=OpenGitBinding(binding);return true;},
+        OpenIssue=(key,title)=>{OpenIssue(key,title);return Task.FromResult(true);},OpenGit=binding=>{_=OpenGitBinding(binding);return true;},
+        PickCommit=(repo,node,bind)=>{_=PickCommitInGraph(repo,node,bind);return true;},
         OpenBoard=async id=>{
             var page=LookupBoard(id)??throw new IOException("Карта удалена или недоступна.");
             Open(page);
@@ -134,6 +135,26 @@ public partial class MainWindow
                 "repo"=>null,
                 _=>new GitTarget(binding.ShortTarget,binding.Target)
             });
+        }
+        catch(OperationCanceledException){}
+        catch(Exception ex) when(ex is IOException or System.ComponentModel.Win32Exception){Info(ex.Message.Short());}
+    }
+    // The map's commit picker hands over to the graph of the Git section. Nothing is checked out.
+    async Task PickCommitInGraph(string repoId,string node,Func<string,string,Task<string>> bind)
+    {
+        try
+        {
+            await ResolveGitFolder(lifetime.Token);
+            var repo=Repositories.FirstOrDefault(r=>RepositoryId(r)==repoId);
+            if(repo==null){Info("Репозиторий «"+(repoId==""?"проекта":repoId)+"» недоступен.");return;}
+            if(repo!=CurrentRepository)
+            {
+                SelectRepository(repo);
+                if(repo!=CurrentRepository)return;
+            }
+            OpenGraph(null);
+            Graph?.StartPick(node,commit=>CurrentRepository is {} now&&RepositoryId(now)==repoId?bind(commit.Hash,commit.Subject):
+                Task.FromResult("Граф показывает другой репозиторий. Вернитесь в «"+(repoId==""?"репозиторий проекта":repoId)+"» или отмените выбор."));
         }
         catch(OperationCanceledException){}
         catch(Exception ex) when(ex is IOException or System.ComponentModel.Win32Exception){Info(ex.Message.Short());}

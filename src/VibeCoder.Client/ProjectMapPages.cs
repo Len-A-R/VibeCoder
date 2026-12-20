@@ -83,12 +83,13 @@ public sealed partial class WorkspaceView
             OpenDocument(Files,path);
             if(pages.OfType<WorkspaceView>().FirstOrDefault(w=>w.tab==Files&&w.selected==path&&w.showDetail) is {} view)_=view.Run(view.ShowFile);
         },
-        OpenIssue=(key,title)=>_=Run(async ()=>{
-            // The issue tab shows what the computer keeps for this project. Nothing is sent to Jira from here.
+        OpenIssue=async (key,title)=>{
+            // An issue of "My Jira issues" opens in its tab. Any other bound issue is shown by the map from the computer's answer.
             var issues=(await Call(new("jira")))?.Issues??[];
-            if(issues.FirstOrDefault(i=>i.Key.Equals(key,StringComparison.OrdinalIgnoreCase)) is {} issue)OpenDocument(3,issue.Id);
-            else Notice("Задача "+key+" не входит в список «Мои задачи Jira». Её сведения показаны в подсказке привязки.",true);
-        }),
+            if(issues.FirstOrDefault(i=>i.Key.Equals(key,StringComparison.OrdinalIgnoreCase)) is not {} issue)return false;
+            OpenDocument(3,issue.Id);
+            return true;
+        },
         OpenBoard=async id=>{
             if(state?.Boards?.Any(b=>b.Id==id)!=true)
             {

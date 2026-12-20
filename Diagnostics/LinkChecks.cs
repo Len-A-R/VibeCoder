@@ -1,3 +1,4 @@
+using AvalonDock.Layout;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -265,6 +266,35 @@ internal static partial class SelfTest
             Check((await GitRead(repo,cancel,"symbolic-ref","HEAD")).Trim()==head&&(await GitRead(repo,cancel,"status","--porcelain")).Trim()=="",
                 "following a branch binding does not check anything out");
             await Capture(w,"map-link-open-git");
+
+            // The commit picker hands over to the real graph of the Git section and comes back with the chosen commit.
+            board=await Show(plan);scene.Select(4);await Layout();
+            pane.GitPicker(4,"commit");
+            await WaitForRepo(()=>Shown("Выбрать в графе коммитов"),"the commit picker offers the commit graph",cancel);
+            Named("Выбрать в графе коммитов…").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await WaitForRepo(()=>w.Dock.ActiveContent is GitGraph {Picking:true} g&&g.Commits.Items.Cast<GitCommit>().Any(c=>c.Hash==sha),
+                "the graph opens in picking mode for the repository of the map",cancel);
+            var graph=(GitGraph)w.Dock.ActiveContent;
+            graph.Commits.SelectedItem=graph.Commits.Items.Cast<GitCommit>().First(c=>c.Hash==sha);
+            await Layout();await Capture(w,"map-link-pick-commit");
+            await graph.PickSelected();
+            Check(!graph.Picking&&scene.State.Styles[4].Details!.Bindings!.Any(b=>b is {Kind:"commit",Repo:"services/orders"}&&b.Target==sha)&&
+                (await GitRead(repo,cancel,"symbolic-ref","HEAD")).Trim()==head,"a commit chosen in the graph is bound to the node and nothing is checked out");
+
+            // Without a graph of its own a window opens the commit inside the map: message, files and their changes.
+            board=await Show(plan);
+            _=pane.GitSheet(many[3]);
+            await WaitForRepo(()=>Shown("Изменённые файлы")&&Shown("orders.txt"),"a bound commit opens with its files",cancel);
+            await Layout();await Capture(w,"map-link-commit-card");
+            Descendants<Button>(board).Last(b=>b.IsVisible&&b.ToolTip is string t&&t.StartsWith("orders.txt")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await WaitForRepo(()=>Shown("+остатки"),"a file of the commit shows its changes",cancel);
+            pane.CloseOverlay();
+
+            // The refresh timer lives only while the map is on screen.
+            Check(pane.AutoRefreshing,"an open map refreshes its bindings on a timer");
+            w.Dock.Layout!.Descendents().OfType<LayoutDocument>().Single(d=>ReferenceEquals(d.Content,board)).Close();
+            await Layout();
+            Check(!pane.AutoRefreshing,"closing the map tab stops its refresh timer");
         }
         finally{Jira.Connect=null;}
     }

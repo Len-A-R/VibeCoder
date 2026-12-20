@@ -385,6 +385,23 @@ internal sealed partial class AnswerMapPane
         RefLink[] refs=[];
         int request=0;
         void Pick(MapBinding binding)=>_=Bind(node,binding,replace,error);
+        var graphRow=new WrapPanel();
+        if(kind=="commit")form.Children.Insert(form.Children.IndexOf(status),graphRow);
+        // The full graph of the window: branches, merges, details and the filter of the Git section.
+        void OpenGraph()
+        {
+            if(repo==null||Links?.PickCommit==null)return;
+            string title=Scene.Map.Nodes[node].Title;
+            string caption=title.ReplaceLineEndings(" ").Short(40);
+            var chosenRepo=repo.Id;
+            if(!Links.PickCommit(chosenRepo,caption,async (hash,subject)=>{
+                if((uint)node>=Scene.Map.Nodes.Count||Scene.Map.Nodes[node].Title!=title)return "Карта изменилась. Откройте выбор коммита заново.";
+                var sink=Label("","Error");
+                return await Bind(node,new(MapBinding.NewId(),"commit",hash,subject.ReplaceLineEndings(" ").Short(72),chosenRepo),replace,sink)?"":
+                    sink.Text is {Length:>0} text?text:"Не удалось привязать коммит.";
+            }))return;
+            CloseOverlay();
+        }
         void DrawRefs()
         {
             rows.Children.Clear();
@@ -420,6 +437,8 @@ internal sealed partial class AnswerMapPane
                 status.Text="Загрузка…";
                 if(kind=="commit")
                 {
+                    if(Links?.PickCommit!=null&&graphRow.Children.Count==0)
+                        graphRow.Children.Add(Tool("Выбрать в графе коммитов…","Открыть граф коммитов этого репозитория и выбрать коммит в нём",()=>OpenGraph(),true));
                     var found=(await LinkCall(new("link-commits",Link:new(Repo:repo.Id,Text:search.Text?.Trim()??"")))).Revisions??[];
                     if(turn!=request||dialog!=overlay)return;
                     foreach(var c in found)

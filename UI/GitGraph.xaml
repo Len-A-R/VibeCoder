@@ -69,6 +69,15 @@
    <RowDefinition x:Name="DividerRow" Height="5"/><RowDefinition x:Name="DetailRow" Height="11*" MinHeight="110"/>
   </Grid.RowDefinitions>
   <DockPanel Margin="6,6,6,9">
+   <Border x:Name="PickBar" DockPanel.Dock="Bottom" Background="{DynamicResource Tint}" CornerRadius="7" Padding="10,5" Margin="0,8,0,0"
+           Visibility="Collapsed" AutomationProperties.Name="Выбор коммита для карты">
+    <DockPanel>
+     <Button x:Name="PickCancel" DockPanel.Dock="Right" Content="Отмена" Padding="9,4" Click="PickCancelClick" ToolTip="Вернуться без привязки"/>
+     <Button x:Name="PickButton" DockPanel.Dock="Right" Content="Привязать" Padding="9,4" Margin="6,0" Foreground="{DynamicResource Brand}"
+             FontWeight="SemiBold" Click="PickClick" ToolTip="Привязать выбранный коммит к узлу карты. Двойной щелчок по коммиту делает то же"/>
+     <TextBlock x:Name="PickText" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Ink}" FontSize="13"/>
+    </DockPanel>
+   </Border>
    <Button DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" Content="&#xE72C;" FontSize="15" ToolTip="Обновить граф и дерево Git" Click="RefreshClick"/>
    <Grid DockPanel.Dock="Right">
     <Button x:Name="More" Content="Ещё 200" Click="MoreClick" Visibility="Collapsed" Foreground="{DynamicResource Brand}"/>
@@ -124,7 +133,7 @@
      <TextBlock Text="Граф и сообщение коммита" Style="{StaticResource Meta}"/>
     </DockPanel>
    </Border>
-   <ListBox Grid.Row="1" x:Name="Commits" SelectionChanged="CommitSelected" AutomationProperties.Name="Граф коммитов">
+   <ListBox Grid.Row="1" x:Name="Commits" SelectionChanged="CommitSelected" MouseDoubleClick="CommitDoubleClick" AutomationProperties.Name="Граф коммитов">
     <ListBox.ItemTemplate>
      <DataTemplate>
       <DockPanel Height="30" ToolTip="{Binding Description}" Margin="0,0,12,0">

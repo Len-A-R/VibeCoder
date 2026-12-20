@@ -56,9 +56,11 @@ internal sealed class MapLinkHost
     internal required string Board {get;init;}
     internal bool Files {get;init;}
     internal Action<string,int,int>? OpenCode {get;init;}
-    internal Action<string>? OpenIssue {get;init;}
+    internal Func<string,Task<bool>>? OpenIssue {get;init;}
     // Returns false when the window has no Git view for this repository. The map then shows the history itself.
     internal Func<MapBinding,bool>? OpenGit {get;init;}
+    // Repository id, node caption and a binder of (full hash, subject). Returns false when the window has no graph.
+    internal Func<string,string,Func<string,string,Task<string>>,bool>? PickCommit {get;init;}
     internal Func<MapTrail.Stop,Task>? OpenMap {get;init;}
     internal Func<string,MapFragment,Task<BoardInfo>>? Branch {get;init;}
     internal MapTrail? Trail {get;init;}
@@ -106,7 +108,16 @@ internal sealed partial class AnswerMapPane
 #endif
         }
         _=RefreshLinks(true);
-        _=AutoRefresh();
+        // The timer lives only while the map is on screen. A closed or hidden tab keeps no loop and no reference to itself.
+#if WINDOWS
+        Loaded+=(_,_)=>StartAutoRefresh();
+        Unloaded+=(_,_)=>StopAutoRefresh();
+        if(IsLoaded)StartAutoRefresh();
+#else
+        AttachedToVisualTree+=(_,_)=>StartAutoRefresh();
+        DetachedFromVisualTree+=(_,_)=>StopAutoRefresh();
+        if(TopLevel.GetTopLevel(this)!=null)StartAutoRefresh();
+#endif
     }
     string Signature()=>string.Join(',',Scene.State.Bindings().Select(x=>x.Binding.Id));
     bool HasBindings=>Scene.State.Styles.Values.Any(s=>s.Details?.Bindings!=null);
@@ -166,24 +177,37 @@ internal sealed partial class AnswerMapPane
 #endif
     }
 
-    async Task AutoRefresh()
+    CancellationTokenSource? autoStop;
+    internal bool AutoRefreshing=>autoStop!=null;
+    void StartAutoRefresh()
     {
-        int run=++autoRun;
-        while(run==autoRun&&Links!=null)
-        {
-            await Task.Delay(TimeSpan.FromSeconds(20));
-            if(run!=autoRun)return;
-            int minutes=MapLinkSettings.Period;
-#if WINDOWS
-            bool shown=IsVisible&&IsLoaded;
-#else
-            bool shown=IsVisible&&IsEffectivelyVisible;
-#endif
-            if(minutes<=0||!shown||Blocked||!HasBindings||DateTime.UtcNow-linksChecked<TimeSpan.FromMinutes(minutes))continue;
-            await RefreshLinks(true);
-        }
+        if(Links==null||autoStop!=null)return;
+        autoStop=new CancellationTokenSource();
+        _=AutoRefresh(autoStop.Token);
     }
-    int autoRun;
+    void StopAutoRefresh()
+    {
+        autoStop?.Cancel();autoStop?.Dispose();autoStop=null;
+    }
+    async Task AutoRefresh(CancellationToken stop)
+    {
+        try
+        {
+            while(!stop.IsCancellationRequested&&Links!=null)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(20),stop);
+                int minutes=MapLinkSettings.Period;
+#if WINDOWS
+                bool shown=IsVisible&&IsLoaded;
+#else
+                bool shown=IsVisible&&IsEffectivelyVisible;
+#endif
+                if(minutes<=0||!shown||Blocked||!HasBindings||DateTime.UtcNow-linksChecked<TimeSpan.FromMinutes(minutes))continue;
+                await RefreshLinks(true);
+            }
+        }
+        catch(OperationCanceledException){}
+    }
 
     // ---- Menus ----
 
@@ -333,8 +357,8 @@ internal sealed partial class AnswerMapPane
                 case "code":await FollowCode(node,binding);return;
                 case "jira":
                     if(state?.Broken==true){Broken(node,binding,state.Tip,null);return;}
-                    if(Links.OpenIssue==null)throw new IOException("Просмотр задач недоступен в этом окне.");
-                    Links.OpenIssue(binding.Target);return;
+                    if(Links.OpenIssue==null||!await Links.OpenIssue(binding.Target))await IssueSheet(node,binding);
+                    return;
                 case "map":
                     if(state?.Broken==true){Broken(node,binding,state.Tip,Scene.Writable?()=>MapPicker(node,binding):null);return;}
                     if(Links.OpenMap==null)throw new IOException("Переход между картами недоступен в этом окне.");
@@ -355,8 +379,9 @@ internal sealed partial class AnswerMapPane
         {Sheet(binding.KindName,420).Children.Add(Label(ex.Message.Short(300),"Error"));}
     }
 
-    // A read-only history list for windows without their own Git graph of that repository.
-    async Task GitSheet(MapBinding binding)
+    // A read-only history for windows without their own Git graph of that repository.
+    // Every row opens the commit: its message, files and their changes. Nothing is checked out.
+    internal async Task GitSheet(MapBinding binding,bool open=true)
     {
         var form=Sheet(binding.KindName+" · "+binding.ShortTarget.Short(40),560);
         var dialog=overlay;
@@ -370,10 +395,95 @@ internal sealed partial class AnswerMapPane
                 binding.Kind=="repo"?"Последние коммиты всех веток":"История. Рабочая копия не изменяется.";
             var rows=new StackPanel();
             foreach(var c in found)
-                rows.Children.Add(ListRow(c.Hash+"  "+c.Subject,c.Author+"  ·  "+c.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm")+(c.Labels==""?"":"  ·  "+c.Labels.Short(60)),()=>{}));
+                rows.Children.Add(ListRow(c.Hash+"  "+c.Subject,c.Author+"  ·  "+c.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm")+(c.Labels==""?"":"  ·  "+c.Labels.Short(60)),
+                    ()=>_=CommitSheet(binding,c)));
             form.Children.Add(Scroller(rows,Math.Clamp(Scene.ViewHeight-260,160,400)));
+            // A bound commit opens directly: it is what the user asked for.
+            if(open&&binding.Kind=="commit"&&found.FirstOrDefault(c=>c.Full==binding.Target) is {} own)await CommitSheet(binding,own);
         }
         catch(Exception ex) when(Expected(ex)){if(dialog==overlay)status.Text=ex.Message.Short(240);}
+    }
+    async Task CommitSheet(MapBinding binding,Revision commit)
+    {
+        var form=Sheet("Коммит "+commit.Hash,600);
+        var dialog=overlay;
+        var back=Tool("‹ История","Вернуться к истории",()=>_=GitSheet(binding,false));back.HorizontalAlignment=HorizontalAlignment.Left;
+        form.Children.Add(back);
+        form.Children.Add(Label(commit.Subject,"Ink",true));
+        form.Children.Add(Label(commit.Author+"  ·  "+commit.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm")+(commit.Labels==""?"":"  ·  "+commit.Labels.Short(80))));
+        form.Children.Add(Label(commit.Full));
+        var status=Label("Чтение коммита…");form.Children.Add(status);
+        try
+        {
+            var reply=await LinkCall(new("link-commit",Link:new(Repo:binding.Repo,Key:commit.Full)));
+            if(dialog!=overlay)return;
+            status.Text="";
+            string message=reply.Live.Trim();
+            if(message!=""&&message!=commit.Subject.Trim())form.Children.Add(Label(message,"Ink"));
+            var files=reply.Changes??[];
+            form.Children.Add(Label(files.Length==0?"Файлы не изменены.":"Изменённые файлы · "+files.Length,"Ink",true));
+            var rows=new StackPanel();
+            foreach(var file in files)
+                rows.Children.Add(ListRow(file.Path,file.Group switch{"A"=>"Добавлен","D"=>"Удалён","R"=>"Переименован",_=>"Изменён"},
+                    ()=>_=DiffSheet(binding,commit,file.Path)));
+            form.Children.Add(Scroller(rows,Math.Clamp(Scene.ViewHeight-340,120,340)));
+        }
+        catch(Exception ex) when(Expected(ex)){if(dialog==overlay)status.Text=ex.Message.Short(240);}
+    }
+    async Task DiffSheet(MapBinding binding,Revision commit,string path)
+    {
+        var form=Sheet(path[(path.LastIndexOf('/')+1)..].Short(50)+" · "+commit.Hash,760);
+        var dialog=overlay;
+        var back=Tool("‹ Коммит","Вернуться к файлам коммита",()=>_=CommitSheet(binding,commit));back.HorizontalAlignment=HorizontalAlignment.Left;
+        form.Children.Add(back);
+        form.Children.Add(Label(path));
+        var status=Label("Чтение изменений…");form.Children.Add(status);
+        try
+        {
+            var diff=(await LinkCall(new("link-commit-diff",Link:new(Repo:binding.Repo,Key:commit.Full,Text:path)))).Diff;
+            if(dialog!=overlay)return;
+            status.Text=diff==""?"Текстовых изменений нет.":"";
+            var view=new TextBox{Text=diff.Short(400_000),IsReadOnly=true,AcceptsReturn=true,TextWrapping=TextWrapping.NoWrap,FontSize=12,
+                Height=Math.Clamp(Scene.ViewHeight-220,180,520),Margin=new Thickness(3),VerticalContentAlignment=VerticalAlignment.Top,
+                FontFamily=new FontFamily(OperatingSystem.IsWindows()?"Consolas":"Cascadia Mono,Menlo,DejaVu Sans Mono,monospace")};
+#if WINDOWS
+            view.HorizontalScrollBarVisibility=ScrollBarVisibility.Auto;view.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;
+            System.Windows.Automation.AutomationProperties.SetName(view,"Изменения файла");
+#else
+            ScrollViewer.SetHorizontalScrollBarVisibility(view,ScrollBarVisibility.Auto);
+            ScrollViewer.SetVerticalScrollBarVisibility(view,ScrollBarVisibility.Auto);
+            Avalonia.Automation.AutomationProperties.SetName(view,"Изменения файла");
+#endif
+            form.Children.Add(view);
+        }
+        catch(Exception ex) when(Expected(ex)){if(dialog==overlay)status.Text=ex.Message.Short(240);}
+    }
+
+    // The card of a bound issue for windows that have no issue view of their own. Changes need a button pressed.
+    async Task IssueSheet(int node,MapBinding binding)
+    {
+        var form=Sheet("Задача "+binding.Target,460);
+        var dialog=overlay;
+        var status=Label("Запрос сведений из Jira…");form.Children.Add(status);
+        try
+        {
+            if(!Jira.IssueKey(binding.Target))throw new IOException("Проверьте ключ Jira.");
+            var reply=(await LinkCall(new("link-jira-issue",Link:new(Key:binding.Target)))).Link;
+            var issue=reply?.Issue??throw new IOException("Компьютер не вернул сведения о задаче.");
+            if(dialog!=overlay)return;
+            if(issue.Missing){Broken(node,binding,"Задача не найдена в Jira или недоступна."+(issue.Title==""?"":"\nПоследнее известное название: "+issue.Title),null);return;}
+            status.Text="";
+            form.Children.Add(Label(issue.Key+" · "+issue.Title,"Ink",true));
+            // The first line of the description repeats the key and the title shown above.
+            form.Children.Add(Label(string.Join("\n",reply!.Notice.Split('\n').Skip(1)),"Ink"));
+            var row=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};
+            if(Scene.Writable)row.Children.Add(Tool("Изменить статус…","Выбрать переход из процесса задачи в Jira",()=>MoveIssue(binding)));
+            row.Children.Add(Tool("Обновить","Запросить сведения заново",()=>_=IssueSheet(node,binding)));
+            row.Children.Add(Tool("Закрыть","Закрыть карточку",CloseOverlay,true));
+            form.Children.Add(row);
+            _=RefreshLinks(false);
+        }
+        catch(Exception ex) when(Expected(ex)){if(dialog==overlay){status.Text="";form.Children.Add(Label(ex.Message.Short(300),"Error"));}}
     }
 
     void Broken(int node,MapBinding binding,string details,Action? fix)

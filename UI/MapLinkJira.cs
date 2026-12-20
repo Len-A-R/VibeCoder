@@ -47,23 +47,26 @@ internal sealed partial class AnswerMapPane
         form.Children.Add(Label(field.Name+(field.Required?" *":"")));
         switch(field.Kind)
         {
-            case "option" or "options" when field.Options is {Length:>0} options:
+            case "option" or "options" or "cascade" when field.Options is {Length:>0} options:
                 var list=Choice(field.Name,options.Select(o=>o.Name),-1);form.Children.Add(list);
                 return ()=>list.SelectedIndex<0?null:new(field.Id,field.Kind,options[list.SelectedIndex].Id);
             case "text":
                 var area=Area(field.Name,"",32000,70);form.Children.Add(area);
                 return ()=>string.IsNullOrWhiteSpace(area.Text)?null:new(field.Id,field.Kind,area.Text);
-            case "string" or "number" or "date" or "labels" or "user" or "users":
-                var input=Input(field.Kind switch{"date"=>field.Name+" (ГГГГ-ММ-ДД)","user" or "users"=>field.Name+" (имя пользователя Jira)",
-                    "labels"=>field.Name+" (через пробел)",_=>field.Name},"",2000);
+            case "string" or "number" or "date" or "datetime" or "labels" or "user" or "users" or "group" or "groups" or "issue":
+                string hint=field.Kind switch{"date"=>"ГГГГ-ММ-ДД","datetime"=>"ГГГГ-ММ-ДД ЧЧ:ММ","user" or "users"=>"Имя пользователя Jira",
+                    "labels"=>"Метки через пробел","group"=>"Название группы Jira","groups"=>"Группы Jira через запятую","issue"=>"Ключ задачи, например OKP-1",_=>""};
+                var input=Input(hint==""?field.Name:field.Name+" ("+hint+")","",2000);
 #if !WINDOWS
-                input.Watermark=field.Kind switch{"date"=>"ГГГГ-ММ-ДД","user" or "users"=>"Имя пользователя Jira","labels"=>"Метки через пробел",_=>""};
+                input.Watermark=hint;
 #endif
                 form.Children.Add(input);
                 return ()=>string.IsNullOrWhiteSpace(input.Text)?null:new(field.Id,field.Kind,input.Text.Trim());
             default:
-                form.Children.Add(Label("Это поле заполняется только в Jira.","Error"));
-                return ()=>null;
+                // A type the form does not know. The value goes to Jira exactly as typed, in the format of its REST API.
+                form.Children.Add(Label("Тип поля не поддерживается формой. Введите значение в формате JSON REST API Jira, например {\"id\":\"10001\"} или \"текст\"."));
+                var raw=Area(field.Name+" (JSON)","",8000,52);form.Children.Add(raw);
+                return ()=>string.IsNullOrWhiteSpace(raw.Text)?null:new(field.Id,"json",raw.Text.Trim());
         }
     }
 
@@ -99,10 +102,17 @@ internal sealed partial class AnswerMapPane
         var custom=new List<(JiraField Field,Func<JiraValue?> Read)>();
         string created="";
         int request=0;
-        Button create=null!;
+        Button create=null!,anew=null!;
         create=Tool("Создать","Создать задачу в Jira и привязать её к узлу",()=>_=Submit(),true);
+        // Shown only when Jira did not confirm the creation. A new token is a new request: the user decides it, never a retry.
+        anew=Tool("Создать заново","Отправить в Jira новую задачу. Сначала убедитесь, что прежняя попытка её не создала",()=>{
+            token=Guid.NewGuid().ToString("N");
+            create.Content="Создать";
+            _=Submit();
+        });
+        Show(anew,false);
         var row=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};
-        row.Children.Add(Tool("Отмена","Закрыть без создания задачи",CloseOverlay));row.Children.Add(create);
+        row.Children.Add(Tool("Отмена","Закрыть без создания задачи",CloseOverlay));row.Children.Add(anew);row.Children.Add(create);
         form.Children.Add(row);
         create.IsEnabled=false;
 
@@ -202,16 +212,22 @@ internal sealed partial class AnswerMapPane
             var draft=new JiraDraft(meta.Project,meta.Type,title,description.Text??"",
                 priority is {SelectedIndex:>0}?meta.Priorities[priority.SelectedIndex-1].Id:"",assignee,
                 version is {SelectedIndex:>0}?[meta.Versions[version.SelectedIndex-1].Id]:null,values.ToArray());
-            editorBusy=true;create.IsEnabled=false;status.Text="Создание задачи…";
+            editorBusy=true;create.IsEnabled=anew.IsEnabled=false;status.Text="Создание задачи…";
             try
             {
-                var issue=(await LinkCall(new("link-jira-create",Accept:true,Link:new(Token:token,Draft:draft)))).Link?.Issue
-                    ??throw new IOException("Компьютер не подтвердил создание задачи.");
+                var reply=(await LinkCall(new("link-jira-create",Accept:true,Link:new(Token:token,Draft:draft)))).Link;
+                if(reply is {Conflict:true,Issue:null})
+                {
+                    status.Text="";error.Text=reply.Notice.Short(400);
+                    create.Content="Проверить ещё раз";Show(anew,true);
+                    return;
+                }
+                var issue=reply?.Issue??throw new IOException("Компьютер не подтвердил создание задачи.");
                 created=issue.Key;lastProject=meta.Project;lastType=meta.Type;
-                status.Text="Создана задача "+created+".";
+                status.Text="Создана задача "+created+".";Show(anew,false);
             }
             catch(Exception ex) when(Expected(ex)){status.Text="";error.Text=ex.Message.Short(320);return;}
-            finally{editorBusy=false;create.IsEnabled=true;}
+            finally{editorBusy=false;create.IsEnabled=anew.IsEnabled=true;}
             await Attach();
         }
         async Task Attach()
