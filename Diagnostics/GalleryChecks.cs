@@ -31,6 +31,7 @@ internal static partial class SelfTest
         var pane=(ChatPane)w.Dock.ActiveContent;
         static void Press(Button b)=>b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         ChatThumbnail[] Photos()=>Descendants<ChatThumbnail>(pane).ToArray();
+        ChatThumbnail[] Drafted()=>Descendants<ChatThumbnail>(pane.Input).ToArray();
         await WaitForRepo(()=>Photos().Count(t=>t.Decoded)==2,"thumbnail decoding and deduplication",cancel);
         Check(Photos().Length==3&&Photos().All(t=>t.ActualWidth<=106),"compact chat thumbnails with missing-file placeholder");
         await Capture(w,"chat-thumbnails");
@@ -57,8 +58,8 @@ internal static partial class SelfTest
         KeyPress(Key.Escape);
         Check(pane.Gallery==null&&Math.Abs(offset-scroll.VerticalOffset)<1,"escape preserves the chat scroll position");
         chat.Busy=false;chat.Attachment=a;
-        await WaitForRepo(()=>Photos().Length==4,"draft attachment thumbnail",cancel);
-        Press(Photos().Single(t=>t.Picture.Index==-1));
+        await WaitForRepo(()=>Photos().Length==4&&Drafted() is [{} shown]&&shown.Picture.File==a,"draft attachment thumbnail",cancel);
+        Press(Drafted().Single());
         await WaitForRepo(()=>pane.Gallery is {Count:1,LoadedImage:true},"draft opens an isolated image",cancel);
         Press(pane.Gallery!.DismissButton);
         Check(chat.Attachment==a&&pane.Gallery==null,"viewing draft does not remove attachment");
@@ -68,8 +69,8 @@ internal static partial class SelfTest
             ("gif","R0lGODlhEAAKAIEAADedkwAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACwAAACwAAAAAEAAKAAAIFwABCBxIsKDBgwgTKlzIsKHDhxAjHgwIACH5BAELAAEALAAAAAAQAAoAgcyZZgAAAAAAAAAAAAgXAAEIHEiwoMGDCBMqXMiwocOHECMeDAgAOw==")})
         {
             chat.Attachment=Results.Binary("image/"+format,encoded);
-            await WaitForRepo(()=>Photos().Any(t=>t.Picture.Index==-1&&t.Decoded),format+" draft thumbnail",cancel);
-            Press(Photos().Single(t=>t.Picture.Index==-1));
+            await WaitForRepo(()=>Drafted() is [{Decoded:true} shown]&&shown.Picture.File==chat.Attachment,format+" draft thumbnail",cancel);
+            Press(Drafted().Single());
             await WaitForRepo(()=>pane.Gallery is {LoadedImage:true} opened&&Descendants<ResultBrowser>(opened).Any()&&
                 opened.Dimensions.Text.Contains("16 × 10"),format+" full gallery with playback",cancel);
             pane.Gallery!.Close();chat.Attachment=null;
@@ -82,12 +83,27 @@ internal static partial class SelfTest
         Check(pane.PasteImages(new DataObject(DataFormats.FileDrop,new[]{a.Location,b.Location}))&&chat.DraftImages.Length==4,
             "multiple copied picture files");
         var first=chat.Attachment;var removed=chat.DraftImages[1];
-        Press(Descendants<Button>(pane.Attached.Children[1]).Single(x=>x.ToolTip as string=="Убрать вложение"));
+        await WaitForRepo(()=>Drafted().Select(t=>t.Picture.File).SequenceEqual(chat.DraftImages)&&Drafted().Length==4,"pasted pictures appear inside the editor",cancel);
+        Check(Drafted().All(t=>t.ActualWidth is >0 and <=70),"pasted pictures are compact thumbnails");
+        Press(Descendants<Button>(pane.Input.Chips[1].Container.Child).Single(x=>(x.ToolTip as string)?.StartsWith("Убрать")==true));
         Check(chat.DraftImages.SequenceEqual([first!,a,b])&&chat.Draft=="Сообщение с картинками"&&File.Exists(removed.Location),
             "remove one attachment without deleting source or text");
         w.Flush();
         Check(w.Db.Load().Single(x=>x.Id==chat.Id).DraftImages.Length==3,"multiple attachments in saved draft");
-        Press(Photos().Single(t=>t.Picture.Index==-3));
+        var note=Path.Combine(folder,"Заметки [v2].txt");File.WriteAllText(note,"x");
+        pane.Input.CaretPosition=pane.Input.Document.ContentEnd;
+        Check(pane.PasteImages(new DataObject(DataFormats.FileDrop,new[]{note})),"copied ordinary file");
+        string link=$"[Заметки [v2\\].txt](<{note}>)";
+        Check(chat.Draft.Contains(link)&&chat.DraftImages.Length==3,"file chip reaches the agent as a plain path link");
+        Check(pane.Input.Chips.Any(x=>x.Path==note&&Descendants<TextBlock>(x.Container.Child).Any(t=>t.Text=="TXT")),"file chip shows its type");
+        chat.Draft=chat.Draft+" **важно**";
+        await WaitForRepo(()=>pane.Input.Chips.Count(x=>x.Path==note)==1&&pane.Input.Images.Length==3&&
+            pane.Input.Document.Blocks.OfType<System.Windows.Documents.Paragraph>().SelectMany(x=>x.Inlines).OfType<System.Windows.Documents.Run>().Any(r=>r.Text=="важно"&&r.FontWeight==FontWeights.Bold),
+            "draft reload keeps chips and live Markdown styling",cancel);
+        await Capture(w,"chat-composer-chips");
+        chat.Draft="Сообщение с картинками";
+        await WaitForRepo(()=>Drafted().Select(t=>t.Picture.File).SequenceEqual(chat.DraftImages)&&Drafted().Length==3,"removed picture leaves the editor",cancel);
+        Press(Drafted()[2]);
         Check(pane.Gallery is {Count:3}&&pane.Gallery.FileShown==b,"draft gallery opens selected attachment");
         pane.Gallery!.Close();
         chat.History.RemoveAt(chat.History.Count-1); // The earlier deleted-file fixture cannot be sent to an API.

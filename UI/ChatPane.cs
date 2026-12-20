@@ -1,3 +1,4 @@
+using System.Windows.Automation;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Windows.Input;
@@ -22,7 +23,7 @@ internal sealed partial class ChatPane : Grid
     internal readonly ChatActivity Working=new();
     readonly Dictionary<int,Border> prompts=[];
     int startIndex,endIndex,selected=-1;
-    readonly TextBox draft=Box("",true);
+    readonly LiveMarkdownBox draft=new();
     readonly Border surveyHost=new(){Visibility=Visibility.Collapsed};
     internal SurveyCard? SurveyView=>surveyHost.Child as SurveyCard;
     readonly TextBlock status=Text("",12,"Muted");
@@ -32,11 +33,12 @@ internal sealed partial class ChatPane : Grid
     bool browsing;
     int fromEnd;
     const int PageSize=40;
-    internal readonly StackPanel Attached=new(){Orientation=Orientation.Horizontal};
     internal ChatGallery? Gallery {get;private set;}
     readonly MarkdownView stream=new("",true);
     readonly System.Windows.Threading.DispatcherTimer renderTimer=new(){Interval=TimeSpan.FromMilliseconds(150)};
-    readonly MarkdownEditor editor;
+    readonly WrapPanel formatBar=new(){Visibility=Visibility.Collapsed,Margin=new Thickness(2,0,0,4)};
+    readonly Button formatButton;
+    bool syncingDraft;
     bool loading,started,setting;
     readonly System.Windows.Threading.DispatcherTimer modelTimer=new(){Interval=TimeSpan.FromMinutes(15)};
     bool refreshingModels;
@@ -84,17 +86,37 @@ internal sealed partial class ChatPane : Grid
         status.Margin=new Thickness(4,4,0,7);bottom.Children.Add(status);
         var composer=new StackPanel();
         SetupAttachments(composer);
-        draft.Padding=new Thickness(5,5,5,8);draft.MinHeight=72;draft.MaxHeight=205;draft.BorderThickness=new Thickness(0);
-        draft.FontSize=15;draft.ToolTip="Enter — отправить, Shift+Enter — новая строка";
-        Bind(draft,TextBox.TextProperty,d,"Draft",true);
+        draft.Padding=new Thickness(3,7,3,8);draft.MinHeight=72;draft.MaxHeight=260;
+        draft.ToolTip="Enter — отправить, Shift+Enter — новая строка. Markdown оформляется при вводе, Ctrl+V вставляет файлы и изображения";
+        AutomationProperties.SetName(draft,"Сообщение");
         draft.PreviewKeyDown+=async (_,e)=>{
             if(e.Key==Key.Enter&&Keyboard.Modifiers==ModifierKeys.None){e.Handled=true;if(d.Busy)SendFollowUp(false);else await Submit();}
         };
-        editor=new MarkdownEditor(draft,true);
-        composer.Children.Add(editor);
+        draft.Load(d.Draft,d.DraftImages);
+        draft.Changed+=()=>{
+            if(syncingDraft)return;
+            syncingDraft=true;
+            try
+            {
+                var text=draft.Markdown;
+                if(d.Draft!=text)d.Draft=text;
+                var images=draft.Images;
+                if(!images.SequenceEqual(d.DraftImages))d.SetImages(images);
+            }
+            finally{syncingDraft=false;}
+            placeholder.Visibility=draft.IsEmpty?Visibility.Visible:Visibility.Collapsed;
+        };
+        formatButton=FormatTools();
+        composer.Children.Add(formatBar);
+        var input=new Grid();
+        input.Children.Add(draft);
+        placeholder.Margin=new Thickness(7,7,0,0);placeholder.IsHitTestVisible=false;placeholder.VerticalAlignment=VerticalAlignment.Top;
+        placeholder.Visibility=draft.IsEmpty?Visibility.Visible:Visibility.Collapsed;
+        input.Children.Add(placeholder);
+        composer.Children.Add(input);
         SetupFollowUps(composer);
         var controls=new WrapPanel();
-        controls.Children.Add(editor.FormatButton);
+        controls.Children.Add(formatButton);
         var insert=MenuButton("＋",InsertMenu,iconOnly:true);insert.ToolTip="Вставить файл, заметку, задачу или инструкции";
         insert.Padding=new Thickness(5,5,5,5);controls.Children.Add(insert);
         model.Margin=effort.Margin=new Thickness(3,2,4,2);
@@ -154,7 +176,7 @@ internal sealed partial class ChatPane : Grid
     async void OnLoaded(object s,RoutedEventArgs e)
     {
         host.ReadingWidthChanged-=ApplyWidth;host.ReadingWidthChanged+=ApplyWidth;ApplyWidth();
-        d.PropertyChanged-=Changed;d.PropertyChanged+=Changed;
+        d.PropertyChanged-=Changed;d.PropertyChanged+=Changed;ReloadDraft();
         d.History.CollectionChanged-=Append;d.History.CollectionChanged+=Append;
         Questions.Rebuild();
         if(selected>=0)fromEnd=Math.Max(0,d.History.Count-selected-PageSize);
@@ -250,9 +272,18 @@ internal sealed partial class ChatPane : Grid
         }
         Questions.Track(index);
     }
+    // The draft may change while the pane is not loaded and not listening: show the model's draft before editing it.
+    void ReloadDraft()
+    {
+        if(syncingDraft)return;
+        syncingDraft=true;
+        try{draft.Load(d.Draft,d.DraftImages);}finally{syncingDraft=false;}
+        placeholder.Visibility=draft.IsEmpty?Visibility.Visible:Visibility.Collapsed;
+    }
     void Changed(object? s,PropertyChangedEventArgs e)
     {
         if(MaterialsPopup.IsOpen&&e.PropertyName is "Attachment" or "ExtraAttachments")ReloadMaterials();
+        if(e.PropertyName is "Draft" or "Attachment" or "ExtraAttachments")ReloadDraft();
         if(e.PropertyName==nameof(PageState.SideOpen)&&d.MainChat==null)UpdateSide(true);
         if(e.PropertyName==nameof(PageState.ActiveSide)&&d.MainChat==null&&d.SideOpen)Workspace?.RestoreSelection();
         if(e.PropertyName is "FollowUps" or "Busy" or "Waiting" or "ActiveSurvey" or "PendingSurveys")UpdateFollowUps();
@@ -521,7 +552,6 @@ internal sealed partial class ChatPane : Grid
     {
         UpdateSurvey();
         Working.Update(d);
-        ShowAttachments();
         model.IsEnabled=effort.IsEnabled=profile.IsEnabled=!loading&&!d.Busy;
         access.Update(loading);
         send.IsEnabled=!loading||d.Busy;
@@ -633,9 +663,9 @@ internal sealed partial class ChatPane : Grid
     {
         if(loading||d.Busy||d.Draft.Trim()==""&&d.Attachment==null)return;
         if(model.IsEditable)d.Model=model.Text.Trim();
-        editor.SetMode("edit");await host.Send(d);FocusInput();
+        await host.Send(d);FocusInput();
     }
-    void Insert(string value){d.Draft+=(d.Draft==""?"":"\n\n")+value;draft.CaretIndex=d.Draft.Length;draft.Focus();}
+    void Insert(string value){draft.AppendBlock(value);draft.Focus();}
     IEnumerable<(string,Action)> InsertMenu()
     {
         foreach(var x in host.Pages.Where(x=>x.Folder==d.Folder&&x.Kind is Kind.Note or Kind.Library or Kind.Issue))

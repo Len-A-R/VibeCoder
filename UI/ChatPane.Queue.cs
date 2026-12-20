@@ -34,7 +34,7 @@ internal sealed partial class ChatPane
         if(turn!=d.Steering){host.Info("Ход работы изменился. Проверьте сообщение.");return;}
         var error=d.EditInputs(steer?"steer":"enqueue",text:text,images:images,confirmed:true);
         if(error!=""){host.Info(error);return;}
-        d.Draft="";d.SetImages([]);editor.SetMode("edit");host.Flush();FocusInput();
+        d.Draft="";d.SetImages([]);host.Flush();FocusInput();
     }
 
     void UpdateFollowUps()

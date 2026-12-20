@@ -320,12 +320,12 @@ internal static partial class SelfTest
         var apiChat=w.Chat("Claude","API draft","",true);
         Check(apiChat.Draft=="API draft"&&apiChat.Session=="","API profile separate from local chat");
         await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
-        var composer=Descendants<MarkdownEditor>(w).First(x=>x.IsVisible&&x.DataContext==apiChat);
-        composer.FormatButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        composer.Source.SelectAll();
+        var composer=Descendants<ChatPane>(w).First(x=>x.IsVisible&&x.FocusedConversation==apiChat).Input;
+        composer.SelectAllText();
         composer.Format("italic");
-        composer.SetMode("preview");
-        Check(composer.Preview.IsVisible&&apiChat.Draft=="*API draft*","chat Markdown editing and preview");
+        Check(apiChat.Draft=="*API draft*"&&composer.Markdown=="*API draft*","chat Markdown formatting keeps plain Markdown");
+        Check(composer.Document.Blocks.OfType<Paragraph>().SelectMany(p=>p.Inlines).OfType<Run>()
+            .Any(r=>r.Text=="API draft"&&r.FontStyle==FontStyles.Italic),"chat Markdown styled while typing");
         apiChat.Draft="API draft";
         w.SelectCategory("search",false);w.Search.Text="перенос";
         await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
