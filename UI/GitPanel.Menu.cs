@@ -36,6 +36,12 @@ internal partial class GitPanel
             var file=dir?null:files[0];
             string full=Full(path);
             bool exists=dir?Directory.Exists(full):File.Exists(full);
+            // A conflicted file is opened for resolution first of all.
+            if(file is {Group:GitGroup.Conflict})
+            {
+                host.ExternalToolsMenu(m,root,file);
+                m.Line();
+            }
             if(file!=null)
             {
                 m.Entry("Открыть",()=>host.OpenFile(full),exists&&Results.InDirectory(full,host.Pref.Folder),"Ctrl+Shift+O");
@@ -71,7 +77,7 @@ internal partial class GitPanel
             m.Line();
             m.Entry("Копировать путь",()=>Clipboard.SetText(path.TrimEnd('/')),shortcut:"Ctrl+C");
             m.Entry("Копировать полный путь",()=>Clipboard.SetText(full),shortcut:"Ctrl+Shift+C");
-            if(file!=null)
+            if(file is {Group:not GitGroup.Conflict})
             {
                 m.Line();
                 host.ExternalToolsMenu(m,root,file);
