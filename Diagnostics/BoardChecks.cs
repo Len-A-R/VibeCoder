@@ -466,12 +466,15 @@ internal static partial class SelfTest
               scene.State.Zones.Single().Title=="Импорт","independent summary, zone, task and tag");
         Check(scene.State.Styles[manual].Region!=""&&scene.State.Styles[manual].Comment.Contains("сети"),"task does not replace existing annotations");
         scene.Frame();await Layout();await Capture(w,"map-topics");
-        foreach(string kind in new[]{"Заметка","Стикер","Иллюстрация","Ссылка"})
+        board.Pane.InsertDetail("Стикер");await Layout();
+        Check(!PanelOpen()&&scene.Card(fix).Items.Count==0&&Descendants<Border>(board).Any(b=>AutomationProperties.GetName(b)=="Стикеры"),
+            "sticker insertion opens the library without placing a sticker");
+        Check(board.Pane.Dismiss(),"Esc closes the sticker library");
+        foreach(string kind in new[]{"Заметка","Иллюстрация","Ссылка"})
         {
             board.Pane.InsertDetail(kind);await Layout();
             Check(!PanelOpen()&&kind switch{
                 "Заметка"=>scene.State.Styles[fix].Comment=="Заметка",
-                "Стикер"=>scene.SelectedArt?.Art.Kind=="sticker",
                 "Иллюстрация"=>scene.SelectedArt?.Art.Kind=="illustration",
                 _=>scene.Card(fix).Buttons.Any(b=>b.Kind=="url")},"immediate insertion "+kind);
             Check(board.Pane.Dismiss(),"insertion opens editor · "+kind);
@@ -582,13 +585,41 @@ internal static partial class SelfTest
         Input("Текст заметки").Text="Комментарий к теме";await Click("Сохранить заметку");
         Check(scene.State.Styles[fix].Comment=="Комментарий к теме","edit comment through context menu");
         await scene.Undo();await Layout();
-        ActionFor("Стикер").Children!.Single(c=>c.Title=="Добавить").Run!();await Layout();
-        Check(scene.SelectedArt?.Art.Kind=="sticker"&&board.Pane.Dismiss(),"edit inserted sticker");
-        ActionFor("Стикер").Children!.Single(c=>c.Title=="Выбрать цвет").Run!();await Layout();
-        await Capture(w,"map-sticker-colors");await Click("Цвет стикера #3261C7");
-        Check(scene.SelectedArt?.Art.Color=="#3261C7","individual sticker color");
-        ActionFor("Стикер").Children!.Single(c=>c.Title=="Удалить").Run!();await Layout();
-        Check(scene.Card(fix).Items.Count==0,"remove a sticker from the context menu");
+        MapArt[] Stickers(int n)=>[..MapCard.Objects(scene.State.Styles.GetValueOrDefault(n)?.Details??new()).Where(o=>o.Kind=="sticker")];
+        var quick=ActionFor("Стикер").Children!;
+        Check(quick.Any(c=>c.Title=="Звезда")&&quick.Any(c=>c.Title=="Все стикеры…")&&quick.Any(c=>c.Title=="Убрать стикер"),
+            "sticker submenu offers quick stickers and the library");
+        quick.Single(c=>c.Title=="Звезда").Run!();await Layout();
+        Check(Stickers(fix).Single().Value=="★","quick sticker from the context menu");
+        Check(ActionFor("Стикер").Children!.Single(c=>c.Title=="Звезда").Checked==true,"quick sticker shows as placed");
+        ActionFor("Стикер").Children!.Single(c=>c.Title=="Все стикеры…").Run!();await Layout();
+        await Click("Приоритет 1");await Click("Приоритет 2");
+        Check(Stickers(fix).Select(o=>o.Value).SequenceEqual(["★","②"]),"stickers of one group replace each other");
+        Check(ActionFor("Стикер").Children!.First().Title=="Приоритет 2","recent stickers lead the quick menu");
+        await Click("Цвет стикера #3E63DD");await Click("Размер XL · 110");await Click("Слева от текста");
+        Check(Stickers(fix)[1] is {Value:"②",Color:"#3E63DD",Size:110,Side:3},"sticker colour, size and place in the library");
+        Input("Поиск стикера").Text="флажок";await Layout();
+        Check(Descendants<Button>(board).Count(b=>AutomationProperties.GetName(b)?.EndsWith("флажок")==true)==6,"sticker search");
+        Input("Поиск стикера").Text="";await Layout();
+        await Capture(w,"map-stickers");
+        await Click("Приоритет 2 · снять");
+        Check(Stickers(fix).Single().Value=="★","second click takes the sticker off");
+        await scene.Undo();await Layout();
+        Check(Stickers(fix).Length==2,"undo restores a removed sticker");
+        Check(board.Pane.Dismiss(),"close the sticker library");
+        ActionFor("Стикер").Children!.Single(c=>c.Title=="Убрать стикер").Run!();await Layout();
+        Check(Stickers(fix).Single().Value=="★","remove a sticker from the context menu");
+        int other=Node("Повторный импорт");
+        scene.Choose([fix,other]);await Layout();
+        ActionFor("Стикер").Children!.Single(c=>c.Title=="Все стикеры…").Run!();await Layout();
+        await Click("Зелёный флажок");
+        Check(Stickers(fix).Any(o=>o.Color=="#30A46C")&&Stickers(other).Single().Color=="#30A46C","sticker for several topics at once");
+        await Click("Синий флажок");
+        Check(Stickers(other).Single().Color=="#3E63DD"&&Stickers(fix).Count(o=>o.Value=="⚑")==1,"flag colours replace each other");
+        await Click("Убрать все стикеры у выделенных узлов");
+        Check(Stickers(fix).Length==0&&Stickers(other).Length==0,"remove all stickers of the selection");
+        Check(board.Pane.Dismiss(),"close the multi-topic sticker library");
+        scene.Select(fix);await Layout();
         ActionFor("Ссылка").Run!();await Layout();
         ComboBox LinkChoice(string name)=>Descendants<ComboBox>(board).Single(b=>AutomationProperties.GetName(b)==name);
         Check(LinkChoice("Тип ссылки").Items.Count==5,"answer node supports five link types");

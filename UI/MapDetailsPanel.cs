@@ -41,6 +41,7 @@ internal sealed partial class AnswerMapPane
         var style=Scene.State.Styles.GetValueOrDefault(id)??new();
         var data=Data(id);
         if(kind is "Вложение" or "Аудиозаметка" or "Локальное изображение"){MediaMenu(kind);return;}
+        if(kind=="Стикер"){StickerPanel();return;}
         if(kind is "Ярлык" or "Задача")
         {
             bool tag=kind=="Ярлык";

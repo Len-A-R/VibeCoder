@@ -65,32 +65,9 @@ internal sealed partial class AnswerMapScene
         foreach(var b in imageCache.Values)b?.Dispose();
         imageCache.Clear();
     }
-    static bool VectorSticker(SKCanvas canvas,SKRect rect,string value,string color)
-    {
-        // Built-in stickers remain portable even without a symbol or emoji font.
-        var (shape,fill,rim)=value switch
-        {
-            "★"=>("M16 2 L20.3 11 30 12 23 19 24.7 29 16 24 7.3 29 9 19 2 12 11.7 11Z","FFC84A","CB7219"),
-            "♥"=>("M16 28 C14 27 2 19 2 11 C2 3 12 1 16 8 C20 1 30 3 30 11 C30 19 18 27 16 28Z","FF6885","AD355F"),
-            "✓"=>("M2 16L7 11L13 17L25 4L30 9L13 28Z","45C1A2","177466"),
-            "!"=>("M12 3H20L18 20H14Z M13 24H19V30H13Z","FF9260","BB5032"),
-            "?"=>("M6 10C7 -2 27 -1 27 10C27 16 19 17 19 21H13C13 13 21 14 21 10C21 6 13 6 12 11Z M13 25H19V30H13Z","9F89EF","6145BD"),
-            "☀"=>("M16 1L20 6L27 5L26 12L31 16L26 20L27 27L20 26L16 31L12 26L5 27L6 20L1 16L6 12L5 5L12 6Z","FFD755","E58933"),
-            "⚑"=>("M5 3H8V4C16 1 18 10 28 5V20C18 25 16 16 8 19V30H5Z","FF735A","BE432B"),
-            "◆"=>("M2 12L9 4H23L30 12L16 29Z","52C7FD","287BAA"),
-            "→"=>("M2 13H17V5L30 16L17 27V19H2Z","64ACFF","2C63C5"),
-            "✎"=>("M4 20L21 3L29 11L12 28L2 30Z","EFAD56","9C5C25"),
-            _=>("","","")
-        };
-        if(shape=="")return false;
-        using var path=SKPath.ParseSvgPathData(shape);
-        using var paint=new SKPaint{IsAntialias=true,Color=SKColors.White,StrokeJoin=SKStrokeJoin.Round,StrokeWidth=4,Style=SKPaintStyle.Stroke};
-        canvas.Save();canvas.Translate(rect.Left,rect.Top);canvas.Scale(rect.Width/32,rect.Height/32);
-        canvas.DrawPath(path,paint);paint.Color=Resolve(color,SKColor.Parse("#"+fill));paint.Style=SKPaintStyle.Fill;canvas.DrawPath(path,paint);
-        paint.Color=color==""?SKColor.Parse("#"+rim):Mix(paint.Color,SKColors.Black,.32f);paint.Style=SKPaintStyle.Stroke;paint.StrokeWidth=1.35f;
-        canvas.DrawPath(path,paint);
-        canvas.Restore();return true;
-    }
+    // Built-in stickers remain portable even without a symbol or emoji font.
+    static bool VectorSticker(SKCanvas canvas,SKRect rect,string value,string color)=>StickerArt.Draw(canvas,rect,value,color,bold.Value);
+    internal static byte[] StickerPicture(string value,string color,int pixels)=>StickerArt.Png(value,color,pixels,bold.Value);
 
     void DrawArt(SKCanvas canvas,MapDetails info,MapArt art,SKRect rect,SKColor tone)
     {

@@ -152,6 +152,37 @@ static class BoardChecks
         check(new MapCard(movedArt.Styles[1]).Items.Count==2&&movedArt.Styles[1].Details!.Media!.Single()==picture&&
             new MapCard(movedArt.Styles[2]).Items.Single().Art.Kind=="illustration"&&movedArt.Styles[2].Details!.Media!.Length==0,
             "transfer picture into a node that already has a sticker");
+        string[] Marks(MapState state,int n)=>[..MapCard.Objects(state.Styles.GetValueOrDefault(n)?.Details??new())
+            .Where(o=>o.Kind=="sticker").Select(o=>o.Value+o.Color)];
+        MapEdit Sticker(int target,string value,string color="",params int[] nodes)=>
+            new("metadata",Target:target,Selection:nodes,Style:new(Details:new(Art:[new MapArt("sticker",value,MapStickers.Medium,0,color)])));
+        check(MapStickers.All.Count()>=55&&MapStickers.All.All(k=>k.Value.Length<=24&&k.Label!="")&&
+            MapStickers.All.GroupBy(k=>k.Label).All(g=>g.Count()==1),"sticker library has distinct named stickers");
+        var stuck=insert.Apply(new(),Sticker(3,"★","",1,2));
+        stuck=insert.Apply(stuck,Sticker(3,"①","",1,2));
+        stuck=insert.Apply(stuck,new("place-art",1,1,X:110,Y:3,Item:1));
+        stuck=insert.Apply(stuck,Sticker(3,"③","",1,2));
+        check(Marks(stuck,1).SequenceEqual(["★","③"])&&Marks(stuck,2).SequenceEqual(["★","③"])&&
+            MapCard.Objects(stuck.Styles[1].Details!)[1] is {Size:110,Side:3},"priority replaces priority in place for every selected topic");
+        stuck=insert.Apply(stuck,Sticker(3,"⚑","#30A46C",1));
+        stuck=insert.Apply(stuck,Sticker(3,"⚑","#3E63DD",1));
+        check(Marks(stuck,1).SequenceEqual(["★","③","⚑#3E63DD"]),"flag colours are one group");
+        var same=insert.Apply(stuck,Sticker(3,"★","",1));
+        check(Marks(same,1).SequenceEqual(Marks(stuck,1)),"putting a placed sticker again changes nothing");
+        stuck=insert.Apply(stuck,Sticker(4,"⚑","#30A46C",1));
+        check(Marks(stuck,1).Length==3,"removing a flag of another colour keeps the flag");
+        stuck=insert.Apply(stuck,Sticker(4,"★","",1,2));
+        check(Marks(stuck,1).SequenceEqual(["③","⚑#3E63DD"])&&Marks(stuck,2).SequenceEqual(["③"]),"remove one sticker from the selection");
+        stuck=insert.Apply(stuck,Sticker(4,"","",1,2));
+        check(Marks(stuck,1).Length==0&&Marks(stuck,2).Length==0,"remove all stickers from the selection");
+        var crowded=insert.Apply(new(),new("metadata",1,Style:new(Details:new(Art:[..Enumerable.Range(0,24).Select(_=>new MapArt("illustration","Горы",80))]))));
+        foreach(var invalid in new[]{Sticker(3,"♥","",1),Sticker(3,"","",1),Sticker(3,new string('x',25),"",1),
+            new MapEdit("metadata",Target:3,Selection:[1],Style:new(Details:new(Art:[new MapArt("illustration","Горы",80)])))})
+        {
+            bool refused=false;
+            try{insert.Apply(crowded,invalid);}catch(IOException){refused=true;}
+            check(refused,"reject a sticker over the object limit or with bad data");
+        }
         var reversed=insert.Apply(movedArt,new("restore",Snapshot:resized,Expected:movedArt.Revision));
         check(new MapCard(reversed.Styles[2]).Items.Count==2&&reversed.Zones.Single().Title=="Архив","undo art transfer and preserve zone");
         var team=new AnswerMap("# Задача\n\n- Риск\n  - Потери\n- Проверка",DateTime.UnixEpoch,"Claude");

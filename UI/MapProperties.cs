@@ -14,6 +14,8 @@ internal sealed partial class AnswerMapPane
     internal void Properties()
     {
         if(Blocked)return;
+        // A sticker is edited in the sticker library next to its topic, not in a form.
+        if(Scene.Writable&&Scene.SelectionCount==1&&Scene.SelectedArt is {Art.Kind:"sticker"} sticker){StickerPanel(sticker.Index);return;}
         FillProperties(Sheet("Редактирование"));
     }
     void FillProperties(StackPanel form)
@@ -77,7 +79,7 @@ internal sealed partial class AnswerMapPane
                 if(Scene.Writable)
                 {
                     var choices=new WrapPanel();
-                    string[] values=art.Kind=="sticker"?["★","✓","!","?","♥","☀","⚑","◆","→","✎"]:["График","Схема","Горы","Цель"];
+                    string[] values=["График","Схема","Горы","Цель"];
                     foreach(string value in values)
                         choices.Children.Add(Tool(value,"Выбрать "+value,()=>{
                             var objects=MapCard.Objects(data);
@@ -88,7 +90,7 @@ internal sealed partial class AnswerMapPane
                 }
             }
             if(!Scene.Writable)return;
-            if(art.Kind!="image")form.Children.Add(Tool("Добавить ещё","Добавить объект",()=>{CloseOverlay();InsertDetail(art.Kind=="sticker"?"Стикер":"Иллюстрация");}));
+            if(art.Kind=="illustration")form.Children.Add(Tool("Добавить ещё","Добавить иллюстрацию",()=>{CloseOverlay();InsertDetail("Иллюстрация");}));
             form.Children.Add(Label("Положение относительно текста"));
             var position=new ComboBox{ItemsSource=new[]{"Сверху","Справа","Снизу","Слева"},SelectedIndex=art.Side,Margin=new Thickness(3)};
             form.Children.Add(position);

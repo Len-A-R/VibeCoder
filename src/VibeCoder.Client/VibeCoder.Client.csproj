@@ -11,6 +11,8 @@
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.22" />
     <Compile Include="../../UI/CodeTokens.cs" Link="CodeTokens.cs" />
     <Compile Include="../../UI/MapMedia.cs" Link="MapMedia.cs" />
+    <Compile Include="../../UI/MapStickerArt.cs" Link="MapStickerArt.cs" />
+    <Compile Include="../../UI/MapStickerPanel.cs" Link="MapStickerPanel.cs" />
     <Compile Include="../../UI/MapDetailsPanel.cs" Link="MapDetailsPanel.cs" />
     <Compile Include="../../UI/MapCurves.cs" Link="MapCurves.cs" />
     <Compile Include="../../UI/MapNote.cs" Link="MapNote.cs" />

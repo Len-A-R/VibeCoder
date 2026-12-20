@@ -49,6 +49,7 @@ public sealed partial class AnswerMap
             {
                 1=>data with{Tag=value.Tag},
                 2=>data with{Progress=value.Progress,Minutes=value.Minutes},
+                3 or 4=>ApplySticker(data,edit),
                 _=>value with{Bindings=data.Bindings,Anchor=data.Anchor}
             };
             state.Styles[id]=style with{Details=data};

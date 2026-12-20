@@ -110,10 +110,14 @@ internal sealed partial class AnswerMapPane
         if(AskAgent!=null&&one)list.Add(new("ИИ",Children:AssistantActions()));
         list.Add(new("Комментарий",()=>ShowNote(id,true),one));
         list.Add(SeparatorAction);
-        list.Add(new("Стикер",Enabled:one,Children:[
-            new("Добавить",()=>InsertDetail("Стикер")),
-            new("Удалить",()=>_=Scene.Edit(new("remove-art",id,Item:sticker)),sticker>=0),
-            new("Выбрать цвет",()=>StickerPalette(sticker),sticker>=0)]));
+        // Recent stickers go on in one click; the library holds the rest along with colour, size and place.
+        var selection=ids.ToArray();
+        list.Add(new("Стикер",Enabled:Scene.HasTopic,Children:[
+            ..QuickStickers.Take(6).Select(kind=>new MapAction(kind.Label,()=>_=ToggleSticker(selection,kind),
+                Checked:selection.All(n=>HasSticker(n,kind)))),
+            SeparatorAction,
+            new("Все стикеры…",()=>StickerPanel(one?sticker:-1)),
+            new("Убрать стикер",()=>_=Scene.Edit(new("remove-art",id,Item:sticker)),one&&sticker>=0)]));
         list.Add(SeparatorAction);
         list.Add(new("Группа",Children:groupMenu.ToArray()));
         if(Scene.SelectedRegion is {} region)list.Add(new("Переименовать группу",()=>RenameGroup(region)));
@@ -196,24 +200,5 @@ internal sealed partial class AnswerMapPane
         menu.Placement=anchor!=null?PlacementMode.Bottom:PlacementMode.Pointer;
         menu.Open(anchor!=null?anchor:CanvasView);
 #endif
-    }
-
-    void StickerPalette(int index)
-    {
-        var id=Scene.Selected;var data=Data(id);
-        var objects=MapCard.Objects(data);
-        if((uint)index>=objects.Length||objects[index].Kind!="sticker")return;
-        var form=Sheet("Цвет стикера");
-        var feedback=Label("","Error");
-        void Apply(string color)
-        {
-            objects[index]=objects[index] with{Color=color};
-            _=CommitEdit(new("metadata",id,Style:new(Details:MapCard.WithObjects(data,objects)),Item:index+1),feedback);
-        }
-        var previous=colorField;
-        colorField="Цвет стикера";
-        PaletteField(form,colorField,objects[index].Color,Apply,true);
-        colorField=previous;
-        form.Children.Add(feedback);
     }
 }
