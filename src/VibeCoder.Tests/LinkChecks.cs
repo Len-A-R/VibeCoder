@@ -48,6 +48,16 @@ internal static partial class LinkChecks
             new MapBinding(Id(),"secret","x"),code with{Id=Id(),First=5,Last=4}};
         check(wrong.All(b=>!AnswerMap.ValidBinding(b)&&Fails(()=>map.Apply(state,new("bind",1,Binding:b)))),
             "absolute paths, parent folders, short hashes and malformed references never enter a map");
+        MapEdit Batch(params MapBinding[] items)=>new("bind",2,Style:new(Details:new(Bindings:items)));
+        var pieces=new[]{CodeAnchor.Capture("src/Orders/Stock.cs",source,20,24),CodeAnchor.Capture("src/Orders/Stock.cs",source,60,61),
+            new MapBinding(Id(),"code","src/Orders/Reserve.cs")};
+        var batched=map.Apply(state,Batch(pieces));
+        check(Of(batched,2).Select(b=>b.Id).SequenceEqual(pieces.Select(b=>b.Id))&&Of(state,2).Length==0,
+            "several fragments are bound to a node in one edit");
+        check(Fails(()=>map.Apply(state,Batch(pieces[0],pieces[0]with{Id=Id()})))&&Fails(()=>map.Apply(state,Batch(pieces[0],pieces[0])))&&
+            Fails(()=>map.Apply(batched,Batch(pieces[1]with{Id=Id()})))&&Fails(()=>map.Apply(state,Batch(pieces[0],wrong[0])))&&
+            Fails(()=>map.Apply(state,Batch([..Enumerable.Range(1,MapBinding.PerNode+1).Select(i=>new MapBinding(Id(),"jira","OKP-"+i))])))&&
+            Of(state,2).Length==0,"a batch with a duplicate, an invalid binding or too many bindings changes nothing");
 
         var json=JsonSerializer.Serialize(state);
         var loaded=JsonSerializer.Deserialize<MapState>(json)!;

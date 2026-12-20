@@ -34,7 +34,9 @@ public sealed partial class WorkspaceView
     void DisplayMap(string chat,IWorkspace target,AnswerMapScene scene,AnswerMapPane.AssistantSession? session=null)
     {
         if(filePane==null)return;
-        IBrush BrushFor(string key)=>key switch{"Paper"=>Paper,"Ink"=>Ink,"Tint"=>Tint,"Brand"=>Accent,"Edge"=>Divider,"Error"=>Red,_=>Muted};
+        IBrush BrushFor(string key)=>key switch{"Paper"=>Paper,"Ink"=>Ink,"Tint"=>Tint,"Brand"=>Accent,"Edge"=>Divider,"Error"=>Red,
+            "Code"=>CodePaper,"SyntaxKeyword"=>Keyword,"SyntaxString"=>Quoted,"SyntaxNumber" or "SyntaxConstant"=>Warn,
+            "SyntaxFunction"=>Function,"SyntaxType" or "SyntaxProperty"=>Accent,_=>Muted};
         void Jump(MapNode node)
         {
             var answer=scene.Map.Sources[node.SourceIndex];

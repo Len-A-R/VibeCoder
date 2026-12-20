@@ -212,8 +212,36 @@ internal static partial class SelfTest
             bool Shown(string text)=>Descendants<TextBlock>(board).Any(t=>t.IsVisible&&t.Text.Contains(text))||
                 Descendants<TextBox>(board).Any(t=>t.IsVisible&&t.Text.Contains(text))||
                 Descendants<Button>(board).Any(b=>b.IsVisible&&(AutomationProperties.GetName(b)+" "+(b.Content as string)).Contains(text));
-            await Sheet("map-link-code",()=>pane.CodePicker(1,code),()=>Shown("Step150"));
+            Button Named(string label)=>Descendants<Button>(board).Last(b=>b.IsVisible&&(AutomationProperties.GetName(b)==label||b.Content as string==label));
+            void Press(string label)=>Named(label).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Sheet("map-link-code",()=>pane.CodePicker(1,code),()=>Descendants<CodeLinesView>(board).Any(v=>v is {First:145,Last:182}));
+            Check(Named("Заменить на строки 145–182").IsEnabled,"re-pointing a fragment opens the file with the old range selected");
             pane.CloseOverlay();
+
+            // New code: Quick Open, lines chosen in the gutter, fragments collected and bound in one edit.
+            pane.CodePicker(3);
+            await WaitForRepo(()=>Shown("НЕДАВНИЕ")&&Shown("Найти файл по имени"),"the code picker offers recent files and a search hint",cancel);
+            Descendants<TextBox>(board).First(t=>AutomationProperties.GetName(t)=="Поиск файла по имени").Text="OrderServ";
+            await WaitForRepo(()=>Descendants<Button>(board).Any(b=>b.IsVisible&&AutomationProperties.GetName(b)=="OrderService.cs\nsrc/Orders"),
+                "files are found by name",cancel);
+            Press("OrderService.cs\nsrc/Orders");
+            await WaitForRepo(()=>Descendants<CodeLinesView>(board).Any(v=>v.Count>200),"a found file opens with its lines",cancel);
+            var lines=Descendants<CodeLinesView>(board).Single();
+            await WaitForRepo(()=>lines.Colors.Values.Any(l=>l.Any(t=>t.Style=="SyntaxKeyword")),"the chosen file is highlighted",cancel);
+            Check(Named("Привязать весь файл").IsEnabled,"without a selection the whole file is offered");
+            lines.Select(20,24);await Layout();
+            Check(Named("Привязать строки 20–24").IsEnabled&&Named("Строки 20–24  ·  Добавить").IsVisible,"the selected lines show a hint next to them");
+            await Capture(w,"map-link-code-new");
+            Press("Строки 20–24  ·  Добавить");await Layout();
+            Check(lines.First==0&&Shown("Фрагменты:")&&Named("Показать фрагмент OrderService.cs:20–24")!=null&&lines.Marked.Any(m=>m==(20,24)),
+                "an added fragment goes to the list and stays marked in the gutter");
+            lines.Select(60,61);await Layout();
+            Press("Привязать 2 фрагмента");
+            await WaitForRepo(()=>scene.State.Styles[3].Details?.Bindings?.Count(b=>b.Kind=="code")==2,"bind the collected fragments",cancel);
+            Check(scene.State.Styles[3].Details!.Bindings!.Where(b=>b.Kind=="code").Select(b=>(b.First,b.Last)).SequenceEqual([(20,24),(60,61)])&&
+                !Descendants<CodeLinesView>(board).Any(),"several fragments are bound and the picker closes");
+            await scene.Undo();await Layout();
+            Check(scene.State.Styles[3].Details?.Bindings?.Any(b=>b.Kind=="code")!=true,"one undo removes all fragments bound together");
             await Sheet("map-link-git",()=>pane.GitPicker(1,"branch"),()=>Shown("feature/OKP-12345"));
             pane.CloseOverlay();
             await Sheet("map-link-commit",()=>pane.GitPicker(1,"commit"),()=>Shown("Исправлена проверка остатков"));
@@ -226,7 +254,6 @@ internal static partial class SelfTest
             pane.CloseOverlay();
             await Sheet("map-link-jira-find",()=>pane.IssuePicker(4),()=>Shown("OKP-12347"));
             pane.CloseOverlay();
-            Button Named(string label)=>Descendants<Button>(board).Last(b=>b.IsVisible&&(AutomationProperties.GetName(b)==label||b.Content as string==label));
             await Sheet("map-link-jira-create",()=>pane.CreateIssue(5),()=>Shown("Подсистема")&&Named("Создать").IsEnabled);
             Check(Descendants<TextBox>(board).Any(t=>t.Text=="Сверить резерв с адресным хранением"),"the new issue takes its title from the node");
             Named("Создать").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Layout();

@@ -59,7 +59,9 @@ public sealed partial class WorkspaceView
         var info=state.Boards?.FirstOrDefault(b=>b.Id==selected);
         if(selected!=""&&info==null){detail.Child=Text("Карта недоступна.",14,Muted);return;}
         var target=service;
-        IBrush BrushFor(string key)=>key switch{"Paper"=>Paper,"Ink"=>Ink,"Tint"=>Tint,"Brand"=>Accent,"Edge"=>Divider,"Error"=>Red,_=>Muted};
+        IBrush BrushFor(string key)=>key switch{"Paper"=>Paper,"Ink"=>Ink,"Tint"=>Tint,"Brand"=>Accent,"Edge"=>Divider,"Error"=>Red,
+            "Code"=>CodePaper,"SyntaxKeyword"=>Keyword,"SyntaxString"=>Quoted,"SyntaxNumber" or "SyntaxConstant"=>Warn,
+            "SyntaxFunction"=>Function,"SyntaxType" or "SyntaxProperty"=>Accent,_=>Muted};
         detail.Child=new BoardPanel(target,selected,info?.Group??boardStart?.Group??"",boardStart?.Name??"",
             boardStart?.Refs??[],!state.Observer,state.Browse,()=>dark,BrushFor,
             markdown=>Formatted(markdown,null),(part,node)=>host.BoardJump(part,node),updated=>{

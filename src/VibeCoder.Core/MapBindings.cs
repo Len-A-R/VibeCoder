@@ -228,13 +228,19 @@ public sealed partial class AnswerMap
         }
         else
         {
-            if(edit.Binding is not {} binding||!ValidBinding(binding))throw new IOException("Проверьте параметры привязки.");
-            int index=list.FindIndex(b=>b.Id==binding.Id);
-            if(edit.Action=="rebind"&&index<0)throw new IOException("Привязка уже снята.");
-            if(edit.Action=="bind"&&(index>=0||state.Bindings().Any(x=>x.Binding.Id==binding.Id)))throw new IOException("Привязка уже добавлена.");
-            if(list.Where((b,i)=>i!=index).Any(b=>b.Same(binding)))throw new IOException("Такая привязка уже есть на этом узле.");
-            if(index<0&&list.Count>=MapBinding.PerNode)throw new IOException($"На узле уже {MapBinding.PerNode} привязок.");
-            if(index<0)list.Add(binding);else list[index]=binding;
+            // "bind" without Binding adds every binding of Style.Details.Bindings: several fragments are one step of undo.
+            var adding=edit.Action=="bind"&&edit.Binding==null&&edit.Style?.Details?.Bindings is {Length:>0} many?many:[edit.Binding];
+            if(adding.Length>MapBinding.PerNode)throw new IOException($"За один раз можно добавить не больше {MapBinding.PerNode} привязок.");
+            foreach(var item in adding)
+            {
+                if(item is not {} binding||!ValidBinding(binding))throw new IOException("Проверьте параметры привязки.");
+                int index=list.FindIndex(b=>b.Id==binding.Id);
+                if(edit.Action=="rebind"&&index<0)throw new IOException("Привязка уже снята.");
+                if(edit.Action=="bind"&&(index>=0||state.Bindings().Any(x=>x.Binding.Id==binding.Id)))throw new IOException("Привязка уже добавлена.");
+                if(list.Where((b,i)=>i!=index).Any(b=>b.Same(binding)))throw new IOException("Такая привязка уже есть на этом узле.");
+                if(index<0&&list.Count>=MapBinding.PerNode)throw new IOException($"На узле уже {MapBinding.PerNode} привязок.");
+                if(index<0)list.Add(binding);else list[index]=binding;
+            }
         }
         state.Styles[id]=style with{Details=data with{Bindings=list.Count==0?null:list.ToArray()}};
     }

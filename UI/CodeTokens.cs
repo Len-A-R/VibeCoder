@@ -29,7 +29,9 @@ internal static partial class CodeHighlight
             "bash" or "sh" or "zsh" or "shell"=>"shellscript","ps1" or "pwsh" or "ps"=>"powershell",
             "cmd" or "batch"=>"bat","c++" or "cc" or "cxx" or "hpp"=>"cpp",
             "golang"=>"go","rs"=>"rust","rb"=>"ruby","fs" or "f#"=>"fsharp",
-            "xaml" or "svg" or "csproj"=>"xml","htm"=>"html","yml"=>"yaml","md"=>"markdown",
+            "xaml" or "svg" or "csproj" or "vbproj" or "fsproj" or "vcxproj" or "props" or "targets" or "config" or "resx" or "nuspec" or "slnx"=>"xml",
+            "htm"=>"html","yml"=>"yaml","md"=>"markdown","psm1" or "psd1"=>"powershell",
+            "gvy" or "gradle" or "jenkins" or "jenkinsfile"=>"groovy",
             "patch"=>"diff","docker"=>"dockerfile",_=>tag
         };
     }

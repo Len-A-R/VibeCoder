@@ -57,6 +57,27 @@ internal sealed partial class AnswerMapPane
 
     // ---- Source code ----
 
+    // Files bound from this pane, newest first. Together with the code already bound on the map they form «Недавние».
+    readonly List<string> recentCode=[];
+    static string Fragments(int n)=>n+" "+(n%10==1&&n%100!=11?"фрагмент":n%10 is >=2 and <=4&&(n%100<12||n%100>14)?"фрагмента":"фрагментов");
+    static string LineCount(int n)=>n+" "+(n%10==1&&n%100!=11?"строка":n%10 is >=2 and <=4&&(n%100<12||n%100>14)?"строки":"строк");
+    static string Lines(int first,int last)=>first==last?"строку "+first:"строки "+first+"–"+last;
+    static string FragmentName(MapBinding b)=>b.Target[(b.Target.LastIndexOf('/')+1)..]+(b.First==0?"":":"+b.First+(b.Last>b.First?"–"+b.Last:""));
+    static double WidthOf(Element e)=>
+#if WINDOWS
+        e.ActualWidth;
+#else
+        e.Bounds.Width;
+#endif
+    static double HeightOf(Element e)=>
+#if WINDOWS
+        e.ActualHeight;
+#else
+        e.Bounds.Height;
+#endif
+
+    // Quick Open on the left, the file with line numbers on the right. Lines are chosen like on GitHub: a click,
+    // Shift+click or a drag. Fragments collect at the bottom and are bound together in one edit.
     internal void CodePicker(int node,MapBinding? replace=null)
     {
         if(Blocked||Links==null||!Scene.Writable)return;
@@ -66,57 +87,111 @@ internal sealed partial class AnswerMapPane
             return;
         }
         bool narrow=Scene.ViewWidth<660;
-        var form=Sheet(replace==null?"Привязать исходный код":"Указать фрагмент заново",narrow?520:900);
+        string topic=Scene.Map.Nodes[node].Title.Short(48);
+        var form=Sheet(replace==null?"Привязать код к узлу «"+topic+"»":"Указать фрагмент заново · «"+topic+"»",narrow?520:1000);
         var dialog=overlay;
-        form.Children.Add(Label("Узел: "+Scene.Map.Nodes[node].Title.Short(70)));
+        double height=Math.Clamp(Scene.ViewHeight-230,220,480);
+
         var search=Input("Поиск файла по имени","",120);
-#if !WINDOWS
-        search.Watermark="Поиск файла по имени";
+        search.Margin=new Thickness(0,4,0,6);
+#if WINDOWS
+        var searchBox=new Grid();searchBox.Children.Add(search);
+        var hint=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(7,9,7,0),IsHitTestVisible=false};
+        var glyph=Label("\uE721");glyph.FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");glyph.Margin=new Thickness(0,4,7,0);glyph.FontSize=12;
+        hint.Children.Add(glyph);hint.Children.Add(Label("Найти файл по имени…   Ctrl+P"));
+        searchBox.Children.Add(hint);
+        search.TextChanged+=(_,_)=>Show(hint,search.Text=="");
+#else
+        search.Watermark="Найти файл по имени…";
+        Element searchBox=search;
 #endif
         var tree=new StackPanel();
-        var files=new StackPanel();files.Children.Add(search);
-        double height=Math.Clamp(Scene.ViewHeight-250,200,430);
-        files.Children.Add(Scroller(tree,height-36));
-        var preview=new StackPanel();
-        var title=Label("Выберите файл в дереве проекта.","Ink",true);
-        var view=new TextBox{IsReadOnly=true,AcceptsReturn=true,TextWrapping=TextWrapping.NoWrap,Height=height-74,FontSize=12,
-            FontFamily=new FontFamily(OperatingSystem.IsWindows()?"Consolas":"Cascadia Mono,Menlo,DejaVu Sans Mono,monospace"),
-            Margin=new Thickness(3),VerticalContentAlignment=VerticalAlignment.Top};
-#if WINDOWS
-        view.HorizontalScrollBarVisibility=ScrollBarVisibility.Auto;view.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;
-        view.IsReadOnlyCaretVisible=true;
-        System.Windows.Automation.AutomationProperties.SetName(view,"Содержимое файла");
-#else
-        ScrollViewer.SetHorizontalScrollBarVisibility(view,ScrollBarVisibility.Auto);
-        ScrollViewer.SetVerticalScrollBarVisibility(view,ScrollBarVisibility.Auto);
-        Avalonia.Automation.AutomationProperties.SetName(view,"Содержимое файла");
+        var files=new StackPanel();files.Children.Add(searchBox);
+        files.Children.Add(Scroller(tree,height-44));
+
+        var folderLabel=Label("");folderLabel.TextWrapping=TextWrapping.NoWrap;folderLabel.TextTrimming=TextTrimming.CharacterEllipsis;
+        var nameLabel=Label(replace==null?"Выберите файл слева":"Загрузка…","Ink",true);nameLabel.TextWrapping=TextWrapping.NoWrap;
+        var infoLabel=Label("");infoLabel.TextWrapping=TextWrapping.NoWrap;
+        var crumbs=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
+        crumbs.Children.Add(folderLabel);crumbs.Children.Add(nameLabel);crumbs.Children.Add(infoLabel);
+        var jump=Input("Перейти к строкам, например 18–23","",24);
+        jump.Width=120;jump.Margin=new Thickness(3,0,3,0);jump.MinHeight=27;Show(jump,false);
+#if !WINDOWS
+        jump.Watermark="18–23";
 #endif
+        Action? onJump=null,onWhole=null,onChip=null,onCommit=null;
+        var jumpButton=Tool("Строки…","Перейти к строкам · Ctrl+G",()=>onJump?.Invoke());
+        var addWhole=Tool("＋ Весь файл","Добавить весь файл в список фрагментов",()=>onWhole?.Invoke());
+        Show(addWhole,false);Show(jumpButton,false);
+        var head=Columns((crumbs,1),(jump,0),(jumpButton,0),(addWhole,0));
+        head.Margin=new Thickness(0,0,0,4);
+
+        var view=new CodeLinesView(color){Height=height-40};
+        const string viewName="Содержимое файла. Щелчок выбирает строку, Shift+щелчок или протяжка — диапазон, Enter привязывает.";
+#if WINDOWS
+        System.Windows.Automation.AutomationProperties.SetName(view,viewName);
+#else
+        Avalonia.Automation.AutomationProperties.SetName(view,viewName);
+#endif
+        var chip=Tool("Строки","Добавить выбранные строки",()=>onChip?.Invoke(),true);
+        chip.BorderBrush=color("Brand");chip.BorderThickness=new Thickness(1);
+        var chipLayer=new Canvas{ClipToBounds=true};
+        chipLayer.Children.Add(chip);Show(chip,false);
+        var codeArea=new Grid();
+        codeArea.Children.Add(view);codeArea.Children.Add(chipLayer);
+        var frame=new Border{Child=codeArea,BorderBrush=color("Edge"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(6),
+            Margin=new Thickness(0,0,0,2),ClipToBounds=true};
+
+        var preview=new StackPanel();
+        if(narrow)preview.Children.Add(Tool("‹ Файлы","Вернуться к списку файлов",()=>{Show(files,true);Show(preview,false);}));
+        preview.Children.Add(head);preview.Children.Add(frame);
+        if(narrow){form.Children.Add(files);form.Children.Add(preview);Show(preview,false);}
+        else
+        {
+            files.Width=290;files.Margin=new Thickness(0,0,12,0);
+            form.Children.Add(Columns((files,0),(preview,1)));
+        }
+
+        var basketRow=new WrapPanel{VerticalAlignment=VerticalAlignment.Center};
+        var cancel=Tool("Отмена","Закрыть без изменений",CloseOverlay);
+        var primary=Tool("Привязать","Привязать выбранное к узлу",()=>onCommit?.Invoke(),true);
+        primary.MinWidth=120;
+#if WINDOWS
+        primary.FontWeight=FontWeights.SemiBold;
+#else
+        primary.FontWeight=FontWeight.SemiBold;
+#endif
+        var footer=Columns((basketRow,1),(cancel,0),(primary,0));
+        footer.Margin=new Thickness(0,8,0,0);
+        var error=Label("","Error");
+        form.Children.Add(footer);form.Children.Add(error);
+
         string path="",text="";
-        int[] starts=[];
+        bool binary=false;
+        var basket=new List<MapBinding>();
         var loaded=new Dictionary<string,ProjectEntry[]>();
         var open=new HashSet<string>{""};
         ProjectEntry[]? hits=null;
         int request=0;
-        var from=Input("Первая строка","",8);var to=Input("Последняя строка","",8);
-        from.Width=to.Width=74;
-        var stay=new CheckBox{Content="Добавить ещё фрагмент",Margin=new Thickness(6,2,3,2),VerticalAlignment=VerticalAlignment.Center};
-        var error=Label("","Error");
-        var back=Tool("‹ Файлы","Вернуться к дереву файлов",()=>{Show(files,true);Show(preview,false);});
-        var range=new WrapPanel();
-        range.Children.Add(Label("Строки"));range.Children.Add(from);range.Children.Add(Label("–"));range.Children.Add(to);
-        var whole=Tool("Весь файл","Привязать файл целиком",()=>_=Save(false));
-        var lines=Tool("Привязать строки","Привязать выбранный диапазон строк",()=>_=Save(true),true);
-        range.Children.Add(lines);range.Children.Add(whole);
-        if(replace==null)range.Children.Add(stay);
-        if(narrow)preview.Children.Add(back);
-        preview.Children.Add(title);preview.Children.Add(view);preview.Children.Add(range);preview.Children.Add(error);
-        if(narrow){form.Children.Add(files);form.Children.Add(preview);Show(preview,false);}
-        else
-        {
-            files.Width=290;
-            form.Children.Add(Columns((files,0),(preview,1)));
-        }
 
+        void Remember(string file)
+        {
+            recentCode.Remove(file);recentCode.Insert(0,file);
+            if(recentCode.Count>12)recentCode.RemoveAt(12);
+        }
+        string[] Recent()=>recentCode.Concat(Scene.State.Bindings().Where(x=>x.Binding.Kind=="code").Select(x=>x.Binding.Target))
+            .Distinct().Take(6).ToArray();
+        TextBlock Caption(string title)
+        {
+            var caption=Label(title.ToUpperInvariant(),"Muted",true);caption.FontSize=10.5;caption.Margin=new Thickness(4,8,3,2);
+            return caption;
+        }
+        Button FileRow(string file,string detail,double indent)
+        {
+            var row=ListRow(file[(file.LastIndexOf('/')+1)..],detail,()=>_=Select(file),indent);
+            if(file==path)row.Background=color("Tint");
+            return row;
+        }
         void Draw()
         {
             tree.Children.Clear();
@@ -125,10 +200,21 @@ internal sealed partial class AnswerMapPane
                 foreach(var hit in hits.Where(h=>!h.Directory))
                 {
                     int cut=hit.Path.LastIndexOf('/');
-                    tree.Children.Add(ListRow(hit.Path[(cut+1)..],cut<0?"":hit.Path[..cut],()=>_=Select(hit.Path)));
+                    tree.Children.Add(FileRow(hit.Path,cut<0?"":hit.Path[..cut],0));
                 }
                 if(tree.Children.Count==0)tree.Children.Add(Label("Файлы не найдены."));
                 return;
+            }
+            var recent=Recent();
+            if(recent.Length>0)
+            {
+                tree.Children.Add(Caption("Недавние"));
+                foreach(var file in recent)
+                {
+                    int cut=file.LastIndexOf('/');
+                    tree.Children.Add(FileRow(file,cut<0?"":file[..cut],0));
+                }
+                tree.Children.Add(Caption("Проект"));
             }
             void Add(string directory,int depth)
             {
@@ -142,12 +228,7 @@ internal sealed partial class AnswerMapPane
                         tree.Children.Add(ListRow((expanded?"▾  ":"▸  ")+name,"",()=>_=Toggle(entry.Path),depth*14));
                         if(expanded)Add(entry.Path,depth+1);
                     }
-                    else
-                    {
-                        var row=ListRow(name,"",()=>_=Select(entry.Path),depth*14+17);
-                        if(entry.Path==path)row.Background=color("Tint");
-                        tree.Children.Add(row);
-                    }
+                    else tree.Children.Add(FileRow(entry.Path,"",depth*14+17));
                 }
                 if(entries.Length==0)tree.Children.Add(Label("Пусто"));
             }
@@ -178,111 +259,191 @@ internal sealed partial class AnswerMapPane
             }
             catch(Exception ex) when(Expected(ex)){if(turn==request)error.Text=ex.Message.Short(200);}
         }
-        int Line(int position)
+        // Collected fragments and the node's own bindings of this file keep a faint mark in the gutter.
+        void Mark()
         {
-            int index=Array.BinarySearch(starts,position);
-            return (index<0?~index-1:index)+1;
-        }
-        void Reveal(int first,int last)
-        {
-            if(starts.Length==0||first<1)return;
-            first=Math.Min(first,starts.Length);last=Math.Clamp(last,first,starts.Length);
-            int begin=starts[first-1],end=last<starts.Length?starts[last]-1:view.Text?.Length??0;
-            view.Focus();
-#if WINDOWS
-            view.Select(begin,Math.Max(0,end-begin));
-            // Selecting scrolls to the end of the range once layout settles. The beginning matters more.
-            int top=Math.Max(0,first-4);
-            view.ScrollToLine(top);
-            view.Dispatcher.BeginInvoke(()=>{if(view.IsLoaded&&top<view.LineCount)view.ScrollToLine(top);},System.Windows.Threading.DispatcherPriority.ContextIdle);
-#else
-            view.SelectionStart=begin;view.SelectionEnd=end;view.CaretIndex=begin;
-#endif
-        }
-        void Picked()
-        {
-            if(starts.Length==0)return;
-#if WINDOWS
-            int a=view.SelectionStart,b=a+view.SelectionLength;
-#else
-            int a=Math.Min(view.SelectionStart,view.SelectionEnd),b=Math.Max(view.SelectionStart,view.SelectionEnd);
-#endif
-            if(a==b)return;
-            // A selection ending right after a line break still belongs to the previous line.
-            from.Text=Line(a).ToString();to.Text=Line(Math.Max(a,b-1)).ToString();
+            view.Marked=[..basket.Concat(BindingsOf(node).Where(b=>b.Kind=="code"&&b.Id!=replace?.Id))
+                .Where(b=>b.Target==path).Select(b=>(b.First,b.Last))];
+            view.InvalidateVisual();
         }
         async Task Select(string file,int first=0,int last=0)
         {
             int turn=++request;
-            error.Text="";title.Text="Загрузка "+file+"…";
+            error.Text="";nameLabel.Text="Загрузка "+file[(file.LastIndexOf('/')+1)..]+"…";folderLabel.Text=infoLabel.Text="";
             if(narrow){Show(files,false);Show(preview,true);}
             try
             {
                 var reply=await LinkCall(new("read-file",Text:file));
                 if(turn!=request||dialog!=overlay)return;
-                path=file;text=reply.Data!=null?"":reply.Live;
-                title.Text=file;
-                if(reply.Data!=null||text.Contains('\0'))
+                path=file;
+                int cut=file.LastIndexOf('/');
+                folderLabel.Text=cut<0?"":file[..cut].Replace("/"," › ")+" › ";
+                nameLabel.Text=file[(cut+1)..];
+                binary=reply.Data!=null||reply.Live.Contains('\0');
+                if(binary)
                 {
-                    text="";starts=[];view.Text="Двоичный файл. Его можно привязать только целиком.";
-                    lines.IsEnabled=false;from.Text=to.Text="";
+                    text="";infoLabel.Text="  ·  двоичный файл";
+                    view.ShowMessage("Двоичный файл. Его можно привязать только целиком.");
                 }
                 else
                 {
+                    text=reply.Live;
                     var rows=CodeAnchor.Split(text);
-                    int digits=rows.Length.ToString().Length;
-                    var builder=new System.Text.StringBuilder(text.Length+rows.Length*(digits+3));
-                    starts=new int[rows.Length];
-                    for(int i=0;i<rows.Length;i++)
-                    {
-                        starts[i]=builder.Length;
-                        builder.Append((i+1).ToString().PadLeft(digits)).Append("  ").Append(rows[i]);
-                        if(i<rows.Length-1)builder.Append('\n');
-                    }
-                    view.Text=builder.ToString();lines.IsEnabled=true;
-                    from.Text=first>0?first.ToString():"";to.Text=last>0?last.ToString():"";
-                    if(first>0)Reveal(first,last);
+                    infoLabel.Text="  ·  "+LineCount(rows.Length);
+                    view.Load(rows,file);
+                    if(first>0)view.Select(first,last);
                 }
+                Show(jumpButton,!binary);Show(jump,false);
+                Mark();Refresh();
                 if(!narrow)Draw();
+                view.Focus();
             }
-            catch(Exception ex) when(Expected(ex)){if(turn==request){title.Text=file;error.Text=ex.Message.Short(200);}}
+            catch(Exception ex) when(Expected(ex)){if(turn==request){nameLabel.Text=file;error.Text=ex.Message.Short(200);}}
         }
-        async Task Save(bool ranged)
+        bool Chosen()=>path!=""&&!binary&&view.First>0;
+        MapBinding Capture(bool whole)=>whole||binary?CodeAnchor.Capture(path,"",0,0):CodeAnchor.Capture(path,text,view.First,view.Last);
+        void Add(bool whole)
         {
             error.Text="";
             if(path==""){error.Text="Сначала выберите файл.";return;}
-            int first=0,last=0;
-            if(ranged)
-            {
-                if(!int.TryParse(from.Text?.Trim(),out first)||first<1||first>starts.Length){error.Text="Укажите первую строку от 1 до "+starts.Length+".";return;}
-                if(string.IsNullOrWhiteSpace(to.Text))last=first;
-                else if(!int.TryParse(to.Text.Trim(),out last)||last<first||last>starts.Length){error.Text="Последняя строка — от "+first+" до "+starts.Length+".";return;}
-            }
+            if(!whole&&!Chosen()){error.Text="Выделите строки или добавьте весь файл.";return;}
             MapBinding binding;
-            try{binding=CodeAnchor.Capture(path,text,first,last);}
+            try{binding=Capture(whole);}
             catch(IOException ex){error.Text=ex.Message;return;}
-            if(replace==null&&stay.IsChecked==true)
+            if(basket.Any(b=>b.Same(binding))){error.Text="Этот фрагмент уже в списке.";return;}
+            if(BindingsOf(node).Any(b=>b.Same(binding))){error.Text="Такая привязка уже есть на этом узле.";return;}
+            if(BindingsOf(node).Length+basket.Count>=MapBinding.PerNode){error.Text=$"На узле может быть не больше {MapBinding.PerNode} привязок.";return;}
+            basket.Add(binding);
+            view.Clear();Mark();Refresh();view.Focus();
+        }
+        async Task Commit()
+        {
+            error.Text="";
+            if(path==""&&basket.Count==0){error.Text="Сначала выберите файл.";return;}
+            MapBinding? current=null;
+            if(path!=""&&(Chosen()||basket.Count==0||replace!=null))
             {
-                if(editorBusy||Scene.Saving)return;
-                if(BindingsOf(node).Any(b=>b.Same(binding))){error.Text="Такая привязка уже есть на этом узле.";return;}
-                editorBusy=true;
-                try{await Scene.Edit(new("bind",node,Binding:binding));}
-                finally{editorBusy=false;}
-                error.Foreground=color(Scene.Error==""?"Brand":"Error");
-                error.Text=Scene.Error==""?"Добавлено: "+binding.Caption+". Выберите следующий фрагмент.":Scene.Error;
+                try{current=Capture(!Chosen());}
+                catch(IOException ex){error.Text=ex.Message;return;}
+            }
+            if(replace!=null)
+            {
+                if(current!=null&&await Bind(node,current,replace,error))Remember(current.Target);
                 return;
             }
-            error.Foreground=color("Error");
-            await Bind(node,binding,replace,error);
+            var items=basket.ToList();
+            if(current!=null&&!items.Any(b=>b.Same(current)))items.Add(current);
+            if(items.Count==1)
+            {
+                if(await Bind(node,items[0],null,error))Remember(items[0].Target);
+                return;
+            }
+            var known=BindingsOf(node);
+            if(items.FirstOrDefault(i=>known.Any(b=>b.Same(i))) is {} twice){error.Text="Уже привязано к узлу: "+FragmentName(twice)+".";return;}
+            if(known.Length+items.Count>MapBinding.PerNode){error.Text=$"На узле может быть не больше {MapBinding.PerNode} привязок.";return;}
+            if(editorBusy||Scene.Saving)return;
+            editorBusy=true;
+            try{await Scene.Edit(new("bind",node,Style:new(Details:new(Bindings:items.ToArray()))));}
+            finally{editorBusy=false;}
+            if(Scene.Error!=""){error.Text=Scene.Error;return;}
+            foreach(var item in items)Remember(item.Target);
+            CloseOverlay();
         }
+        Element Chip(MapBinding binding)
+        {
+            var row=new StackPanel{Orientation=Orientation.Horizontal};
+            var name=Tool(FragmentName(binding),"Показать фрагмент "+FragmentName(binding),()=>_=Select(binding.Target,binding.First,binding.Last));
+            name.MinHeight=24;name.Padding=new Thickness(8,1,2,1);
+            var remove=Tool("×","Убрать из списка "+FragmentName(binding),()=>{basket.Remove(binding);Mark();Refresh();});
+            remove.MinHeight=remove.MinWidth=24;remove.Padding=new Thickness(2,0,6,1);remove.FontSize=13;
+            row.Children.Add(name);row.Children.Add(remove);
+            return new Border{Child=row,Background=color("Tint"),CornerRadius=new CornerRadius(12),Margin=new Thickness(2,2,4,2)};
+        }
+        void Refresh()
+        {
+            int first=view.First,last=view.Last;
+            basketRow.Children.Clear();
+            if(basket.Count>0)
+            {
+                var caption=Label("Фрагменты:");caption.VerticalAlignment=VerticalAlignment.Center;
+                basketRow.Children.Add(caption);
+                foreach(var binding in basket)basketRow.Children.Add(Chip(binding));
+            }
+            else basketRow.Children.Add(Label(path==""?"Выберите файл слева или найдите его по имени.":
+                binary?"Двоичный файл привязывается целиком.":
+                replace!=null?"Щёлкните строку, Shift+щелчок или протяжка выделяют диапазон. Ctrl+G — перейти к строкам.":
+                "Щёлкните строку, Shift+щелчок или протяжка выделяют диапазон. Ctrl+G — перейти к строкам. Несколько фрагментов собирайте кнопкой «Добавить»."));
+            string label;
+            if(replace!=null)label=path==""?"Заменить фрагмент":Chosen()?"Заменить на "+Lines(first,last):"Заменить на весь файл";
+            else if(basket.Count==0)label=path==""?"Привязать":Chosen()?"Привязать "+Lines(first,last):"Привязать весь файл";
+            else
+            {
+                bool extra=Chosen()&&!basket.Any(b=>b.Target==path&&b.First==first&&b.Last==last);
+                label="Привязать "+Fragments(basket.Count+(extra?1:0));
+            }
+            primary.Content=label;primary.IsEnabled=path!=""||basket.Count>0;
+            chip.Content=(first==last?"Строка "+first:"Строки "+first+"–"+last)+(replace!=null?"  ·  Заменить":"  ·  Добавить");
+            Show(addWhole,replace==null&&path!="");
+            Place();
+        }
+        // The hint follows the selection: under its last line, or above its first line near the bottom edge.
+        void Place()
+        {
+            double w=WidthOf(view),h=HeightOf(view);
+            if(!Chosen()||w<1){Show(chip,false);return;}
+            var (top,_)=view.LineBox(view.First);
+            var (_,bottom)=view.LineBox(view.Last);
+            if(bottom<0||top>h){Show(chip,false);return;}
+            Show(chip,true);
+            chip.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
+            double cw=chip.DesiredSize.Width,ch=chip.DesiredSize.Height;
+            double y=bottom+4;
+            if(y+ch>h-12)y=top-ch-4;
+            Canvas.SetTop(chip,Math.Clamp(y,4,Math.Max(4,h-ch-12)));
+            Canvas.SetLeft(chip,Math.Max(8,w-cw-26));
+        }
+        void OpenJump()
+        {
+            if(path==""||binary)return;
+            Show(jump,true);Show(jumpButton,false);
+            jump.Text=view.First==0?"":view.First==view.Last?view.First.ToString():view.First+"–"+view.Last;
+            jump.Focus();jump.SelectAll();
+        }
+        void CloseJump()
+        {
+            Show(jump,false);Show(jumpButton,path!=""&&!binary);view.Focus();
+        }
+        onJump=OpenJump;onWhole=()=>Add(true);onChip=()=>{if(replace!=null)_=Commit();else Add(false);};onCommit=()=>_=Commit();
+        view.SelectionChanged+=Refresh;
+        view.Scrolled+=Place;
+        view.Commit=()=>_=Commit();
+        codeArea.SizeChanged+=(_,_)=>Place();
+        jump.KeyDown+=(_,e)=>{
+            if(e.Key==Key.Escape){CloseJump();e.Handled=true;}
+            else if(e.Key==Key.Enter)
+            {
+                e.Handled=true;
+                var match=System.Text.RegularExpressions.Regex.Match(jump.Text??"",@"^\s*(\d+)\s*(?:[-–—:.,]+\s*(\d+))?\s*$");
+                if(!match.Success||!int.TryParse(match.Groups[1].Value,out int a)||a<1||a>view.Count)
+                {error.Text="Укажите строки от 1 до "+view.Count+", например 18–23.";return;}
+                int b=match.Groups[2].Success&&int.TryParse(match.Groups[2].Value,out int end)?Math.Min(end,view.Count):a;
+                error.Text="";
+                view.Select(Math.Min(a,b),Math.Max(a,b));CloseJump();
+            }
+        };
+        form.KeyDown+=(_,e)=>{
+#if WINDOWS
+            bool ctrl=Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+#else
+            bool ctrl=(e.KeyModifiers&(KeyModifiers.Control|KeyModifiers.Meta))!=0;
+#endif
+            if(!ctrl)return;
+            if(e.Key==Key.G){OpenJump();e.Handled=true;}
+            else if(e.Key==Key.P){search.Focus();search.SelectAll();e.Handled=true;}
+        };
         var find=Debounce(Find);
         search.TextChanged+=(_,_)=>find();
-#if WINDOWS
-        view.SelectionChanged+=(_,_)=>Picked();
-#else
-        view.PropertyChanged+=(_,e)=>{if(e.Property==TextBox.SelectionStartProperty||e.Property==TextBox.SelectionEndProperty)Picked();};
-#endif
-        from.TextChanged+=(_,_)=>{if(from.IsFocused&&int.TryParse(from.Text,out int a)&&a>=1&&a<=starts.Length)Reveal(a,int.TryParse(to.Text,out int b)?b:a);};
+        Refresh();
         _=Start();
         async Task Start()
         {
@@ -302,6 +463,7 @@ internal sealed partial class AnswerMapPane
                     var state=Scene.LinkOf(replace.Id);
                     await Select(replace.Target,state is {First:>0}?state.First:replace.First,state is {First:>0}?state.Last:replace.Last);
                 }
+                else search.Focus();
                 if(dialog==overlay)Draw();
             }
             catch(Exception ex) when(Expected(ex)){tree.Children.Add(Label(ex.Message.Short(200),"Error"));}
