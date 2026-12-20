@@ -44,11 +44,23 @@ public sealed partial record SourceLink(string Path,int First=0,int Last=0)
     private static partial Regex Cited();
     [GeneratedRegex(@"(?<![\w./\\:-])(?:[A-Za-z]:[\\/]|/)?(?:[\w.-]+[\\/])+[\w.-]*\w"+Anchored+@"(?![\w])")]
     private static partial Regex CitedInText();
-    /// <summary>A whole code span that names a file and a line.</summary>
+    [GeneratedRegex(@"^(?:[A-Za-z]:[\\/]|[\\/])?(?:[^\s\\/:*?""<>|`]+[\\/])*[^\s\\/:*?""<>|`]*[^\s\\/:*?""<>|`.]\.(?<extension>[A-Za-z][A-Za-z0-9_+-]{0,11})$")]
+    private static partial Regex FileName();
+    // Without a line `Unit.pas` looks like `TRZPVar.Execute`. Only usual file types count as a file name.
+    static readonly HashSet<string> FileTypes=new(StringComparer.OrdinalIgnoreCase){
+        "pas","dpr","dpk","dproj","dfm","fmx","inc","lpr","lfm","cs","csproj","sln","slnx","props","targets","xaml","axaml","vb","vbproj",
+        "fs","fsproj","razor","cshtml","resx","sql","md","txt","log","csv","json","jsonc","xml","xsd","xsl","yaml","yml","ini","cfg","conf","config",
+        "toml","env","js","mjs","cjs","ts","tsx","jsx","vue","svelte","css","scss","less","html","htm","py","ipynb","ps1","psm1","psd1","sh","bash",
+        "bat","cmd","c","h","cpp","hpp","cc","cxx","hxx","java","kt","kts","gradle","go","rs","rb","php","swift","m","mm","dart","lua","r",
+        "pl","pm","proto","graphql","tf","dockerfile","cmake","mk","make","rc","def","manifest","plist","gitignore","editorconfig"};
+    /// <summary>A whole code span that names a file, possibly with a line.</summary>
     public static SourceLink? FromText(string text)
     {
         text=text.Trim();
-        return text.Length<=1024&&Cited().IsMatch(text)&&Parse(text,"") is {First:>0} link?link:null;
+        if(text.Length>1024)return null;
+        if(Cited().IsMatch(text))return Parse(text,"") is {First:>0} line?line:null;
+        return FileName().Match(text) is {Success:true} name&&FileTypes.Contains(name.Groups["extension"].Value)&&
+            Parse(text,"") is {First:0} file?file:null;
     }
     /// <summary>File locations with a folder inside ordinary text. A bare name is too ambiguous in prose.</summary>
     public static IEnumerable<(int Index,int Length,SourceLink Link)> InText(string text)

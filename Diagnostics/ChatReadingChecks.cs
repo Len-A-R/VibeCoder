@@ -153,7 +153,7 @@ internal static partial class SelfTest
             "- `DoReadParams` — период: `Calc.pas:525`.\n- Обновление: Source/Supply/Calc.pas:610; поле `OrderId`, версия 1.2:3.\n\n"+
             "[Source/Supply/Calc.pas:7](Source/Supply/Calc.pas#L7)");
         chat.Add("Вы","А вторая процедура?");
-        chat.Add("Kimi","Она в `Deep.pas:5`, а `Missing.pas:3` удалён.");
+        chat.Add("Kimi","Она в `Deep.pas:5`, а `Missing.pas:3` удалён. Модуль `Deep.pas` не вызывает `TRZPVar.Execute`.");
         w.Arrange([chat],false);
         await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
         var pane=(ChatPane)w.Dock.ActiveContent;
@@ -166,7 +166,7 @@ internal static partial class SelfTest
             return list;
         }
         var views=Descendants<MarkdownView>(pane).Where(v=>Links(v).Count>0).ToList();
-        var first=Links(views.Single(v=>new TextRange(v.Document.ContentStart,v.Document.ContentEnd).Text.Contains("TRZPVar")));
+        var first=Links(views.Single(v=>new TextRange(v.Document.ContentStart,v.Document.ContentEnd).Text.Contains("Расчёт сосредоточен")));
         var targets=first.Select(l=>l.Tag as SourceLink).ToList();
         Check(targets.SequenceEqual([new SourceLink("Source/Supply/Calc.pas",142,142),new SourceLink("Source/Supply/Calc.pas",525,525),
                 new SourceLink("Source/Supply/Calc.pas",610,610),new SourceLink("Source/Supply/Calc.pas",7,7)])&&
@@ -177,12 +177,16 @@ internal static partial class SelfTest
         await WaitForRepo(()=>pane.Workspace?.ActiveView is SideFiles files&&
             Descendants<TextBox>(files).Any(t=>t.SelectedText=="procedure DoReadParams;"),"short citation opens the cited file at its line",cancel);
         var second=Links(views.Single(v=>new TextRange(v.Document.ContentStart,v.Document.ContentEnd).Text.Contains("Deep.pas")));
-        Check(second.Count==2&&second[0].Tag is SourceLink{Path:"Deep.pas",First:5,Bare:true},"bare name without an earlier path stays bare");
+        Check(second.Count==3&&second[0].Tag is SourceLink{Path:"Deep.pas",First:5,Bare:true}&&second[2].Tag is SourceLink{Path:"Deep.pas",First:0},
+            "bare name without an earlier path stays bare, a file name without a line is a link and a member call is not");
         second[0].RaiseEvent(new RoutedEventArgs(Hyperlink.ClickEvent));
         await WaitForRepo(()=>pane.Workspace?.ActiveView is SideFiles files&&
             Descendants<TextBox>(files).Any(t=>t.SelectedText=="procedure Deep;")&&
             pane.Workspace.Current?.RelativeFile==Path.Combine("Source","Supply","Deep.pas"),
             "bare citation is found by name in the project",cancel);
+        second[2].RaiseEvent(new RoutedEventArgs(Hyperlink.ClickEvent));
+        await WaitForRepo(()=>pane.Workspace?.Current is {FirstLine:0} tab&&tab.RelativeFile==Path.Combine("Source","Supply","Deep.pas"),
+            "file name without a line opens the whole file",cancel);
         await Capture(w,"reading-cited-code");
     }
 }

@@ -12,7 +12,14 @@ static class SourceCitationChecks
             SourceLink.FromText(@"D:\work\OKP\Source\Unit.pas:28") is {Path:"D:/work/OKP/Source/Unit.pas",First:28}&&
             SourceLink.FromText("CREATE_Procedure5.sql:46671:3") is {First:46671},
             "code span with a file and line is a source citation");
-        check(new[]{"OrderId","TRZPVar.Execute","STC_POT","RzpVarUtils.pas","12:30","v1.2:3","src/app.cs:0","https://example.com/a.js:12",
+        check(SourceLink.FromText("CommandAPI.pas") is {Path:"CommandAPI.pas",First:0,Bare:true}&&
+            SourceLink.FromText("uRZPEditorVarParams_OLD.pas") is {First:0}&&SourceLink.FromText("Source/Forms/Main.dfm") is {Path:"Source/Forms/Main.dfm"}&&
+            SourceLink.FromText("appsettings.Development.json") is {First:0}&&SourceLink.FromText("README.md") is {First:0},
+            "code span with a usual file name is a file citation");
+        check(new[]{"TRZPVar.Execute","System.IO","Orders.Status","obj.Name","DoReadWrhInfo","TRZPEditorVarParamsForm.VariantCreating",
+                "Console.WriteLine","dbo.CheckOrder"}.All(text=>SourceLink.FromText(text)==null),
+            "member access is not mistaken for a file name");
+        check(new[]{"OrderId","STC_POT","12:30","v1.2:3","src/app.cs:0","https://example.com/a.js:12",
                 "a b.cs:12","file.cs:12x","p_stc_POT_Update"}.All(text=>SourceLink.FromText(text)==null),
             "ordinary code spans, times, versions and URLs are not citations");
         var prose="Процедура собирает данные: `x`, SQLScripts/CreateWorkDB/CREATE_Procedure5.sql:46671, Source/OKPServer/DM.pas:16085; "+

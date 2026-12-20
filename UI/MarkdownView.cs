@@ -292,7 +292,7 @@ internal sealed partial class MarkdownView : RichTextBox
     }
     Hyperlink SourceHyperlink(SourceLink target,Run text)
     {
-        var link=new Hyperlink{ToolTip=target.Path+"\n"+target.Location+(target.Bare?"\nФайл будет найден в проекте по имени":""),
+        var link=new Hyperlink{ToolTip=target.Path+(target.First>0?"\n"+target.Location:"")+(target.Bare?"\nФайл будет найден в проекте по имени":""),
             TextDecorations=null,Foreground=Paint("Brand"),Tag=target};
         // The icon tells a citation from an ordinary code span such as `OrderId`.
         link.Inlines.Add(new Run("\uE8A5 "){FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),FontSize=12});
