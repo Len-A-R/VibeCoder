@@ -425,7 +425,7 @@ internal sealed partial class AnswerMapPane
             var rows=new StackPanel();
             foreach(var file in files)
                 rows.Children.Add(ListRow(file.Path,file.Group switch{"A"=>"Добавлен","D"=>"Удалён","R"=>"Переименован",_=>"Изменён"},
-                    ()=>_=DiffSheet(binding,commit,file.Path)));
+                    ()=>_=DiffSheet(binding,commit,file.Path),0,FileIcon(file.Path)));
             form.Children.Add(Scroller(rows,Math.Clamp(Scene.ViewHeight-340,120,340)));
         }
         catch(Exception ex) when(Expected(ex)){if(dialog==overlay)status.Text=ex.Message.Short(240);}

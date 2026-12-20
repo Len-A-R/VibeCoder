@@ -2,6 +2,7 @@ using VibeCoder.Runtime;
 #if WINDOWS
 using System.Windows.Input;
 using Element=System.Windows.FrameworkElement;
+using Shapes=System.Windows.Shapes;
 #else
 using Avalonia;
 using Avalonia.Controls;
@@ -10,6 +11,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Controls.Primitives;
 using Element=Avalonia.Controls.Control;
+using Shapes=Avalonia.Controls.Shapes;
 #endif
 
 namespace VibeCoder;
@@ -25,9 +27,9 @@ internal sealed partial class AnswerMapPane
         item.IsVisible=visible;
 #endif
     }
-    Button ListRow(string title,string detail,Action run,double indent=0)
+    Button ListRow(string title,string detail,Action run,double indent=0,Element? icon=null)
     {
-        var text=new StackPanel{Margin=new Thickness(indent,0,0,0)};
+        var text=new StackPanel{Margin=new Thickness(icon==null?indent:0,0,0,0)};
         var head=Label(title,"Ink");head.Margin=new Thickness(3,1,3,1);head.TextWrapping=TextWrapping.NoWrap;
         head.TextTrimming=TextTrimming.CharacterEllipsis;text.Children.Add(head);
         if(detail!="")
@@ -36,9 +38,78 @@ internal sealed partial class AnswerMapPane
             tail.TextTrimming=TextTrimming.CharacterEllipsis;text.Children.Add(tail);
         }
         var row=Tool("",detail==""?title:title+"\n"+detail,run);
-        row.Content=text;row.HorizontalAlignment=HorizontalAlignment.Stretch;row.HorizontalContentAlignment=HorizontalAlignment.Left;
+        if(icon==null)row.Content=text;
+        else
+        {
+            var line=new Grid{Margin=new Thickness(indent,0,0,0)};
+            line.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+            line.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+            icon.VerticalAlignment=detail==""?VerticalAlignment.Center:VerticalAlignment.Top;
+            icon.Margin=new Thickness(icon.Margin.Left,detail==""?0:3,5,0);
+            line.Children.Add(icon);SetColumn(text,1);line.Children.Add(text);
+            row.Content=line;
+        }row.HorizontalAlignment=HorizontalAlignment.Stretch;row.HorizontalContentAlignment=HorizontalAlignment.Left;
         row.Padding=new Thickness(4,2,4,2);row.MinHeight=detail==""?27:38;
         return row;
+    }
+    // File icons: a yellow folder, open or closed, and a page tinted by the kind of file.
+    static readonly (string Tone,string[] Kinds)[] fileTones=[
+        ("#8E4EC6",["cs","csx","vb","fs","razor"]),("#E5484D",["pas","dpr","dpk","inc","dfm","lpr","lfm"]),
+        ("#F76B15",["sql","ddl"]),("#3E63DD",["ps1","psm1","psd1","sh","bash","bat","cmd","py"]),
+        ("#C29100",["js","mjs","ts","jsx","tsx","json","yml","yaml","toml","ini","env"]),
+        ("#12A594",["xml","xaml","axaml","csproj","vbproj","fsproj","props","targets","sln","slnx","resx","config","nuspec","manifest"]),
+        ("#30A46C",["jenkins","jenkinsfile","groovy","gradle","dockerfile","makefile","go","rs","java","kt"]),
+        ("#D6409F",["html","htm","css","scss","less","svg","png","jpg","jpeg","gif","bmp","ico","webp"]),
+        ("#687076",["md","txt","rst","log","csv"])];
+    static string FileTone(string name)
+    {
+        string file=name[(name.LastIndexOf('/')+1)..].ToLowerInvariant();
+        string kind=file is "jenkinsfile" or "dockerfile" or "makefile"?file:Path.GetExtension(file).TrimStart('.');
+        foreach(var (tone,kinds) in fileTones)if(kinds.Contains(kind))return tone;
+        return "#7C8A96";
+    }
+    static SolidColorBrush Tone(string hex,byte alpha=255)=>new(Color.FromArgb(alpha,Convert.ToByte(hex[1..3],16),
+        Convert.ToByte(hex[3..5],16),Convert.ToByte(hex[5..7],16)));
+    static Shapes.Path Shape(string data,SolidColorBrush? fill,SolidColorBrush? stroke,double thickness=1.1)
+    {
+        var shape=new Shapes.Path{Data=Geometry.Parse(data),Fill=fill,Stroke=stroke,StrokeThickness=thickness};
+#if WINDOWS
+        shape.StrokeLineJoin=PenLineJoin.Round;shape.StrokeStartLineCap=shape.StrokeEndLineCap=PenLineCap.Round;
+#else
+        shape.StrokeJoin=PenLineJoin.Round;shape.StrokeLineCap=PenLineCap.Round;
+#endif
+        return shape;
+    }
+    internal static Element FileIcon(string name,bool folder=false,bool open=false)
+    {
+        var icon=new Grid{Width=16,Height=16};
+        if(folder&&open)
+        {
+            icon.Children.Add(Shape("M1.5,3.5 H6 L7.5,5 H13.5 V7.5 H1.5 Z",Tone("#E2A93B"),Tone("#B9832A")));
+            icon.Children.Add(Shape("M1.5,13.5 L3.6,7.5 H15.3 L13.2,13.5 Z",Tone("#F5CD6A"),Tone("#B9832A")));
+        }
+        else if(folder)
+        {
+            icon.Children.Add(Shape("M1.5,3.5 H6 L7.5,5 H14.5 V13.5 H1.5 Z",Tone("#F0BE52"),Tone("#B9832A")));
+            icon.Children.Add(Shape("M1.5,6.5 H14.5",null,Tone("#B9832A"),.9));
+        }
+        else
+        {
+            string tone=FileTone(name);
+            icon.Children.Add(Shape("M3.5,1.5 H9.5 L13,5 V14.5 H3.5 Z",Tone(tone,34),Tone(tone)));
+            icon.Children.Add(Shape("M9.5,1.5 V5 H13",null,Tone(tone)));
+            icon.Children.Add(Shape("M5.5,8.5 H11 M5.5,11.5 H9.5",null,Tone(tone),1.2));
+        }
+        return icon;
+    }
+    // A folder row: the chevron, then the folder. Files leave the chevron's place empty, so names line up.
+    Element TreeIcon(string name,bool folder,bool open)
+    {
+        var line=new StackPanel{Orientation=Orientation.Horizontal};
+        var chevron=Label(folder?(open?"▾":"▸"):"");chevron.Width=12;chevron.Margin=new Thickness(0);chevron.FontSize=10;
+        chevron.VerticalAlignment=VerticalAlignment.Center;chevron.TextAlignment=TextAlignment.Center;
+        line.Children.Add(chevron);line.Children.Add(FileIcon(name,folder,open));
+        return line;
     }
     static ScrollViewer Scroller(Element content,double height)=>new(){Content=content,Height=height,
         VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
@@ -113,7 +184,8 @@ internal sealed partial class AnswerMapPane
         var nameLabel=Label(replace==null?"Выберите файл слева":"Загрузка…","Ink",true);nameLabel.TextWrapping=TextWrapping.NoWrap;
         var infoLabel=Label("");infoLabel.TextWrapping=TextWrapping.NoWrap;
         var crumbs=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
-        crumbs.Children.Add(folderLabel);crumbs.Children.Add(nameLabel);crumbs.Children.Add(infoLabel);
+        var crumbIcon=new Border{Width=16,Height=16,Margin=new Thickness(2,0,4,0),VerticalAlignment=VerticalAlignment.Center};
+        crumbs.Children.Add(crumbIcon);crumbs.Children.Add(folderLabel);crumbs.Children.Add(nameLabel);crumbs.Children.Add(infoLabel);
         var jump=Input("Перейти к строкам, например 18–23","",24);
         jump.Width=120;jump.Margin=new Thickness(3,0,3,0);jump.MinHeight=27;Show(jump,false);
 #if !WINDOWS
@@ -186,9 +258,9 @@ internal sealed partial class AnswerMapPane
             var caption=Label(title.ToUpperInvariant(),"Muted",true);caption.FontSize=10.5;caption.Margin=new Thickness(4,8,3,2);
             return caption;
         }
-        Button FileRow(string file,string detail,double indent)
+        Button FileRow(string file,string detail,double indent,bool nested=false)
         {
-            var row=ListRow(file[(file.LastIndexOf('/')+1)..],detail,()=>_=Select(file),indent);
+            var row=ListRow(file[(file.LastIndexOf('/')+1)..],detail,()=>_=Select(file),indent,nested?TreeIcon(file,false,false):FileIcon(file));
             if(file==path)row.Background=color("Tint");
             return row;
         }
@@ -225,10 +297,10 @@ internal sealed partial class AnswerMapPane
                     if(entry.Directory)
                     {
                         bool expanded=open.Contains(entry.Path);
-                        tree.Children.Add(ListRow((expanded?"▾  ":"▸  ")+name,"",()=>_=Toggle(entry.Path),depth*14));
+                        tree.Children.Add(ListRow(name,"",()=>_=Toggle(entry.Path),depth*14,TreeIcon(name,true,expanded)));
                         if(expanded)Add(entry.Path,depth+1);
                     }
-                    else tree.Children.Add(FileRow(entry.Path,"",depth*14+17));
+                    else tree.Children.Add(FileRow(entry.Path,"",depth*14,true));
                 }
                 if(entries.Length==0)tree.Children.Add(Label("Пусто"));
             }
@@ -278,7 +350,7 @@ internal sealed partial class AnswerMapPane
                 path=file;
                 int cut=file.LastIndexOf('/');
                 folderLabel.Text=cut<0?"":file[..cut].Replace("/"," › ")+" › ";
-                nameLabel.Text=file[(cut+1)..];
+                nameLabel.Text=file[(cut+1)..];crumbIcon.Child=FileIcon(file);
                 binary=reply.Data!=null||reply.Live.Contains('\0');
                 if(binary)
                 {
