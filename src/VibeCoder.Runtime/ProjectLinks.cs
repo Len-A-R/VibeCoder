@@ -24,7 +24,8 @@ public sealed class ProjectLinks(string folder,Store db,Preferences prefs,object
     public static bool Reads(string action)=>action is "link-state" or "link-repos" or "link-refs" or "link-commits" or "link-commit" or "link-commit-diff" or "link-issues"
         or "link-jira-form" or "link-jira-users" or "link-jira-moves" or "link-jira-issue" or "link-back";
     sealed record Cache(string Site,Dictionary<string,IssueLink> Items);
-    static readonly ConcurrentDictionary<string,Task<string>> creating=new();
+    // GetOrAdd may run its factory more than once under contention. A Lazy is published once, and only that one starts the request.
+    static readonly ConcurrentDictionary<string,Lazy<Task<string>>> creating=new();
     static readonly ConcurrentDictionary<string,SemaphoreSlim> moving=new();
     static readonly ConcurrentDictionary<string,(DateTime At,RepoLink[] Repos)> repositories=new();
     static readonly TimeSpan Fresh=TimeSpan.FromSeconds(20);
@@ -435,15 +436,20 @@ public sealed class ProjectLinks(string folder,Store db,Preferences prefs,object
         lock(gate)done=db.Get(mark);
         // The same form submitted twice, or retried after a timeout, must yield one issue.
         if(done is {Length:>1})return await Created(done);
-        bool uncertain=done=="?";
-        var task=creating.GetOrAdd(mark,_=>Run());
-        try{return await Created(await task);}
+        var run=creating.GetOrAdd(mark,_=>new Lazy<Task<string>>(Run,LazyThreadSafetyMode.ExecutionAndPublication));
+        try{return await Created(await run.Value);}
         // Not an error: the issue may exist. The form offers to check again or, by an explicit choice, to create a new one.
         catch(Unconfirmed ex){return new(Link:new(Conflict:true,Notice:ex.Message));}
-        finally{creating.TryRemove(new(mark,task));}
+        finally{creating.TryRemove(new(mark,run));}
 
         async Task<string> Run()
         {
+            // Only one run of a request exists at a time. Read its outcome here, not before joining: a run that
+            // finished in between has already recorded the key or the uncertain mark.
+            string? recorded;
+            lock(gate)recorded=db.Get(mark);
+            if(recorded is {Length:>1})return recorded;
+            bool uncertain=recorded=="?";
             // The client may disconnect. The request still runs to completion so that its outcome is recorded.
             using var limit=new CancellationTokenSource(TimeSpan.FromSeconds(60));
             using var http=Jira.Open(prefs);

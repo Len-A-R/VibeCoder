@@ -411,12 +411,16 @@ internal static partial class LinkChecks
             (await Link("link-jira-create",new(Token:"1",Draft:draft),true)).Error!=""&&fake.Log.Count==quiet,
             "creating an issue needs edit rights and an explicit confirmation");
         fake.Delay=TimeSpan.FromMilliseconds(150);
-        var twice=await Task.WhenAll(Link("link-jira-create",new(Token:token,Draft:draft),true),Link("link-jira-create",new(Token:token,Draft:draft),true));
+        // Requests released together from several threads contend inside the dictionary of running creations.
+        var start=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var crowd=Enumerable.Range(0,16).Select(_=>Task.Run(async ()=>{await start.Task;return await Link("link-jira-create",new(Token:token,Draft:draft),true);})).ToArray();
+        start.SetResult();
+        var twice=await Task.WhenAll(crowd);
         fake.Delay=TimeSpan.Zero;
         var again=await Ok(Link("link-jira-create",new(Token:token,Draft:draft),true));
         string created=twice[0].Link!.Issue!.Key;
-        check(fake.Created==1&&twice[1].Link!.Issue!.Key==created&&again.Link!.Issue!.Key==created&&again.Link.Issue.Title=="Проверка остатков",
-            "a double click and a repeated request create one issue");
+        check(fake.Created==1&&twice.All(r=>r.Link?.Issue?.Key==created)&&again.Link!.Issue!.Key==created&&again.Link.Issue.Title=="Проверка остатков",
+            "a double click, 16 simultaneous requests and a repeat create one issue");
         check(fake.Body!["fields"]!["project"]!["key"]!.GetValue<string>()=="OKP"&&fake.Body["fields"]!["customfield_10010"]!["id"]!.GetValue<string>()=="7"&&
             fake.Body["fields"]!["fixVersions"]![0]!["id"]!.GetValue<string>()=="500"&&fake.Body["fields"]!["description"]!.GetValue<string>()=="Описание из узла",
             "the new issue carries the fields of the form");

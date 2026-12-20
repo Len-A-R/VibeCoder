@@ -145,6 +145,20 @@ internal static partial class LinkChecks
         relocated.Add("// tail");relocated.AddRange(lines.Skip(37).Take(11));
         check(CodeAnchor.Locate(bound,string.Join("\n",relocated)) is {State:"moved",First:125,Last:129},
             "an identical text left in the old place does not hold the binding when the fragment moved with its context");
+        // Many copies with other neighbours come first; the copies with the old neighbours are far down the file.
+        List<string> Copies(int full)
+        {
+            var many=new List<string>{"// many copies"};
+            for(int k=0;k<80;k++)many.AddRange(["// before "+k,"// x"+k,"// y"+k,..lines.Skip(40).Take(5),"// after "+k,"// z"+k,"// w"+k]);
+            for(int k=0;k<full;k++){many.Add("// gap "+k);many.AddRange(lines.Skip(37).Take(11));}
+            return many;
+        }
+        var crowded=CodeAnchor.Locate(bound,string.Join("\n",Copies(2)));
+        check(crowded is {State:"ambiguous",Found:82}&&crowded.Candidates.Length==CodeAnchor.MaxOffered&&
+            crowded.Candidates.Take(2).All(c=>c.Score==2)&&crowded.Candidates.All(c=>c.Preview!=""),
+            "two equally good copies after 80 others are still offered, the list is limited and starts with them");
+        var single=CodeAnchor.Locate(bound,string.Join("\n",Copies(1)));
+        check(single is {State:"moved",Found:81}&&single.First==Copies(1).Count-7,"the one copy with the old neighbours wins even after 80 other copies");
         var touched=lines.ToList();touched[39]="    // a comment above";
         check(CodeAnchor.Locate(bound,string.Join("\n",touched)) is {State:"exact",First:41,Last:45},
             "the only copy stays in place when just a neighbouring line changed");

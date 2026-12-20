@@ -339,11 +339,12 @@ internal sealed partial class AnswerMapPane
         bool unsure=place.State=="ambiguous";
         var form=Sheet(unsure?"Фрагмент найден в нескольких местах":"Фрагмент изменён",500);
         form.Children.Add(Label(binding.Target+" · строки "+binding.Lines,"Ink",true));
-        form.Children.Add(Label(unsure?"Одинаковый текст встречается в файле несколько раз. Выберите нужное место.":
+        form.Children.Add(Label(unsure?"Одинаковый текст встречается в файле несколько раз (найдено: "+place.Found+"). Выберите нужное место."+
+                (place.Found>place.Candidates.Length?" В списке "+place.Candidates.Length+" из них: сначала с совпадающим окружением и ближе к прежнему месту.":""):
             place.Candidates.Length>0?"Текст фрагмента изменился. Ниже — место между прежними соседними строками.":
             "Текст фрагмента изменился, и найти его по окружению не удалось."));
         var rows=new StackPanel();
-        foreach(var candidate in place.Candidates.Take(30))
+        foreach(var candidate in place.Candidates)
             rows.Children.Add(ListRow("Строки "+candidate.First+"–"+candidate.Last,candidate.Preview,()=>{
                 CloseOverlay();
                 Links.OpenCode(binding.Target,candidate.First,candidate.Last);

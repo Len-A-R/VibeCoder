@@ -45,7 +45,12 @@ public static class CodeAnchor
 {
     public sealed record Match(int First,int Last,int Score,string Preview);
     // State is exact, moved, ambiguous, changed or missing.
-    public sealed record Resolution(string State,int First,int Last,Match[] Candidates);
+    // Candidates holds at most MaxOffered places. Total counts every copy that was weighed.
+    public sealed record Resolution(string State,int First,int Last,Match[] Candidates,int Total=-1)
+    {
+        public int Found=>Total<0?Candidates.Length:Total;
+    }
+    public const int MaxOffered=50;
     const ulong Base=1099511628211UL*31+7;
     const int Context=3;
 
@@ -108,7 +113,7 @@ public static class CodeAnchor
         // The same text in the old place is the fragment only together with its old neighbours. Otherwise the
         // fragment may have moved and left an identical copy behind, so every copy is weighed below.
         if(binding.Last<=lines.Length&&Equal(binding.First-1)&&Score(binding.First-1)==2)return new("exact",binding.First,binding.Last,[]);
-        Resolution At(Match m,Match[] all)=>new(m.First==binding.First?"exact":"moved",m.First,m.Last,all);
+        Resolution At(Match m,Match[] offered,int total)=>new(m.First==binding.First?"exact":"moved",m.First,m.Last,offered,total);
         var found=new List<Match>();
         if(count<=lines.Length&&ulong.TryParse(binding.Hash.AsSpan(0,16),System.Globalization.NumberStyles.HexNumber,null,out ulong wanted))
         {
@@ -117,22 +122,24 @@ public static class CodeAnchor
             ulong hash=Window(marks,0,count);
             for(int start=0;;start++)
             {
+                // Every copy is weighed: a cap here would let the only "best" copy among the first ones win
+                // while an equally good copy further down stays unseen.
                 if(hash==wanted&&Digest(lines,start,count)==binding.Hash[16..])
-                {
-                    found.Add(new(start+1,start+count,Score(start),Preview(start+1)));
-                    if(found.Count>=50)break;
-                }
+                    found.Add(new(start+1,start+count,Score(start),""));
                 if(start+count>=lines.Length)break;
                 hash=(hash-marks[start]*top)*Base+marks[start+count];
             }
         }
-        if(found.Count==1)return At(found[0],found.ToArray());
+        // The decision uses all copies. Only the list offered to the user is limited, best and nearest first.
+        Match[] Offered()=>found.OrderByDescending(m=>m.Score).ThenBy(m=>Math.Abs(m.First-binding.First)).Take(MaxOffered)
+            .Select(m=>m with{Preview=Preview(m.First)}).ToArray();
+        if(found.Count==1)return At(found[0] with{Preview=Preview(found[0].First)},Offered(),1);
         if(found.Count>1)
         {
             // Identical copies are told apart only by both neighbouring contexts.
-            var best=found.Where(m=>m.Score==2).ToArray();
-            if(best.Length==1)return At(best[0],found.ToArray());
-            return new("ambiguous",binding.First,binding.Last,found.OrderByDescending(m=>m.Score).ThenBy(m=>Math.Abs(m.First-binding.First)).ToArray());
+            var best=found.Where(m=>m.Score==2).Take(2).ToArray();
+            if(best.Length==1)return At(best[0] with{Preview=Preview(best[0].First)},Offered(),found.Count);
+            return new("ambiguous",binding.First,binding.Last,Offered(),found.Count);
         }
         // The text itself was edited. Offer the span between its surviving neighbours, never jump there silently.
         if(binding.Before!=""&&binding.After!="")
