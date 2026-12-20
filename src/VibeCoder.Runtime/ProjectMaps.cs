@@ -308,7 +308,17 @@ public sealed class ProjectMaps
         if(action=="board-edit")
         {
             if(r.Map==null)throw new IOException("Укажите действие на карте.");
+            var before=state.Styles.GetValueOrDefault(0)?.Title??"";
             state=map.Apply(state,r.Map);
+            // The central topic of a project map is its name. Renaming the topic, or undoing that, renames the map.
+            var topic=(state.Styles.GetValueOrDefault(0)?.Title??"").Trim();
+            if(topic!=before.Trim()&&topic.Length is >0 and <=100&&!topic.Any(char.IsControl))info=info with{Title=topic};
+        }
+        if(action=="board-rename"&&state.Styles.GetValueOrDefault(0) is {Title.Length:>0} root&&root.Title!=name)
+        {
+            // A topic renamed earlier would otherwise keep the old name over the new one.
+            state.Styles[0]=root with{Title=name};
+            state.Revision=checked(state.Revision+1);
         }
         if(action!="board-open")
         {

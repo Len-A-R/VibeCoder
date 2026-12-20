@@ -255,6 +255,9 @@
      <DockPanel DockPanel.Dock="Top" Margin="9,1,0,9">
       <Button x:Name="GitOptionsButton" DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" Content="&#xE712;" FontSize="15" Padding="7,6"
               Click="GitOptionsClick" Visibility="Collapsed" ToolTip="Репозиторий и настройки Git" AutomationProperties.Name="Меню Git"/>
+      <Button x:Name="NewBoardMenu" DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" Content="&#xE70D;" FontSize="10" Padding="3,7"
+              Margin="-4,0,0,0" ToolTip="Другие способы создать карту" AutomationProperties.Name="Другие способы создать карту"
+              Click="NewBoardMenuClick" Visibility="Collapsed"/>
       <Button x:Name="CategoryAction" DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" FontSize="15" Padding="9,7" Click="CategoryCommand"/>
       <Button x:Name="NewChatFolder" DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" FontSize="15" Padding="6,7"
               Content="&#xE8F4;" ToolTip="Создать группу диалогов" AutomationProperties.Name="Создать группу диалогов"

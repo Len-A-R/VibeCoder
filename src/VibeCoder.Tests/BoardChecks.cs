@@ -362,7 +362,20 @@ static class BoardChecks
             var edited=merged.Board!.Build().Edited(merged.Map!);
             check(edited.Nodes.Last().Title=="Задача"&&merged.Map!.Styles[edited.Nodes.Last().Id].Comment=="Проверить",
                 "preserve manual nodes and comments when appending source from another device");
-            await control.Call(new("board-delete",BoardId:draft.Id,Version:merged.Board.Info.Version,Accept:true));
+            var named=await control.Call(new("board-edit",BoardId:draft.Id,Version:merged.Board.Info.Version,Text:merged.Board.Stamp,
+                Map:new("style",0,Style:new("План выпуска"))));
+            var nudged=await control.Call(new("board-edit",BoardId:draft.Id,Version:named.Board!.Info.Version,Text:merged.Board.Stamp,
+                Map:new("move",1,X:5,Y:0)));
+            var multiline=await control.Call(new("board-edit",BoardId:draft.Id,Version:nudged.Board!.Info.Version,Text:merged.Board.Stamp,
+                Map:new("style",0,Style:new("Две\nстроки"))));
+            var latest=multiline.Board==null?nudged:multiline;
+            check(named.Board.Info.Title=="План выпуска"&&nudged.Board.Info.Title=="План выпуска"&&latest.Board!.Info.Title=="План выпуска",
+                "renaming the central topic renames the map, other edits and multi-line topics leave the name");
+            var retitled=await control.Call(new("board-rename",BoardId:draft.Id,Version:latest.Board.Info.Version,Title:"Итоговый план"));
+            check(retitled.Board!.Info.Title=="Итоговый план"&&retitled.Map!.Styles[0].Title=="Итоговый план"&&
+                retitled.Map.Revision>latest.Map!.Revision&&retitled.Board.Build().Edited(retitled.Map).Nodes[0].Title=="Итоговый план",
+                "renaming the map renames a central topic that had its own title");
+            await control.Call(new("board-delete",BoardId:draft.Id,Version:retitled.Board.Info.Version,Accept:true));
             var add=new Request("board-create",Title:"Карта задачи",Sources:[a,b,new("note",note.Id)],ChatGroup:group);
             check((await viewer.Call(add)).Error!=""&&(await control.Call(add with {Sources=[new("note",foreign.Id)]})).Error!=""&&
                 (await control.Call(add with {Sources=[new("file","readme.md")]})).Error!="","board source and write rights enforced by host");

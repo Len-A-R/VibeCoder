@@ -28,8 +28,17 @@ internal static partial class SelfTest
         w.Catalog.Move(first,folder.Id);w.Catalog.Move(second,folder.Id);
         w.Catalog.Link(project,folder.Id,note,w.Pref.Jira,true);w.Catalog.Link(project,folder.Id,issue,w.Pref.Jira,true);
         w.Catalog.Save(w.Db);w.Flush();
-        w.SelectCategory("maps",false);w.NewBoard(folder);await Layout();
+        w.SelectCategory("maps",false);await Layout();
+        Check(w.NewBoardMenu.IsVisible&&w.NewBoardChoices().Select(c=>c.Label).SequenceEqual(
+                ["Пустая карта","Из ответов агентов…","Из заметок, задач Jira и файлов…","Импорт XMind или FreeMind…"]),
+            "the arrow next to «+» offers the other ways to start a map");
+        int boardsBefore=ProjectMaps.List(w.Db,project,true).Length;
+        w.NewBoard(folder);await Layout();
         var board=(BoardPanel)w.Dock.ActiveContent;
+        await WaitForRepo(()=>board.Info!=null&&Descendants<Button>(board).Any(b=>AutomationProperties.GetName(b)==first.Title),"a group map is created at once and offers the group's dialogs",cancel);
+        Check(board.Info is {Count:0} created&&created.Title==folder.Title&&ProjectMaps.List(w.Db,project,true).Length==boardsBefore+1&&
+            !Descendants<TextBox>(board).Any(t=>AutomationProperties.GetName(t)=="Название карты"),
+            "no form before the map: the group map exists and takes the group name");
         async Task Click(string label)
         {
             var b=Descendants<Button>(board).FirstOrDefault(b=>AutomationProperties.GetName(b)==label)
@@ -41,11 +50,10 @@ internal static partial class SelfTest
             var box=Descendants<CheckBox>(board).First(b=>b.IsEnabled&&b.IsChecked!=true);
             box.IsChecked=true;box.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));await Layout();
         }
-        Check(Descendants<TextBox>(board).Any(b=>b.Text==folder.Title),"new map inherits group title");
         await Capture(w,"board-picker");
         await Click(first.Title);await Pick();await Click("‹ Диалоги");
         await Click(second.Title);await Pick();await Click("Заметки");await Pick();
-        await Click("Создать карту");
+        await Click("Добавить");
         Check(board.Info?.Count==3&&board.Pane!=null,"build a project map with two agents and a note");
         var scene=board.Pane!.Scene;
         int Node(string name)=>scene.Map.Nodes.Single(n=>n.Title==name).Id;
@@ -72,10 +80,22 @@ internal static partial class SelfTest
         var originalBoard=board;
         await FileCommand("Создать карту…");
         board=(BoardPanel)w.Dock.ActiveContent;
-        Check(board!=originalBoard&&board.Info==null,"new map opens in a separate tab");
-        Input("Название карты").Text="План запуска";
-        await Click("Создать карту");
-        Check(board.Info?.Title=="План запуска","create empty map from File");
+        Check(board!=originalBoard,"new map opens in a separate tab");
+        await WaitForRepo(()=>board.Info!=null&&Descendants<TextBox>(board).Any(t=>AutomationProperties.GetName(t)=="Название на карте"&&t.IsKeyboardFocused),
+            "an empty map is created at once with its central topic in edit",cancel);
+        await Capture(w,"map-new");
+        Check(board.Info!.Title=="Новая карта 2"||board.Info.Title=="Новая карта","a new map gets a free default name: "+board.Info.Title);
+        var naming=Input("Название на карте");
+        Check(naming.SelectedText==board.Info.Title,"the default name is selected for typing over it");
+        naming.Text="План запуска";
+        naming.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,PresentationSource.FromVisual(w),0,
+            System.Windows.Input.Key.Enter){RoutedEvent=System.Windows.Input.Keyboard.KeyDownEvent});
+        await WaitForRepo(()=>board.Info?.Title=="План запуска"&&!board.Pane!.Scene.Saving,"the central topic names the map",cancel);
+        Check(board.Pane!.Scene.Map.Nodes[0].Title=="План запуска"&&board.Pane.BoardTitle=="План запуска"&&
+            (board.DataContext as PageState)?.Title=="План запуска","tab, File menu and topic show the typed name");
+        await FileCommand("Переименовать…");Input("Название карты").Text="План выпуска";await Click("Сохранить название");
+        Check(board.Info.Title=="План выпуска"&&board.Pane!.Scene.Map.Nodes[0].Title=="План выпуска","File rename also renames a renamed central topic");
+        await FileCommand("Переименовать…");Input("Название карты").Text="План запуска";await Click("Сохранить название");
         string scratchId=board.Info!.Id;
         var sample=board.Pane!.Scene;
         foreach(var (parent,title,structure) in new (int,string,int)[]{

@@ -141,6 +141,20 @@ internal sealed partial class AnswerMapPane
         await Scene.Edit(new(sibling&&Scene.SelectedSummary==null?"sibling":"child",id));
     }
 
+    // A new map starts with its central topic in edit: the typed name becomes the name of the map.
+    internal void NameMap()
+    {
+        void Begin()
+        {
+            if(Scene.Map.Nodes.Count>0&&inlineName==null)Scene.QuickTitle(0);
+        }
+#if WINDOWS
+        _=Dispatcher.InvokeAsync(Begin,System.Windows.Threading.DispatcherPriority.Loaded);
+#else
+        Avalonia.Threading.Dispatcher.UIThread.Post(Begin,Avalonia.Threading.DispatcherPriority.Loaded);
+#endif
+    }
+
     internal void Inline(int id,bool create,bool sibling=false)
     {
         if(create){_=CreateNow(id,sibling);return;}

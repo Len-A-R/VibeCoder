@@ -62,11 +62,11 @@ public partial class MainWindow
         if(open.GetValueOrDefault(id)?.Content is BoardPanel {DataContext:PageState page})return page;
         return ProjectMaps.List(Db,Pref.Folder,true).FirstOrDefault(b=>b.Id==id) is {} b?BoardPage(b):null;
     }
-    readonly Dictionary<string,(ChatFolder? Group,BoardRef[] Sources,string Title)> pendingMaps=[];
-    internal void NewBoard(ChatFolder? group=null,BoardRef[]? sources=null,string title="")
+    readonly Dictionary<string,(ChatFolder? Group,BoardRef[] Sources,string Title,string Start)> pendingMaps=[];
+    internal void NewBoard(ChatFolder? group=null,BoardRef[]? sources=null,string title="",string start=BoardPanel.StartBlank)
     {
         var draft=new PageState{Id="board-new-"+Guid.NewGuid().ToString("N"),Kind=Kind.ProjectMap,Title="Новая карта",Folder=Pref.Folder};
-        pendingMaps[draft.Id]=(group,sources??[],group?.Title??title);
+        pendingMaps[draft.Id]=(group,sources??[],group?.Title??title,start);
         Open(draft);
         if(open.TryGetValue(draft.Id,out var tab))
         {
@@ -89,7 +89,7 @@ public partial class MainWindow
                     tab.ContentId=summary.Id;open[summary.Id]=tab;
                 }
                 page.Title=summary.Title;RefreshHeader(tab,page);QueueNav();
-            },()=>NewBoard(),board=>Open(BoardPage(board)),MapLinks);
+            },()=>NewBoard(),board=>Open(BoardPage(board)),MapLinks,draft.Start??BoardPanel.StartBlank);
         return view;
     }
 

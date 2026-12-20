@@ -92,6 +92,20 @@ public partial class MainWindow
         }
         return menu;
     }
+    // "+" creates an empty map at once. The arrow next to it offers the other ways to start one.
+    internal IEnumerable<(string Label,Action Act)> NewBoardChoices()=>[
+        ("Пустая карта",()=>NewBoard()),
+        ("Из ответов агентов…",()=>NewBoard(start:BoardPanel.StartAnswers)),
+        ("Из заметок, задач Jira и файлов…",()=>NewBoard(start:BoardPanel.StartMaterials)),
+        ("Импорт XMind или FreeMind…",ImportBoardFile)];
+    void NewBoardMenuClick(object sender,RoutedEventArgs e)=>Popup((Button)sender,NewBoardChoices());
+    async void ImportBoardFile()
+    {
+        string folder=Pref.Folder;
+        try{if(await AnswerMapPane.PickDocument(this) is {} document)await ImportBoardDocument(folder,document);}
+        // The file may be damaged in many ways (archive, XML, JSON). Like Import in the map, report any of them.
+        catch(Exception ex){Info("Не удалось открыть карту. "+ex.Message.Short());}
+    }
     void CategoryCommand(object sender,RoutedEventArgs e)
     {
         switch(Pref.Category)
@@ -134,6 +148,7 @@ public partial class MainWindow
         HistoryBar.Visibility=cat=="chats"?Visibility.Visible:Visibility.Collapsed;
         ChatStorage.Visibility=HistoryBar.Visibility;
         NewChatFolder.Visibility=cat=="chats"&&!allHistory&&chatSection==ChatSection.Dialogs?Visibility.Visible:Visibility.Collapsed;
+        NewBoardMenu.Visibility=cat=="maps"?Visibility.Visible:Visibility.Collapsed;
         ChatLocation.Visibility=Visibility.Collapsed;
         BackToChats.Visibility=ChatGroupsButton.Visibility=cat=="chats"&&allHistory?Visibility.Visible:Visibility.Collapsed;
         ExplorerLocation.Visibility=ExplorerTree.Visibility=cat=="files"?Visibility.Visible:Visibility.Collapsed;

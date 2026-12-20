@@ -20,6 +20,7 @@ internal sealed partial class AnswerMapPane
     Func<string,Task>? fileRename;
     Func<Task>? fileDelete;
     string boardTitle="";
+    internal string BoardTitle {get=>boardTitle;set=>boardTitle=value;}
 
     internal void FileCommands(Action create,Func<Task<BoardInfo[]>> list,Action<BoardInfo> open,Action save,
         string title="",Func<string,Task>? rename=null,Func<Task>? delete=null)

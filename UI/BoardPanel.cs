@@ -61,7 +61,7 @@ internal sealed class BoardPanel:Grid
     readonly Func<string,Element> excerpt;
     readonly Border content=new();
     readonly TextBlock notice;
-    readonly string group,initialTitle;
+    readonly string group,initialTitle,start;
     readonly BoardRef[] initial;
     BoardView? doc;
     string id;
@@ -71,19 +71,39 @@ internal sealed class BoardPanel:Grid
     internal BoardInfo? Info=>doc?.Info;
     internal BoardPanel(IWorkspace service,string id,string group,string title,BoardRef[] initial,bool writable,bool files,
         Func<bool> dark,Func<string,Brush> color,Func<string,Element> excerpt,Action<BoardPart,MapNode> jump,Action<BoardInfo?> changed,
-        Action createBoard,Action<BoardInfo> openBoard,BoardLinks? links=null)
+        Action createBoard,Action<BoardInfo> openBoard,BoardLinks? links=null,string start=StartBlank)
     {
         this.links=links??new();
         this.createBoard=createBoard;this.openBoard=openBoard;
-        this.service=service;this.id=id;this.group=group;initialTitle=title;this.initial=initial;
+        this.service=service;this.id=id;this.group=group;initialTitle=title;this.initial=initial;this.start=start;
         this.writable=writable;this.files=files;this.dark=dark;this.color=color;this.excerpt=excerpt;
         this.jump=jump;this.changed=changed;Background=color("Paper");
         RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
         RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
         Children.Add(content);notice=Label("","Error");SetRow(notice,1);Children.Add(notice);
         notice.Margin=new Thickness(10,0,10,0);
-        content.Child=Label("Загрузка материалов…");
-        if(id=="")_=Run(()=>ChooseSources());else Reload();
+        content.Child=Label(id==""?"Создание карты…":"Загрузка материалов…");
+        if(id=="")_=Run(Create);else Reload();
+    }
+
+    // How a new map begins: empty with its title in edit, or followed by the choice of answers or other materials.
+    internal const string StartBlank="blank",StartAnswers="chat",StartMaterials="note";
+    // A new map is created at once, like a new document. Its name is typed in the central topic.
+    async Task Create()
+    {
+        if(!writable)throw new IOException("Создавать карты можно только с правом записи.");
+        var title=initialTitle.Trim();
+        if(title=="")
+        {
+            var names=((await Fetch(new("board-list"))).Boards??[]).Select(b=>b.Title).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            title="Новая карта";
+            for(int n=2;names.Contains(title);n++)title="Новая карта "+n;
+        }
+        await Change("board-create",title,initial);
+        // A group map is meant for the group's dialogs. Offer them right away.
+        var next=start==StartBlank&&group!=""&&initial.Length==0?StartAnswers:start;
+        if(next!=StartBlank)await ChooseSources(next);
+        else if(initial.Length==0)Pane?.NameMap();
     }
 
     TextBlock Label(string text,string tone="Muted",bool strong=false)=>new(){Text=text,Foreground=color(tone),
@@ -178,6 +198,8 @@ internal sealed class BoardPanel:Grid
             if(version!=generation)throw new IOException("Обновите карту.");
             var saved=await Fetch(new("board-edit",BoardId:id,Map:edit,Text:current.Stamp,Version:doc!.Info.Version));
             if(version!=generation||saved.Board==null||saved.Map==null)throw new IOException("Обновите карту.");
+            // Renaming the central topic renames the map, so the tab and the File menu follow it.
+            if(Pane!=null)Pane.BoardTitle=saved.Board.Info.Title;
             doc=doc with{Info=saved.Board.Info};changed(doc.Info);
             return saved.Map;
         });
@@ -323,7 +345,12 @@ internal sealed class BoardPanel:Grid
             var reply=await Fetch(new(action,BoardId:id,Version:doc.Info.Version,Text:doc.Stamp,Title:title));
             if(Pane!=pane||reply.Board==null)throw new IOException("Обновите карту.");
             doc=reply.Board;
-            if(action=="board-rename")pane.Scene.RenameProject(doc.Build());
+            if(action=="board-rename")
+            {
+                pane.Scene.RenameProject(doc.Build());
+                // The central topic carries the new name as well.
+                if(reply.Map is {} renamed)pane.Scene.UpdateState(renamed);
+            }
             changed(doc.Info);
         }
         finally{pane.IsEnabled=true;}
@@ -362,23 +389,18 @@ internal sealed class BoardPanel:Grid
         content.Child=Frame(Label("Источники карты","Ink",true),Scroll(list),ActionButton("К карте",Reload));
     }
 
-    async Task ChooseSources()
+    // Adds materials to the open map. A new map is created first, so this is never the way to create one.
+    async Task ChooseSources(string first=StartAnswers)
     {
+        if(doc==null)return;
         choosing=true;
         var options=(await Fetch(new("board-options"))).Options??[];
-        var picked=doc==null?initial.ToList():new List<BoardRef>();
-        var included=doc?.Parts.Select(x=>x.Ref).ToHashSet()??[];
-        picked.RemoveAll(included.Contains);
+        var picked=new List<BoardRef>();
+        var included=doc.Parts.Select(x=>x.Ref).ToHashSet();
         var head=new StackPanel();
         var footer=new WrapPanel();
         var list=new StackPanel{Margin=new Thickness(10,6,10,8)};
-        var name=Field("Название карты",initialTitle);
-        if(doc==null)
-        {
-            head.Children.Add(Label("Новая карта проекта","Ink",true));
-            head.Children.Add(name);
-        }
-        else head.Children.Add(Label("Добавить в «"+doc.Info.Title+"»","Ink",true));
+        head.Children.Add(Label("Добавить в «"+doc.Info.Title+"»","Ink",true));
         var tabs=new WrapPanel();head.Children.Add(tabs);
         var search=Field("Поиск по названию");
 #if WINDOWS
@@ -392,30 +414,19 @@ internal sealed class BoardPanel:Grid
         head.Children.Add(search);
 #endif
         var path=new WrapPanel();head.Children.Add(path);
-        string category="chat",selectedChat="",directory="";
+        string category=first is StartAnswers or StartMaterials?first:StartAnswers,selectedChat="",directory="";
         bool groupOnly=group!=""&&options.Any(o=>o.Groups.Contains(group));
-        var submit=ActionButton(doc==null?"Создать карту":"Добавить",()=>_=Run(async ()=>{
-            if(doc==null&&string.IsNullOrWhiteSpace(name.Text)){notice.Text="Введите название карты.";return;}
-            await Change(doc==null?"board-create":"board-append",name.Text??"",picked.ToArray());
-        }),true);
+        var submit=ActionButton("Добавить",()=>_=Run(()=>Change("board-append",sources:picked.ToArray())),true);
         var scroll=Scroll(list);
         int request=0;
         BoardOption[] rows=[];
         var count=Label("","Brand",true);
         footer.Children.Add(submit);footer.Children.Add(count);
-        if(doc!=null)footer.Children.Add(ActionButton("Отмена",Reload));
-        else
-        {
-            footer.Children.Add(ActionButton("Открыть файл…",()=>_=Run(async ()=>{
-                if(await AnswerMapPane.PickDocument(this) is {} document)await ImportBoard(document);
-            })));
-            footer.Children.Add(ActionButton("Очистить выбор",()=>{picked.Clear();Count();Draw();}));
-        }
+        footer.Children.Add(ActionButton("Отмена",Reload));
         void Count()
         {
             count.Text="Выбрано · "+picked.Count;
-            submit.IsEnabled=picked.Count is >0 and <=100||doc==null&&picked.Count==0;
-            if(doc==null)submit.Content=picked.Count==0?"Создать пустую карту":"Создать карту";
+            submit.IsEnabled=picked.Count is >0 and <=100;
         }
         Count();
         void Draw()
