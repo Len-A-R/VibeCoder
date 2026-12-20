@@ -138,5 +138,51 @@ internal static partial class SelfTest
         Check(chat.SideTabs.Count==2&&pane.Workspace?.ActiveView is SideFiles source&&
             Descendants<TextBox>(source).Any(t=>t.SelectedText=="procedure TRZPVar.DoProcessing;"),"1081 to 1127 selects DoProcessing in the same file");
         await Capture(w,"reading-deep-link");
+        await CitedCode(w,folder,cancel);
+    }
+
+    // Kimi cites code as `Source/Unit.pas:142` and then as `Unit.pas:525`, not as Markdown links.
+    static async Task CitedCode(MainWindow w,string folder,CancellationToken cancel)
+    {
+        var supply=Directory.CreateDirectory(Path.Combine(folder,"Source","Supply")).FullName;
+        File.WriteAllLines(Path.Combine(supply,"Calc.pas"),Enumerable.Range(1,700).Select(n=>n==525?"procedure DoReadParams;":"// Calc "+n));
+        File.WriteAllLines(Path.Combine(supply,"Deep.pas"),Enumerable.Range(1,20).Select(n=>n==5?"procedure Deep;":"// Deep "+n));
+        var chat=w.Add(new PageState{Agent="Kimi",Kind=Kind.Chat,Direct=true,Title="Ссылки Kimi"});
+        chat.Add("Вы","Где расчёт?");
+        chat.Add("Kimi","Расчёт сосредоточен в классе **`TRZPVar`**: `Source/Supply/Calc.pas:142`.\n\n"+
+            "- `DoReadParams` — период: `Calc.pas:525`.\n- Обновление: Source/Supply/Calc.pas:610; поле `OrderId`, версия 1.2:3.\n\n"+
+            "[Source/Supply/Calc.pas:7](Source/Supply/Calc.pas#L7)");
+        chat.Add("Вы","А вторая процедура?");
+        chat.Add("Kimi","Она в `Deep.pas:5`, а `Missing.pas:3` удалён.");
+        w.Arrange([chat],false);
+        await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
+        var pane=(ChatPane)w.Dock.ActiveContent;
+        static List<Hyperlink> Links(MarkdownView view)
+        {
+            var list=new List<Hyperlink>();
+            for(var at=view.Document.ContentStart;at!=null;at=at.GetNextContextPosition(LogicalDirection.Forward))
+                if(at.GetPointerContext(LogicalDirection.Forward)==TextPointerContext.ElementStart&&
+                    at.GetAdjacentElement(LogicalDirection.Forward) is Hyperlink link)list.Add(link);
+            return list;
+        }
+        var views=Descendants<MarkdownView>(pane).Where(v=>Links(v).Count>0).ToList();
+        var first=Links(views.Single(v=>new TextRange(v.Document.ContentStart,v.Document.ContentEnd).Text.Contains("TRZPVar")));
+        var targets=first.Select(l=>l.Tag as SourceLink).ToList();
+        Check(targets.SequenceEqual([new SourceLink("Source/Supply/Calc.pas",142,142),new SourceLink("Source/Supply/Calc.pas",525,525),
+                new SourceLink("Source/Supply/Calc.pas",610,610),new SourceLink("Source/Supply/Calc.pas",7,7)])&&
+            !first.Any(l=>l.Inlines.OfType<Hyperlink>().Any()||l.Parent is Hyperlink),
+            "code spans and prose paths with a line become source links, a short name reuses the cited path: "+
+            string.Join(", ",targets.Select(t=>t?.Path+":"+t?.First)));
+        first[1].RaiseEvent(new RoutedEventArgs(Hyperlink.ClickEvent));
+        await WaitForRepo(()=>pane.Workspace?.ActiveView is SideFiles files&&
+            Descendants<TextBox>(files).Any(t=>t.SelectedText=="procedure DoReadParams;"),"short citation opens the cited file at its line",cancel);
+        var second=Links(views.Single(v=>new TextRange(v.Document.ContentStart,v.Document.ContentEnd).Text.Contains("Deep.pas")));
+        Check(second.Count==2&&second[0].Tag is SourceLink{Path:"Deep.pas",First:5,Bare:true},"bare name without an earlier path stays bare");
+        second[0].RaiseEvent(new RoutedEventArgs(Hyperlink.ClickEvent));
+        await WaitForRepo(()=>pane.Workspace?.ActiveView is SideFiles files&&
+            Descendants<TextBox>(files).Any(t=>t.SelectedText=="procedure Deep;")&&
+            pane.Workspace.Current?.RelativeFile==Path.Combine("Source","Supply","Deep.pas"),
+            "bare citation is found by name in the project",cancel);
+        await Capture(w,"reading-cited-code");
     }
 }

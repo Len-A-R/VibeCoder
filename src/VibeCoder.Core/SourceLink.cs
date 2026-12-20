@@ -38,6 +38,54 @@ public sealed partial record SourceLink(string Path,int First=0,int Last=0)
         return new(path,first,Math.Max(first,last));
     }
 
+    // Some agents cite code as text, for example `Source/Unit.pas:142` or `Unit.pas:12-15`, instead of a Markdown link.
+    const string Anchored=@"\.[A-Za-z][A-Za-z0-9_+-]{0,11}(?::[0-9]+(?::[0-9]+)?(?:[-–—][0-9]+)?|#L[0-9]+(?:[-–—]L?[0-9]+)?)";
+    [GeneratedRegex(@"^(?:[A-Za-z]:[\\/]|[\\/])?(?:[^\s\\/:*?""<>|`]+[\\/])*[^\s\\/:*?""<>|`]*[^\s\\/:*?""<>|`.]"+Anchored+"$")]
+    private static partial Regex Cited();
+    [GeneratedRegex(@"(?<![\w./\\:-])(?:[A-Za-z]:[\\/]|/)?(?:[\w.-]+[\\/])+[\w.-]*\w"+Anchored+@"(?![\w])")]
+    private static partial Regex CitedInText();
+    /// <summary>A whole code span that names a file and a line.</summary>
+    public static SourceLink? FromText(string text)
+    {
+        text=text.Trim();
+        return text.Length<=1024&&Cited().IsMatch(text)&&Parse(text,"") is {First:>0} link?link:null;
+    }
+    /// <summary>File locations with a folder inside ordinary text. A bare name is too ambiguous in prose.</summary>
+    public static IEnumerable<(int Index,int Length,SourceLink Link)> InText(string text)
+    {
+        if(text.Length>100000)yield break;
+        foreach(Match match in CitedInText().Matches(text))
+            if(Parse(match.Value,"") is {First:>0} link)yield return (match.Index,match.Length,link);
+    }
+    public bool Bare=>Path.IndexOfAny(['/','\\'])<0;
+
+    /// <summary>Project files with this name, for a bare citation such as `Unit.pas:42`.</summary>
+    public static List<string> Find(string folder,string name,int limit=2,CancellationToken cancel=default)
+    {
+        var found=new List<string>();
+        if(name==""||name.IndexOfAny(['/','\\','*','?'])>=0||name.IndexOfAny(System.IO.Path.GetInvalidFileNameChars())>=0||!Directory.Exists(folder))
+            return found;
+        var options=new EnumerationOptions{IgnoreInaccessible=true,MatchCasing=MatchCasing.CaseInsensitive,
+            AttributesToSkip=FileAttributes.System|FileAttributes.ReparsePoint};
+        var pending=new Queue<string>();
+        pending.Enqueue(folder);
+        int visited=0;
+        while(pending.TryDequeue(out var directory)&&found.Count<limit&&visited<50000)
+        {
+            cancel.ThrowIfCancellationRequested();
+            visited++;
+            try
+            {
+                found.AddRange(Directory.EnumerateFiles(directory,name,options).Take(limit-found.Count));
+                foreach(var child in Directory.EnumerateDirectories(directory,"*",options))
+                    if(System.IO.Path.GetFileName(child) is not (".git" or ".vs" or ".agent-work" or "node_modules" or "bin" or "obj"))
+                        pending.Enqueue(child);
+            }
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){}
+        }
+        return found;
+    }
+
     public string Location=>First==0?"":First==Last?"строка "+First:$"строки {First}–{Last}";
     public string Caption(string name)=>First==0||RangeInTitle().IsMatch(name)?name:name+" ("+Location+")";
     public (int Start,int Length)? Selection(string text)

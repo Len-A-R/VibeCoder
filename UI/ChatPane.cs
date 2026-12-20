@@ -485,13 +485,30 @@ internal sealed partial class ChatPane : Grid
         try
         {
             var file=Path.GetFullPath(target.Path,d.Folder);
-            if(!Results.InDirectory(file,d.Folder)||!File.Exists(file))
-            {host.Info("Файл недоступен в этом проекте.");return;}
-            d.SideOpen=true;
-            Workspace?.ShowSource(target with {Path=Path.GetRelativePath(d.Folder,file)});
+            if(Results.InDirectory(file,d.Folder)&&File.Exists(file)){ShowProjectSource(target,file);return;}
+            if(target.Bare){FindSource(target);return;}
+            host.Info("Файл недоступен в этом проекте.");
         }
         catch(Exception ex) when(ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
         {host.Info("Не удалось открыть файл проекта. "+ex.Message.Short());}
+    }
+    void ShowProjectSource(SourceLink target,string file)
+    {
+        d.SideOpen=true;
+        Workspace?.ShowSource(target with {Path=Path.GetRelativePath(d.Folder,file)});
+    }
+    // An agent may cite only `Unit.pas:42`: open it when the project has exactly one file with this name.
+    async void FindSource(SourceLink target)
+    {
+        string folder=d.Folder;
+        List<string> found;
+        try{found=await Task.Run(()=>SourceLink.Find(folder,target.Path));}
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {host.Info("Не удалось найти файл в проекте. "+ex.Message.Short());return;}
+        if(!IsLoaded||d.Folder!=folder)return;
+        if(found.Count==1&&Results.InDirectory(found[0],folder))ShowProjectSource(target,found[0]);
+        else host.Info(found.Count==0?"Файл «"+target.Path+"» не найден в проекте.":
+            "В проекте несколько файлов «"+target.Path+"». Попросите агента указать путь.");
     }
 
     void OpenImage(ChatPicture picture)

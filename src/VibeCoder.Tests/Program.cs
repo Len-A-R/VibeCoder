@@ -131,6 +131,7 @@ try
         Check(testChat.Session=="keep"&&testChat.History.Count==0&&testChat.Access==AgentAccess.Full,"cancel isolated analysis without changing the source chat");
     }
     await BoardChecks.Run(root,folder,Check);
+    SourceCitationChecks.Run(root,Check);
     LinkChecks.Model(Check);LinkChecks.Fragments(Check);LinkChecks.Cards(Check);
     await LinkChecks.Service(root,Check);
     var wifi=DeviceAddress.Describe(IPAddress.Parse("192.168.0.147"),"Wi-Fi","Realtek",NetworkInterfaceType.Wireless80211,true);

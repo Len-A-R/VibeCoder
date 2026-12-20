@@ -28,6 +28,13 @@ public sealed partial class WorkspaceView
                     label.Inlines!.Add(new InlineUIContainer{Child=button});return;
                 }
             }
+            // Some agents cite `Source/Unit.pas:42` as code instead of a Markdown link.
+            if(jump!=null&&!link&&node is CodeInline code&&SourceLink.FromText(code.Content) is {} cited)
+            {
+                var button=ToolButton(Text("↗ "+code.Content,size,Accent,true),cited.Path,()=>jump(cited));
+                button.MinHeight=0;button.Padding=new Thickness(0);button.MaxWidth=460;
+                label.Inlines!.Add(new InlineUIContainer{Child=button});return;
+            }
             if(node is ContainerInline group)
             {
                 foreach(var child in group)Add(child,bold||node is EmphasisInline{DelimiterCount:2},

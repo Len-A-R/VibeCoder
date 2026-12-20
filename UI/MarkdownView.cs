@@ -63,6 +63,7 @@ internal sealed partial class MarkdownView : RichTextBox
         visibleImages.Clear();
         anchors.Clear();
         pending.Clear();
+        citedPaths.Clear();linkDepth=0;
         var offset=VerticalOffset;
         var document=new FlowDocument {FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI"),
             FontSize=15.5,PagePadding=new Thickness(0),LineHeight=23,TextAlignment=TextAlignment.Left,
@@ -221,7 +222,19 @@ internal sealed partial class MarkdownView : RichTextBox
             Inline? inline=null;
             switch(part)
             {
+                case LiteralInline literal when Citing:
+                    var value=literal.Content.ToString();int from=0;
+                    foreach(var (index,length,found) in SourceLink.InText(value))
+                    {
+                        if(index>from)result.Add(new Run(value[from..index]));
+                        result.Add(SourceHyperlink(Cited(found),new Run(value.Substring(index,length))));
+                        from=index+length;
+                    }
+                    if(from<value.Length)inline=new Run(value[from..]);
+                    break;
                 case LiteralInline literal:inline=new Run(literal.Content.ToString());break;
+                case CodeInline code when Citing&&SourceLink.FromText(code.Content) is {} cited:
+                    inline=SourceHyperlink(Cited(cited),new Run(code.Content){FontFamily=Mono,FontSize=14,Background=Paint("Code")});break;
                 case LineBreakInline:inline=new LineBreak();break;
                 case HtmlEntityInline entity:inline=new Run(entity.Transcoded.ToString());break;
                 case TaskList task:inline=new Run(task.Checked?"☑ ":"☐ "){Foreground=Paint("Brand"),FontFamily=new FontFamily("Segoe UI Symbol")};break;
@@ -240,10 +253,14 @@ internal sealed partial class MarkdownView : RichTextBox
                 case LinkInline {IsImage:true} picture when OpenNoteImage!=null&&NoteImages.Resolve(picture.Url) is {} path:
                     inline=NotePicture(picture,path);break;
                 case LinkInline link:
-                    var name=new Span();Inlines(name.Inlines,link);
+                    var name=new Span();
+                    // Text inside a link label must not become a nested Hyperlink.
+                    linkDepth++;
+                    try{Inlines(name.Inlines,link);}finally{linkDepth--;}
                     var caption=new TextRange(name.ContentStart,name.ContentEnd).Text;
                     if(!link.IsImage&&OpenSource!=null&&SourceLink.Parse(link.Url,caption) is {} target)
                     {
+                        Cited(target);
                         var local=new Hyperlink{ToolTip=target.Path+(target.First>0?"\n"+target.Location:""),
                             TextDecorations=null,Foreground=Paint("Brand"),FontWeight=FontWeights.SemiBold,Tag=target};
                         local.Inlines.Add(new Run("\uE8A5 "){FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),FontSize=13});
@@ -262,6 +279,28 @@ internal sealed partial class MarkdownView : RichTextBox
             }
             if(inline!=null)result.Add(inline);
         }
+    }
+    int linkDepth;
+    // Full paths cited earlier in this text. A later short `Unit.pas:42` means the same file.
+    readonly Dictionary<string,string> citedPaths=new(StringComparer.OrdinalIgnoreCase);
+    bool Citing=>OpenSource!=null&&!VisualEditing&&linkDepth==0;
+    SourceLink Cited(SourceLink target)
+    {
+        if(!target.Bare)citedPaths[Path.GetFileName(target.Path)]=target.Path;
+        else if(citedPaths.TryGetValue(target.Path,out var path))return target with {Path=path};
+        return target;
+    }
+    Hyperlink SourceHyperlink(SourceLink target,Run text)
+    {
+        var link=new Hyperlink{ToolTip=target.Path+"\n"+target.Location+(target.Bare?"\nФайл будет найден в проекте по имени":""),
+            TextDecorations=null,Foreground=Paint("Brand"),Tag=target};
+        // The icon tells a citation from an ordinary code span such as `OrderId`.
+        link.Inlines.Add(new Run("\uE8A5 "){FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),FontSize=12});
+        link.Inlines.Add(text);
+        link.MouseEnter+=(_,_)=>link.TextDecorations=TextDecorations.Underline;
+        link.MouseLeave+=(_,_)=>link.TextDecorations=null;
+        BindChatLink(link,_=>OpenSource?.Invoke(target));
+        return link;
     }
     void BindChatLink(Hyperlink link,Action<ChatPane> navigate)
     {

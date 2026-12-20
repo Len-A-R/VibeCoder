@@ -30,6 +30,13 @@ public static class ProjectFiles
                 return new(Error:"Недопустимый путь к файлу.");
             if(Path.IsPathRooted(relative))return new(Error:"Недопустимый путь.");
             string current=relative==""?root:Path.GetFullPath(relative,root);
+            // A bare `Unit.pas:42` cited by an agent: use the only project file with this name.
+            if(command.Action=="read-reference"&&!File.Exists(current)&&relative!=""&&!relative.Contains('/'))
+            {
+                var found=SourceLink.Find(root,relative,2,cancel);
+                if(found.Count>1)return new(Error:"В проекте несколько файлов «"+relative+"».");
+                if(found.Count==1)current=found[0];
+            }
             if(!Results.InDirectory(current,root))return new(Error:"Путь вне проекта или содержит ссылку.");
             if(command.Action is "read-file" or "read-reference")
             {
