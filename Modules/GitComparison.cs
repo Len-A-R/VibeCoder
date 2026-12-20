@@ -7,6 +7,8 @@ namespace VibeCoder;
 internal sealed record DiffLine(int? Number,string Text,string Kind)
 {
     internal List<CodeHighlight.Token>? Tokens;
+    // Character ranges that differ from the line on the other side, sorted and not overlapping.
+    internal List<(int Start,int End)>? Changes;
 }
 
 internal sealed class GitComparison
@@ -82,6 +84,8 @@ internal sealed class GitComparison
             if(removed.Count+added.Count==0)return;
             result.Blocks.Add(result.Left.Count);
             result.Deleted+=removed.Count;result.Added+=added.Count;
+            for(int i=0;i<Math.Min(removed.Count,added.Count);i++)
+                LineChanges.Mark(removed[i],added[i]);
             for(int i=0;i<Math.Max(removed.Count,added.Count);i++)
             {
                 result.Left.Add(i<removed.Count?removed[i]:gap);
@@ -118,5 +122,87 @@ internal sealed class GitComparison
             result.Notice=patch.Contains("Binary files ")?"Двоичный файл. Построчное сравнение недоступно.":
                 patch==""?"Нет текстовых изменений.":patch.Trim();
         return result;
+    }
+}
+
+// Finds the words that differ between a removed line and the added line shown opposite it.
+internal static class LineChanges
+{
+    const int MaxCells=250_000;
+
+    internal static void Mark(DiffLine before,DiffLine after)
+    {
+        if(before.Text==after.Text||before.Text.Length+after.Text.Length>20_000)return;
+        var a=Split(before.Text);var b=Split(after.Text);
+        // Common start and end are cheap to skip and keep the table small.
+        int head=0;
+        while(head<a.Count&&head<b.Count&&Same(before.Text,a[head],after.Text,b[head]))head++;
+        int tail=0;
+        while(tail<a.Count-head&&tail<b.Count-head&&Same(before.Text,a[^(tail+1)],after.Text,b[^(tail+1)]))tail++;
+        var keepA=new bool[a.Count];var keepB=new bool[b.Count];
+        for(int i=0;i<head;i++)keepA[i]=keepB[i]=true;
+        for(int i=1;i<=tail;i++)keepA[^i]=keepB[^i]=true;
+        int n=a.Count-head-tail,m=b.Count-head-tail;
+        if(n>0&&m>0&&(long)n*m<=MaxCells)
+        {
+            var table=new int[n+1,m+1];
+            for(int i=n-1;i>=0;i--)
+                for(int j=m-1;j>=0;j--)
+                    table[i,j]=Same(before.Text,a[head+i],after.Text,b[head+j])?table[i+1,j+1]+1:Math.Max(table[i+1,j],table[i,j+1]);
+            for(int i=0,j=0;i<n&&j<m;)
+            {
+                if(Same(before.Text,a[head+i],after.Text,b[head+j])){keepA[head+i]=keepB[head+j]=true;i++;j++;}
+                else if(table[i+1,j]>=table[i,j+1])i++;
+                else j++;
+            }
+        }
+        // Lines with little in common are simply different: the line colour already says so.
+        int common=Visible(before.Text,a,keepA,true);
+        if(common*10<Math.Max(Visible(before.Text,a,keepA,false),Visible(after.Text,b,keepB,false))*3)return;
+        before.Changes=Ranges(before.Text,a,keepA);
+        after.Changes=Ranges(after.Text,b,keepB);
+    }
+
+    // Words, runs of spaces and single punctuation characters.
+    static List<(int Start,int End)> Split(string text)
+    {
+        var parts=new List<(int,int)>();
+        for(int i=0;i<text.Length;)
+        {
+            int start=i;
+            if(char.IsLetterOrDigit(text[i])||text[i]=='_')while(i<text.Length&&(char.IsLetterOrDigit(text[i])||text[i]=='_'))i++;
+            else if(char.IsWhiteSpace(text[i]))while(i<text.Length&&char.IsWhiteSpace(text[i]))i++;
+            else i+=char.IsHighSurrogate(text[i])&&i+1<text.Length?2:1;
+            parts.Add((start,i));
+        }
+        return parts;
+    }
+    static bool Same(string x,(int Start,int End) p,string y,(int Start,int End) q)=>
+        x.AsSpan(p.Start,p.End-p.Start).SequenceEqual(y.AsSpan(q.Start,q.End-q.Start));
+    static int Visible(string text,List<(int Start,int End)> parts,bool[] keep,bool kept)
+    {
+        int count=0;
+        for(int i=0;i<parts.Count;i++)
+            if(!kept||keep[i])
+                for(int c=parts[i].Start;c<parts[i].End;c++)
+                    if(!char.IsWhiteSpace(text[c]))count++;
+        return count;
+    }
+    static List<(int Start,int End)>? Ranges(string text,List<(int Start,int End)> parts,bool[] keep)
+    {
+        var ranges=new List<(int Start,int End)>();
+        for(int i=0;i<parts.Count;i++)
+        {
+            if(keep[i])
+            {
+                // A single space between two changed words belongs to the change.
+                bool bridge=ranges.Count>0&&ranges[^1].End==parts[i].Start&&i+1<parts.Count&&!keep[i+1]&&
+                    text.AsSpan(parts[i].Start,parts[i].End-parts[i].Start).IsWhiteSpace();
+                if(!bridge)continue;
+            }
+            if(ranges.Count>0&&ranges[^1].End==parts[i].Start)ranges[^1]=(ranges[^1].Start,parts[i].End);
+            else ranges.Add(parts[i]);
+        }
+        return ranges.Count>0?ranges:null;
     }
 }

@@ -133,6 +133,17 @@ internal static partial class SelfTest
         view.Files[0].Expanded=true;
         await Expect(()=>Inline("Delivery.cs")?.Comparison is {Added:5,Deleted:2},"inline code is read from the commit, ignoring local edits");
         Check(Inline("Delivery.cs")!.Comparison!.Right.Any(x=>x.Tokens?.Count>0),"committed code highlighting");
+        var tariffs=Inline("Delivery.cs")!.Comparison!;
+        var was=tariffs.Left.Single(l=>l.Text.Contains("5000m"));var now=tariffs.Right.Single(l=>l.Text.Contains("3000m"));
+        Check(was.Changes is [var cut]&&was.Text[cut.Start..cut.End]=="5000m"&&now.Changes is [var put]&&now.Text[put.Start..put.End]=="3000m",
+            "only the changed word is marked inside a changed line");
+        var words=GitComparison.Parse("@@ -1,2 +1,2 @@\n-return total + tax;\n-alpha beta\n+return total - discount;\n+completely other\n");
+        Check(words.Left[1].Changes is [var minus]&&words.Left[1].Text[minus.Start..minus.End]=="+ tax"&&
+            words.Right[1].Changes is [var plus]&&words.Right[1].Text[plus.Start..plus.End]=="- discount"&&
+            words.Left[2].Changes==null&&words.Right[2].Changes==null,"neighbouring changed words merge, unrelated lines stay whole");
+        w.UpdateLayout();
+        Check(Descendants<DiffCode>(Inline("Delivery.cs")!).Any(c=>c.Inlines.OfType<System.Windows.Documents.Run>()
+            .Any(r=>r.Background==DiffCode.Added&&r.Text=="3000m")),"changed words drawn with a stronger colour");
         await Capture(w,"git-commit-dark");
         Press(view.ToggleAll);
         Check(view.Files.All(f=>f.Expanded),"expand all also expands remaining collapsed files");

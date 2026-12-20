@@ -6,18 +6,32 @@ namespace VibeCoder;
 
 internal sealed class DiffCode : TextBlock
 {
+    // Stronger than the row colour, so the changed words stand out inside a changed line.
+    internal static readonly Brush Removed=Frozen(0x6E,0xF3,0x54,0x62),Added=Frozen(0x66,0x2A,0xCA,0x6F);
+    static Brush Frozen(byte a,byte r,byte g,byte b){var brush=new SolidColorBrush(Color.FromArgb(a,r,g,b));brush.Freeze();return brush;}
+
     public DiffCode()=>DataContextChanged+=(_,e)=>{
         Inlines.Clear();
         if(e.NewValue is not DiffLine line)return;
-        if(line.Tokens==null){Text=line.Text;return;}
-        int start=0;
-        foreach(var token in line.Tokens)
+        if(line.Tokens==null&&line.Changes==null){Text=line.Text;return;}
+        var text=line.Text;
+        var changed=line.Kind=="old"?Removed:Added;
+        // Cut the line wherever a syntax token or a changed range starts or ends.
+        var cuts=new SortedSet<int>{0,text.Length};
+        foreach(var t in line.Tokens??[]){cuts.Add(Math.Clamp(t.Start,0,text.Length));cuts.Add(Math.Clamp(t.End,0,text.Length));}
+        foreach(var c in line.Changes??[]){cuts.Add(c.Start);cuts.Add(c.End);}
+        int token=0,change=0,from=0;
+        foreach(int to in cuts)
         {
-            if(start<token.Start)Inlines.Add(new Run(line.Text[start..token.Start]));
-            Inlines.Add(new Run(line.Text[token.Start..token.End]){Foreground=Paint(token.Style)});
-            start=token.End;
+            if(to<=from)continue;
+            while(line.Tokens!=null&&token<line.Tokens.Count&&line.Tokens[token].End<=from)token++;
+            while(line.Changes!=null&&change<line.Changes.Count&&line.Changes[change].End<=from)change++;
+            var run=new Run(text[from..to]);
+            if(line.Tokens is {} tokens&&token<tokens.Count&&tokens[token].Start<=from)run.Foreground=Paint(tokens[token].Style);
+            if(line.Changes is {} changes&&change<changes.Count&&changes[change].Start<=from)run.Background=changed;
+            Inlines.Add(run);
+            from=to;
         }
-        if(start<line.Text.Length)Inlines.Add(new Run(line.Text[start..]));
     };
 }
 
