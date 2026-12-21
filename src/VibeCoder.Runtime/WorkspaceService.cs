@@ -131,7 +131,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
                     if(documents.TryGetValue(request.Id,out var doc)&&doc.Access!=AgentAccess.ReadOnly)
                         return new(Error:"На устройстве нет права управления этим агентом.");
             }
-            if(request.Action is "folder" or "read-file" or "read-reference")return await ProjectFiles.Read(folder,request,!mobile&&(local||request.Rights?.Files==true),cancel);
+            if(request.Action is "map-files" or "folder" or "read-file" or "read-reference")return await ProjectFiles.Read(folder,request,!mobile&&(local||request.Rights?.Files==true),cancel);
             if(ProjectLinks.Handles(request.Action))
             {
                 if(mobile)return new(Error:"Привязки к проекту доступны при подключении к компьютеру.");

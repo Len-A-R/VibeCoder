@@ -28,6 +28,8 @@ public sealed partial class MapCommandSession
     public MapAuthor? Author {get;init;}
     public bool Preview {get;init;}
     public MapMaterial[] Materials {get;init;}=[];
+    public MapProjectReader? Project {get;init;}
+    public bool AllowCodeBinding {get;init;}=true;
     public bool IncludeContent {get;init;}=true;
     public Func<string,CancellationToken,Task<string>>? Ask {get;init;}
     public Action<long>? Usage {get;init;}
@@ -51,11 +53,16 @@ public sealed partial class MapCommandSession
         this.scope=scope;this.selection=selection??[];
         var state=observed=read();seen=state.Revision;scopeKey=state.AgentKeys.GetValueOrDefault(scope);
     }
-    public IEnumerable<MapTool> Tools=>MapTools.All.Values.Where(t=>Grants.HasFlag(t.Grant)&&
+    public IEnumerable<MapTool> Tools=>MapTools.All.Values.Where(t=>
+        (Grants.HasFlag(t.Grant)||t.Name=="map_bind_code"&&Project!=null&&Grants.HasFlag(MapGrant.Code|MapGrant.Edit))&&
+        (!t.Name.StartsWith("map_project_",StringComparison.Ordinal)||Project!=null&&
+            (Project.Full||t.Name is not ("map_project_repos" or "map_project_history"))&&
+            (IncludeContent||t.Name!="map_project_issue"))&&
+        (AllowCodeBinding||t.Name!="map_bind_code")&&
         (Ask!=null||t.Name!="map_ask_user")&&
         (Materials.Length!=0||t.Name is not ("map_list_sources" or "map_read_source" or "map_find_source"))&&
         (JiraSource!=null||t.Name is not ("map_get_jira_tree" or "map_import_jira_tree"))&&
-        (IncludeContent||t.Name is "map_list_sources" or "map_read_source" or "map_find_source" or "map_get_jira_tree" or "map_import_jira_tree" or "map_save" or "map_get_capabilities" or "map_progress" or "map_add_node" or "map_add_nodes" or "map_add_floating_node" or "map_add_relation" or "map_create")&&
+        (IncludeContent||t.Name.StartsWith("map_project_",StringComparison.Ordinal)||t.Name is "map_list_sources" or "map_read_source" or "map_find_source" or "map_get_jira_tree" or "map_import_jira_tree" or "map_save" or "map_get_capabilities" or "map_progress" or "map_add_node" or "map_add_nodes" or "map_add_floating_node" or "map_add_relation" or "map_create")&&
         (scope==0||t.Name is not ("map_create" or "map_rename" or "map_set_layout" or "map_set_theme" or "map_add_floating_node"
             or "map_add_summary" or "map_update_summary" or "map_delete_summary" or "map_add_zone" or "map_update_zone" or "map_delete_zone" or "map_delete_node"))&&
         (Verify!=null||!t.Name.StartsWith("map_bind_")));
@@ -184,6 +191,13 @@ public sealed partial class MapCommandSession
             case "map_ask_user":
                 if(string.IsNullOrWhiteSpace(text))throw new IOException("Введите вопрос.");
                 Output(new{answer=await Ask!(text,cancel)});break;
+            case "map_project_issue":
+                if(!state.Bindings().Any(x=>Allowed(x.Node)&&x.Binding.Kind=="jira"&&x.Binding.Target==a.Str("key")))
+                    throw new IOException("Выберите задачу Jira, связанную с доступным узлом.");
+                goto case "map_project_read";
+            case "map_project_list":case "map_project_find":case "map_project_search":case "map_project_read":
+            case "map_project_repos":case "map_project_history":
+                Output(await Project!.Read(tool,a,cancel));break;
             case "map_list_sources":
                 Output(Materials.Select((source,index)=>new{index,source.Title,source.Kind,source.First,length=source.Text.Length}));break;
             case "map_read_source":case "map_find_source":
@@ -325,7 +339,9 @@ public sealed partial class MapCommandSession
                 string kind=tool=="map_bind_git"?a.Str("kind"):tool[9..];
                 if(tool=="map_bind_git"&&kind is not ("branch" or "commit" or "repo" or "remote" or "tag"))throw new IOException("Укажите тип Git.");
                 var binding=new MapBinding(MapBinding.NewId(),kind,a.Str("target"),Repo:a.Str("repo"),First:Integer("first"),Last:Integer("last",Integer("first")));
-                if(!AnswerMap.ValidBinding(binding)||Verify==null)throw new IOException("Привязка недоступна.");
+                if(kind=="code"&&Project!=null)binding=binding with{Target=await Project.Canonical(binding.Target,cancel)};
+                if(!AnswerMap.ValidBinding(binding)||Verify==null)throw new IOException(kind=="code"?
+                    "Укажите файл относительно корня проекта и корректный диапазон строк.":"Привязка недоступна.");
                 binding=await Verify(binding,cancel);Apply(new("bind",target,Binding:binding));focus=target;Output(new{bindingId=binding.Id});break;
             case "map_remove_binding":Apply(new("unbind",target,Label:a.Str("bindingId")));focus=target;break;
             case "map_resolve_binding":

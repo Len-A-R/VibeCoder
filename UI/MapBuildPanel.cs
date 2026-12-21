@@ -14,7 +14,7 @@ using Avalonia.Controls.Primitives;
 namespace VibeCoder;
 
 internal sealed record MapTask(MapEngine Engine,string Prompt,string Effort="",MapGrant Grants=MapGrant.Editor,
-    int Scope=0,string Context="",string Instructions="",bool Native=true,bool Follow=true,bool Activity=true,bool IncludeMap=true,bool DirectTree=true,bool Propose=false,MapMaterial[]? Materials=null,int Budget=0);
+    int Scope=0,string Context="",string Instructions="",bool Native=true,bool Follow=true,bool Activity=true,bool IncludeMap=true,bool DirectTree=true,bool Propose=false,MapMaterial[]? Materials=null,int Budget=0,string[]? ProjectFolders=null,bool MaterialsOnly=false,bool BindCode=true);
 
 internal sealed partial class AnswerMapPane
 {
@@ -69,6 +69,27 @@ internal sealed partial class AnswerMapPane
         }
         var content=Flag("Передать содержимое текущей карты",true);
         var sources=Sources.Where(s=>s.Available).Select(s=>(part:s,flag:Flag(s.Ref.Kind+" · "+s.Title.Short(48)))).ToArray();
+        var access=Links?.Files==true?Pick("Исходники",["Чтение проекта","Выбранные каталоги","Только материалы"]):null;
+        var directories=Input("Каталоги проекта","",3600);
+        directories.AcceptsReturn=true;directories.Height=66;directories.TextWrapping=TextWrapping.Wrap;
+        var accessHint=Label("");
+        var codeLinks=new CheckBox{Content="Привязывать файлы и строки к узлам",IsChecked=true,Margin=new Thickness(3),Foreground=color("Ink")};
+        if(access!=null)
+        {
+            form.Children.Add(accessHint);form.Children.Add(directories);form.Children.Add(codeLinks);
+            void ShowAccess()
+            {
+                bool native=transport.SelectedIndex==0;
+                access.IsEnabled=native;
+                int mode=native?access.SelectedIndex:2;
+                Show(directories,mode==1);Show(codeLinks,mode!=2);
+                accessHint.Text=!native?"В JSON Lines нет обратного канала. Добавьте материалы вручную.":
+                    mode==0?"Агент сможет читать исходники и историю Git по запросу. Выбранные фрагменты получит модель. Запись в проект запрещена.":
+                    mode==1?"По одному каталогу на строку, например Source/Supply. Для этой области используется отдельный диалог агента.":
+                    "Только добавленные материалы. История агента отделена от чтения проекта.";
+            }
+            access.SelectionChanged+=(_,_)=>ShowAccess();transport.SelectionChanged+=(_,_)=>ShowAccess();ShowAccess();
+        }
         var picked=SourcePicker(form);
         form.Children.Add(Label("Задача","Ink",true));
         var input=Input("Описание задачи",seed,16000);
@@ -84,7 +105,7 @@ internal sealed partial class AnswerMapPane
         var move=Flag("Менять структуру и расположение",true);
         var paint=Flag("Изменять оформление",true);
         var delete=Flag("Разрешить удаление узлов и объектов");
-        var bind=Links==null?null:Flag("Разрешить проверку и добавление привязок");
+        var bind=Links==null?null:Flag("Разрешить привязки Jira, Git и других карт");
         var instructions=Input("Инструкции проекта",LoadBuildInstructions(),6000);
         form.Children.Add(Label("Дополнительные инструкции проекта"));form.Children.Add(instructions);
         form.Children.Add(Label("Запрос к ИИ расходует токены. Правки сохраняются по мере поступления команд. Прямой импорт Jira не расходует токены."));
@@ -117,9 +138,13 @@ internal sealed partial class AnswerMapPane
             if(mode==3&&!grants.HasFlag(MapGrant.Editor)){error.Text="Для перестроения выберите редактора.";return;}
             string materials=string.Join("\n",sources.Where(s=>s.flag.IsChecked==true).Select(s=>s.part.Title+"\n"+s.part.Text.Short(8000))).Short(32000);
             string structure=layout.SelectedIndex>0?"\nИспользуй map_set_layout: "+Structures[layout.SelectedIndex-1].Key:"";
+            int reading=transport.SelectedIndex==0?access?.SelectedIndex??2:2;
+            var folders=reading==1?(directories.Text??"").ReplaceLineEndings("\n").Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries):[];
+            if(reading==1&&folders.Length is 0 or >32){error.Text="Укажите от 1 до 32 каталогов проекта.";return;}
             var task=new MapTask(engine,prompt+"\nДетализация: "+detail.SelectedItem+structure,
                 efforts.SelectedIndex>0?efforts.SelectedItem?.ToString()??"":"",grants,mode==1?Scene.Selected:0,materials,
-                instructions.Text??"",Native:transport.SelectedIndex==0,Follow:follow.IsChecked==true,Activity:activity.IsChecked==true,IncludeMap:content.IsChecked==true,DirectTree:TreeRequest()&&directTree.IsChecked==true,Propose:rights.SelectedIndex==3,Materials:[..picked],Budget:limits[budget.SelectedIndex]);
+                instructions.Text??"",Native:transport.SelectedIndex==0,Follow:follow.IsChecked==true,Activity:activity.IsChecked==true,IncludeMap:content.IsChecked==true,DirectTree:TreeRequest()&&directTree.IsChecked==true,Propose:rights.SelectedIndex==3,Materials:[..picked],Budget:limits[budget.SelectedIndex],
+                ProjectFolders:folders,MaterialsOnly:reading==2,BindCode:codeLinks.IsChecked==true);
             SaveBuildInstructions(task.Instructions);
             LastBuild=prompt;CloseOverlay();
             if(mode==2){try{await Separate(task);}catch(Exception ex){ShowBuildResult(ex.Message,true);}return;}
@@ -213,8 +238,16 @@ internal sealed partial class AnswerMapPane
                 }
                 finally{commitGate.Release();}
             }
+            MapProjectReader? projectReader=null;
+            System.Text.Json.Nodes.JsonNode? projectInfo=null;
+            if(task.Native&&!direct&&!task.MaterialsOnly&&Links?.Files==true)
+            {
+                projectReader=new MapProjectReader(service,task.ProjectFolders??[]);
+                projectInfo=await projectReader.Describe(cancel);
+                if(task.BindCode&&task.Grants.HasFlag(MapGrant.Edit))task=task with{Grants=task.Grants|MapGrant.Code};
+            }
             var dispatcher=run.Dispatcher=new MapCommandSession(BuildKey,Scene.Map,()=>provisional??Scene.State,Commit,task.Grants,task.Scope,Scene.Selection)
-            {Preview=task.Propose,Ask=task.Native?run.Ask:null,Materials=task.Materials??[],Author=author,JiraSource=reference==null?null:Load,IncludeContent=task.IncludeMap,Usage=n=>{run.Usage=n;run.Refresh?.Invoke();},Paused=()=>run.Paused||Scene.Interacting||Scene.Saving,Connection=lost=>{run.Reconnecting=lost;run.Refresh?.Invoke();},
+            {Project=projectReader,AllowCodeBinding=projectReader!=null&&task.BindCode,Preview=task.Propose,Ask=task.Native?run.Ask:null,Materials=task.Materials??[],Author=author,JiraSource=reference==null?null:Load,IncludeContent=task.IncludeMap,Usage=n=>{run.Usage=n;run.Refresh?.Invoke();},Paused=()=>run.Paused||Scene.Interacting||Scene.Saving,Connection=lost=>{run.Reconnecting=lost;run.Refresh?.Invoke();},
                 PendingCorrection=()=>run.Guidance,
                 ConfirmedCorrection=note=>{
                     if(run.Guidance.StartsWith(note,StringComparison.Ordinal))run.Guidance=run.Guidance[note.Length..].TrimStart();
@@ -247,12 +280,13 @@ internal sealed partial class AnswerMapPane
             var topics=Scene.Subtree(task.Scope).Select(i=>new{id=i==task.Scope?"root":Scene.State.AgentKeys.GetValueOrDefault(i)??"n"+i,
                 parent=i==task.Scope?null:map.Nodes[i].Parent==task.Scope?"root":Scene.State.AgentKeys.GetValueOrDefault(map.Nodes[i].Parent)??"n"+map.Nodes[i].Parent,
                 protection=Scene.State.Guard(map.Nodes,i).ToString(),title=MapMaterial.Clean(map.Nodes[i].Title).Short(180)}).Take(120);
-            string context=JsonSerializer.Serialize(new{mapId=BuildKey,document=sheetEditor?.Info?.Id,sheet=sheetEditor?.Tabs.FirstOrDefault(t=>t.Id==BuildKey)?.Title,revision=Scene.State.Revision,
+            string context=JsonSerializer.Serialize(new{project=projectInfo,mapId=BuildKey,document=sheetEditor?.Info?.Id,sheet=sheetEditor?.Tabs.FirstOrDefault(t=>t.Id==BuildKey)?.Title,revision=Scene.State.Revision,
                 structure=task.IncludeMap&&!replace?topics:null,materials=MapMaterial.Clean(task.Context),jiraTree=reference,
                 sources=dispatcher.Materials.Select((s,i)=>new{index=i,s.Kind,s.Title,s.First,length=s.Text.Length,
                     text=s.Text.Short(task.Native?160:Math.Max(128,30000/dispatcher.Materials.Length))})},MapTools.Json);
             if(context.Length>120000)throw new IOException("Сократите объём источников.");
-            var spec=new MapBuildSpec(dispatcher.SessionId,BuildKey,task.Prompt,context,dispatcher.Tools.Select(t=>t.Name).ToArray(),task.Instructions,task.Native,task.Budget,BuildChat);
+            var spec=new MapBuildSpec(dispatcher.SessionId,BuildKey,task.Prompt,context,dispatcher.Tools.Select(t=>t.Name).ToArray(),task.Instructions,task.Native,task.Budget,BuildChat,
+                projectReader==null?"materials":projectReader.Full?"":projectInfo!["folders"]!.ToJsonString());
             var report=await MapJobs.StreamBuild(service,new("build-start",Agent:task.Engine.Agent,Model:task.Engine.Model,Effort:task.Effort,
                 Direct:task.Engine.Direct,Build:spec,Accept:true),dispatcher,cancel);
             Report((count==0?"Изменений нет. ":$"Готово · операций: {count}. ")+report);

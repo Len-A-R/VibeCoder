@@ -19,6 +19,7 @@ internal static partial class SelfTest
         string session="";
         public Task<Reply> Call(Request command,CancellationToken cancel=default)
         {
+            if(command.Action=="map-files")return ProjectFiles.Read(prefs.Folder,command,true,cancel);
             if(command.Build!=null){session=command.Build.Session;Requests.Add(command.Build.Prompt);}
             var result=jobs.Build(command,prefs,false,false,this);
             if(DropReceipt&&command.Receipt!=null){DropReceipt=false;throw new System.Net.Http.HttpRequestException("test: lost receipt");}

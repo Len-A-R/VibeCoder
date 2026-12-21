@@ -12,7 +12,7 @@ public static class ProjectFiles
     public static Task<Reply> Read(string root,Request command,bool allowed,CancellationToken cancel)
     {
         if(!allowed)return Task.FromResult(new Reply(Error:"На компьютере отключено чтение файлов проекта."));
-        return Task.Run(()=>ReadCore(root,command,cancel),cancel);
+        return Task.Run(()=>command.Action=="map-files"?MapProjectFiles.Read(root,command.SourceQuery,cancel):ReadCore(root,command,cancel),cancel);
     }
 
     internal static Reply ReadCore(string root,Request command,CancellationToken cancel)

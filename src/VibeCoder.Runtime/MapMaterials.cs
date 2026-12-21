@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace VibeCoder.Runtime;
 
-// Only the picker reads the project. Tools can page through an immutable selection by number.
+// Explicit materials are immutable and addressed by number, independent of project browsing.
 public sealed record MapMaterial(string Kind,string Title,string Text,int First=1)
 {
     static readonly Regex Credentials=new(
@@ -28,7 +28,7 @@ public sealed record MapMaterial(string Kind,string Title,string Text,int First=
         }
         else if(node is System.Text.Json.Nodes.JsonArray items)foreach(var entry in items)if(entry!=null)Redact(entry);
     }
-    public static bool SafePath(string path)=>!path.Split('/').Any(piece=>piece is ".ssh" or ".git" or ".aws"||
+    public static bool SafePath(string path)=>!path.Replace((char)92,'/').Split('/').Any(piece=>piece.ToLowerInvariant() is ".ssh" or ".git" or ".aws" or ".gnupg" or ".azure" or ".kube" or ".npmrc" or ".netrc" or "credentials.json"||
         piece.StartsWith(".env",StringComparison.OrdinalIgnoreCase)||Regex.IsMatch(piece,
             @"(?i)^(id_rsa|id_ed25519|credentials|secrets\.json|.*\.(pfx|p12|key|pem|kdbx|keystore))$"));
     public static MapMaterial Slice(string path,string source,int first,int last)

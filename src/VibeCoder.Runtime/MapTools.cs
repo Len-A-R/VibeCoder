@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 namespace VibeCoder.Runtime;
 
 [Flags]
-public enum MapGrant { Read=0,Add=1,Edit=2,Move=4,Style=8,Delete=16,Bind=32,Editor=Add|Edit|Move|Style }
+public enum MapGrant { Read=0,Add=1,Edit=2,Move=4,Style=8,Delete=16,Bind=32,Code=64,Editor=Add|Edit|Move|Style }
 public sealed record MapCommand(string SessionId,string CommandId,int Sequence,string Tool,JsonObject Arguments);
 public sealed record MapProblem(string Code,string Message,int CurrentRevision,bool Retryable=false);
 public sealed record MapReceipt(string CommandId,bool Success,int Revision,string? NodeId=null,string? ClientId=null,
@@ -42,6 +42,13 @@ public static class MapTools
         Tool("search",read,"Search titles and notes.","query offset?:integer");
         Tool("get_jira_tree",read,"Read the authorized Jira epic, its full hierarchy, status, progress and directed links. Page by offset.","offset?:integer");
         Tool("import_jira_tree",add|edit|bind,"Merge the authorized Jira tree under the selected root, including every task, subtask, status and internal link.");
+        Tool("project_list",read,"List folders and text files under a project directory. Empty path lists allowed roots. Use next as offset.","path? offset?:integer");
+        Tool("project_find",read,"Find project files and directories recursively by a literal name fragment. Use next as offset.","query path? offset?:integer");
+        Tool("project_search",read,"Find literal text in source files under a directory. Up to five snippets per file with line numbers. Use next as offset.","query path? offset?:integer");
+        Tool("project_read",read,"Read numbered lines of a source file. first and last are inclusive, next is the next first line.","path first?:integer last?:integer");
+        Tool("project_repos",read,"List available Git repositories and current branches in this project.");
+        Tool("project_history",read,"Look up recent commits in an available repository by subject or hash.","repo? query?");
+        Tool("project_issue",read,"Read a Jira issue linked to the active map scope, by key.","key");
         Tool("list_sources",read,"List the materials explicitly selected for this run.");
         Tool("read_source",read,"Read up to 12000 characters of an approved source by zero-based index and character offset.","index:integer offset?:integer");
         Tool("find_source",read,"Locate a literal in the chosen source. Returns line and offset.","index:integer query offset?:integer");
@@ -82,7 +89,8 @@ public static class MapTools
         Tool("set_theme",style,"Set theme variant (0–5).","variant:integer");
         Tool("set_branch_style",style,"Set branch stroke color and width.","nodeId color width?:integer");
         Tool("align distribute",move,"Align centres or distribute on axis x or y.","nodeIds:ids axis");
-        Tool("bind_code bind_jira bind_git bind_map",bind,"Bind to a verified project reference. Use refs/heads/... for a Git branch.",
+        Tool("bind_code",bind,"Attach an existing source file to a topic, optionally at specific lines. Use a project-relative file path, not a folder.","nodeId target first?:integer last?:integer");
+        Tool("bind_jira bind_git bind_map",bind,"Bind to a verified project reference. Use refs/heads/... for a Git branch.",
             "nodeId target kind? repo? first?:integer last?:integer");
         Tool("remove_binding",bind|delete,"Remove the specified project binding.","nodeId bindingId");
         Tool("resolve_binding",read,"Read the current status of an existing binding.","bindingId");

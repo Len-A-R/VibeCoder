@@ -3,7 +3,7 @@ namespace VibeCoder.Runtime;
 // Only these projections go over the wire. The database, process settings, CLI IDs and keys stay on the host.
 public sealed record Request(string Action,string Id="",string Text="",string Title="",string Agent="Codex",
     string Model="",string Effort="",bool Direct=false,bool Edit=false,string Version="",string QuestionId="",
-    bool Accept=false,Dictionary<string,string[]>? Answers=null,GitAction? Git=null,byte[][]? Images=null,string ProjectId="",DeviceClaim? Device=null,ChatEdit? Catalog=null,string ChatGroup="",string Ticket="",InputEdit? Input=null,MapEdit? Map=null,string[]? MapKeys=null,BoardRef[]? Sources=null,string BoardId="",string MapVersion="",MapQuestion? MapQuestion=null,LinkQuery? Link=null,PitchCommand? Pitch=null,MapBuildSpec? Build=null,MapReceipt? Receipt=null,MapWatch? Work=null,MapSheetData[]? Sheets=null)
+    bool Accept=false,Dictionary<string,string[]>? Answers=null,GitAction? Git=null,byte[][]? Images=null,string ProjectId="",DeviceClaim? Device=null,ChatEdit? Catalog=null,string ChatGroup="",string Ticket="",InputEdit? Input=null,MapEdit? Map=null,string[]? MapKeys=null,BoardRef[]? Sources=null,string BoardId="",string MapVersion="",MapQuestion? MapQuestion=null,LinkQuery? Link=null,PitchCommand? Pitch=null,MapBuildSpec? Build=null,MapReceipt? Receipt=null,MapWatch? Work=null,MapSheetData[]? Sheets=null,MapFileQuery? SourceQuery=null)
 {
     [System.Text.Json.Serialization.JsonIgnore] public DeviceRights? Rights {get;init;}
 }
@@ -78,7 +78,7 @@ public interface IWorkspace : IAsyncDisposable
 public static class Protocol
 {
     public const string Route="/v1/workspace";
-    public static bool ReadAction(string action)=>action is "work-watch" or "list" or "chat" or "board-list" or "board-open" or "board-options" or "board-answers" or "map" or "material" or "find-messages" or "folder" or "read-file" or "read-reference" or "git" or "diff" or "jira" or "watch" or "history" or "commit-files" or "commit-diff"||ProjectLinks.Reads(action);
+    public static bool ReadAction(string action)=>action is "map-files" or "work-watch" or "list" or "chat" or "board-list" or "board-open" or "board-options" or "board-answers" or "map" or "material" or "find-messages" or "folder" or "read-file" or "read-reference" or "git" or "diff" or "jira" or "watch" or "history" or "commit-files" or "commit-diff"||ProjectLinks.Reads(action);
     internal static ConversationHit? Match(string id,IEnumerable<Entry> entries,string input)
     {
         if(input.Length is <1 or >256)return null;

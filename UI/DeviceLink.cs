@@ -89,7 +89,7 @@ public partial class MainWindow
                     }
                     catch(IOException ex){return new(Error:ex.Message);}
                 case "find-messages":return new(Hits:Protocol.Find(chats.Where(x=>window.Catalog.Section(x.MainChat??x)==ChatSection.Dialogs),request.Text).ToArray());
-                case "folder" or "read-file" or "read-reference":return await ProjectFiles.Read(folder,request,rights.Files,cancel);
+                case "map-files" or "folder" or "read-file" or "read-reference":return await ProjectFiles.Read(folder,request,rights.Files,cancel);
                 case "models":return await WorkspaceService.Models(request,window.Pref.ForFolder(folder),cancel);
                 case "list":
                     string version=epoch+"-"+window.session.DeviceRevision+"-"+rights.Mode+"-"+rights.Git+"-"+rights.Files;
