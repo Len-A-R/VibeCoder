@@ -8,6 +8,7 @@ static class BoardChecks
     internal static async Task Run(string root,string folder,Action<bool,string> check)
     {
         MapFileChecks.Run(root,check);
+        ScenarioChecks.Run(check);
         var empty=AnswerMap.Project("Идеи",[],[]);
         var lists=new AnswerMap("# Дополнительно\n\n**Материал М2** — склад\n\n- Резерв\n  - Заказ А\n- Остаток\n\n**Материал М3** — поставка\n\n1. Заявка А\n2. Заявка Б\n\nИтог",DateTime.UnixEpoch,"Codex");
         check(lists.Nodes[0].Children.SequenceEqual([1,5,8])&&lists.Nodes[1].Children.SequenceEqual([2,4])&&

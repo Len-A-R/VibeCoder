@@ -34,7 +34,7 @@ public sealed record MapSummary(int[] Members,string Title,int Topic=-1);
 public sealed record MapEdit(string Action,int Node=0,int Target=0,string Label="",double X=0,double Y=0,
     MapStyle? Style=null,MapState? Snapshot=null,int? Expected=null,int[]? Selection=null,MapRoute? Route=null,MapZone? Zone=null,int Item=0,
     MapDesign? Design=null,TopicDesign? Topic=null,LinkDesign? Link=null,MapFragment? Fragment=null,MapObjectEdit? Objects=null,
-    MapBinding? Binding=null);
+    MapBinding? Binding=null,MapScenarios? Scenarios=null);
 
 public sealed partial class MapState
 {
@@ -54,7 +54,7 @@ public sealed partial class MapState
     public MapDesign Design {get;set;}=new();
     public Dictionary<string,TopicDesign> Regions {get;set;}=[];
     public Dictionary<int,MapPoint> Floating {get;set;}=[];
-    public MapState Copy()=>new(){Revision=Revision,Folded=[..Folded],Excluded=[..Excluded],Offsets=new(Offsets),Links=[..Links],HideLinks=HideLinks,
+    public MapState Copy()=>new(){Revision=Revision,Scenarios=Scenarios,Folded=[..Folded],Excluded=[..Excluded],Offsets=new(Offsets),Links=[..Links],HideLinks=HideLinks,
         Adjustments=new(Adjustments),ParentOverrides=new(ParentOverrides),ChildOrder=new(ChildOrder),Origins=new(Origins),
         Parents=[..Parents],Styles=new(Styles),Arrangement=Arrangement,Design=Design,Floating=new(Floating),Regions=new(Regions),Serial=Serial,After=new(After),Summaries=[..Summaries],Zones=[..Zones]};
 }
@@ -241,6 +241,8 @@ public sealed partial class AnswerMap
         int id=edit.Node;
         switch(edit.Action)
         {
+            case "scenarios" when edit.Scenarios!=null:
+                copy.Scenarios=edit.Scenarios;break;
             case "group" or "move-set" or "delete-set" or "color-set" or "icon-set":
                 copy=original.EditSelection(nodes,copy,edit);break;
             case "position-set" or "delete-objects":copy=original.EditObjects(copy,nodes,edit);break;

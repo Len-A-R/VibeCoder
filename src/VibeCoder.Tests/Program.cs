@@ -18,6 +18,12 @@ void Check(bool ok,string label)
 }
 
 // A named group runs alone while it is being developed. The full run always includes it.
+if(args is ["scenarios",..])
+{
+    ScenarioChecks.Run(Check);
+    Console.WriteLine($"PASS {count} · scenarios");
+    return;
+}
 if(args is ["links",..])
 {
     LinkChecks.Model(Check);LinkChecks.Fragments(Check);LinkChecks.Cards(Check);

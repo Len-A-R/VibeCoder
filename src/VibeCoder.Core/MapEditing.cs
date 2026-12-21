@@ -17,6 +17,7 @@ public sealed partial class MapState
             Parents.Add(detached.Contains(id)?0:ids.GetValueOrDefault(parent,0));
         }
         ImportHierarchy(source,ids);
+        Scenarios=Scenarios.Import(source.Scenarios,ids);
         foreach(var (id,point) in source.Floating)if(ids.TryGetValue(id,out var floating))Floating[floating]=point;
         foreach(var (name,style) in source.Regions)Regions.TryAdd(name,style);
         foreach(var zone in source.Zones)
@@ -156,6 +157,7 @@ public sealed partial class AnswerMap
         ValidateDesign(state);
         Require(state.Excluded.All(id=>id>0&&id<Nodes.Count));
         int count=Nodes.Count+state.Parents.Count;
+        MapScenarios.Validate(state.Scenarios,count);
         Require(count<=Limit&&state.Links.Count<=Limit&&(state.Arrangement is "auto" or "tree" or "vertical" or "outline"||MapStructures.Special(state.Arrangement)));
         bool Valid(int id)=>(uint)id<count;
         Require(state.ParentOverrides.All(e=>e.Key>0&&Valid(e.Key)&&Valid(e.Value)&&(!state.Floating.ContainsKey(e.Key)||e.Value==0)&&!state.Summaries.Any(s=>s.Topic==e.Key))&&
