@@ -119,18 +119,19 @@ internal sealed partial class AnswerMapScene
     {
         if(!Valid(id))return;
         if(id==0){ExitFocus();return;}
+        var previous=StopHere();
         beforeFocus??=CaptureView();
         Dim=dim??(FocusRoot==0?Options.Dim:Dim);
         FocusRoot=id;only=null;searchTarget=null;Linking=false;
         if(!Dim)LocalFolds().ExceptWith(Branch(id));
         else if(beforeFocus!=null)localFolds=[..beforeFocus.Folds];
         centers=Layout();Select(id);
-        Travel(Fitted(focused),id);
+        Travel(Fitted(focused),id);Record(previous);
     }
     internal void ExitFocus()
     {
-        var view=beforeFocus;beforeFocus=null;
-        if(view!=null){RestoreView(view);return;}
+        var previous=StopHere();var view=beforeFocus;beforeFocus=null;
+        if(view!=null){RestoreView(view);Record(previous);return;}
         FocusRoot=0;only=null;centers=Layout();RepairSelection();FitMap();
     }
     internal bool EscapeView()

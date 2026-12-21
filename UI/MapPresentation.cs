@@ -138,49 +138,108 @@ internal sealed partial class AnswerMapScene
         }
     }
 
-    (SKRect Area,float Scale,float X,float Y) OverviewBox()
+    internal float MiniWidth=194,MiniHeight=132;
+    internal int MiniOpacity=95;
+    MapTrail.Stop? miniStart;
+    bool sizing,insideCamera;
+    SKPoint miniDown,miniSize;
+    Dictionary<int,MapPoint>? miniLayout;
+    SKRect extent;
+    int miniSelected=-1;
+    HashSet<int> miniBranch=[];
+    internal (SKRect Area,float Scale,float X,float Y) OverviewBox()
     {
-        var box=new SKRect(width-Math.Min(width*.36f,184)-10,height-Math.Min(height*.32f,122)-64,width-10,height-64);
-        float x0=centers.Keys.Min(id=>Box(id).Left),x1=centers.Keys.Max(id=>Box(id).Right);
-        float y0=centers.Keys.Min(id=>Box(id).Top),y1=centers.Keys.Max(id=>Box(id).Bottom);
-        foreach(var z in VisibleZones)
+        var box=new SKRect(width-Math.Min(width*.68f,MiniWidth)-10,height-Math.Min((height-74)*.72f,MiniHeight)-64,width-10,height-64);
+        if(miniLayout!=centers||pressed>=0)
         {
-            var r=ZoneRect(z);x0=Math.Min(x0,r.Left);x1=Math.Max(x1,r.Right);
-            y0=Math.Min(y0,r.Top);y1=Math.Max(y1,r.Bottom);
+            miniLayout=centers;extent=default;miniSelected=-1;
+            foreach(int id in centers.Keys)extent=SKRect.Union(extent,Box(id));
+            foreach(var zone in VisibleZones)extent=SKRect.Union(extent,ZoneRect(zone));
         }
-        float scale=Math.Max(.00001f,Math.Min((box.Width-18)/(x1-x0),(box.Height-18)/(y1-y0)));
-        return (box,scale,box.MidX-(x0+x1)*scale/2,box.MidY-(y0+y1)*scale/2);
+        float scale=Math.Max(.00001f,Math.Min((box.Width-18)/extent.Width,(box.Height-18)/extent.Height));
+        return (box,scale,box.MidX-extent.MidX*scale,box.MidY-extent.MidY*scale);
     }
-    bool NavigateOverview(double x,double y,bool drag)
+    internal bool MiniZoom(double x,double y,double delta)
+    {
+        if(!Overview||width<180||height<140)return false;
+        var (box,k,cx,cy)=OverviewBox();
+        if(!box.Contains((float)x,(float)y))return false;
+        Zoom(Math.Pow(1.15,delta),Math.Clamp(tx+(x-cx)*Scale/k,0,width),Math.Clamp(ty+(y-cy)*Scale/k,0,height));
+        return true;
+    }
+    internal bool NavigateOverview(double x,double y,bool drag)
     {
         if(width<180||height<140)return false;
-        var (box,scale,cx,cy)=OverviewBox();
-        if(!drag&&!box.Contains((float)x,(float)y))return false;
-        fit=false;
-        tx=width/2-(Math.Clamp((float)x,box.Left,box.Right)-cx)*Scale/scale;
-        ty=height/2-(Math.Clamp((float)y,box.Top,box.Bottom)-cy)*Scale/scale;
-        Redraw?.Invoke();return true;
+        var (box,k,cx,cy)=OverviewBox();
+        if(!drag)
+        {
+            if(!box.Contains((float)x,(float)y))return false;
+            miniStart=StopHere();miniDown=new((float)x,(float)y);miniSize=new(box.Width,box.Height);
+            sizing=x<box.Left+20&&y<box.Top+20;
+            insideCamera=SKRect.Create(cx-tx*k/Scale,cy-ty*k/Scale,width*k/Scale,height*k/Scale).Contains(miniDown.X,miniDown.Y);
+            if(sizing||insideCamera)return true;
+        }
+        if(sizing)
+        {
+            MiniWidth=Math.Clamp(miniSize.X+miniDown.X-(float)x,114,600);
+            MiniHeight=Math.Clamp(miniSize.Y+miniDown.Y-(float)y,80,480);
+            Redraw?.Invoke();return true;
+        }
+        if(insideCamera&&miniStart?.View is {} start)
+        {
+            var c=start.View.Camera;
+            Place(c with{X=c.X+((float)x-miniDown.X)/k,Y=c.Y+((float)y-miniDown.Y)/k});
+        }
+        else Place(new((Math.Clamp((float)x,box.Left,box.Right)-cx)/k,(Math.Clamp((float)y,box.Top,box.Bottom)-cy)/k,Scale));
+        fit=false;Redraw?.Invoke();return true;
+    }
+    internal void EndOverview()
+    {
+        if(miniStart?.View is not {} start)return;
+        if(!sizing&&insideCamera&&Viewport==start.View.Camera)
+        {
+            var (_,k,cx,cy)=OverviewBox();
+            Travel(new((miniDown.X-cx)/k,(miniDown.Y-cy)/k,Scale));
+        }
+        var a=start.View.Camera;var b=Destination;
+        if(!sizing&&(Math.Abs(a.X-b.X)*Scale>width*.55||Math.Abs(a.Y-b.Y)*Scale>height*.55))Record(miniStart);
+        miniStart=null;
     }
 
     void DrawOverview(SKCanvas canvas,float density,SKColor ink,SKColor paper,SKColor tone)
     {
         if(width<180||height<140)return;
         var (box,k,cx,cy)=OverviewBox();
+        int selected=HasTopic?Selected:-1;
+        if(miniSelected!=selected||selected<0){miniSelected=selected;miniBranch=selected>=0?Branch(selected):[];}
         canvas.Save();canvas.Scale(density);
-        using var paint=new SKPaint{IsAntialias=true,Color=paper.WithAlpha(246)};
+        using var paint=new SKPaint{IsAntialias=true,Color=paper.WithAlpha((byte)(255*MiniOpacity/100))};
         canvas.DrawRoundRect(box,9,9,paint);paint.Style=SKPaintStyle.Stroke;paint.Color=ink.WithAlpha(70);
         canvas.DrawRoundRect(box,9,9,paint);canvas.ClipRect(box);
+        paint.Color=ink.WithAlpha(155);
+        for(int i=8;i<17;i+=5)canvas.DrawLine(box.Left+4,box.Top+i,box.Left+i,box.Top+4,paint);
         paint.Style=SKPaintStyle.Fill;
+        SKRect focus=default;
         foreach(var (id,p) in centers)
         {
             float x=cx+(float)p.X*k,y=cy+(float)p.Y*k;
-            paint.Color=id==Selected?tone:ink.WithAlpha(95);
+            paint.Color=miniBranch.Contains(id)?tone:ink.WithAlpha(95);
             float w=(float)Card(id).Width*k,h=(float)Card(id).Height*k;
-            canvas.DrawRoundRect(SKRect.Create(x-w/2,y-h/2,Math.Max(2,w),Math.Max(1,h)),1,1,paint);
+            var rect=SKRect.Create(x-w/2,y-h/2,Math.Max(2,w),Math.Max(1,h));
+            canvas.DrawRect(rect,paint);
+            if(focused.Contains(id))focus=SKRect.Union(focus,rect);
+            if(Matches.Contains(id)){paint.Color=new SKColor(240,150,26);canvas.DrawCircle(x,y,3,paint);}
+        }
+        foreach(var mark in Marks)
+        {
+            if(!centers.TryGetValue(Target(mark),out var pt))continue;
+            paint.Color=customLight[Math.Clamp(mark.Color,0,5)];
+            canvas.DrawCircle(cx+(float)pt.X*k,cy+(float)pt.Y*k-3,3.8f,paint);
         }
         var camera=SKRect.Create(cx-tx*k/Scale,cy-ty*k/Scale,width*k/Scale,height*k/Scale);
         paint.Color=tone.WithAlpha(28);canvas.DrawRect(camera,paint);
         paint.Style=SKPaintStyle.Stroke;paint.StrokeWidth=1.5f;paint.Color=tone;canvas.DrawRect(camera,paint);
+        if(!focus.IsEmpty){focus.Inflate(3,3);paint.Color=customLight[2];canvas.DrawRoundRect(focus,4,4,paint);}
         canvas.Restore();
     }
 }

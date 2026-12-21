@@ -257,6 +257,16 @@ internal sealed class BoardPanel:Grid
     void Show(MapTrail.Stop stop)
     {
         if(Pane==null)return;
+        if(Pane.Scene.ViewWidth<=0)
+        {
+            void Ready(object? sender,SizeChangedEventArgs e)
+            {
+                if(Pane==null||Pane.Scene.ViewWidth<=0)return;
+                Pane.CanvasView.SizeChanged-=Ready;Show(stop);
+            }
+            Pane.CanvasView.SizeChanged+=Ready;return;
+        }
+        if(stop.View!=null&&Pane.Scene.RestoreSpot(stop.View))return;
         if(!Pane.RevealAddress(stop.Anchor,stop.Binding))
         {
             notice.Foreground=color("Error");

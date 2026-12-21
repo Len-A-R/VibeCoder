@@ -163,6 +163,8 @@ internal sealed partial class AnswerMapPane
         if(Blocked)return;
         ShowActions([..new[]{25,50,75,100,125,150,200}.Select(percent=>new MapAction(percent+" %",()=>Scene.SetZoom(percent/100d),
             Checked:Math.Abs(Scene.Scale*100-percent)<.5)),SeparatorAction,
+            new("Закладки карты",Bookmarks),
+            new("Назад",()=>Scene.Browse(-1),Scene.Trail.CanBack),new("Вперёд",()=>Scene.Browse(1),Scene.Trail.CanForward),
             ViewActions(Scene.Selected),DepthMenu(0,"Уровни всей карты"),
             new("Показать всю карту  ·  Ctrl+0",Scene.FitMap),
             new("Показать выделение  ·  Ctrl+2",Scene.FitSelection,Scene.HasTopic),
@@ -210,6 +212,7 @@ internal sealed partial class AnswerMapPane
         Flag("Подсвечивать цель",options.Highlight,x=>options.Highlight=x);
         Values("Скорость, %",options.Speed,[50,75,100,150,200],x=>options.Speed=x);
         Values("Подсветка, мс",options.Pulse,[500,1000,1600,2500],x=>options.Pulse=x);
+        Values("Непрозрачность мини-карты, %",Scene.MiniOpacity,[35,55,75,95,100],x=>{Scene.MiniOpacity=x;CanvasView.InvalidateVisual();});
         form.Children.Add(Label("Фокусировка","Ink",true));
         Flag("Подсветка вместо изоляции",options.Dim,x=>options.Dim=x);
         Flag("Показывать путь",options.Breadcrumbs,x=>{options.Breadcrumbs=x;RefreshPath();});

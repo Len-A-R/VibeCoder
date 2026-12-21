@@ -47,6 +47,10 @@ internal sealed partial class AnswerMapCanvas:FrameworkElement
 #if WINDOWS
         SizeChanged+=(_,e)=>scene.Resize(e.NewSize.Width,e.NewSize.Height);
         Loaded+=(_,_)=>{window=PresentationSource.FromVisual(this) as HwndSource;window?.AddHook(WheelHook);};
+        MouseDown+=(_,e)=>{
+            if(e.ChangedButton is MouseButton.XButton1 or MouseButton.XButton2)
+            {scene.Browse(e.ChangedButton==MouseButton.XButton1?-1:1);e.Handled=true;}
+        };
         MouseRightButtonDown+=(_,e)=>{
             if(down)return;
             var p=e.GetPosition(this);Focus();CaptureMouse();down=right=true;scene.Press(p.X,p.Y,pan:true);e.Handled=true;
@@ -80,6 +84,7 @@ internal sealed partial class AnswerMapCanvas:FrameworkElement
         LostMouseCapture+=(_,_)=>{if(down){down=false;scene.CancelDrag();}};
         MouseWheel+=(_,e)=>{
             var p=e.GetPosition(this);
+            if(scene.MiniZoom(p.X,p.Y,e.Delta/120d)){e.Handled=true;return;}
             if(Keyboard.Modifiers.HasFlag(ModifierKeys.Control))scene.Zoom(Math.Pow(1.15,e.Delta/120d),p.X,p.Y);
             else if(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))scene.Pan(e.Delta*.48,0);
             else scene.Pan(0,e.Delta*.48);
@@ -95,7 +100,9 @@ internal sealed partial class AnswerMapCanvas:FrameworkElement
         PointerPressed+=(_,e)=>{
             if(down)return;
             var p=e.GetPosition(this);Focus();e.Handled=true;
-            right=e.GetCurrentPoint(this).Properties.IsRightButtonPressed;
+            var props=e.GetCurrentPoint(this).Properties;
+            if(props.IsXButton1Pressed||props.IsXButton2Pressed){scene.Browse(props.IsXButton1Pressed?-1:1);return;}
+            right=props.IsRightButtonPressed;
             if(!right&&e.ClickCount==2&&e.KeyModifiers==KeyModifiers.None&&scene.Hit(p.X,p.Y)<0&&!scene.Interactive(p.X,p.Y)&&scene.LinkAt(p.X,p.Y)==null)
             {scene.AddFloating(p.X,p.Y);return;}
             if(!right&&e.ClickCount==2&&e.KeyModifiers==KeyModifiers.None&&!scene.SelectionMode&&scene.Hit(p.X,p.Y) is int target&&scene.CanRename(target,p.X,p.Y))
@@ -116,6 +123,7 @@ internal sealed partial class AnswerMapCanvas:FrameworkElement
         PointerCaptureLost+=(_,_)=>{if(down){down=false;scene.CancelDrag();}};
         PointerWheelChanged+=(_,e)=>{
             var p=e.GetPosition(this);
+            if(scene.MiniZoom(p.X,p.Y,e.Delta.Y)){e.Handled=true;return;}
             if((e.KeyModifiers&(KeyModifiers.Control|KeyModifiers.Meta))!=0)scene.Zoom(Math.Pow(1.15,e.Delta.Y),p.X,p.Y);
             else scene.Pan(e.Delta.X*46,e.Delta.Y*46);
             e.Handled=true;
@@ -139,6 +147,8 @@ internal sealed partial class AnswerMapCanvas:FrameworkElement
 #endif
             switch(key)
             {
+                case Key.Left when alt:scene.Browse(-1);break;
+                case Key.Right when alt:scene.Browse(1);break;
                 case Key.Escape when !down&&!scene.Linking&&scene.EscapeView():break;
                 case Key.Right or Key.Down or Key.Space when scene.Studying:scene.StudyStep(1);break;
                 case Key.Left or Key.Up when scene.Studying:scene.StudyStep(-1);break;

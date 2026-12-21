@@ -48,6 +48,7 @@ internal sealed partial class AnswerMapPane
 #endif
             switch(e.Key)
             {
+                case Key.D when ctrl:EditMark(null);break;
                 case Key.D0 when ctrl:Scene.FitMap();break;
                 case Key.D1 when ctrl:Scene.SetZoom(1);break;
                 case Key.D2 when ctrl&&Scene.HasTopic:Scene.FitSelection();break;
@@ -84,7 +85,7 @@ internal sealed partial class AnswerMapPane
     {
         if(findBar!=null)top.Children.Remove(findBar);
         findBar=null;search=null;searchCount=null;match=-1;
-        Scene.FindNode(null);
+        Scene.Matches.Clear();Scene.FindNode(null);
     }
     internal bool Dismiss()
     {
@@ -123,6 +124,7 @@ internal sealed partial class AnswerMapPane
     {
         if(searchCount==null||Blocked)return;
         var found=Scene.Search(search?.Text??"");
+        Scene.Matches.Clear();Scene.Matches.UnionWith(found);
         if(found.Length==0){searchCount.Text="0";Scene.FindNode(null);return;}
         match=match<0&&step<0?found.Length-1:(match+step+found.Length)%found.Length;
         searchCount.Text=$"{match+1} / {found.Length}";

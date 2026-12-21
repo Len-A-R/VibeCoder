@@ -16,22 +16,34 @@ namespace VibeCoder;
 // or by the binding that was followed from it, never by a node number.
 internal sealed class MapTrail
 {
-    internal sealed record Stop(string Board,string Anchor="",string Binding="");
+    internal sealed record Stop(string Board,string Anchor="",string Binding="",MapSpot? View=null);
     readonly List<Stop> stops=[];
     int index=-1;
     internal event Action? Changed;
+    internal Stop[] Stops=>[..stops];
+    internal int Index=>index;
+    internal void Load(Stop[] items,int active)
+    {
+        if(index>=0||items.Length>60||(uint)active>=items.Length||items.Any(s=>s==null||string.IsNullOrEmpty(s.Board)))return;
+        stops.AddRange(items);index=active;Changed?.Invoke();
+    }
+    internal void Remember(Stop current)
+    {
+        if(index>=0&&stops[index].Board==current.Board)stops[index]=current;
+    }
     internal bool CanBack=>index>0;
     internal bool CanForward=>index>=0&&index<stops.Count-1;
     internal void Visit(Stop from,Stop to)
     {
-        if(index<0||stops[index]!=from)
+        if(index>=0&&stops[index].Board==from.Board)stops[index]=from;
+        else
         {
             stops.RemoveRange(index+1,stops.Count-index-1);
             stops.Add(from);index=stops.Count-1;
         }
         stops.RemoveRange(index+1,stops.Count-index-1);
         stops.Add(to);index=stops.Count-1;
-        if(stops.Count>60){stops.RemoveAt(0);index--;}
+        while(stops.Count>60){stops.RemoveAt(0);index--;}
         Changed?.Invoke();
     }
     internal Stop? Step(int delta)
@@ -90,23 +102,7 @@ internal sealed partial class AnswerMapPane
             string now=Signature();
             if(now!=linkSignature&&!linksLoading)_=RefreshLinks(false);
         };
-        if(host.Trail is {} trail)
-        {
-            backButton=IconButton("M15 5L8 12L15 19","Назад по переходам между картами",()=>_=StepTrail(-1));
-            forwardButton=IconButton("M9 5L16 12L9 19","Вперёд по переходам между картами",()=>_=StepTrail(1));
-            utilities.Children.Insert(0,forwardButton);utilities.Children.Insert(0,backButton);
-            void Update()
-            {
-                backButton.IsEnabled=trail.CanBack;forwardButton.IsEnabled=trail.CanForward;
-                backButton.Opacity=trail.CanBack?1:.35;forwardButton.Opacity=trail.CanForward?1:.35;
-            }
-            trail.Changed+=Update;Update();
-#if WINDOWS
-            Unloaded+=(_,_)=>trail.Changed-=Update;
-#else
-            DetachedFromVisualTree+=(_,_)=>trail.Changed-=Update;
-#endif
-        }
+        Scene.ConnectJournal(host.Board,host.Trail);
         _=RefreshLinks(true);
         // The timer lives only while the map is on screen. A closed or hidden tab keeps no loop and no reference to itself.
 #if WINDOWS
@@ -363,7 +359,7 @@ internal sealed partial class AnswerMapPane
                     if(state?.Broken==true){Broken(node,binding,state.Tip,Scene.Writable?()=>MapPicker(node,binding):null);return;}
                     if(Links.OpenMap==null)throw new IOException("Переход между картами недоступен в этом окне.");
                     var target=new MapTrail.Stop(binding.Target,binding.Node);
-                    Links.Trail?.Visit(new(Links.Board,Data(node).Anchor,binding.Id),target);
+                    Links.Trail?.Visit(new(Links.Board,Data(node).Anchor,binding.Id,Scene.Spot()),target);
                     await Links.OpenMap(target);return;
                 default:
                     if(state?.Broken==true)
@@ -500,8 +496,18 @@ internal sealed partial class AnswerMapPane
 
     async Task StepTrail(int delta)
     {
-        if(Blocked||Links?.Trail?.Step(delta) is not {} stop||Links.OpenMap==null)return;
-        try{await Links.OpenMap(stop);}
+        if(Blocked)return;
+        var trail=Scene.Trail;
+        trail.Remember(Scene.StopHere());
+        if(trail.Step(delta) is not {} stop)return;
+        try
+        {
+            if(stop.Board==Scene.Board&&stop.View!=null)
+            {
+                if(!Scene.RestoreSpot(stop.View))throw new IOException("Узел перехода удалён.");
+            }
+            else if(Links?.OpenMap!=null)await Links.OpenMap(stop);
+        }
         catch(Exception ex) when(ex is IOException or InvalidOperationException){Sheet("Переход",380).Children.Add(Label(ex.Message.Short(240),"Error"));}
     }
 
@@ -514,7 +520,7 @@ internal sealed partial class AnswerMapPane
         if(node<0||(uint)node>=Scene.Map.Nodes.Count||Scene.Map.Nodes[node].Omitted)return false;
         if(overlay!=null)CloseOverlay();
         if(findBar!=null)ToggleSearchOff();
-        Scene.FindNode(node);
+        Scene.FindNode(node,false);
         return true;
     }
 
@@ -540,7 +546,7 @@ internal sealed partial class AnswerMapPane
                 var row=Tool("",item.Title,()=>{
                     CloseOverlay();
                     var stop=new MapTrail.Stop(item.Board,"",item.Node);
-                    Links.Trail?.Visit(new(Links.Board,target>0?item.Target:""),stop);
+                    Links.Trail?.Visit(new(Links.Board,target>0?item.Target:"",View:Scene.Spot()),stop);
                     _=StepTo(stop);
                 });
                 row.Content=text;row.HorizontalAlignment=HorizontalAlignment.Stretch;row.HorizontalContentAlignment=HorizontalAlignment.Left;

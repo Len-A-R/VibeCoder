@@ -143,8 +143,9 @@ internal sealed partial class AnswerMapScene
     internal void ShowSource()=>Jump?.Invoke(Current);
     MapLink? preview;
     int? searchTarget;
-    internal void FindNode(int? id)
+    internal void FindNode(int? id,bool record=true)
     {
+        var previous=StopHere();
         if(id is int target)
         {
             if(!Valid(target))return;
@@ -153,7 +154,7 @@ internal sealed partial class AnswerMapScene
             {FocusRoot=0;only=null;beforeFocus=null;}
         }
         searchTarget=id;centers=Layout();
-        if(id is int node)Select(node,true);
+        if(id is int node){Select(node,true);if(record)Record(previous);}
         else
         {
             RepairSelection();
@@ -442,7 +443,8 @@ internal sealed partial class AnswerMapScene
         pressed=null;
         if(id==-7){FinishPicked();return;}
         if(id==-5){if(!dragged&&Math.Abs(x-down.X)+Math.Abs(y-down.Y)<5)ContextAt(x,y);return;}
-        if(id==-6||id==-2||preview!=null)return;
+        if(id==-2){EndOverview();return;}
+        if(id==-6||preview!=null)return;
         if(id==-4){_=ObjectRelease(x,y);return;}
         if(id==-3){EndLink(x,y);return;}
         if(boxMode&&dragged)
