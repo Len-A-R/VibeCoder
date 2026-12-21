@@ -110,7 +110,7 @@ internal sealed partial class AnswerMapPane
                     "delete-set" or "delete" or "delete-objects"=>"удаление","reparent" or "detach"=>"перенос ветви",
                     "arrange" or "layout"=>"изменение структуры","appearance" or "format"=>"оформление",
                     "child" or "sibling" or "create" or "paste"=>"добавление узлов","bind"=>"добавление привязки","rebind"=>"изменение привязки","unbind"=>"снятие привязки",
-                    "anchor"=>"ссылка из другой карты","board-branch"=>"карта из ветви",_=>"правка карты"};
+                    "scenarios"=>"сценарии презентации","anchor"=>"ссылка из другой карты","board-branch"=>"карта из ветви",_=>"правка карты"};
                 string time=version.At.ToLocalTime().ToString("dd.MM.yyyy  HH:mm:ss");
                 var label=new StackPanel();
                 label.Children.Add(Label(time+"  ·  "+version.Title.Short(35),"Ink",true));
