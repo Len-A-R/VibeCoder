@@ -40,6 +40,9 @@ public sealed partial class MapCommandSession
     }
     public Func<bool>? Paused {get;init;}
     public Func<string?>? Guidance {get;init;}
+    public bool NativeCorrection {get;internal set;}
+    public Func<string>? PendingCorrection {get;init;}
+    public Action<string>? ConfirmedCorrection {get;init;}
     public event Action<MapEffect>? Applied;
     public MapCommandSession(string mapId,AnswerMap map,Func<MapState> read,Func<MapEdit,CancellationToken,Task<MapState>> save,
         MapGrant grants,int scope=0,int[]? selection=null)
@@ -90,7 +93,7 @@ public sealed partial class MapCommandSession
             catch(MapConflict e){result=Fail(e.Code,e.Message,e.Code=="NODE_CHANGED");}
             catch(Exception e) when(e is IOException or ArgumentException or InvalidOperationException or JsonException or OverflowException)
             {result=Fail(read().Revision==state.Revision?"INVALID":"NODE_CHANGED",e.Message.Short(280),true);}
-            if(Guidance?.Invoke() is {Length:>0} note)result=result with{Guidance=note};
+            if(!NativeCorrection&&Guidance?.Invoke() is {Length:>0} note)result=result with{Guidance=note};
             if(result.Error?.Retryable==true)FailedCommand=cmd;
             else if(result.Success&&FailedCommand?.Tool==cmd.Tool)FailedCommand=null;
             replies.Add(cmd.CommandId,result);Next++;

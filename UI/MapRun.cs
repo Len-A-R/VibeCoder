@@ -119,7 +119,7 @@ internal sealed partial class AnswerMapPane
             if(!string.IsNullOrWhiteSpace(input.Text))Change("enqueue",text:Prompt());
         }));
         form.Children.Add(actions);
-        form.Children.Add(Label(run.TaskSpec.Native?"Уточнение передаётся при следующем вызове инструмента. Запросы в очереди запускаются автоматически и расходуют токены.":
+        form.Children.Add(Label(run.Dispatcher?.NativeCorrection==true?"Codex получит уточнение в активном запросе. Очередь расходует токены.":run.TaskSpec.Native?"Уточнение передаётся при следующем вызове инструмента. Запросы в очереди запускаются автоматически и расходуют токены.":
             "В JSON Lines нет обратного канала. Уточнение можно отправить следующим запросом с контекстом карты."));
         foreach(var item in run.Queue.Items)
             form.Children.Add(Columns((Label(item.Text.Short(90),"Ink"),1),

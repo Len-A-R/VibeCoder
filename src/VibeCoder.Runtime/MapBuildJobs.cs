@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 namespace VibeCoder.Runtime;
 
 public sealed record MapBuildSpec(string Session,string MapId,string Prompt,string Context,string[] Tools,string Instructions="",bool Native=false,int Budget=0);
-public sealed record MapBuildEvent(MapCommand? Command=null,bool Done=false,string Report="",string Error="",long Tokens=0);
+public sealed record MapBuildEvent(MapCommand? Command=null,bool Done=false,string Report="",string Error="",long Tokens=0,bool CanSteer=false,string Correction="");
 
 // Exactly one unacknowledged operation. Re-polling after a network error returns the same
 // frame until the owner reports its durable result. Never hold the desktop relay waiting for a model.
@@ -33,7 +33,7 @@ public sealed partial class MapJobs
         if(!builds.TryGetValue(req.QuestionId,out var job)||job.Folder!=prefs.Folder||req.Id!=job.Session)
             return new(Error:"Сеанс завершён или открыт в другом проекте.");
         if(req.Action=="build-stop"){builds.Remove(req.QuestionId);job.Dispose();return new();}
-        return new(BuildEvent:job.Poll(req.Receipt));
+        return new(BuildEvent:job.Poll(req));
     }
 
     sealed class BuildJob:IDisposable
@@ -44,6 +44,9 @@ public sealed partial class MapJobs
         readonly Task<MapBuildEvent> task;
         TaskCompletionSource<MapReceipt>? response;
         MapCommand? pending;
+        PageState? steering;
+        string correction="";
+        TaskCompletionSource<ChatInput>? sent;
         long seen=Environment.TickCount64,tokens;
         public string Folder {get;}
         public string Session=>spec.Session;
@@ -69,18 +72,26 @@ public sealed partial class MapJobs
             lifetime.Cancel();
             _=task.ContinueWith(_=>lifetime.Dispose(),TaskScheduler.Default);
         }
-        public MapBuildEvent Poll(MapReceipt? receipt)
+        public MapBuildEvent Poll(Request request)
         {
             lock(gate)
             {
                 seen=Environment.TickCount64;
+                var receipt=request.Receipt;
+                if(steering!=null&&!task.IsCompleted&&request.Text is {Length:>0 and <=16001}&&
+                    request.Title!=correction&&Guid.TryParseExact(request.Title,"N",out _))
+                {
+                    var signal=steering.Steering;
+                    if(steering.EditInputs("steer",text:request.Text)==""){sent=signal;correction=request.Title;}
+                }
+                string confirmed=sent!=null&&steering?.Steering!=sent?correction:"";
                 if(receipt!=null&&pending?.CommandId==receipt.CommandId)
                 {
                     pending=null;response!.TrySetResult(receipt);response=null;
                 }
                 long used=Interlocked.Read(ref tokens);
-                if(task.IsCompletedSuccessfully)return task.Result with{Tokens=used};
-                return new(pending,Tokens:used);
+                if(task.IsCompletedSuccessfully)return task.Result with{Tokens=used,Correction=confirmed};
+                return new(pending,Tokens:used,CanSteer:steering!=null,Correction:confirmed);
             }
         }
         async Task<MapReceipt> Execute(MapCommand command,CancellationToken cancel)
@@ -104,6 +115,11 @@ public sealed partial class MapJobs
                 var report=await MapBuilder.Run(request,prefs,Execute,test,cancel,n=>{
                     Interlocked.Exchange(ref tokens,n);
                     if(spec.Budget>0&&n>=spec.Budget)throw new IOException("Достигнут заданный лимит токенов. Выполненные изменения сохранены.");
+                },page=>{
+                    lock(gate)
+                    {
+                        page.Busy=true;page.Stop=lifetime;page.BeginInput();steering=page;
+                    }
                 });
                 return new(Done:true,Report:report.Short(2400));
             }
@@ -122,14 +138,19 @@ public sealed partial class MapJobs
         if(hello.Error!=""||hello.Id=="")throw new IOException(hello.Error!=""?hello.Error:"Обновите приложение на компьютере.");
         var poll=new Request("build-next",Id:dispatcher.SessionId,QuestionId:hello.Id);
         MapReceipt? ack=null;
-        int retries=0;
+        int retries=0;bool canSteer=false;
+        string note="",ticket="";
         try
         {
             while(true)
             {
                 cancel.ThrowIfCancellationRequested();
                 Reply reply;
-                try{reply=await service.Call(poll with{Receipt=ack},cancel);if(retries>0)dispatcher.Connection?.Invoke(false);retries=0;}
+                if(canSteer&&ticket==""&&dispatcher.PendingCorrection?.Invoke() is {Length:>0} correction)
+                {
+                    note=correction;ticket=Guid.NewGuid().ToString("N");
+                }
+                try{reply=await service.Call(poll with{Receipt=ack,Text=note,Title=ticket},cancel);if(retries>0)dispatcher.Connection?.Invoke(false);retries=0;}
                 catch(Exception e) when(!cancel.IsCancellationRequested&&e is HttpRequestException or TimeoutException or TaskCanceledException&&retries++<20)
                 {
                     if(retries==1)dispatcher.Connection?.Invoke(true);
@@ -139,10 +160,16 @@ public sealed partial class MapJobs
                 if(reply.BuildEvent is not {} item)throw new IOException("Нет подтверждения от службы.");
                 ack=null;
                 if(item.Tokens>0)dispatcher.Usage?.Invoke(item.Tokens);
+                canSteer=item.CanSteer;dispatcher.NativeCorrection=canSteer;
+                if(ticket!=""&&item.Correction==ticket)
+                {
+                    dispatcher.ConfirmedCorrection?.Invoke(note);
+                    ticket=note="";
+                }
                 if(item.Done)
                 {
                     if(item.Error!="")throw new IOException(item.Error);
-                    return item.Report;
+                    return ticket==""?item.Report:item.Report+"\nУточнение не подтверждено. Повторите его в следующем запросе.";
                 }
                 if(item.Command!=null&&dispatcher.Paused?.Invoke()==true){await Task.Delay(150,cancel);continue;}
                 if(item.Command is {} cmd)ack=await dispatcher.Execute(cmd,cancel);
@@ -183,7 +210,7 @@ internal static partial class MapBuilder
             """+"\n"+format+"\nИнструкции проекта: "+spec.Instructions+"\nДанные карты: "+spec.Context+"\nЗадача: "+spec.Prompt;
     }
     internal static async Task<string> Run(Request req,Preferences settings,
-        Func<MapCommand,CancellationToken,Task<MapReceipt>> call,IAgent? test,CancellationToken cancel,Action<long>? usage=null)
+        Func<MapCommand,CancellationToken,Task<MapReceipt>> call,IAgent? test,CancellationToken cancel,Action<long>? usage=null,Action<PageState>? enableSteering=null)
     {
         var spec=req.Build!;
         var sandbox=req.Direct?null:Directory.CreateTempSubdirectory("vc-map-");
@@ -194,6 +221,7 @@ internal static partial class MapBuilder
             bool native=spec.Native&&test==null;
             var prompt=Prompt(spec,native);
             page.History.Add(new Entry("Вы",prompt,DateTime.Now));
+            if(spec.Native&&!page.Direct&&page.Agent=="Codex")enableSteering?.Invoke(page);
             if(native)
             {
                 var bridge=new MapNative(spec,call);

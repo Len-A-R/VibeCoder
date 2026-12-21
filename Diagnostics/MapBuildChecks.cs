@@ -13,7 +13,8 @@ internal static partial class SelfTest
         readonly Preferences prefs=new(){Folder=App.DataDir};
         public readonly TaskCompletionSource Paused=new(TaskCreationOptions.RunContinuationsAsynchronously);
         public readonly TaskCompletionSource Continue=new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public bool Stopped,Done,DropReceipt,Ask;
+        public bool Stopped,Done,DropReceipt,Ask,ExpectCorrection;
+        public string Correction="";
         public List<string> Requests=[];
         string session="";
         public Task<Reply> Call(Request command,CancellationToken cancel=default)
@@ -37,6 +38,11 @@ internal static partial class SelfTest
             {
                 Emit("map_add_node",new{title="Рабочие станции",parentId="root",clientId="clients"});
                 Paused.TrySetResult();await Continue.Task.WaitAsync(t.Cancel);
+                if(ExpectCorrection)
+                {
+                    Correction=(await t.Doc.Steering!.Task.WaitAsync(t.Cancel)).Text;
+                    t.Doc.AcceptCorrection();
+                }
                 if(Ask)Emit("map_ask_user",new{text="Добавить сервер?"});
                 Emit("map_add_nodes",new{nodes=new[]{
                     new{title="Windows",clientId="win",parentId="clients"},new{title="Linux",clientId="linux",parentId="clients"},
@@ -98,7 +104,7 @@ internal static partial class SelfTest
         var pane=new AnswerMapPane(scene,()=>false,key=>(Brush)w.FindResource(key),_=>new TextBlock(),_=>{},null){BuildKey="parallel"};
         var host=new Window{Owner=w,Width=1100,Height=760,Content=new Border{Child=pane},ShowInTaskbar=false};
         host.Show();host.UpdateLayout();
-        await using var a=new GateAgent();await using var b=new GateAgent();
+        await using var a=new GateAgent{ExpectCorrection=true};await using var b=new GateAgent();
         pane.BuildService=a;
         var first=pane.RunBuild(new(new("Codex","",false),"Клиент",Scope:1));
         await a.Paused.Task.WaitAsync(TimeSpan.FromSeconds(10),token);
@@ -111,7 +117,8 @@ internal static partial class SelfTest
         await Capture(host,"stage7-parallel");
         b.Continue.TrySetResult();await second.WaitAsync(TimeSpan.FromSeconds(12),token);
         Check(state.Parents.Count==5&&!first.IsCompleted,"one agent continues while another is paused");
-        client.Pause();a.Continue.TrySetResult();await first.WaitAsync(TimeSpan.FromSeconds(12),token);
+        client.Clarify("Только клиент");client.Pause();a.Continue.TrySetResult();await first.WaitAsync(TimeSpan.FromSeconds(12),token);
+        Check(a.Correction=="Только клиент"&&client.Guidance=="","active Codex correction acknowledged once");
         Check(state.Parents.Count==8&&state.Links.Count==2&&scene.PointerCount==0,"parallel edits merge and resources released");
         await using var limited=new GateAgent();pane.BuildService=limited;
         var report=await pane.RunBuild(new(new("Kimi","",false),"Лимит",Budget:50));

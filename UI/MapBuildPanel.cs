@@ -215,6 +215,11 @@ internal sealed partial class AnswerMapPane
             }
             var dispatcher=run.Dispatcher=new MapCommandSession(BuildKey,Scene.Map,()=>provisional??Scene.State,Commit,task.Grants,task.Scope,Scene.Selection)
             {Preview=task.Propose,Ask=task.Native?run.Ask:null,Materials=task.Materials??[],Author=author,JiraSource=reference==null?null:Load,IncludeContent=task.IncludeMap,Usage=n=>{run.Usage=n;run.Refresh?.Invoke();},Paused=()=>run.Paused||Scene.Interacting||Scene.Saving,Connection=lost=>{run.Reconnecting=lost;run.Refresh?.Invoke();},
+                PendingCorrection=()=>run.Guidance,
+                ConfirmedCorrection=note=>{
+                    if(run.Guidance.StartsWith(note,StringComparison.Ordinal))run.Guidance=run.Guidance[note.Length..].TrimStart();
+                    run.Refresh?.Invoke();
+                },
                 Guidance=()=>{string value=run.Guidance;run.Guidance="";run.Refresh?.Invoke();return value;},
                 Verify=Links==null?null:VerifyBuildBinding,Status=b=>Scene.LinkOf(b.Id)?.Tip??b.Caption};
             dispatcher.Applied+=effect=>{
