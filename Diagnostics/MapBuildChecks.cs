@@ -16,11 +16,12 @@ internal static partial class SelfTest
         public bool Stopped,Done,DropReceipt,Ask,ExpectCorrection;
         public string Correction="";
         public List<string> Requests=[];
+        public string[] Tools=[];
         string session="";
         public Task<Reply> Call(Request command,CancellationToken cancel=default)
         {
             if(command.Action=="map-files")return ProjectFiles.Read(prefs.Folder,command,true,cancel);
-            if(command.Build!=null){session=command.Build.Session;Requests.Add(command.Build.Prompt);}
+            if(command.Build!=null){session=command.Build.Session;Requests.Add(command.Build.Prompt);Tools=command.Build.Tools;}
             var result=jobs.Build(command,prefs,false,false,this);
             if(DropReceipt&&command.Receipt!=null){DropReceipt=false;throw new System.Net.Http.HttpRequestException("test: lost receipt");}
             return Task.FromResult(result);
@@ -71,10 +72,19 @@ internal static partial class SelfTest
         Check(pane.BuildKey==board.Id&&chat.IsVisible&&pane.IsVisible,"attached board opens beside the current chat");
         Check(ReferenceEquals(pane,await target.Open(id=>w.OpenFromChat(page,id,0))),"an open map tab is reused");
         await Capture(w,"stage7-attached");
+        pane.BuildSetup(seed:"Изучи модуль Supply и построй карту взаимодействия компонентов.");
+        await Capture(w,"map-project-setup");
+        var access=Descendants<ComboBox>(pane).Single(c=>c.SelectedItem?.ToString()=="Чтение проекта");
+        access.SelectedIndex=1;await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
+        Check(Descendants<TextBox>(pane).Any(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Каталоги проекта"&&b.IsVisible),
+            "project access defaults to reading and exposes folder limit");
+        pane.CloseOverlay();
         await using var producer=new GateAgent();pane.BuildService=producer;
         var work=pane.RunBuild(new(new("Claude","",false),"Построй"));
         await producer.Paused.Task.WaitAsync(TimeSpan.FromSeconds(10),token);
         var read=await w.BoardService(project).Call(new("board-open",BoardId:board.Id));
+        Check(producer.Tools.Contains("map_project_search")&&producer.Tools.Contains("map_project_read")&&producer.Tools.Contains("map_bind_code"),
+            "chat-attached map automatically receives project tools and code binding");
         Check(read.Map?.Parents.Count==1&&!work.IsCompleted,"first increment saved in project board");
         var queue=pane.ActiveRun!.Queue;
         queue.Change("enqueue",text:"A");queue.Change("enqueue",text:"B");
