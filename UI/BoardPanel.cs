@@ -61,7 +61,7 @@ internal sealed partial class BoardPanel:Grid
     readonly Action<BoardInfo> openBoard;
     readonly Func<string,Element> excerpt;
     readonly Border content=new();
-    readonly TextBlock notice;
+    TextBlock? notice;
     readonly string group,initialTitle,start;
     readonly BoardRef[] initial;
     BoardView? doc;
@@ -82,9 +82,8 @@ internal sealed partial class BoardPanel:Grid
         this.writable=writable;this.files=files;this.dark=dark;this.color=color;this.excerpt=excerpt;
         this.jump=jump;this.changed=changed;Background=color("Paper");
         RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
-        RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
-        Children.Add(content);notice=Label("","Error");SetRow(notice,1);Children.Add(notice);
-        notice.Margin=new Thickness(10,0,10,0);
+        if(parent==null)RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+        Children.Add(content);
         content.Child=Label(id==""?"Создание карты…":"Загрузка материалов…");
         if(parent==null){if(id=="")_=Run(Create);else Reload();}
     }
@@ -154,11 +153,11 @@ internal sealed partial class BoardPanel:Grid
     async Task Run(Func<Task> action)
     {
         if(working)return;
-        working=true;notice.Text="";notice.Foreground=color("Error");
+        working=true;ClearNotice();
         try{await action();}
         catch(Exception ex)
         {
-            notice.Foreground=color("Error");notice.Text=ex.Message.Short(240);
+            ShowNotice(ex.Message.Short(240));
             if(content.Child is TextBlock)content.Child=ActionButton("Повторить",()=>_=Run(action));
         }
         finally{working=false;}
@@ -230,7 +229,7 @@ internal sealed partial class BoardPanel:Grid
         void Jump(MapNode node)
         {
             var source=current.Parts[node.SourceIndex];
-            if(source.Available)jump(source,node);else notice.Text="Источник недоступен.";
+            if(source.Available)jump(source,node);else ShowNotice("Источник недоступен.");
         }
         var session=editor?.Automation??new AnswerMapPane.AssistantSession();
         var pane=editor=new AnswerMapPane(scene,dark,color,n=>excerpt(map.Excerpt(n)),Jump,null,project:true);
@@ -302,8 +301,7 @@ internal sealed partial class BoardPanel:Grid
         if(stop.View!=null&&editor.Scene.RestoreSpot(stop.View))return;
         if(!editor.RevealAddress(stop.Anchor,stop.Binding))
         {
-            notice.Foreground=color("Error");
-            notice.Text="Узел, на который вела ссылка, удалён. Открыта карта целиком.";
+            ShowNotice("Узел, на который вела ссылка, удалён. Открыта карта целиком.");
         }
     }
     // Follows a link to a node of this or another map. The tab is opened or activated by the window.
@@ -374,15 +372,34 @@ internal sealed partial class BoardPanel:Grid
         if(working||editor==null||doc==null||editor.Scene.Saving)return;
         await Run(async ()=>{
             await UpdateBoard("board-save");
-            notice.Foreground=color("Brand");notice.Text="Карта сохранена";
-            _=ClearNotice(doc!.Info.Version);
+            ShowNotice("Карта сохранена",temporary:true);
         });
     }
 
-    async Task ClearNotice(string version)
+    // A blank TextBlock still measures one line. Only the document hosts a notice,
+    // and only while it has text, including when a nested sheet is active.
+    void ClearNotice()
+    {
+        if(Root.notice is not {} current)return;
+        Root.Children.Remove(current);
+        Root.notice=null;
+    }
+
+    void ShowNotice(string text,bool temporary=false)
+    {
+        ClearNotice();
+        if(string.IsNullOrWhiteSpace(text))return;
+        var message=Root.notice=Label(text,temporary?"Brand":"Error");
+        message.Margin=new Thickness(10,0,10,0);
+        SetRow(message,1);
+        Root.Children.Add(message);
+        if(temporary)_=DismissLater(message);
+    }
+
+    async Task DismissLater(TextBlock message)
     {
         await Task.Delay(1800);
-        if(doc?.Info.Version==version&&notice.Text=="Карта сохранена")notice.Text="";
+        if(Root.notice==message)ClearNotice();
     }
 
     async Task UpdateBoard(string action,string title="")
@@ -426,7 +443,7 @@ internal sealed partial class BoardPanel:Grid
         {
             var line=new WrapPanel();
             line.Children.Add(ActionButton(part.Title.Short(42),()=>{
-                if(!part.Available){notice.Text="Источник недоступен.";return;}
+                if(!part.Available){ShowNotice("Источник недоступен.");return;}
                 var scene=editor!.Scene;
                 jump(part,scene.Map.Original.Nodes[scene.Map.Original.Nodes[0].Children[Array.IndexOf(doc.Parts,part)]]);
             },true,part.Title));
@@ -519,7 +536,7 @@ internal sealed partial class BoardPanel:Grid
             int seq=++request;
             try
             {
-                tabs.Children.Clear();path.Children.Clear();list.Children.Clear();rows=[];notice.Text="";
+                tabs.Children.Clear();path.Children.Clear();list.Children.Clear();rows=[];ClearNotice();
                 void Tab(string key,string title)
                 {
                     tabs.Children.Add(ActionButton(title,()=>{
@@ -561,7 +578,7 @@ internal sealed partial class BoardPanel:Grid
                 scroll.Offset=default;
 #endif
             }
-            catch(Exception ex){if(seq==request)notice.Text=ex.Message.Short();}
+            catch(Exception ex){if(seq==request)ShowNotice(ex.Message.Short());}
         }
         search.TextChanged+=(_,_)=>Draw();
         content.Child=Frame(head,scroll,footer);

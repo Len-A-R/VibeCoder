@@ -28,11 +28,7 @@ internal sealed partial class BoardPanel
     internal bool Running(string key)=>Root.Page(key)?.editor?.ActiveCount>0;
     BoardPanel? Page(string key)=>key==id?this:openSheets.GetValueOrDefault(key);
 
-    internal void Copied()
-    {
-        notice.Foreground=color("Brand");notice.Text="Ссылка скопирована";
-        _=ClearNotice(doc!.Info.Version);
-    }
+    internal void Copied()=>ShowNotice("Ссылка скопирована",temporary:true);
     void Notify()
     {
         if(doc==null)return;
@@ -86,7 +82,7 @@ internal sealed partial class BoardPanel
     {
         if(parent!=null){await parent.GoSheet(key,stop);return;}
         if(switching||ActiveSheet.editor?.Scene.Saving==true)return;
-        switching=true;
+        switching=true;ClearNotice();
         try
         {
             if(key!=ActiveSheet.id)
@@ -97,7 +93,7 @@ internal sealed partial class BoardPanel
             }
             if(stop!=null)ActiveSheet.Show(stop);
         }
-        catch(Exception ex){notice.Text=ex.Message.Short(180);}
+        catch(Exception ex){ShowNotice(ex.Message.Short(180));}
         finally{switching=false;}
     }
     void Activate(Reply response)
@@ -138,7 +134,7 @@ internal sealed partial class BoardPanel
     async Task ChangeSheet(string op,string key,string title,int at,int node)
     {
         if(!writable||switching||doc==null||ActiveSheet.editor?.Scene.Saving==true)return;
-        switching=true;notice.Text="";notice.Foreground=color("Error");
+        switching=true;ClearNotice();
         try
         {
             if((op=="delete"||op=="move")&&Running(key))throw new IOException("Сначала завершите задачу агента на листе.");
@@ -149,7 +145,7 @@ internal sealed partial class BoardPanel
             changed(result.Board!.Document??result.Board.Info);
             if(op=="new")ActiveSheet.editor?.RenameSheet();
         }
-        catch(Exception ex){notice.Text=ex.Message.Short(200);}
+        catch(Exception ex){ShowNotice(ex.Message.Short(200));}
         finally{switching=false;}
     }
     internal async Task<IEnumerable<(SheetTab Tab,MapNode Node,MapStyle? Style)>> SearchSheets(string text,CancellationToken cancel)

@@ -18,6 +18,8 @@ internal static partial class SelfTest
         await w.ImportBoardDocument(w.Pref.Folder,new("Выпуск продукта",state));await Layout();
         var board=(BoardPanel)w.Dock.ActiveContent;
         var home=board.Info!.Id;
+        double Gap()=>board.ActualHeight-board.Pane!.ActualHeight;
+        Check(board.ActualHeight>0&&Math.Abs(Gap())<1,"no reserved notice space on the first sheet");
         Button Find(string name)=>Descendants<Button>(board).First(b=>AutomationProperties.GetName(b)==name);
         async Task Click(string name){Find(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Layout();}
         await board.SheetCommand("rename",home,"Обзор");await Layout();
@@ -42,7 +44,16 @@ internal static partial class SelfTest
         await Capture(w,"sheets-overview");
         await board.Pane.Follow(1,link);await Layout();
         Check(board.SheetInfo!.Id==second&&board.Pane==pane&&pane.Scene.Selected==2,"follow link selects task in retained editor");
+        Check(Math.Abs(Gap())<1,"no reserved notice space on a nested sheet");
         await Capture(w,"sheets-task");
+        var nested=Descendants<BoardPanel>(board).Single();
+        nested.Copied();await Layout();
+        var message=Descendants<TextBlock>(board).Single(t=>t.Text=="Ссылка скопирована");
+        Check(message.IsVisible&&message.ActualHeight>0&&Math.Abs(Gap()-message.ActualHeight)<1,"one notice row shared by document and sheet");
+        await WaitForRepo(()=>Math.Abs(Gap())<1,"copy confirmation releases the entire row",cancel);
+        pane.FileActions().Single(a=>a.Title=="Сохранить").Run!();
+        await WaitForRepo(()=>Descendants<TextBlock>(board).Any(t=>t.Text=="Карта сохранена"&&t.IsVisible),"save confirmation is visible",cancel);
+        await WaitForRepo(()=>Math.Abs(Gap())<1,"save confirmation releases the entire row",cancel);
         board.Pane.Scene.Browse(-1);await Layout();
         Check(board.SheetInfo!.Id==home,"back returns to overview");
         await Click("Все листы и задачи");await Capture(w,"sheets-list");board.Pane!.CloseOverlay();
