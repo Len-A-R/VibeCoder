@@ -44,6 +44,30 @@ internal static partial class SelfTest
         }
     }
 
+    static async Task CheckAttachedBoard(MainWindow w,CancellationToken token)
+    {
+        var project=Directory.CreateDirectory(Path.Combine(App.DataDir,"Attachment")).FullName;
+        w.Switch(project);
+        var page=w.Add(new PageState{Agent="Codex",Kind=Kind.Chat,Folder=project,Title="План внедрения"});
+        w.Arrange([page],false);
+        var chat=(ChatPane)w.Dock.ActiveContent;
+        var board=await MapAttachment.Create(w.BoardService(project),"Карта клиента");
+        var target=new MapAttachment(board);
+        chat.AttachMap(target);
+        var pane=await target.Open(id=>w.OpenFromChat(page,id,0));
+        await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
+        Check(pane.BuildKey==board.Id&&chat.IsVisible&&pane.IsVisible,"attached board opens beside the current chat");
+        Check(ReferenceEquals(pane,await target.Open(id=>w.OpenFromChat(page,id,0))),"an open map tab is reused");
+        await Capture(w,"stage7-attached");
+        await using var producer=new GateAgent();pane.BuildService=producer;
+        var work=pane.RunBuild(new(new("Claude","",false),"Построй"));
+        await producer.Paused.Task.WaitAsync(TimeSpan.FromSeconds(10),token);
+        var read=await w.BoardService(project).Call(new("board-open",BoardId:board.Id));
+        Check(read.Map?.Parents.Count==1&&!work.IsCompleted,"first increment saved in project board");
+        producer.Continue.TrySetResult();await work;
+        Check((await w.BoardService(project).Call(new("board-open",BoardId:board.Id))).Map?.Links.Count==1,"project map persists all increments");
+        chat.AttachMap(null);
+    }
     static async Task MapBuildChecks(MainWindow w,CancellationToken token)
     {
         var path=Directory.CreateDirectory(Path.Combine(App.DataDir,"StreamTest")).FullName;
@@ -84,6 +108,7 @@ internal static partial class SelfTest
             Check(scene.State.Parents.Count==5&&pane.Building==null,"stop preserves only committed nodes");
             host.Close();
         }
+        await CheckAttachedBoard(w,token);
         using var reopened=new Store(path);
         var persisted=AnswerMaps.Load(reopened,"stream",map);
         Check(persisted.Parents.Count==5&&persisted.Links.Count==1,"restart restores the partial map from SQLite");

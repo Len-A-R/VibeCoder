@@ -211,7 +211,7 @@ internal sealed class BoardPanel:Grid
         }
         var session=Pane?.Automation??new AnswerMapPane.AssistantSession();
         var pane=Pane=new AnswerMapPane(scene,dark,color,n=>excerpt(map.Excerpt(n)),Jump,null,project:true);
-        pane.BuildService=service;pane.BuildKey=id;pane.Sources=current.Parts;
+        pane.OpenTarget=links.OpenBoard;pane.BuildService=service;pane.BuildKey=id;pane.Sources=current.Parts;
         pane.PresentationFolder=presentationFolder;pane.PresentationFiles=current.Info.Files;
         Pane.IsAnswerSource=i=>(uint)i<current.Parts.Length&&current.Parts[i].Ref.Kind=="answer";
         if(writable&&current.Parts.Any(p=>p.Ref.Kind=="answer"))

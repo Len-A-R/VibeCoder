@@ -85,7 +85,7 @@ internal sealed partial class ChatPane : Grid
         }
         status.Margin=new Thickness(4,4,0,7);bottom.Children.Add(status);
         var composer=new StackPanel();
-        SetupAttachments(composer);
+        composer.Children.Add(attachedMap);SetupAttachments(composer);
         draft.Padding=new Thickness(3,7,3,8);draft.MinHeight=72;draft.MaxHeight=260;
         draft.ToolTip="Enter — отправить, Shift+Enter — новая строка. Markdown оформляется при вводе, Ctrl+V вставляет файлы и изображения";
         AutomationProperties.SetName(draft,"Сообщение");
@@ -117,6 +117,10 @@ internal sealed partial class ChatPane : Grid
         SetupFollowUps(composer);
         var controls=new WrapPanel();
         controls.Children.Add(formatButton);
+        var attachMap=MenuButton("◇",MapChoices,iconOnly:true);
+        attachMap.ToolTip="Подключить карту · запрос изменит выбранную карту";
+        AutomationProperties.SetName(attachMap,"Подключить карту");
+        controls.Children.Add(attachMap);
         var insert=MenuButton("＋",InsertMenu,iconOnly:true);insert.ToolTip="Вставить файл, заметку, задачу или инструкции";
         insert.Padding=new Thickness(5,5,5,5);controls.Children.Add(insert);
         model.Margin=effort.Margin=new Thickness(3,2,4,2);
@@ -680,6 +684,7 @@ internal sealed partial class ChatPane : Grid
     {
         if(loading||d.Busy||d.Draft.Trim()==""&&d.Attachment==null)return;
         if(model.IsEditable)d.Model=model.Text.Trim();
+        if(mapTarget!=null){await SendToMap();return;}
         await host.Send(d);FocusInput();
     }
     void Insert(string value){draft.AppendBlock(value);draft.Focus();}

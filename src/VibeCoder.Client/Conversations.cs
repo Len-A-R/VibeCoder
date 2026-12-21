@@ -142,6 +142,12 @@ public sealed partial class WorkspaceView
                 sending=true;
                 try
                 {
+                    if(chatMaps.TryGetValue(draftKey,out var map))
+                    {
+                        if(pictures.Count!=0){Notice("Для построения карты отправьте текст без вложений.",true);return;}
+                        await BuildFromChat(draftKey,map,box.Text.Trim(),new(agent,active?.Model??model?.Text??"",direct),effort?.Text??"");
+                        return;
+                    }
                     var reply=await Call(new("send",Id:id,Agent:agent,Text:box.Text,Model:model?.Text??"",
                         Effort:effort?.Text??"",Direct:direct,Edit:edit?.IsChecked==true&&!direct,
                         Images:pictures.Count==0?null:pictures.ToArray(),ChatGroup:id==""?draftFolder:"",Ticket:id==""?draftTicket:""));
@@ -163,7 +169,10 @@ public sealed partial class WorkspaceView
             };
             inputPanel=new StackPanel{Spacing=3,IsVisible=false};
             displayedInputs=null;
-            compose.Child=Stack(inputPanel,Attach(pictures,box,status,submit));
+            var report=Text(mapReports.GetValueOrDefault(draftKey,""),12,Muted);
+            report.IsVisible=report.Text!="";
+            var composer=Stack(inputPanel,report,MapRow(draftKey),Attach(pictures,box,status,submit));
+            composer.Spacing=3;compose.Child=composer;
         }
         var chatLayout=Rows("Auto,Auto,*,Auto,Auto",ChatHeading(active),new Border{Height=1,Background=Divider},scroll,approval,compose);
         chatLayout.RowSpacing=compact?5:10;MountReading(chatLayout);

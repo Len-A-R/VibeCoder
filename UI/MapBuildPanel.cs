@@ -21,7 +21,6 @@ internal sealed partial class AnswerMapPane
     internal IWorkspace? BuildService;
     internal string BuildKey="";
     internal BoardPart[] Sources=[];
-    internal Func<MapTask,Task>? Separate {get;set;}
     internal CancellationTokenSource? Building;
     internal string LastBuild="";
     internal string BuildResult="";
@@ -93,7 +92,7 @@ internal sealed partial class AnswerMapPane
             if(engine.Direct&&engine.Model==""){error.Text="Выберите модель API.";return;}
             int mode=target.SelectedIndex;
             if(mode==1&&Scene.SelectionCount!=1){error.Text="Выберите одну тему.";return;}
-            if(mode==2&&Separate==null){error.Text="Создайте карту через меню «Файл».";return;}
+            if(mode==2&&OpenTarget==null){error.Text="Создайте карту через меню «Файл».";return;}
             if(mode==3&&!confirm)
             {
                 confirm=true;error.Text="Повторно нажмите «Начать», чтобы заменить карту. Предыдущая версия останется в истории.";return;
@@ -109,7 +108,7 @@ internal sealed partial class AnswerMapPane
                 instructions.Text??"",Native:transport.SelectedIndex==0,Follow:follow.IsChecked==true,Activity:activity.IsChecked==true,IncludeMap:content.IsChecked==true);
             SaveBuildInstructions(task.Instructions);
             LastBuild=prompt;CloseOverlay();
-            if(mode==2){try{await Separate!(task);}catch(Exception ex){ShowBuildResult(ex.Message,true);}return;}
+            if(mode==2){try{await Separate(task);}catch(Exception ex){ShowBuildResult(ex.Message,true);}return;}
             await RunBuild(task,mode==3);
         }
         input.Focus();
