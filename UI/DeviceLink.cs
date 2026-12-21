@@ -62,7 +62,7 @@ public partial class MainWindow
             bool Permitted(PageState page)=>CanAnswer(page)&&(edit||page.Access==AgentAccess.ReadOnly);
             var pages=window.Pages.Where(p=>SameFolder(p.Folder,folder));
             if(observer&&!Protocol.ReadAction(request.Action))return new(Error:"Доступно только чтение.");
-            if(MapJobs.BuildAction(request.Action))return mapJobs.Build(request,window.Pref.ForFolder(folder),observer);
+            if(MapJobs.BuildAction(request.Action))return mapJobs.Build(request,window.Pref.ForFolder(folder),observer,store:window.Db);
             if(request.Action is "work-watch" or "work-control")return AnswerMapPane.WorkRequest(folder,request,observer);
             if(request.Action=="presentation")return MapPitch.Remote(folder,request,observer);
             if(ProjectMaps.Handles(request.Action))return window.BoardCommand(folder,request,observer,mapJobs);

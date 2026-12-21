@@ -5,12 +5,13 @@ namespace VibeCoder;
 
 // A document is a self-contained snapshot. Chat indices, Jira credentials and device
 // bookmarks never have to be resolved on the machine opening the file.
-public sealed record MapDocument(string Title,MapState State)
+public sealed record MapSheetData(string Id,string Title,MapState State);
+public sealed record MapDocument(string Title,MapState State,MapSheetData[]? Sheets=null)
 {
     public AnswerMap Root()=>AnswerMap.Project(Title,[],[]);
-    public MapAsset[] Assets=>State.Styles.Values.SelectMany(s=>s.Details?.Media??[]).DistinctBy(a=>a.Id).ToArray();
+    public MapAsset[] Assets=>(Sheets?.SelectMany(s=>s.State.Styles.Values)??State.Styles.Values).SelectMany(s=>s.Details?.Media??[]).DistinctBy(a=>a.Id).ToArray();
 
-    public static MapDocument Capture(AnswerMap original,MapState state,string? title=null)
+    public static MapDocument Capture(AnswerMap original,MapState state,string? title=null,HashSet<string>? internalSheets=null)
     {
         var map=original.Original.Edited(state);
         var visible=map.Nodes.Where(n=>!n.Omitted).ToArray();
@@ -37,17 +38,31 @@ public sealed record MapDocument(string Title,MapState State)
                 style=style with{Details=data with{Reference=null}};
             // Project bindings name files, issues and repositories of one workspace and stay out of portable files.
             if(style.Details is {} bound&&(bound.Bindings!=null||bound.Anchor!=""))
-                style=style with{Details=bound with{Bindings=null,Anchor=""}};
+            {
+                var local=bound.Bindings?.Where(b=>b.Kind=="map"&&internalSheets?.Contains(b.Target)==true).ToArray();
+                style=style with{Details=bound with{Bindings=local is {Length:>0}?local:null,Anchor=internalSheets==null?"":bound.Anchor}};
+            }
             copy.Styles[id]=style with{Title=id==0&&n.EditTitle==name?"":n.EditTitle};
         }
-        var doc=new MapDocument(name,copy);doc.Validate();return doc;
+        var doc=new MapDocument(name,copy);doc.Validate(internalSheets);return doc;
     }
 
-    public void Validate()
+    public void Validate()=>Validate(null);
+    void Validate(HashSet<string>? local)
     {
+        if(Sheets!=null)
+        {
+            if(Sheets.Length==0||Sheets.Any(s=>s==null||!AnswerMap.BoardId(s.Id)||string.IsNullOrWhiteSpace(s.Title)||s.Title.Length>100||s.Title.Any(char.IsControl))||
+               Sheets.DistinctBy(s=>s.Id).Count()!=Sheets.Length||Sheets.DistinctBy(s=>s.Title,StringComparer.OrdinalIgnoreCase).Count()!=Sheets.Length||
+               string.IsNullOrWhiteSpace(Title)||Title.Length>100||Title.Any(char.IsControl))throw new IOException("Повреждён список листов.");
+            var keys=Sheets.Select(s=>s.Id).ToHashSet();
+            foreach(var sheet in Sheets)new MapDocument(sheet.Title,sheet.State).Validate(keys);
+            return;
+        }
         if(string.IsNullOrWhiteSpace(Title)||Title.Length>100||Title.Any(char.IsControl)||State==null||
             State.Parents is not {Count:<AnswerMap.Limit}||State.Origins is not {Count:0}||State.Excluded is not {Count:0}||
-            State.Styles==null||State.Styles.Values.Any(s=>s?.Details?.Reference is {Kind:not "node"}||s?.Details is {Bindings:not null} or {Anchor:not ""}))
+            State.Styles==null||State.Styles.Values.Any(s=>s?.Details?.Reference is {Kind:not "node"}||(local==null?s?.Details is {Bindings:not null} or {Anchor:not ""}:
+                s?.Details?.Bindings?.Any(b=>b==null||b.Kind!="map"||!local.Contains(b.Target))==true)))
             throw new IOException("Недопустимый документ карты.");
         try{Root().Validate(State);}
         catch(Exception ex) when(ex is NullReferenceException or ArgumentException or IndexOutOfRangeException or KeyNotFoundException)
@@ -56,6 +71,15 @@ public sealed record MapDocument(string Title,MapState State)
 
     public MapDocument WithAssets(Dictionary<string,MapAsset> files)
     {
+        if(Sheets!=null)
+        {
+            var sheets=Sheets.Select(s=>s with{State=new MapDocument(s.Title,s.State).ReplaceAssets(files)}).ToArray();
+            var book=this with{Sheets=sheets,State=sheets[0].State};book.Validate();return book;
+        }
+        var result=this with{State=ReplaceAssets(files)};result.Validate();return result;
+    }
+    MapState ReplaceAssets(Dictionary<string,MapAsset> files)
+    {
         var updated=State.Copy();
         foreach(var (id,style) in State.Styles)
         {
@@ -63,7 +87,7 @@ public sealed record MapDocument(string Title,MapState State)
             var pictures=d.Art?.Select(a=>a.Kind=="image"?a with{Value=files[a.Value].Id}:a).ToArray();
             updated.Styles[id]=style with{Details=d with{Media=media.Select(a=>files[a.Id]).ToArray(),Art=pictures}};
         }
-        var result=this with{State=updated};result.Validate();return result;
+        return updated;
     }
 }
 
@@ -72,7 +96,8 @@ public static partial class MapFiles
     const int TextLimit=8*1024*1024,AssetLimit=24*1024*1024;
     public const int Limit=128*1024*1024;
     static readonly JsonSerializerOptions Options=new(){MaxDepth=256};
-    sealed record Envelope(string Format,int Version,MapDocument Document);
+    sealed record SheetHeader(string Id,string Title);
+    sealed record Envelope(string Format,int Version,MapDocument? Document,string? Title=null,SheetHeader[]? Sheets=null);
     public static byte[] ReadBounded(Stream stream,int limit=Limit)
     {
         using var buffer=new MemoryStream();
@@ -103,10 +128,19 @@ public static partial class MapFiles
         using var buffer=new MemoryStream();
         using(var archive=new ZipArchive(buffer,ZipArchiveMode.Create,true))
         {
-            var json=JsonSerializer.SerializeToUtf8Bytes(new Envelope("VibeCoder.MindMap",1,doc),Options);
+            var header=doc.Sheets==null?new Envelope("VibeCoder.MindMap",1,doc):
+                new Envelope("VibeCoder.MindMap",2,null,doc.Title,doc.Sheets.Select(s=>new SheetHeader(s.Id,s.Title)).ToArray());
+            var json=JsonSerializer.SerializeToUtf8Bytes(header,Options);
             if(json.Length>TextLimit)throw new IOException("Слишком большой документ карты.");
             Add(archive,"document.json",json);
             int total=json.Length;
+            foreach(var sheet in doc.Sheets??[])
+            {
+                var body=JsonSerializer.SerializeToUtf8Bytes(sheet.State,Options);
+                if(body.Length>TextLimit||(total+=body.Length)>Limit)throw new IOException("Превышен размер листа или документа.");
+                Add(archive,"sheets/"+sheet.Id+".json",body);
+            }
+            if(1+(doc.Sheets?.Length??0)+doc.Assets.Length>8192)throw new IOException("Слишком много записей в архиве карты.");
             foreach(var asset in doc.Assets)
             {
                 var bytes=read(asset);
@@ -135,10 +169,25 @@ public static partial class MapFiles
             if(format!="vmap")throw new IOException("Выберите .vmap, .xmind или .mm.");
             var json=Entry(zip,"document.json");
             var envelope=JsonSerializer.Deserialize<Envelope>(json,Options);
-            if(envelope is not {Format:"VibeCoder.MindMap",Version:1,Document:{} doc})
-                throw new IOException("Неизвестный формат или версия карты.");
-            doc.Validate();
             int total=json.Length;
+            MapDocument doc;
+            if(envelope is {Format:"VibeCoder.MindMap",Version:1,Document:{Sheets:null} single})doc=single;
+            else if(envelope is {Format:"VibeCoder.MindMap",Version:2,Title:{} title,Sheets:{Length:>0} headers})
+            {
+                var seen=new HashSet<string>();
+                var sheets=new List<MapSheetData>();
+                foreach(var item in headers)
+                {
+                    if(item==null||!AnswerMap.BoardId(item.Id)||!seen.Add(item.Id))throw new IOException("Неверный адрес листа.");
+                    var bytesOfSheet=Entry(zip,"sheets/"+item.Id+".json",Math.Min(TextLimit,Limit-total));
+                    total+=bytesOfSheet.Length;
+                    var state=JsonSerializer.Deserialize<MapState>(bytesOfSheet,Options)??throw new IOException("Повреждён лист.");
+                    sheets.Add(new(item.Id,item.Title,state));
+                }
+                doc=new(title,sheets[0].State,sheets.ToArray());
+            }
+            else throw new IOException("Неизвестный формат или версия карты.");
+            doc.Validate();
             foreach(var file in doc.Assets)
             {
                 var data=Entry(zip,"media/"+file.Id,Math.Min(AssetLimit,Limit-total));

@@ -6,17 +6,17 @@ namespace VibeCoder.Runtime;
 
 // Only the host resolves references. The stored document contains no chat or file contents.
 public sealed record BoardRef(string Kind,string Id,string Key="");
-public sealed record BoardInfo(string Id,string Title,string Group,bool Pinned,int Count,string Version,DateTime Updated,bool Files);
+public sealed record BoardInfo(string Id,string Title,string Group,bool Pinned,int Count,string Version,DateTime Updated,bool Files,string Parent="",SheetBook? Book=null);
 public sealed record BoardOption(BoardRef Ref,string Title,string Detail,string[] Groups);
 public sealed record BoardPart(BoardRef Ref,string Title,string Text,DateTime At,bool Available=true);
 public sealed record BoardAgent(string Id,MapEngine Engine);
-public sealed record BoardView(BoardInfo Info,BoardPart[] Parts,string Stamp,MapEngine? Engine,string AgentChat,BoardAgent[]? Agents=null)
+public sealed record BoardView(BoardInfo Info,BoardPart[] Parts,string Stamp,MapEngine? Engine,string AgentChat,BoardAgent[]? Agents=null,BoardInfo? Document=null)
 {
     public AnswerMap Build()=>AnswerMap.Project(Info.Title,Parts.Select(p=>new MapSource(p.Text,p.At)).ToArray(),
         Parts.Select(p=>p.Title).ToArray());
 }
 
-public sealed class ProjectMaps
+public sealed partial class ProjectMaps
 {
     sealed record Saved(BoardInfo Info,BoardRef[] Sources,string[] Anchors,MapState State);
     readonly Store db;
@@ -44,13 +44,17 @@ public sealed class ProjectMaps
         try
         {
             if(!AnswerMap.BoardId(id)||db.Get(Prefix(folder)+id) is not {} json||JsonSerializer.Deserialize<Saved>(json) is not {} doc||
-                doc.Info.Files&&!files||doc.State?.Styles==null)return null;
-            return (doc.Info,doc.State);
+                doc.Info.Files&&!files||doc.State?.Styles==null||!Accessible(db,folder,doc.Info,files))return null;
+            var info=doc.Info;
+            var owner=info.Parent==""?info:JsonSerializer.Deserialize<Saved>(db.Get(Prefix(folder)+info.Parent)!)!.Info;
+            if(owner.Book?.Tabs.FirstOrDefault(t=>t.Id==id) is {} tab)info=info with{Title=tab.Title,Files=owner.Files};
+            return (info,doc.State);
         }
         catch(JsonException){return null;}
     }
 
-    public static BoardInfo[] List(Store db,string folder,bool files)=>db.MapHeaders(Prefix(folder))
+    public static BoardInfo[] List(Store db,string folder,bool files)=>AllSheets(db,folder,files).Where(b=>b.Parent=="").ToArray();
+    internal static BoardInfo[] AllSheets(Store db,string folder,bool files)=>db.MapHeaders(Prefix(folder))
         .Select(s=>JsonSerializer.Deserialize<BoardInfo>(s)!).Where(b=>files||!b.Files)
         .OrderByDescending(b=>b.Pinned).ThenByDescending(b=>b.Updated).ToArray();
 
@@ -150,9 +154,9 @@ public sealed class ProjectMaps
         return state;
     }
 
-    public static bool Modifies(string action)=>action is "board-create" or "board-append" or "board-edit" or "board-pin"
+    public static bool Modifies(string action)=>action is "board-sheet" or "board-create" or "board-append" or "board-edit" or "board-pin"
         or "board-rename" or "board-save" or "board-delete" or "board-remove" or "board-import" or "board-restore" or "board-branch";
-    public static bool Handles(string action)=>action is "board-source" or "board-list" or "board-options" or "board-answers" or "board-create"
+    public static bool Handles(string action)=>action is "board-sheet" or "board-source" or "board-list" or "board-options" or "board-answers" or "board-create"
         or "board-open" or "board-append" or "board-edit" or "board-save" or "board-pin" or "board-rename" or "board-delete"
         or "board-analyze" or "board-poll" or "board-stop" or "board-remove" or "board-import" or "board-versions" or "board-restore" or "board-new-answers" or "board-branch";
 
@@ -205,6 +209,18 @@ public sealed class ProjectMaps
                 return new(Error:"Карта недоступна. Проверьте проект и права на чтение файлов.");
             saved=found;
         }
+        Saved? owner=null;
+        if(saved.Info.Parent!="")
+        {
+            owner=Read(saved.Info.Parent);
+            if(!CanOpen(owner.Info,id,files)||action is "board-delete" or "board-pin" or "board-rename" or "board-sheet")
+                throw new IOException("Лист недоступен. Обновите документ.");
+        }
+        if(action=="board-sheet")return ChangeBook(r,saved,jobs,prefs,mobile,agent);
+        if(!create&&saved.Info.Book?.Tabs.Any(t=>t.Id==id&&t.Deleted)==true&&
+            action is not ("board-open" or "board-delete" or "board-rename" or "board-pin"))
+            throw new IOException("Лист в корзине.");
+        if(action=="board-import"&&r.Sheets!=null)return ImportBook(r,saved,jobs,prefs,mobile,agent);
         if(action=="board-import")
         {
             var snapshot=r.Map?.Snapshot??throw new IOException("Укажите файл карты.");
@@ -242,7 +258,7 @@ public sealed class ProjectMaps
         if(action=="board-delete")
         {
             if(!r.Accept)return new(Error:"Подтвердите удаление карты.");
-            db.RemoveMap(key);return new(id);
+            db.RemoveMap(key,(saved.Info.Book?.Tabs??[]).Where(t=>t.Id!=id).Select(t=>Prefix(folder)+t.Id).Append(UndoKey(key)));return new(id);
         }
         var previous=saved;
         if(action=="board-restore")
@@ -250,7 +266,7 @@ public sealed class ProjectMaps
             if(!r.Accept)throw new IOException("Подтвердите восстановление.");
             saved=JsonSerializer.Deserialize<Saved>(db.VersionBody(key,r.MapVersion,files))
                 ??throw new IOException("Не удалось прочитать версию карты.");
-            saved=saved with{Info=saved.Info with{Id=id,Pinned=previous.Info.Pinned}};
+            saved=saved with{Info=saved.Info with{Id=id,Pinned=previous.Info.Pinned,Parent=previous.Info.Parent,Book=previous.Info.Book}};
         }
         var info=saved.Info;
         if(action=="board-pin")info=info with {Pinned=r.Accept};
@@ -297,9 +313,10 @@ public sealed class ProjectMaps
         }
         var provider=jobAction?providers.FirstOrDefault(c=>c.Id==r.Id):providers.FirstOrDefault();
         var engine=provider==null||observer?null:MapEngine.For(provider);
-        info=info with{Count=parts.Count,Files=parts.Any(p=>p.Ref.Kind=="file")};
+        bool ownFiles=parts.Any(p=>p.Ref.Kind=="file");
+        info=info with{Count=parts.Count,Files=ownFiles||info.Book?.Tabs.Any(t=>t.Id!=id&&t.Files)==true};
         var view=new BoardView(info,parts.ToArray(),stamp,engine,provider?.Id??"",
-            observer?null:providers.Select(c=>new BoardAgent(c.Id,MapEngine.For(c))).ToArray());
+            observer?null:providers.Select(c=>new BoardAgent(c.Id,MapEngine.For(c))).ToArray(),owner?.Info);
         var map=view.Build();
         var anchors=Anchors(map,view.Parts);
         var state=Restore(saved,map,anchors,view.Parts);
@@ -314,7 +331,7 @@ public sealed class ProjectMaps
         if(jobAction)
         {
             if(provider==null||provider.Id!=r.Id)return new(Error:"Для анализа нужен доступ к агенту карты.");
-            return jobs.Handle(db,provider,[],r with {Action=action.Replace("board-","map-"),Text=id+":"+r.Text},
+            return jobs.Handle(db,provider,[],r with {Action=action.Replace("board-","map-"),Text=id+":"+r.Text,BoardId=owner?.Info.Id??id},
                 prefs,observer,mobile,agent,map,state);
         }
         MapAudit? audit=null;
@@ -326,9 +343,9 @@ public sealed class ProjectMaps
             audit=MapAudit.Capture(map,r.Map,basis,state);
             // The central topic of a project map is its name. Renaming the topic, or undoing that, renames the map.
             var topic=(state.Styles.GetValueOrDefault(0)?.Title??"").Trim();
-            if(topic!=before.Trim()&&topic.Length is >0 and <=100&&!topic.Any(char.IsControl))info=info with{Title=topic};
+            if(owner==null&&info.Book==null&&topic!=before.Trim()&&topic.Length is >0 and <=100&&!topic.Any(char.IsControl))info=info with{Title=topic};
         }
-        if(action=="board-rename"&&state.Styles.GetValueOrDefault(0) is {Title.Length:>0} root&&root.Title!=name)
+        if(action=="board-rename"&&info.Book==null&&state.Styles.GetValueOrDefault(0) is {Title.Length:>0} root&&root.Title!=name)
         {
             // A topic renamed earlier would otherwise keep the old name over the new one.
             state.Styles[0]=root with{Title=name};
@@ -339,9 +356,22 @@ public sealed class ProjectMaps
             info=info with{Version=Token(),Updated=DateTime.UtcNow};
             var prior=create||action=="board-pin"?null:new MapVersionInfo(previous.Info.Version,previous.Info.Updated,
                 previous.Info.Title,previous.State.Revision,action=="board-edit"?r.Map!.Action:action,previous.Info.Files);
+            Dictionary<string,string>? related=null;
+            if(owner!=null||info.Book!=null)
+            {
+                var home=owner?.Info??info;
+                var tabs=home.Book!.Tabs.Select(t=>t.Id==id?t with{Files=ownFiles,Version=info.Version}:t).ToArray();
+                home=home with{Book=home.Book with{Tabs=tabs,Update=Token()},Files=tabs.Any(t=>t.Files),Updated=info.Updated};
+                if(owner!=null)
+                {
+                    owner=owner with{Info=home};
+                    related=new(){{Prefix(folder)+home.Id,JsonSerializer.Serialize(owner)}};
+                }
+                else info=home;
+            }
             db.SaveMap(key,JsonSerializer.Serialize(new Saved(info,selected.ToArray(),anchors,state)),prior,
-                prior==null?null:()=>JsonSerializer.Serialize(previous),audit);
-            view=view with{Info=info};
+                prior==null?null:()=>JsonSerializer.Serialize(previous),audit,related);
+            view=view with{Info=info,Document=owner?.Info};
         }
         return new(id,Map:state,Board:action=="board-edit"?view with{Parts=[]}:view);
     }

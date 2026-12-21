@@ -8,7 +8,7 @@ public sealed record MapVersionInfo(string Id,DateTime At,string Title,int Revis
 
 public sealed partial class Store
 {
-    internal void SaveMap(string key,string actual,MapVersionInfo? prior,Func<string>? snapshot,MapAudit? audit=null)
+    internal void SaveMap(string key,string actual,MapVersionInfo? prior,Func<string>? snapshot,MapAudit? audit=null,IReadOnlyDictionary<string,string>? related=null)
     {
         using var tx=db.BeginTransaction();
         bool checkpoint=true;
@@ -36,7 +36,13 @@ public sealed partial class Store
             prune.Transaction=tx;prune.ExecuteNonQuery();
         }
         using var save=Command("INSERT OR REPLACE INTO prefs VALUES ($k,$v)",key,actual);
-        save.Transaction=tx;save.ExecuteNonQuery();tx.Commit();
+        save.Transaction=tx;save.ExecuteNonQuery();
+        if(related!=null)foreach(var (id,value) in related)
+        {
+            using var write=Command("INSERT OR REPLACE INTO prefs VALUES ($k,$v)",id,value);
+            write.Transaction=tx;write.ExecuteNonQuery();
+        }
+        tx.Commit();
     }
 
     internal MapVersionInfo[] Versions(string key,bool files=true)
@@ -62,10 +68,14 @@ public sealed partial class Store
         using var reader=new StreamReader(zip);
         return reader.ReadToEnd();
     }
-    internal void RemoveMap(string key)
+    internal void RemoveMap(string key,IEnumerable<string>? sheets=null)
     {
         using var tx=db.BeginTransaction();
-        using var cmd=Command("DELETE FROM map_operations WHERE owner=$k; DELETE FROM map_versions WHERE owner=$k; DELETE FROM prefs WHERE id=$k",key);
-        cmd.Transaction=tx;cmd.ExecuteNonQuery();tx.Commit();
+        foreach(var id in (sheets??[]).Append(key))
+        {
+        using var cmd=Command("DELETE FROM map_operations WHERE owner=$k; DELETE FROM map_versions WHERE owner=$k; DELETE FROM prefs WHERE id=$k",id);
+        cmd.Transaction=tx;cmd.ExecuteNonQuery();
+        }
+        tx.Commit();
     }
 }

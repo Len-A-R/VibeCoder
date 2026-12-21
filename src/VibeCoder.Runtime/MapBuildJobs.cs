@@ -3,7 +3,10 @@ using System.Text.Json.Nodes;
 
 namespace VibeCoder.Runtime;
 
-public sealed record MapBuildSpec(string Session,string MapId,string Prompt,string Context,string[] Tools,string Instructions="",bool Native=false,int Budget=0,string Chat="");
+public sealed record MapBuildSpec(string Session,string MapId,string Prompt,string Context,string[] Tools,string Instructions="",bool Native=false,int Budget=0,string Chat="")
+{
+    internal string Document {get;init;}="";
+}
 public sealed record MapBuildEvent(MapCommand? Command=null,bool Done=false,string Report="",string Error="",long Tokens=0,bool CanSteer=false,string Correction="");
 
 // Exactly one unacknowledged operation. Re-polling after a network error returns the same
@@ -11,8 +14,9 @@ public sealed record MapBuildEvent(MapCommand? Command=null,bool Done=false,stri
 public sealed partial class MapJobs
 {
     readonly Dictionary<string,BuildJob> builds=[];
+    internal bool ActiveOn(string id)=>builds.Values.Any(b=>b.RunningOn(id));
     public static bool BuildAction(string action)=>action is "build-start" or "build-next" or "build-stop";
-    public Reply Build(Request req,Preferences prefs,bool observer,bool mobile=false,IAgent? test=null)
+    public Reply Build(Request req,Preferences prefs,bool observer,bool mobile=false,IAgent? test=null,Store? store=null)
     {
         if(observer||req.Rights?.Observer==true)return new(Error:"Недостаточно прав для запуска агента.");
         foreach(var old in builds.Where(p=>p.Value.Expired).ToArray()){old.Value.Dispose();builds.Remove(old.Key);}
@@ -28,6 +32,12 @@ public sealed partial class MapJobs
             if(req.Direct&&req.Model=="")return new(Error:"Выберите модель API.");
             if(builds.Count>=4)return new(Error:"Слишком много одновременных сеансов.");
             string token=Guid.NewGuid().ToString("N");
+            if(store!=null&&spec.Chat==""&&AnswerMap.BoardId(spec.MapId))
+            {
+                if(ProjectMaps.Peek(store,prefs.Folder,spec.MapId,req.Rights?.Files??true) is not {} page)
+                    return new(Error:"Лист недоступен.");
+                if(page.Info.Parent!="")req=req with{Build=spec with{Document=page.Info.Parent}};
+            }
             builds.Add(token,new BuildJob(req,prefs,test));return new(token);
         }
         if(!builds.TryGetValue(req.QuestionId,out var job)||job.Folder!=prefs.Folder||req.Id!=job.Session)
@@ -50,6 +60,7 @@ public sealed partial class MapJobs
         long seen=Environment.TickCount64,tokens;
         public string Folder {get;}
         public string Session=>spec.Session;
+        public bool RunningOn(string id)=>spec.MapId==id&&!task.IsCompleted;
         public bool Expired=>Environment.TickCount64-seen>90000&&pending?.Tool!="map_ask_user"||lifetime.IsCancellationRequested;
         public BuildJob(Request request,Preferences prefs,IAgent? test)
         {
@@ -214,7 +225,7 @@ internal static partial class MapBuilder
         Func<MapCommand,CancellationToken,Task<MapReceipt>> call,IAgent? test,CancellationToken cancel,Action<long>? usage=null,Action<PageState>? enableSteering=null)
     {
         var spec=req.Build!;
-        var address=MapConversation.Address(spec.MapId,spec.Chat,req.Rights);
+        var address=MapConversation.Address(spec.Document==""?spec.MapId:spec.Document,spec.Chat,req.Rights);
         using var conversation=await MapConversation.Open(address,new(req.Agent,req.Model,req.Direct),settings,cancel);
         var page=conversation.Page;page.Effort=req.Effort;
         bool native=spec.Native&&test==null;

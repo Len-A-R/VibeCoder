@@ -163,7 +163,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
             lock(gate)
             {
                 if(disposed)return new(Error:"Служба остановлена.");
-                if(MapJobs.BuildAction(request.Action))return mapJobs.Build(request,prefs,observer,mobile,overrideAgent?.Invoke(request.Agent));
+                if(MapJobs.BuildAction(request.Action))return mapJobs.Build(request,prefs,observer,mobile,overrideAgent?.Invoke(request.Agent),store);
                 if(ProjectMaps.Handles(request.Action))
                 {
                     bool files=!mobile&&(local||request.Rights?.Files==true);

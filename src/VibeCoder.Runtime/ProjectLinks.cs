@@ -239,7 +239,9 @@ public sealed class ProjectLinks(string folder,Store db,Preferences prefs,object
         if(node<0||target.State.Excluded.Contains(node))
             return new(b.Id,Caption:target.Info.Title,Broken:true,Tip:"Карта «"+target.Info.Title+"»\nУзел «"+b.Label+"» удалён.");
         string title=target.State.Styles[node].Title is {Length:>0} current?current.ReplaceLineEndings(" "):b.Label;
-        return new(b.Id,Caption:(target.Info.Title.Short(28)+" › "+title).Short(60),Tip:"Карта «"+target.Info.Title+"»\nУзел «"+title+"»");
+        var task=target.State.Styles[node].Details;
+        string progress=task is {Progress:>=0}?task.Progress+"%":"";
+        return new(b.Id,Caption:(target.Info.Title.Short(28)+" › "+title).Short(60),Status:progress,Tone:task?.Progress==100?"done":"",Tip:"Карта «"+target.Info.Title+"»\nУзел «"+title+"»");
     }
 
     BackLink[] Back(string board,bool files)
@@ -247,14 +249,14 @@ public sealed class ProjectLinks(string folder,Store db,Preferences prefs,object
         lock(gate)
         {
             var result=new List<BackLink>();
-            foreach(var info in ProjectMaps.List(db,folder,files))
+            foreach(var info in ProjectMaps.AllSheets(db,folder,files))
             {
                 if(ProjectMaps.Peek(db,folder,info.Id,files) is not {} doc)continue;
                 foreach(var (node,binding) in doc.State.Bindings())
                 {
                     if(binding.Kind!="map"||binding.Target!=board||info.Id==board&&binding.Node=="")continue;
                     var style=doc.State.Styles[node];
-                    result.Add(new(info.Id,info.Title,binding.Id,style.Title.ReplaceLineEndings(" ").Short(80),binding.Node));
+                    result.Add(new(info.Id,doc.Info.Title,binding.Id,style.Title.ReplaceLineEndings(" ").Short(80),binding.Node));
                     if(result.Count>=500)return result.ToArray();
                 }
             }
