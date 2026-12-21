@@ -166,11 +166,19 @@ internal partial class GitDiffViewer : UserControl
     {
         var context=CurrentContext;
         var encoding=host.DiffSettings.EncodingFor(file.EncodingKey);
+        if(file.Pair!=null)
+        {
+            var auto=new GitEncoding("Авто",0);
+            selectingEncoding=true;
+            Charset.ItemsSource=new[]{auto}.Concat(GitEncoding.All).ToArray();
+            selectingEncoding=false;
+            if(host.Db.Get(file.EncodingKey) is null or "Авто")encoding=auto;
+        }
         preserve=preserve&&source==file&&Comparison!=null&&displayedContext==context;
         if(!preserve)Message("Чтение изменений…");
         else Cancel();
         source=file;
-        External.Visibility=GitConfig.Current.Diff.Path!=""?Visibility.Visible:Visibility.Collapsed;
+        External.Visibility=file.Pair==null&&GitConfig.Current.Diff.Path!=""?Visibility.Visible:Visibility.Collapsed;
         Resolve.Visibility=file.Local?.Group==GitGroup.Conflict?Visibility.Visible:Visibility.Collapsed;
         selectingEncoding=true;
         Charset.SelectedItem=encoding;
@@ -193,7 +201,7 @@ internal partial class GitDiffViewer : UserControl
             var right=preserve?NewScroll?.HorizontalOffset??0:0;
             block=-1;
             Comparison=diff;displayedContext=context;displayedEncoding=encoding;
-            Agent.IsEnabled=diff.Patch.Length>0;
+            Agent.IsEnabled=diff.Patch.Length>0&&diff.Notice=="";
             if(diff.Notice!="")
             {
                 Compare.Visibility=Visibility.Collapsed;Empty.Visibility=Visibility.Visible;
@@ -215,7 +223,7 @@ internal partial class GitDiffViewer : UserControl
             else {OldScroll?.ScrollToHome();NewScroll?.ScrollToHome();}
             Previous.IsEnabled=Next.IsEnabled=diff.Blocks.Count>0;
             Context.IsEnabled=true;
-            if(diff.Patch.Length>=1_000_000)Warning.Text="Показан первый миллион символов. Сравнение неполное.";
+            if(file.Pair==null&&diff.Patch.Length>=1_000_000)Warning.Text="Показан первый миллион символов. Сравнение неполное.";
         }
         catch(Exception ex){if(!token.IsCancellationRequested)Message(ex.Message.Trim());}
         finally

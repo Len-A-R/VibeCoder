@@ -13,6 +13,7 @@
     <Compile Include="../../Modules/Jira*.cs;../../Modules/Results.cs;../../Modules/LocalHistory.cs;../../Modules/MergeDocument.cs" Link="Modules/%(Filename)%(Extension)" />
     <Compile Include="../../Modules/GitConfiguration.cs;../../Modules/GitHistory.cs;../../Modules/GitTool.cs" Link="Modules/%(Filename)%(Extension)" />
     <Compile Include="../../Modules/GitBranches.cs;../../Modules/GitOperations.cs;../../Modules/GitCommits.cs;../../Modules/GitMerge.cs;../../Modules/GitSetup.cs" Link="Modules/%(Filename)%(Extension)" />
+    <PackageReference Include="DiffPlex" Version="1.9.0" />
     <PackageReference Include="Markdig" Version="1.3.2" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />

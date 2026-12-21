@@ -16,6 +16,32 @@ internal static partial class SelfTest
         var second=root.Child("Копия");
         await io.Transfer(data,second,false);
         Check(File.ReadAllText(second.Child(file.Name).Path)=="Тестовая строка"&&Directory.Exists(second.Child("Empty").Path),"recursive copy includes empty directories");
+        var zip=root.Child("Поставка.zip");
+        await io.Pack([data],zip);
+        var packed=await Item(root,zip.Name);
+        var extracted=root.Child("Из архива");
+        await io.Extract(packed,extracted);
+        var unpacked=extracted.Child(source.Name).Child(file.Name);
+        Check(File.ReadAllText(unpacked.Path)==File.ReadAllText(file.Path)&&Directory.Exists(extracted.Child(source.Name).Child("Empty").Path),
+            "ZIP preserves Cyrillic names, nested content and empty folders");
+        var bad=root.Child("invalid.zip");
+        using(var archive=System.IO.Compression.ZipFile.Open(bad.Path,System.IO.Compression.ZipArchiveMode.Create))
+            archive.CreateEntry("../escape.txt");
+        bool refused=false;
+        try{await io.Extract(await Item(root,bad.Name),root.Child("Unsafe"));}catch(IOException){refused=true;}
+        Check(refused&&!Directory.Exists(root.Child("Unsafe").Path),"reject traversal before creating destination");
+        var pair=new FileComparison(file.Path,unpacked.Path);
+        Check(pair.Patch(3,cancel).Contains("полностью совпадают"),"identical files");
+        File.WriteAllText(unpacked.Path,"Новая строка\nДобавлено");
+        var changes=GitComparison.Parse(pair.Patch(0,cancel));
+        Check(changes.Deleted==1&&changes.Added==2&&changes.Blocks.Count==1,"two independent files in the standard comparison");
+        File.WriteAllBytes(unpacked.Path,[0,1,2]);
+        Check(pair.Patch(0,cancel).Contains("смещении"),"binary comparison reports first differing byte");
+        File.WriteAllText(file.Path,"a\nb\nc\nd\ne\nf\ng");
+        File.WriteAllText(unpacked.Path,"a\nB\nc\nd\ne\nF\ng");
+        Check(GitComparison.Parse(pair.Patch(1,cancel)).Left.Count(r=>r.Kind=="hunk")==2&&
+            GitComparison.Parse(pair.Patch(null,cancel)).Left.Count(r=>r.Kind=="hunk")==1,"context and whole file comparison");
+        File.WriteAllText(file.Path,"Тестовая строка");
         bool blocked=false;
         try{await io.Transfer(data,source.Child("loop"),false);}catch(IOException){blocked=true;}
         Check(blocked,"refuse recursive destination");
@@ -57,6 +83,15 @@ internal static partial class SelfTest
         {
             var ftp=FileLocation.Connect("ftp://127.0.0.1:"+number+"/","test",Environment.GetEnvironmentVariable("VC_TEST_KEY")!);
             Check(ftp.Site!=null&&ftp.Parent==null&&ftp.Child("sub").Parent==ftp,"FTP root and navigation");
+            await io.Pack([data],ftp.Child("transfer.zip"));
+            var remoteArchive=await Item(ftp,"transfer.zip");
+            await io.Extract(remoteArchive,ftp.Child("extracted"));
+            var remoteFolder=await Item(ftp,"extracted");
+            var remoteFile=await Item(remoteFolder.Location.Child(source.Name),file.Name);
+            using(var scratch=new FileScratch())
+                Check((await io.Compare(await Item(source,file.Name),remoteFile,scratch)).Patch(2,cancel).Contains("полностью совпадают"),
+                    "ZIP and compare through FTP");
+            await io.Delete(remoteArchive);await io.Delete(remoteFolder);
             await io.Transfer(data,ftp.Child(source.Name),false);
             Check((await io.List(ftp.Child(source.Name))).Any(r=>r.Name==file.Name&&r.Size==new FileInfo(file.Path).Length),"FTP upload and list Unicode names");
             await io.Rename(await Item(ftp,source.Name),ftp.Child("renamed"));

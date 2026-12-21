@@ -21,6 +21,11 @@ internal sealed class GitComparison
 
     internal static async Task<GitComparison> Read(DiffSource source,int? context,GitEncoding encoding,CancellationToken cancel)
     {
+        if(source.Pair!=null)
+        {
+            var result=Parse(source.Pair.Patch(context,cancel,encoding.CodePage));
+            return await Highlight(result,source.Path,cancel);
+        }
         bool untracked=source.Local?.Group==GitGroup.Untracked;
         var extent=context??1_000_000;
         List<string> args=[source.Commit==null?"diff":"show","--no-ext-diff","--no-textconv","--no-color","--no-relative",
@@ -42,8 +47,12 @@ internal sealed class GitComparison
         var patch=encoding.CodePage==65001?await GitRun(source.Root,cancel,null,untracked,args.ToArray()):
             encoding.DecodePatch(await GitProcess(source.Root,cancel,null,untracked,
                 info=>info.StandardOutputEncoding=Encoding.Latin1,args.ToArray()));
-        var diff=Parse(patch);
-        var language=Syntax(source.Path);
+        return await Highlight(Parse(patch),source.Path,cancel);
+    }
+
+    static async Task<GitComparison> Highlight(GitComparison diff,string path,CancellationToken cancel)
+    {
+        var language=Syntax(path);
         if(language!="")
             await Task.WhenAll(Colorize(diff.Left,language,cancel),Colorize(diff.Right,language,cancel));
         return diff;

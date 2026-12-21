@@ -5,6 +5,7 @@ namespace VibeCoder;
 
 internal sealed record DiffSource(string Root,string Path,string Before,string After,GitChange? Local=null,string? Commit=null,string? WorktreeBase=null)
 {
+    internal FileComparison? Pair {get;init;}
     internal string EncodingKey=>GitEncoding.Key(Root,Path);
 }
 

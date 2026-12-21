@@ -3,7 +3,7 @@ using FluentFTP;
 namespace VibeCoder;
 
 // One worker per action. Never share an FTP command channel across two panels.
-internal sealed class FileOperations(CancellationToken cancel,IProgress<string>? progress=null):IAsyncDisposable
+internal sealed partial class FileOperations(CancellationToken cancel,IProgress<string>? progress=null):IAsyncDisposable
 {
     readonly Dictionary<FtpSite,AsyncFtpClient> clients=[];
     async Task<AsyncFtpClient> Client(FtpSite site)
