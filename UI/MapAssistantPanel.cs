@@ -29,6 +29,7 @@ internal sealed partial class AnswerMapPane
         if(BuildService!=null&&Scene.Writable)
         {
             if(Building!=null)return [new("Остановить построение",StopBuild)];
+            if(Links!=null)list.Add(new("Дерево задач Jira…",JiraTreeDialog,available));
             list.Add(new("Построить карту по описанию…",()=>BuildSetup(),available));
             list.Add(new("Продолжить построение…",()=>BuildSetup("Продолжить построение",LastBuild),available));
             list.Add(new("Перестроить выделенную ветвь…",()=>BuildSetup("Перестроить ветвь","Перестрой выбранную ветвь. ",true),selected));

@@ -14,7 +14,7 @@ using Avalonia.Controls.Primitives;
 namespace VibeCoder;
 
 internal sealed record MapTask(MapEngine Engine,string Prompt,string Effort="",MapGrant Grants=MapGrant.Editor,
-    int Scope=0,string Context="",string Instructions="",bool Native=true,bool Follow=true,bool Activity=true,bool IncludeMap=true);
+    int Scope=0,string Context="",string Instructions="",bool Native=true,bool Follow=true,bool Activity=true,bool IncludeMap=true,bool DirectTree=true);
 
 internal sealed partial class AnswerMapPane
 {
@@ -72,13 +72,17 @@ internal sealed partial class AnswerMapPane
         var input=Input("Описание задачи",seed,16000);
         input.Height=105;input.AcceptsReturn=true;input.TextWrapping=TextWrapping.Wrap;
         form.Children.Add(input);
+        var directTree=Flag("Дерево Jira с привязками · без запроса к ИИ",true);
+        bool TreeRequest()=>Links!=null&&rights.SelectedIndex==0&&JiraTree.Requested(input.Text??"")!=null;
+        void SuggestTree()=>Show(directTree,TreeRequest());
+        input.TextChanged+=(_,_)=>SuggestTree();rights.SelectionChanged+=(_,_)=>SuggestTree();SuggestTree();
         var follow=Flag("Следовать за агентом",true);
         var activity=Flag("Показывать процесс построения",true);
         var delete=Flag("Разрешить удаление узлов и объектов");
         var bind=Links==null?null:Flag("Разрешить проверку и добавление привязок");
         var instructions=Input("Инструкции проекта",LoadBuildInstructions(),6000);
         form.Children.Add(Label("Дополнительные инструкции проекта"));form.Children.Add(instructions);
-        form.Children.Add(Label("Запрос расходует токены. Изменения сохраняются по мере поступления команд. После остановки результат останется на карте."));
+        form.Children.Add(Label("Запрос к ИИ расходует токены. Правки сохраняются по мере поступления команд. Прямой импорт Jira не расходует токены."));
         var error=Label("","Error");form.Children.Add(error);
         bool confirm=false;
         actions.Children.Add(Tool("Отмена","Закрыть без запроса",CloseOverlay));
@@ -88,7 +92,7 @@ internal sealed partial class AnswerMapPane
             if(Building!=null||editorBusy||Scene.Saving)return;
             string prompt=input.Text?.Trim()??"";
             if(prompt==""){error.Text="Опишите задачу.";return;}
-            if(engine.Direct&&engine.Model==""){error.Text="Выберите модель API.";return;}
+            if(!(TreeRequest()&&directTree.IsChecked==true)&&engine.Direct&&engine.Model==""){error.Text="Выберите модель API.";return;}
             int mode=target.SelectedIndex;
             if(mode==1&&Scene.SelectionCount!=1){error.Text="Выберите одну тему.";return;}
             if(mode==2&&OpenTarget==null){error.Text="Создайте карту через меню «Файл».";return;}
@@ -104,7 +108,7 @@ internal sealed partial class AnswerMapPane
             string structure=layout.SelectedIndex>0?"\nИспользуй map_set_layout: "+Structures[layout.SelectedIndex-1].Key:"";
             var task=new MapTask(engine,prompt+"\nДетализация: "+detail.SelectedItem+structure,
                 efforts.SelectedIndex>0?efforts.SelectedItem?.ToString()??"":"",grants,mode==1?Scene.Selected:0,materials,
-                instructions.Text??"",Native:transport.SelectedIndex==0,Follow:follow.IsChecked==true,Activity:activity.IsChecked==true,IncludeMap:content.IsChecked==true);
+                instructions.Text??"",Native:transport.SelectedIndex==0,Follow:follow.IsChecked==true,Activity:activity.IsChecked==true,IncludeMap:content.IsChecked==true,DirectTree:TreeRequest()&&directTree.IsChecked==true);
             SaveBuildInstructions(task.Instructions);
             LastBuild=prompt;CloseOverlay();
             if(mode==2){try{await Separate(task);}catch(Exception ex){ShowBuildResult(ex.Message,true);}return;}
@@ -141,6 +145,19 @@ internal sealed partial class AnswerMapPane
         if(BuildService==null||Building!=null||!Scene.Writable||Scene.Saving)return "Построение недоступно.";
         using var stop=Building=new CancellationTokenSource();
         var cancel=stop.Token;
+        string? reference=Links==null?null:JiraTree.Requested(task.Prompt);
+        bool direct=reference!=null&&task.DirectTree&&task.Grants.HasFlag(MapGrant.Edit|MapGrant.Add);
+        if(direct)task=task with{Grants=task.Grants|MapGrant.Bind,Native=false,Engine=new("Jira","",false)};
+        if(!direct&&task.Grants.HasFlag(MapGrant.Bind)&&Links!=null)
+            reference??=JiraTree.Reference(task.Prompt)??BoundIssue(task.Scope);
+        JiraTree? snapshot=null;
+        async Task<JiraTree> Load(CancellationToken token)
+        {
+            if(snapshot!=null)return snapshot;
+            var reply=await BuildService.Call(new("link-jira-tree",BoardId:BuildKey,Link:new(Key:reference!)),token);
+            token.ThrowIfCancellationRequested();
+            return snapshot=reply.Link?.Tree??throw new IOException(reply.Error!=""?reply.Error:"Обновите VibeCoder на компьютере для загрузки дерева Jira.");
+        }
         Scene.BeginAgent(task.Engine.Agent,task.Follow?WatchMode.Follow:WatchMode.Free);
         int count=0;
         var activity=StartActivity(task);
@@ -166,19 +183,30 @@ internal sealed partial class AnswerMapPane
                 return Scene.State;
             }
             var dispatcher=new MapCommandSession(BuildKey,Scene.Map,()=>provisional??Scene.State,Commit,task.Grants,task.Scope,Scene.Selection)
-            {IncludeContent=task.IncludeMap,Paused=()=>buildPaused||Scene.Interacting,Guidance=()=>{string value=guidance;guidance="";refreshWatch?.Invoke();return value;},
+            {JiraSource=reference==null?null:Load,IncludeContent=task.IncludeMap,Paused=()=>buildPaused||Scene.Interacting,Guidance=()=>{string value=guidance;guidance="";refreshWatch?.Invoke();return value;},
                 Verify=Links==null?null:VerifyBuildBinding,Status=b=>Scene.LinkOf(b.Id)?.Tip??b.Caption};
             dispatcher.Applied+=effect=>{
                 Scene.Observe(effect);
                 if(effect.Tool!="map_progress")count++;
                 activity(effect);
             };
+            if(direct)
+            {
+                var result=await dispatcher.Execute(new(dispatcher.SessionId,"jira-tree",1,"map_import_jira_tree",new()),cancel);
+                if(!result.Success)throw new IOException(result.Error?.Message??"Не удалось построить дерево Jira.");
+                if(!Scene.FollowingHeld)Scene.FitMap();
+                var rows=snapshot!.Items;var root=rows[0];int subtasks=rows.Length-1-root.Children;
+                ShowBuildResult($"{root.Key} · задач {root.Children}, подзадач {subtasks}, внутренних связей {snapshot.Links.Length}. "+
+                    $"Закрыто {root.Closed} из {root.Children}. Внешних связей вне дерева: {snapshot.External}. "+
+                    "≈ — оценка по статусу. Для родителя без данных Jira показано среднее по его дочерним задачам.");
+                return BuildResult;
+            }
             var map=Scene.Map;
             var topics=Scene.Subtree(task.Scope).Select(i=>new{id=i==task.Scope?"root":Scene.State.AgentKeys.GetValueOrDefault(i)??"n"+i,
                 parent=i==task.Scope?null:map.Nodes[i].Parent==task.Scope?"root":Scene.State.AgentKeys.GetValueOrDefault(map.Nodes[i].Parent)??"n"+map.Nodes[i].Parent,
                 title=map.Nodes[i].Title.Short(180)}).Take(120);
             string context=JsonSerializer.Serialize(new{mapId=BuildKey,revision=Scene.State.Revision,
-                structure=task.IncludeMap&&!replace?topics:null,materials=task.Context},MapTools.Json);
+                structure=task.IncludeMap&&!replace?topics:null,materials=task.Context,jiraTree=reference},MapTools.Json);
             if(context.Length>120000)throw new IOException("Сократите объём источников.");
             var spec=new MapBuildSpec(dispatcher.SessionId,BuildKey,task.Prompt,context,dispatcher.Tools.Select(t=>t.Name).ToArray(),task.Instructions,task.Native);
             var report=await MapJobs.StreamBuild(BuildService,new("build-start",Agent:task.Engine.Agent,Model:task.Engine.Model,Effort:task.Effort,
@@ -189,6 +217,27 @@ internal sealed partial class AnswerMapPane
         catch(Exception ex){ShowBuildResult(ex.Message.Short(220),true);}
         finally{refreshWatch=null;Scene.EndAgent();Building=null;}
         return BuildResult;
+    }
+    string? BoundIssue(int node)=>Scene.State.Styles.GetValueOrDefault(node)?.Details?.Bindings?.FirstOrDefault(b=>b.Kind=="jira")?.Target;
+    void JiraTreeDialog()
+    {
+        if(Blocked||Building!=null||!Scene.Writable||Links==null)return;
+        var form=Sheet("Дерево задач Jira",450);
+        form.Children.Add(Label("Ключ эпика, задачи или ссылка на Jira"));
+        var field=Input("Эпик или задача Jira",BoundIssue(Scene.Selected)??BoundIssue(0)??"",1024);
+        form.Children.Add(field);
+        form.Children.Add(Label("Загрузятся задачи, подзадачи и связи внутри дерева. Существующие узлы с привязками будут обновлены. Остальные темы сохранятся."));
+        form.Children.Add(Label("Если в Jira нет процента, ≈ означает оценку по статусу. Ожидание 0%, разработка 50%, ожидание QA 80%, завершено 100%. У родителя — среднее по его задачам."));
+        var error=Label("","Error");form.Children.Add(error);
+        void Start()
+        {
+            string? reference=JiraTree.Reference(field.Text??"");
+            if(reference==null){error.Text="Укажите ключ или ссылку на задачу.";return;}
+            CloseOverlay();_=RunBuild(new(new("Jira","",false),"Построй дерево Jira "+reference));
+        }
+        form.Children.Add(Tool("Загрузить дерево","Построить или обновить дерево Jira",Start,true));
+        field.KeyDown+=(_,e)=>{if(e.Key==Key.Enter){e.Handled=true;Start();}};
+        field.Focus();field.SelectAll();
     }
     internal async Task<MapBinding> VerifyBuildBinding(MapBinding b,CancellationToken token)
     {

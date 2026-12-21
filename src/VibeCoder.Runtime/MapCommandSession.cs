@@ -24,6 +24,7 @@ public sealed class MapCommandSession
     public MapGrant Grants {get;}
     public Func<MapBinding,CancellationToken,Task<MapBinding>>? Verify {get;init;}
     public Func<MapBinding,string>? Status {get;init;}
+    public Func<CancellationToken,Task<JiraTree>>? JiraSource {get;init;}
     public bool IncludeContent {get;init;}=true;
     public Func<bool>? Paused {get;init;}
     public Func<string?>? Guidance {get;init;}
@@ -36,7 +37,8 @@ public sealed class MapCommandSession
         var state=read();seen=state.Revision;scopeKey=state.AgentKeys.GetValueOrDefault(scope);
     }
     public IEnumerable<MapTool> Tools=>MapTools.All.Values.Where(t=>Grants.HasFlag(t.Grant)&&
-        (IncludeContent||t.Name is "map_save" or "map_get_capabilities" or "map_progress" or "map_add_node" or "map_add_nodes" or "map_add_floating_node" or "map_add_relation" or "map_create")&&
+        (JiraSource!=null||t.Name is not ("map_get_jira_tree" or "map_import_jira_tree"))&&
+        (IncludeContent||t.Name is "map_get_jira_tree" or "map_import_jira_tree" or "map_save" or "map_get_capabilities" or "map_progress" or "map_add_node" or "map_add_nodes" or "map_add_floating_node" or "map_add_relation" or "map_create")&&
         (scope==0||t.Name is not ("map_create" or "map_rename" or "map_set_layout" or "map_set_theme" or "map_add_floating_node"
             or "map_add_summary" or "map_update_summary" or "map_delete_summary" or "map_add_zone" or "map_update_zone" or "map_delete_zone" or "map_delete_node"))&&
         (Verify!=null||!t.Name.StartsWith("map_bind_")));
@@ -147,6 +149,7 @@ public sealed class MapCommandSession
         var style=state.Styles.GetValueOrDefault(target)??new();
         var details=style.Details??new();
         string text=a.Str("text");
+        int newLinks=0,newBindings=0;
         bool view=false;
         object Topic(int id)=>new{id=Key(id),parent=id==root?null:Key(nodes[id].Parent),title=nodes[id].Title.Short(240),
             children=nodes[id].Children.Count,comment=state.Styles.GetValueOrDefault(id)?.Comment.Short(220)};
@@ -157,12 +160,32 @@ public sealed class MapCommandSession
         }
         switch(tool)
         {
+            case "map_get_jira_tree":
+            {
+                var tree=await JiraSource!(cancel);
+                var items=tree.Items.Skip(Math.Max(0,Integer("offset"))).Take(100).ToArray();
+                var visible=items.Select(i=>i.Key).ToHashSet();
+                Output(new{total=tree.Items.Length,items,links=tree.Links.Where(l=>visible.Contains(l.From)),tree.External});
+                break;
+            }
+            case "map_import_jira_tree":
+            {
+                var tree=await JiraSource!(cancel);
+                cancel.ThrowIfCancellationRequested();
+                var merged=MapJiraTree.Merge(original,state,tree,root);
+                added=merged.Parents.Count-state.Parents.Count;
+                newLinks=Math.Max(0,merged.Links.Count-state.Links.Count);
+                newBindings=merged.Bindings().Count()-state.Bindings().Count();
+                state=merged;focus=root;
+                Output(new{issues=tree.Items.Length,links=tree.Links.Length,added,newBindings,tree.External});
+                break;
+            }
             case "map_get_capabilities":Output(new{tools=Tools.Select(t=>t.Name),limit=AnswerMap.Limit,scope=Key(root)});break;
             case "map_list":case "map_open":case "map_get_info":case "map_save":
                 Output(new{mapId=MapId,title=nodes[root].Title,root="root",count=keys.Count,revision=initial});break;
             case "map_get_structure":Page(keys.Values);seen=initial;break;
             case "map_get_node":Output(new{node=Topic(target),title=nodes[target].Title,style.Comment,style.Region,details.Checklist,details.Progress,
-                details.Formula,assets=details.Media?.Select(m=>new{m.Id,m.Name,m.Kind})});break;
+                details.Formula,details.Issue,assets=details.Media?.Select(m=>new{m.Id,m.Name,m.Kind})});break;
             case "map_get_children":Page(nodes[target].Children);break;
             case "map_get_branch":
                 bool Inside(int id){for(int p=id;p>=0;p=nodes[p].Parent)if(p==target)return true;return false;}
@@ -296,7 +319,7 @@ public sealed class MapCommandSession
                 Apply(new("style",target,Style:style with{Details=details}));focus=target;break;
         }
         bool write=MapTools.All[tool].Grant!=MapGrant.Read;
-        var effect=new MapEffect(tool,focus,other,tool=="map_progress"?text.Short(160):"",added,tool=="map_add_relation"?1:0,tool.StartsWith("map_bind_")?1:0);
+        var effect=new MapEffect(tool,focus,other,tool=="map_progress"?text.Short(160):"",added,tool=="map_add_relation"?1:newLinks,tool.StartsWith("map_bind_")?1:newBindings);
         if(write)
         {
             cancel.ThrowIfCancellationRequested();

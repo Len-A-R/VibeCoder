@@ -43,6 +43,18 @@ internal static partial class SelfTest
             string text=request.Content==null?"":await request.Content.ReadAsStringAsync(cancel);
             lock(Issues)
             {
+                if(path=="rest/api/2/issue/OKP-12000")
+                {
+                    var epic=Row("OKP-12345");epic["key"]="OKP-12000";
+                    epic["fields"]!["issuetype"]!["name"]="Epic";epic["fields"]!["summary"]="Управление заказами";
+                    return Json(epic);
+                }
+                if(path=="rest/agile/1.0/epic/OKP-12000/issue")
+                {
+                    var task=Row("OKP-12345");
+                    task["fields"]!["issuelinks"]=JsonNode.Parse("""[{"type":{"outward":"blocks"},"outwardIssue":{"key":"OKP-12346"}}]""");
+                    return Json(new JsonObject{["startAt"]=0,["total"]=3,["issues"]=new JsonArray(task,Row("OKP-12346"),Row("OKP-12347"))});
+                }
                 if(path=="rest/api/2/search")
                 {
                     string jql=JsonNode.Parse(text)!["jql"]!.GetValue<string>();
@@ -327,6 +339,25 @@ internal static partial class SelfTest
             w.Dock.Layout!.Descendents().OfType<LayoutDocument>().Single(d=>ReferenceEquals(d.Content,board)).Close();
             await Layout();
             Check(!pane.AutoRefreshing,"closing the map tab stops its refresh timer");
+            string epicId=(await Ok(new("board-create",Title:"Карта Jira",Sources:[]))).Id;
+            var tree=(await Show(epicId)).Pane!;
+            var rootBinding=new MapBinding(MapBinding.NewId(),"jira","OKP-12000","План");
+            await tree.Scene.Edit(new("bind",0,Binding:rootBinding));
+            var request=new MapTask(new("Codex","",false),
+                "Изучи вот этот эпик https://jira.invalid/browse/OKP-12000 и построй дерево связей между подчинёнными билетами со статусами и процентами.");
+            int rev=tree.Scene.State.Revision;
+            await tree.RunBuild(request);
+            Check(tree.Scene.State.Revision==rev+1&&tree.Scene.Map.Nodes.Count==4&&tree.Scene.State.Links.Count==1,
+                "explicit epic prompt adds the whole tree in one undoable edit without a model");
+            Check(tree.Scene.State.Styles[0].Details!.Issue is {Children:3,Percent:50}&&tree.Scene.State.Bindings().Count()==4,
+                "Jira status, estimates and bindings on the same board");
+            await Layout();await Capture(w,"map-jira-tree");
+            await tree.Scene.Undo();
+            Check(tree.Scene.Map.Nodes.Count==1&&tree.Scene.State.Bindings().Single().Binding.Id==rootBinding.Id,"undo preserves the original Jira root");
+            await tree.Scene.Redo();
+            await tree.RunBuild(request);
+            Check(tree.Scene.Map.Nodes.Count==4&&tree.Scene.State.Links.Count==1&&tree.Scene.State.Bindings().Count()==4,"Jira refresh without duplicates");
+            Check((await Ok(new("board-open",BoardId:epicId))).Map!.Parents.Count==3,"reopen persisted epic tree");
         }
         finally{Jira.Connect=null;}
     }

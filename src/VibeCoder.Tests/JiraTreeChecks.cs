@@ -67,6 +67,16 @@ internal static class JiraTreeChecks
             var portable=MapFiles.Load(MapFiles.Native(MapDocument.Capture(map,state),_=>[]),"vmap",out _);
             check(portable.State.Styles[4].Details?.Issue?.Percent==80&&
                 MapJiraTree.Merge(portable.Root(),portable.State,tree).Parents.Count==4,"progress and keys survive vmap");
+            var stateForAgent=initial;
+            var tools=new MapCommandSession("plan",map,()=>stateForAgent,(edit,_)=>Task.FromResult(stateForAgent=map.Apply(stateForAgent,edit)),
+                MapGrant.Editor|MapGrant.Bind){JiraSource=_=>Task.FromResult(tree)};
+            var result=await tools.Execute(new(tools.SessionId,"read",1,"map_get_jira_tree",new()),default);
+            check(result.Success&&result.Data!["items"]!.AsArray().Count==5&&stateForAgent.Revision==0,"read Jira hierarchy through agent tool");
+            var imported=await tools.Execute(new(tools.SessionId,"write",2,"map_import_jira_tree",new()),default);
+            check(imported.Success&&stateForAgent.Parents.Count==4&&stateForAgent.Links.Count==1,"one tool imports the entire tree");
+            var blocked=new MapCommandSession("plan",map,()=>stateForAgent,(_,_)=>throw new Exception("write forbidden"),MapGrant.Read)
+                {JiraSource=_=>Task.FromResult(tree)};
+            check(!(await blocked.Execute(new(blocked.SessionId,"write",1,"map_import_jira_tree",new()),default)).Success,"view permission cannot import");
             int count=handler.Calls;
             try{await Jira.ReadTree(http,"https://other.test/browse/T-1",default);check(false,"wrong origin");}
             catch(IOException){check(handler.Calls==count,"foreign origin never contacted");}

@@ -40,6 +40,8 @@ public static class MapTools
         Tool("get_node get_children get_branch",read,"Read a topic, immediate children or subtree by stable id or clientId.","nodeId offset?:integer");
         Tool("get_selection get_relations get_bindings",read,"Read the current selection, cross-links or project bindings.");
         Tool("search",read,"Search titles and notes.","query offset?:integer");
+        Tool("get_jira_tree",read,"Read the authorized Jira epic, its full hierarchy, status, progress and directed links. Page by offset.","offset?:integer");
+        Tool("import_jira_tree",add|edit|bind,"Merge the authorized Jira tree under the selected root, including every task, subtask, status and internal link.");
         Tool("get_changes",read,"List committed operations since a revision.","since:integer");
         Tool("get_capabilities",read,"List permitted tools and map limits.");
         Tool("progress",read,"Report actual work in a short sentence.","text");
