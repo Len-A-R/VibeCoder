@@ -86,6 +86,7 @@ public partial class MainWindow
         tab.ContentId=page.Id;
         RefreshHeader(tab,page);
         tab.Closed+=(_,_)=>{
+            if(tab.Content is FileManagerView files)files.Stop();
             if(open.GetValueOrDefault(page.Id)==tab)open.Remove(page.Id);
             if(page.Busy||page.SideChats.Any(c=>c.Busy))Info(page.Agent+" продолжает работать. Диалог доступен слева.");
         };

@@ -119,8 +119,8 @@ internal sealed partial class FileManagerView
                 temp=Directory.CreateTempSubdirectory("vc-view-").FullName;
                 var copy=FileLocation.Local(temp).Child(row.Name);
                 await Execute("Загрузка для просмотра",io=>io.Transfer(row,copy,false),false);
-                if(!File.Exists(copy.Path)||!IsLoaded)return;
                 path=copy.Path;
+                if(!File.Exists(path)||!IsLoaded)return;
             }
             if(!row.Location.Network&&Results.InDirectory(path,page.Folder))
             {

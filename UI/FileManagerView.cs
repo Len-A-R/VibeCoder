@@ -9,8 +9,12 @@ public partial class MainWindow
     internal void NewFileManager(object sender,RoutedEventArgs args)
     {
         if(!HasProject)return;
-        Open(Add(new PageState{Kind=Kind.FileManager,Title="Файлы",Folder=Pref.Folder}));
+        var titles=ProjectPages.Where(p=>p.Kind==Kind.FileManager&&open.ContainsKey(p.Id)).Select(p=>p.Title).ToHashSet();
+        string title="Файлы";
+        for(int i=2;titles.Contains(title);i++)title="Файлы "+i;
+        Open(Add(new PageState{Kind=Kind.FileManager,Title=title,Folder=Pref.Folder}));
     }
+    internal CancellationToken FileManagerLifetime=>lifetime.Token;
     internal FrameworkElement FileManagerPreview(string path)
     {
         var folder=Path.GetDirectoryName(path)!;
@@ -39,6 +43,7 @@ internal sealed partial class FileManagerView:DockPanel
     internal ManagerPanel Other=>Active==Left?Right:Left;
     internal FileLocation Home {get;}
     internal bool Busy=>operation!=null;
+    internal void Stop()=>operation?.Cancel();
     Window Owner=>Window.GetWindow(this)??host;
     FileRow? Current=>Active.Listing.SelectedItem as FileRow;
     internal FileManagerView(MainWindow host,PageState page)
@@ -95,6 +100,7 @@ internal sealed partial class FileManagerView:DockPanel
         if(page.Body!="")try{saved=JsonSerializer.Deserialize<Saved>(page.Body);}catch(JsonException){}
         Left.Setup(this,saved?.Left??[Home.Path],saved?.LeftIndex??0);
         Right.Setup(this,saved?.Right??[Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)],saved?.RightIndex??0);
+        WireTransfer(Left,Right);WireTransfer(Right,Left);
         Activate(Left);
         Message("Tab  Панели     F3  Просмотр     F5  Копировать     F6  Перенести     F7  Папка     F8  Удалить");
         PreviewKeyDown+=Keys;
@@ -177,7 +183,7 @@ internal sealed partial class FileManagerView:DockPanel
     internal async Task Execute(string task,Func<FileOperations,Task> work,bool refresh=true)
     {
         if(Busy)return;
-        using var cts=operation=new CancellationTokenSource();
+        using var cts=operation=CancellationTokenSource.CreateLinkedTokenSource(host.FileManagerLifetime);
         var report=new Progress<string>(text=>{if(operation==cts)Message(text);});
         cancel.Visibility=progress.Visibility=Visibility.Visible;
         panes.IsEnabled=toolbar.IsEnabled=false;
@@ -215,12 +221,52 @@ internal sealed partial class FileManagerView:DockPanel
         if(Ask(Owner,"Переименовать",file.Name) is not {Length:>0} name||name==file.Name)return;
         _=Execute("Переименование",io=>io.Rename(file,file.Location.Parent!.Child(name)));
     }
+    void WireTransfer(ManagerPanel source,ManagerPanel target)
+    {
+        const string format="VibeCoder.Manager.Transfer";
+        var token=Guid.NewGuid().ToString("N");
+        Point? start=null;
+        FileRow[]? dragged=null;
+        source.Listing.PreviewMouseLeftButtonDown+=(_,e)=>{
+            start=e.OriginalSource is DependencyObject d&&ItemsControl.ContainerFromElement(source.Listing,d) is DataGridRow {Item:FileRow {CanChange:true}}
+                ?e.GetPosition(source.Listing):null;
+        };
+        source.Listing.PreviewMouseLeftButtonUp+=(_,_)=>start=null;
+        source.Listing.PreviewMouseMove+=(_,e)=>{
+            if(start is not {} p||e.LeftButton!=MouseButtonState.Pressed||Busy||source.Loading)return;
+            var delta=e.GetPosition(source.Listing)-p;
+            if(Math.Abs(delta.X)<SystemParameters.MinimumHorizontalDragDistance&&
+                Math.Abs(delta.Y)<SystemParameters.MinimumVerticalDragDistance)return;
+            start=null;dragged=source.Selection;
+            if(dragged.Length==0)return;
+            try{DragDrop.DoDragDrop(source.Listing,new DataObject(format,token),DragDropEffects.Copy|DragDropEffects.Move);}
+            finally{dragged=null;}
+        };
+        target.Listing.AllowDrop=true;
+        void OnDrag(DragEventArgs e,bool drop)
+        {
+            e.Handled=true;e.Effects=DragDropEffects.None;
+            if(dragged==null||Busy||target.Loading||e.Data.GetData(format) as string!=token)return;
+            bool move=e.KeyStates.HasFlag(DragDropKeyStates.ShiftKey);
+            e.Effects=move?DragDropEffects.Move:DragDropEffects.Copy;
+            if(drop)
+            {
+                var files=dragged;var destination=target.Folder;
+                Dispatcher.InvokeAsync(()=>Transfer(files,destination,move));
+            }
+        }
+        target.Listing.PreviewDragOver+=(_,e)=>OnDrag(e,false);
+        target.Listing.PreviewDrop+=(_,e)=>OnDrag(e,true);
+    }
     void Transfer(bool move)
     {
         if(Active.Loading||Other.Loading||Busy)return;
-        var files=Active.Selection;
+        Transfer(Active.Selection,Other.Folder,move);
+    }
+    void Transfer(FileRow[] files,FileLocation dest,bool move)
+    {
+        if(Busy||!IsLoaded)return;
         if(files.Length==0||files.Any(f=>!f.CanChange)){Message("Выберите файлы или папки без ссылок.");return;}
-        var dest=Other.Folder;
         string title=move?"Перенести":"Копировать";
         string? name=null;
         if(files.Length==1)
