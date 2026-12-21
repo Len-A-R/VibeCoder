@@ -16,6 +16,8 @@ public sealed partial class MapState
             ids[id]=newBase+Parents.Count;
             Parents.Add(detached.Contains(id)?0:ids.GetValueOrDefault(parent,0));
         }
+        foreach(var (id,protection) in source.Protection)
+            if(ids.TryGetValue(id,out var locked))Protection[locked]=protection;
         foreach(var (id,key) in source.AgentKeys)
             if(ids.TryGetValue(id,out var mapped)&&!AgentKeys.ContainsValue(key))AgentKeys[mapped]=key;
         ImportHierarchy(source,ids);
@@ -159,6 +161,7 @@ public sealed partial class AnswerMap
         ValidateDesign(state);
         Require(state.Excluded.All(id=>id>0&&id<Nodes.Count));
         int count=Nodes.Count+state.Parents.Count;
+        Require(state.Protection!=null&&state.Protection.All(p=>(uint)p.Key<count&&Enum.IsDefined(p.Value)));
         MapScenarios.Validate(state.Scenarios,count);
         Require(state.AgentKeys!=null&&state.AgentKeys.All(p=>(uint)p.Key<count&&Guid.TryParseExact(p.Value,"N",out _))&&
             state.AgentKeys.Values.Distinct().Count()==state.AgentKeys.Count);

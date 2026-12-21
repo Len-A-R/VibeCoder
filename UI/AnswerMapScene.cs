@@ -645,6 +645,15 @@ internal sealed partial class AnswerMapScene
         void Node(int id)
         {
             CardBody(id);
+            if(!exporting&&!Transient&&Scale>.34f&&State.Protection.Count>0&&State.Guard(Map.Nodes,id)!=MapProtection.None)
+            {
+                var rect=Box(id);float x=rect.Right,y=rect.Top;
+                small.Style=SKPaintStyle.Fill;small.Color=ink;
+                canvas.DrawCircle(x,y,10,small);small.Color=paper;
+                canvas.DrawRoundRect(SKRect.Create(x-4.5f,y-1,9,6),1,1,small);
+                small.Style=SKPaintStyle.Stroke;small.StrokeWidth=1.6f;
+                canvas.DrawRoundRect(SKRect.Create(x-3,y-5,6,6),3,3,small);
+            }
             if(!Appearing(id))return;
             small.Style=SKPaintStyle.Fill;small.Color=bg.WithAlpha((byte)(245*(1-Phase)));
             canvas.DrawRoundRect(Box(id),10,10,small);

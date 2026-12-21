@@ -76,6 +76,9 @@ internal sealed partial class AnswerMapPane
         input.TextChanged+=(_,_)=>SuggestTree();rights.SelectionChanged+=(_,_)=>SuggestTree();SuggestTree();
         var follow=Flag("Следовать за агентом",true);
         var activity=Flag("Показывать процесс построения",true);
+        var editContent=Flag("Изменять содержимое существующих узлов",true);
+        var move=Flag("Менять структуру и расположение",true);
+        var paint=Flag("Изменять оформление",true);
         var delete=Flag("Разрешить удаление узлов и объектов");
         var bind=Links==null?null:Flag("Разрешить проверку и добавление привязок");
         var instructions=Input("Инструкции проекта",LoadBuildInstructions(),6000);
@@ -99,7 +102,13 @@ internal sealed partial class AnswerMapPane
                 confirm=true;error.Text="Повторно нажмите «Начать», чтобы заменить карту. Предыдущая версия останется в истории.";return;
             }
             var grants=rights.SelectedIndex switch{1=>MapGrant.Add,2=>MapGrant.Read,_=>MapGrant.Editor};
-            if(grants==MapGrant.Editor&&delete.IsChecked==true)grants|=MapGrant.Delete;
+            if(grants==MapGrant.Editor)
+            {
+                if(editContent.IsChecked!=true)grants&=~MapGrant.Edit;
+                if(move.IsChecked!=true)grants&=~MapGrant.Move;
+                if(paint.IsChecked!=true)grants&=~MapGrant.Style;
+                if(delete.IsChecked==true)grants|=MapGrant.Delete;
+            }
             if(grants.HasFlag(MapGrant.Edit)&&bind?.IsChecked==true)grants|=MapGrant.Bind;
             if(mode==3&&!grants.HasFlag(MapGrant.Edit)){error.Text="Для перестроения выберите редактора.";return;}
             string materials=string.Join("\n",sources.Where(s=>s.flag.IsChecked==true).Select(s=>s.part.Title+"\n"+s.part.Text.Short(8000))).Short(32000);
@@ -164,6 +173,7 @@ internal sealed partial class AnswerMapPane
             if(replace)
             {
                 var old=Scene.State;
+                if(old.Protection.Count!=0)throw new IOException("Сначала снимите защиту или создайте отдельную карту.");
                 var reset=new MapState{Design=old.Design,Arrangement=old.Arrangement};
                 foreach(var child in Scene.Map.Original.Nodes[0].Children)reset.Excluded.Add(child);
                 // Keep the original until the first valid mutation, including on auth errors and cancellation.
@@ -208,7 +218,7 @@ internal sealed partial class AnswerMapPane
             var map=Scene.Map;
             var topics=Scene.Subtree(task.Scope).Select(i=>new{id=i==task.Scope?"root":Scene.State.AgentKeys.GetValueOrDefault(i)??"n"+i,
                 parent=i==task.Scope?null:map.Nodes[i].Parent==task.Scope?"root":Scene.State.AgentKeys.GetValueOrDefault(map.Nodes[i].Parent)??"n"+map.Nodes[i].Parent,
-                title=map.Nodes[i].Title.Short(180)}).Take(120);
+                protection=Scene.State.Guard(map.Nodes,i).ToString(),title=map.Nodes[i].Title.Short(180)}).Take(120);
             string context=JsonSerializer.Serialize(new{mapId=BuildKey,revision=Scene.State.Revision,
                 structure=task.IncludeMap&&!replace?topics:null,materials=task.Context,jiraTree=reference},MapTools.Json);
             if(context.Length>120000)throw new IOException("Сократите объём источников.");

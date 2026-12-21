@@ -5,7 +5,7 @@ namespace VibeCoder.Runtime;
 
 // One session is a capability for one already opened document. Transports cannot substitute
 // a folder, a database key, a file name or an arbitrary MapEdit.
-public sealed class MapCommandSession
+public sealed partial class MapCommandSession
 {
     readonly AnswerMap original;
     readonly Func<MapState> read;
@@ -41,7 +41,7 @@ public sealed class MapCommandSession
     {
         original=map.Original;MapId=mapId;this.read=read;this.save=save;Grants=grants;
         this.scope=scope;this.selection=selection??[];
-        var state=read();seen=state.Revision;scopeKey=state.AgentKeys.GetValueOrDefault(scope);
+        var state=observed=read();seen=state.Revision;scopeKey=state.AgentKeys.GetValueOrDefault(scope);
     }
     public IEnumerable<MapTool> Tools=>MapTools.All.Values.Where(t=>Grants.HasFlag(t.Grant)&&
         (JiraSource!=null||t.Name is not ("map_get_jira_tree" or "map_import_jira_tree"))&&
@@ -55,7 +55,7 @@ public sealed class MapCommandSession
         try
         {
             cancel.ThrowIfCancellationRequested();
-            var state=read();
+            var state=read();ObserveExternal(state);
             MapReceipt Fail(string code,string text,bool retry=false)=>new(cmd.CommandId??"",false,read().Revision,
                 Error:new(code,text,read().Revision,retry));
             if(cmd.SessionId!=SessionId||string.IsNullOrWhiteSpace(cmd.CommandId)||cmd.CommandId.Length>120)
@@ -71,7 +71,7 @@ public sealed class MapCommandSession
                 MapTools.Validate(cmd.Arguments,tool.Schema);
                 if(cmd.Arguments["mapId"] is {} map&&map.ToString()!=MapId||!Tools.Contains(tool))
                     result=Fail("DENIED","Действие вне разрешённой карты или области.");
-                else if(tool.Grant!=MapGrant.Read&&(seen!=state.Revision||cmd.Arguments["revision"] is {} rev&&rev.GetValue<int>()!=state.Revision))
+                else if(tool.Grant!=MapGrant.Read&&cmd.Arguments["revision"] is {} rev&&rev.GetValue<int>()!=state.Revision)
                     result=Fail("NODE_CHANGED","Карта изменилась. Сначала запросите map_get_structure.",true);
                 else
                 {
@@ -80,6 +80,7 @@ public sealed class MapCommandSession
                     result=await Perform(cmd,state,cancel);
                 }
             }
+            catch(MapConflict e){result=Fail(e.Code,e.Message,e.Code=="NODE_CHANGED");}
             catch(Exception e) when(e is IOException or ArgumentException or InvalidOperationException or JsonException or OverflowException)
             {result=Fail(read().Revision==state.Revision?"INVALID":"NODE_CHANGED",e.Message.Short(280),true);}
             if(Guidance?.Invoke() is {Length:>0} note)result=result with{Guidance=note};
@@ -94,6 +95,7 @@ public sealed class MapCommandSession
 
     async Task<MapReceipt> Perform(MapCommand command,MapState state,CancellationToken cancel)
     {
+        var before=state;
         var map=original.Edited(state);
         var nodes=map.Nodes;
         var a=command.Arguments;
@@ -161,7 +163,7 @@ public sealed class MapCommandSession
         int newLinks=0,newBindings=0;
         bool view=false;
         object Topic(int id)=>new{id=Key(id),parent=id==root?null:Key(nodes[id].Parent),title=nodes[id].Title.Short(240),
-            children=nodes[id].Children.Count,comment=state.Styles.GetValueOrDefault(id)?.Comment.Short(220)};
+            children=nodes[id].Children.Count,protection=state.Guard(nodes,id).ToString(),comment=state.Styles.GetValueOrDefault(id)?.Comment.Short(220)};
         void Page(IEnumerable<int> ids)
         {
             var list=ids.Where(Allowed).Skip(Math.Max(0,Integer("offset"))).Take(100).Select(Topic).ToArray();
@@ -192,8 +194,8 @@ public sealed class MapCommandSession
             case "map_get_capabilities":Output(new{tools=Tools.Select(t=>t.Name),limit=AnswerMap.Limit,scope=Key(root)});break;
             case "map_list":case "map_open":case "map_get_info":case "map_save":
                 Output(new{mapId=MapId,title=nodes[root].Title,root="root",count=keys.Count,revision=initial});break;
-            case "map_get_structure":Page(keys.Values);seen=initial;break;
-            case "map_get_node":Output(new{node=Topic(target),title=nodes[target].Title,style.Comment,style.Region,details.Checklist,details.Progress,
+            case "map_get_structure":Page(keys.Values);seen=initial;changed.Clear();break;
+            case "map_get_node":changed.Remove(state.Identity(target));Output(new{node=Topic(target),title=nodes[target].Title,style.Comment,style.Region,details.Checklist,details.Progress,
                 details.Formula,details.Issue,assets=details.Media?.Select(m=>new{m.Id,m.Name,m.Kind})});break;
             case "map_get_children":Page(nodes[target].Children);break;
             case "map_get_branch":
@@ -333,9 +335,11 @@ public sealed class MapCommandSession
         {
             cancel.ThrowIfCancellationRequested();
             if(read().Revision!=initial)throw new IOException("Карта изменилась.");
+            var diff=MapPatch.Between(original,before,state);
+            CheckChanges(original,before,state,diff,changed);
             state=await save(new("restore",Snapshot:state,Expected:initial),cancel);
             if(state.Revision!=initial+1)throw new IOException("Сохранение не подтверждено.");
-            seen=state.Revision;
+            observed=state;seen=state.Revision;
             foreach(var pair in pending)aliases.Add(pair.Key,pair.Value);
             history.Add((seen,effect));
         }

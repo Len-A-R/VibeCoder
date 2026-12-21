@@ -129,6 +129,12 @@ internal sealed partial class AnswerMapPane
         list.Add(new("Список дел",()=>Edit("Список дел"),one));
         list.Add(SeparatorAction);
         if(one)list.Add(ViewActions(id));
+        MapAction Protection(string caption,MapProtection mode)=>new(caption,()=>_=Scene.Edit(
+            new("protect",Selection:ids,Item:(int)mode)),Checked:ids.All(i=>Scene.State.Protection.GetValueOrDefault(i)==mode));
+        list.Add(new("Защитить от изменений ИИ",Children:[
+            Protection("Только этот узел",MapProtection.Node),Protection("Узел и дочерние ветви",MapProtection.Branch),
+            Protection("Только содержимое",MapProtection.Content),Protection("Только оформление",MapProtection.Style),
+            Protection("Только расположение",MapProtection.Position),SeparatorAction,Protection("Снять защиту",MapProtection.None)]));
         if(LinkActions(id,one&&art==null) is {Length:>0} bound){list.AddRange(bound);list.Add(SeparatorAction);}
         if(one)
         {

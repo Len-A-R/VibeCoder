@@ -55,7 +55,7 @@ public sealed partial class MapState
     public MapDesign Design {get;set;}=new();
     public Dictionary<string,TopicDesign> Regions {get;set;}=[];
     public Dictionary<int,MapPoint> Floating {get;set;}=[];
-    public MapState Copy()=>new(){Revision=Revision,Scenarios=Scenarios,AgentKeys=new(AgentKeys),Folded=[..Folded],Excluded=[..Excluded],Offsets=new(Offsets),Links=[..Links],HideLinks=HideLinks,
+    public MapState Copy()=>new(){Revision=Revision,Protection=new(Protection),Scenarios=Scenarios,AgentKeys=new(AgentKeys),Folded=[..Folded],Excluded=[..Excluded],Offsets=new(Offsets),Links=[..Links],HideLinks=HideLinks,
         Adjustments=new(Adjustments),ParentOverrides=new(ParentOverrides),ChildOrder=new(ChildOrder),Origins=new(Origins),
         Parents=[..Parents],Styles=new(Styles),Arrangement=Arrangement,Design=Design,Floating=new(Floating),Regions=new(Regions),Serial=Serial,After=new(After),Summaries=[..Summaries],Zones=[..Zones]};
 }
@@ -242,6 +242,14 @@ public sealed partial class AnswerMap
         int id=edit.Node;
         switch(edit.Action)
         {
+            case "protect":
+                foreach(int item in edit.Selection??[id])
+                {
+                    if((uint)item>=nodes.Count||nodes[item].Omitted||!Enum.IsDefined((MapProtection)edit.Item))
+                        throw new IOException("Недопустимый режим защиты.");
+                    if(edit.Item==0)copy.Protection.Remove(item);else copy.Protection[item]=(MapProtection)edit.Item;
+                }
+                break;
             case "scenarios" when edit.Scenarios!=null:
                 copy.Scenarios=edit.Scenarios;break;
             case "group" or "move-set" or "delete-set" or "color-set" or "icon-set":
@@ -334,6 +342,9 @@ public sealed partial class AnswerMap
                 break;
             default:throw new IOException("Недопустимое изменение карты.");
         }
+        if(edit.Action!="restore")
+            for(int i=state.Parents.Count;i<copy.Parents.Count;i++)
+                copy.AgentKeys.TryAdd(original.Nodes.Count+i,MapBinding.NewId());
         original.Validate(copy);
         copy.Revision=checked(state.Revision+1);
         return copy;
