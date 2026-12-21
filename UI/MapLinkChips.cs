@@ -130,7 +130,9 @@ internal sealed partial class AnswerMapScene
             canvas.Restore();
             paint.Style=SKPaintStyle.Fill;
             float right=r.Right-7;
-            if(Detail(id)==MapDetail.Full&&state is {Status:{Length:>0} label})
+            var badge=State.Styles.GetValueOrDefault(id)?.Details?.Issue;
+            bool snapshot=issue&&badge?.Key==binding.Target;
+            if(Detail(id)==MapDetail.Full&&state is {Status:{Length:>0} label}&&(!snapshot||label!=badge!.Status))
             {
                 label=label.Short(24);
                 float w=paint.MeasureText(label)+10;

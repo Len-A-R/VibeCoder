@@ -27,6 +27,9 @@ public sealed record JiraTree(JiraTreeItem[] Items,JiraTreeLink[] Links,int Exte
         if(!Regex.IsMatch(prompt,@"\b(эпик\w*|epic|jira)\b",RegexOptions.IgnoreCase)||
             !Regex.IsMatch(prompt,@"дерев|иерарх|карт[уыа]|tree|mindmap",RegexOptions.IgnoreCase)||
             !Regex.IsMatch(prompt,@"постро|созда|собер|обнови|покаж|build|create|refresh",RegexOptions.IgnoreCase))return null;
+        // An ambiguous comparison of multiple tickets belongs in the regular assistant.
+        if(Regex.Matches(prompt,@"\b[A-Z][A-Z0-9_]*-\d+\b",RegexOptions.IgnoreCase)
+            .Select(m=>m.Value).Distinct(StringComparer.OrdinalIgnoreCase).Take(2).Count()>1)return null;
         return Reference(prompt);
     }
 }
@@ -169,9 +172,9 @@ public static partial class Jira
     static int? Estimate(string status,string category)
     {
         var name=status.Trim().ToLowerInvariant();
-        if(name is "waiting for qa" or "ready for qa" or "in qa" or "testing" or "тестирование" or "ожидает тестирования")return 80;
-        if(name is "in development" or "in progress" or "в разработке" or "в работе")return 50;
-        if(category=="new"||name is "waiting for development" or "pending for return to backlog")return 0;
+        if(name is "waiting for qa" or "ready for qa" or "in qa" or "testing" or "тестирование" or "ожидает тестирования" or "ожидание qa")return 80;
+        if(name is "in development" or "in progress" or "в разработке" or "разработка" or "в работе")return 50;
+        if(category=="new"||name is "waiting for development" or "pending for return to backlog" or "ожидание" or "ожидание разработки")return 0;
         return null;
     }
 }

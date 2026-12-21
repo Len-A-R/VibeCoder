@@ -73,7 +73,10 @@ internal sealed partial class AnswerMapScene
             Overview=data.Mini;MiniWidth=Math.Clamp(data.Width,114,600);MiniHeight=Math.Clamp(data.Height,80,480);
             MiniOpacity=Math.Clamp(data.Opacity,25,100);LastStep=data.Step;LastStart=data.Start;LastShow=data.Show;LastCue=data.Cue;
             Trail.Load(data.Stops,data.Index);
-            RestoreSpot(data.Last,false);
+            if(data.Last.Revision!=State.Revision&&data.Last.View is {Root:0,Node:0,Only:null}&&
+                State.Styles.GetValueOrDefault(0)?.Details?.Issue is {Children:>0})
+                Frame();
+            else RestoreSpot(data.Last,false);
         }
         catch(Exception e) when(e is IOException or UnauthorizedAccessException or JsonException){Error="Не удалось прочитать положение карты.";}
     }

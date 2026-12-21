@@ -45,6 +45,7 @@ internal static class JiraTreeChecks
     {
         const string request="Изучи вот этот эпик https://example.test/browse/T-1 и построй дерево связей между подчинёнными билетами";
         check(JiraTree.Requested(request)=="https://example.test/browse/T-1"&&JiraTree.Requested("Расскажи о Jira T-1")==null,"explicit hierarchy request");
+        check(JiraTree.Requested("Построй дерево Jira T-1 и T-2")==null,"multiple Jira keys are not silently reduced to one");
         foreach(bool fallback in new[]{false,true})
         {
             var handler=new JiraMock(fallback);
