@@ -4,6 +4,7 @@ using System.Windows.Input;
 #else
 using Avalonia;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -27,6 +28,11 @@ internal sealed partial class BoardPanel
     internal bool Running(string key)=>Root.Page(key)?.editor?.ActiveCount>0;
     BoardPanel? Page(string key)=>key==id?this:openSheets.GetValueOrDefault(key);
 
+    internal void Copied()
+    {
+        notice.Foreground=color("Brand");notice.Text="Ссылка скопирована";
+        _=ClearNotice(doc!.Info.Version);
+    }
     void Notify()
     {
         if(doc==null)return;
@@ -132,7 +138,7 @@ internal sealed partial class BoardPanel
     async Task ChangeSheet(string op,string key,string title,int at,int node)
     {
         if(!writable||switching||doc==null||ActiveSheet.editor?.Scene.Saving==true)return;
-        switching=true;notice.Text="";
+        switching=true;notice.Text="";notice.Foreground=color("Error");
         try
         {
             if((op=="delete"||op=="move")&&Running(key))throw new IOException("Сначала завершите задачу агента на листе.");
@@ -258,6 +264,7 @@ internal sealed partial class AnswerMapPane
         if(Scene.Writable)
         {
             menu.Add(new("Переименовать…",()=>RenameSheet(tab)));
+            menu.Add(new("Копировать ссылку на лист",()=>_=CopyAddress(tab.Id)));
             menu.Add(new("Дублировать",()=>_=panel.SheetCommand("duplicate",tab.Id)));
             menu.Add(new("Левее",()=>_=panel.SheetCommand("reorder",tab.Id,at:prev),prev>=0));
             menu.Add(new("Правее",()=>_=panel.SheetCommand("reorder",tab.Id,at:next),next<tabs.Length));
@@ -266,6 +273,61 @@ internal sealed partial class AnswerMapPane
             menu.Add(new("Удалить лист…",()=>DeleteSheet(tab),tabs.Count(t=>!t.Deleted)>1&&!panel.Running(tab.Id)));
         }
         return menu.ToArray();
+    }
+    static string SheetAddress(string home,string sheet,string anchor)=>"vibecoder://sheet/"+home+"/"+sheet+(anchor==""?"":"/"+anchor);
+    async Task CopyAddress(string sheet,int node=-1)
+    {
+        if(sheetEditor?.Info is not {} home)return;
+        try
+        {
+            string anchor="";
+            if(node>=0)
+            {
+                anchor=Scene.State.Styles.GetValueOrDefault(node)?.Details?.Anchor??"";
+                if(anchor=="")
+                {
+                    anchor=MapBinding.NewId();
+                    await Scene.Edit(new("anchor",node,Label:anchor,Expected:Scene.State.Revision));
+                    if(Scene.State.FindAnchor(anchor)!=node)throw new IOException("Не удалось сохранить адрес узла.");
+                }
+            }
+            var value=SheetAddress(home.Id,sheet,anchor);
+#if WINDOWS
+            Clipboard.SetText(value);
+#else
+            var clipboard=TopLevel.GetTopLevel(this)?.Clipboard??throw new IOException("Буфер обмена недоступен.");
+            await clipboard.SetTextAsync(value);
+#endif
+            sheetEditor.Copied();
+        }
+        catch(Exception ex){Sheet("Ссылка").Children.Add(Label(ex.Message.Short(140),"Error"));}
+    }
+    async Task PasteAddress(int node)
+    {
+        if(sheetEditor?.Info is not {} home)return;
+        var error=Label("","Error");
+        try
+        {
+#if WINDOWS
+            string address=Clipboard.GetText();
+#else
+            var clipboard=TopLevel.GetTopLevel(this)?.Clipboard??throw new IOException("Буфер обмена недоступен.");
+            string address=await clipboard.TryGetTextAsync()??"";
+#endif
+            var parts=address.Trim().Split('/');
+            if(parts.Length is not (5 or 6)||parts[0]!="vibecoder:"||parts[1]!=""||parts[2]!="sheet"||parts[3]!=home.Id||
+               !sheetEditor.Tabs.Any(t=>t.Id==parts[4]&&!t.Deleted)||parts.Length==6&&!Guid.TryParseExact(parts[5],"N",out _))
+                throw new IOException("Скопируйте ссылку на лист или задачу этого документа.");
+            var reply=await LinkCall(new("board-open",BoardId:parts[4]));
+            var anchor=parts.Length==6?parts[5]:"";
+            var target=anchor==""?0:reply.Map!.FindAnchor(anchor);
+            if(target<0)throw new IOException("Задача удалена или перенесена.");
+            if(parts[4]==Scene.Board&&target==node)throw new IOException("Выберите другой узел.");
+            string title=reply.Board!.Build().Edited(reply.Map!).Nodes[target].Title;
+            if(await Bind(node,new(MapBinding.NewId(),"map",parts[4],title.ReplaceLineEndings(" ").Short(80),Node:anchor),null,error))return;
+        }
+        catch(Exception ex){error.Text=ex.Message.Short(150);}
+        Sheet("Вставить ссылку").Children.Add(error);
     }
     internal void RenameSheet(SheetTab? tab=null)
     {
@@ -289,6 +351,20 @@ internal sealed partial class AnswerMapPane
     {
         var form=Sheet("Удалить лист?",370);
         form.Children.Add(Label("«"+tab.Title+"» останется в корзине. Входящие ссылки будут недоступны до восстановления."));
+        var counts=Label("Проверка ссылок…");form.Children.Add(counts);
+        async Task Counts()
+        {
+            try
+            {
+                var response=await LinkCall(new("board-open",BoardId:tab.Id));
+                var state=response.Map!;
+                var tasks=state.Styles.Values.Count(s=>s.Details is {Progress:>=0} or {Issue:not null});
+                var incoming=(await LinkCall(new("link-back",BoardId:tab.Id))).Link?.Back?.Length??0;
+                counts.Text=$"Входящих ссылок {incoming} · задач {tasks} · шагов показа {state.Scenarios.Items.Sum(s=>s.Steps.Length)}";
+            }
+            catch(Exception ex){counts.Text=ex.Message.Short(100);}
+        }
+        _=Counts();
         var row=new WrapPanel();
         row.Children.Add(Tool("Отмена","Закрыть",CloseOverlay));
         row.Children.Add(Tool("В корзину","Удалить лист",()=>{CloseOverlay();_=sheetEditor!.SheetCommand("delete",tab.Id);},true));

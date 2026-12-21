@@ -223,8 +223,10 @@ internal sealed partial class AnswerMapPane
             new("Репозиторий Git…",()=>GitPicker(id,"repo")),
             new("Лист или задачу…",()=>MapPicker(id,sheets:true),sheetEditor?.Tabs.Any(t=>!t.Deleted&&t.Id!=Scene.Board)==true),
             new("Другую карту…",()=>MapPicker(id)),
+            new("Вставить ссылку на лист или узел",()=>_=PasteAddress(id),sheetEditor!=null),
             SeparatorAction,
             new("Создать карту из ветви…",()=>BranchSheet(id),Links.Branch!=null&&id!=0)]));
+        if(sheetEditor!=null&&write)list.Add(new("Копировать ссылку на узел",()=>_=CopyAddress(Scene.Board,id)));
         if(sheetEditor!=null&&write&&id!=0)
         {
             list.Add(new("Вынести ветвь на новый лист",()=>_=sheetEditor.SheetCommand("move",Scene.Board,node:id)));
