@@ -14,7 +14,7 @@ public sealed record RefLink(string Kind,string Name,string Hash,string Subject,
 public sealed record BackLink(string Board,string Title,string Node,string NodeTitle,string Target);
 public sealed record LinkReply(LinkState[]? States=null,IssueLink[]? Issues=null,RepoLink[]? Repos=null,RefLink[]? Refs=null,
     JiraForm? Form=null,JiraMove[]? Moves=null,BackLink[]? Back=null,IssueLink? Issue=null,JiraChoice[]? Users=null,
-    bool Conflict=false,string Notice="");
+    bool Conflict=false,string Notice="",JiraTree? Tree=null);
 
 // The computer that owns the project resolves every binding. A phone never receives Jira credentials,
 // absolute paths or direct access to a repository.
@@ -22,7 +22,7 @@ public sealed class ProjectLinks(string folder,Store db,Preferences prefs,object
 {
     public static bool Handles(string action)=>action.StartsWith("link-",StringComparison.Ordinal);
     public static bool Reads(string action)=>action is "link-state" or "link-repos" or "link-refs" or "link-commits" or "link-commit" or "link-commit-diff" or "link-issues"
-        or "link-jira-form" or "link-jira-users" or "link-jira-moves" or "link-jira-issue" or "link-back";
+        or "link-jira-form" or "link-jira-users" or "link-jira-moves" or "link-jira-issue" or "link-jira-tree" or "link-back";
     sealed record Cache(string Site,Dictionary<string,IssueLink> Items);
     // GetOrAdd may run its factory more than once under contention. A Lazy is published once, and only that one starts the request.
     static readonly ConcurrentDictionary<string,Lazy<Task<string>>> creating=new();
@@ -108,6 +108,9 @@ public sealed class ProjectLinks(string folder,Store db,Preferences prefs,object
                     using var http=Jira.Open(prefs);
                     return new(Link:new(Users:await Jira.Users(http,q.Project??"",q.Key,q.Text,cancel)));
                 }
+                case "link-jira-tree":
+                    if(q.Key is not {Length:>0 and <=1024})return new(Error:"Укажите ссылку или ключ Jira.");
+                    return new(Link:new(Tree:await Jira.ReadTree(prefs,q.Key,cancel)));
                 case "link-jira-issue":
                 {
                     // Any bound issue, not only those of the saved filter. Read only.

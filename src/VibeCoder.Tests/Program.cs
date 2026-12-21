@@ -23,6 +23,11 @@ if(args is ["codex-map",var codexCli,var mapServer])
     await CodexMapChecks.Run(folder,codexCli,mapServer,Check);
     Console.WriteLine($"PASS {count} · codex-map");return;
 }
+if(args.Length==0||args is ["jira-tree"])
+{
+    await JiraTreeChecks.Run(Check);
+    if(args.Length>0){Console.WriteLine($"PASS {count} · jira-tree");return;}
+}
 if(args is ["map-catalog"])
 {
     Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(MapTools.All.Values,new System.Text.Json.JsonSerializerOptions(MapTools.Json){WriteIndented=true}));
