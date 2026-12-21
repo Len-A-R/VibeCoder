@@ -23,6 +23,11 @@ if(args is ["codex-map",var codexCli,var mapServer])
     await CodexMapChecks.Run(folder,codexCli,mapServer,Check);
     Console.WriteLine($"PASS {count} · codex-map");return;
 }
+if(args.Length==0||args is ["summary-layout"])
+{
+    SummaryLayoutChecks.Run(Check);
+    if(args.Length>0){Console.WriteLine($"PASS {count} · summary-layout");return;}
+}
 if(args.Length==0||args is ["map-project"])
 {
     await MapProjectChecks.Run(root,Check);

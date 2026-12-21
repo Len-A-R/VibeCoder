@@ -111,6 +111,7 @@ internal static partial class SelfTest
         File.WriteAllText(Path.Combine(Out,"test-output.txt"),"");
         using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(195));
         var cancel=timeout.Token;
+        if(Environment.GetCommandLineArgs().Contains("--summary-only")){CheckSummaryLayouts();return;}
         if(Environment.GetCommandLineArgs().Contains("--sheets-only")){await MapSheetChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--build-map-only")){await MapBuildChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--navigation-only")){await MapNavigationChecks(w);return;}

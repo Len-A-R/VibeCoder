@@ -134,17 +134,75 @@ public sealed partial class AnswerMap
             return bounds;
         }
 
-        public void Place(int root,int side=0)
+        // A summary belongs beside its members. Only open a gap if the brace, the
+        // caption or a visible child actually meets a neighbouring column.
+        public void PlaceSummary(MapSummary summary,HashSet<int> branch,int side,double tip,double top,double bottom)
+        {
+            Bounds Outward(Bounds b)=>side>0?b:new(-b.Right,b.Top,-b.Left,b.Bottom);
+            var area=Outward(Pack(summary.Topic,true));
+            double end=side*tip;
+            var brace=new Bounds(end-26,top,end,bottom);
+            // Leave the selected branches, ancestors and detached islands in place.
+            var fixedIds=new HashSet<int>();
+            void Hold(int id)
+            {
+                if(!points.ContainsKey(id)||!fixedIds.Add(id))return;
+                foreach(int child in nodes[id].Children)Hold(child);
+            }
+            foreach(int id in state.Floating.Keys)Hold(id);
+            foreach(int member in summary.Members)Hold(member);
+            foreach(int member in summary.Members)
+                for(int p=nodes[member].Parent;p>=0;p=nodes[p].Parent)
+                    if(!fixedIds.Add(p))break;
+
+            var moving=points.Where(pair=>!branch.Contains(pair.Key)&&!fixedIds.Contains(pair.Key)&&
+                pair.Value.X*side>end-SummaryGap).Select(pair=>pair.Key).ToHashSet();
+            // The column boundary may pass between a previous brace and its text.
+            // Keep each such caption and its children with the referenced topics.
+            foreach(var prior in state.Summaries)
+            {
+                if(prior.Topic==summary.Topic||!points.ContainsKey(prior.Topic))continue;
+                bool move=prior.Members.Where(points.ContainsKey).All(moving.Contains);
+                void Assign(int id)
+                {
+                    if(!points.ContainsKey(id))return;
+                    if(move)moving.Add(id);else moving.Remove(id);
+                    foreach(int child in nodes[id].Children)Assign(child);
+                }
+                Assign(prior.Topic);
+            }
+            // Multiple summaries of the same rows can require separate caption slots.
+            var obstacles=new List<Bounds>();
+            foreach(int id in points.Keys)
+                if(!branch.Contains(id)&&!moving.Contains(id))obstacles.Add(Outward(Box(id)));
+            double extra=Clearance(area,obstacles,true,true);
+            if(extra>0)
+            {
+                ShiftBranch(summary.Topic,side*extra,0);
+                area=area.Shift(extra,0);
+            }
+            double shift=0;
+            foreach(int id in moving)
+            {
+                var box=Outward(Box(id));
+                // The gap also covers the short connector from the brace to the label.
+                if(box.Top<area.Bottom+gap&&box.Bottom>area.Top-gap&&box.Right>brace.Left)
+                    shift=Math.Max(shift,area.Right+gap-box.Left);
+                if(box.Top<brace.Bottom+gap&&box.Bottom>brace.Top-gap&&box.Right>brace.Left)
+                    shift=Math.Max(shift,brace.Right+gap-box.Left);
+            }
+            if(shift<=0)return;
+            foreach(int id in moving)
+            {
+                var point=points[id];
+                points[id]=point with{X=point.X+side*shift};
+            }
+        }
+
+        public void Place(int root)
         {
             var area=Pack(root,root!=0);
-            if(root!=0)
-            {
-                // Place detached trees as units. Summaries can only move outward.
-                double dx=side<0?-Clearance(new(-area.Right,area.Top,-area.Left,area.Bottom),
-                    occupied.Select(b=>new Bounds(-b.Right,b.Top,-b.Left,b.Bottom)).ToList(),true,true)
-                    :Clearance(area,occupied,true,side>0);
-                ShiftBranch(root,dx,0);
-            }
+            if(root!=0)ShiftBranch(root,Clearance(area,occupied,true),0);
             void Reserve(int id)
             {
                 occupied.Add(Box(id));

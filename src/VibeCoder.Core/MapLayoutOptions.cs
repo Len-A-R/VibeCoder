@@ -109,6 +109,9 @@ public sealed partial class AnswerMap
         foreach(var (id,p) in state.Floating)Branch(id,p.X,p.Y,1);
         ApplyStructures(points,state,nodes,attached);
         if(spacing!=null)foreach(int id in state.Floating.Keys.Order())spacing.Place(id);
+        if(state.Summaries.Count==0)return;
+        // Always reserve the brace and caption, even if manual overlap is enabled.
+        spacing??=new BranchSpacing(points,nodes,state,cards,false);
         // Summaries may themselves include subtopics of an earlier summary.
         var remaining=state.Summaries.ToList();
         while(remaining.Count>0)
@@ -119,24 +122,17 @@ public sealed partial class AnswerMap
                 var layout=SummaryPosition(summary,points,id=>cards[id],nodes);
                 if(layout==null)continue;
                 remaining.Remove(summary);
-                var (box,dir,_,_)=layout.Value;
-                double x=box.X+box.Width/2,y=box.Y+box.Height/2;
-                // Keep a newly inserted summary outside occupied branches, even with one parent.
-                foreach(var (id,p) in points)
-                {
-                    if(Math.Abs(p.Y-y)>=(heights[summary.Topic]+cards[id].Height)/2)continue;
-                    double edge=p.X+dir*((cards[id].Width+box.Width)/2+42);
-                    if(dir*(edge-x)>0)x=edge;
-                }
+                var (box,dir,top,bottom)=layout.Value;
                 attached.Clear();
-                Branch(summary.Topic,x,y,dir);
+                Branch(summary.Topic,box.X+box.Width/2,box.Y+box.Height/2,dir);
                 ApplyStructures(points,state,nodes,attached);
-                spacing?.Place(summary.Topic,dir);
+                spacing.PlaceSummary(summary,attached,dir,dir>0?box.X:box.Right,top,bottom);
             }
             if(before==remaining.Count)break;
         }
     }
 
+    const double SummaryGap=42;
     public static (CardBox Box,int Side,double Top,double Bottom)? SummaryPosition(MapSummary summary,
         Dictionary<int,MapPoint> points,Func<int,MapCard> card,IReadOnlyList<MapNode> nodes)
     {
@@ -155,6 +151,6 @@ public sealed partial class AnswerMap
         double top=ids.Min(i=>points[i].Y-card(i).Height/2),bottom=ids.Max(i=>points[i].Y+card(i).Height/2);
         var topic=card(summary.Topic);
         double w=topic.Width,h=topic.Height;
-        return (new(edge+side*42-(side<0?w:0),(top+bottom-h)/2,w,h),side,top,bottom);
+        return (new(edge+side*SummaryGap-(side<0?w:0),(top+bottom-h)/2,w,h),side,top,bottom);
     }
 }
