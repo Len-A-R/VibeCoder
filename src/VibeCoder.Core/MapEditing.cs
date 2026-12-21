@@ -203,7 +203,7 @@ public sealed partial class AnswerMap
         Require(state.Folded.All(Valid)&&state.Offsets.All(e=>Valid(e.Key)&&Math.Abs(e.Value.X)<=500000&&Math.Abs(e.Value.Y)<=500000));
         var pairs=new HashSet<(int,int)>();
         foreach(var link in state.Links)
-            Require(link!=null&&ValidRoute(link.Route)&&Valid(link.From)&&Valid(link.To)&&link.From!=link.To&&link.Label is {Length:<=100}&&
+            Require(link!=null&&(link.JiraRoot==""||Jira.IssueKey(link.JiraRoot))&&ValidRoute(link.Route)&&Valid(link.From)&&Valid(link.To)&&link.From!=link.To&&link.Label is {Length:<=100}&&
                 !link.Label.Any(char.IsControl)&&pairs.Add((Math.Min(link.From,link.To),Math.Max(link.From,link.To))));
     }
 }

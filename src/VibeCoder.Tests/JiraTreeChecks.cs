@@ -53,6 +53,20 @@ internal static class JiraTreeChecks
             check(tree.Items.Length==5&&tree.Items[0].Children==2&&tree.Items[3].Parent=="T-4","all Jira pages and nested subtasks · "+(fallback?"Epic Link":"agile"));
             check(tree.Links is [{From:"T-2",To:"T-3",Label:"blocks"}]&&tree.External==1,"one directed edge, no external sibling");
             check(tree.Items[3] is {Percent:37,Estimated:false}&&tree.Items[4] is {Percent:80,Estimated:true}&&tree.Items[0].Percent==90,"real percent before estimates and rollup");
+            var map=AnswerMap.Project("T-1",[],[]);
+            var initial=new MapState();
+            initial.Styles[0]=new("T-1","Ручной комментарий",Details:new(Bindings:[new(MapBinding.NewId(),"jira","T-1")]));
+            var state=MapJiraTree.Merge(map,initial,tree);
+            var view=map.Edited(state);
+            check(state.Parents.Count==4&&state.Links.Count==1&&state.Bindings().Count()==5&&
+                view.Nodes[3].Parent==2&&state.Styles[0].Comment==initial.Styles[0].Comment,"single root, nested children, all Jira bindings");
+            check(state.Styles[3].Details?.Issue?.ProgressText=="37%"&&state.Styles[4].Details?.Issue?.ProgressText=="≈80%","estimated and reported progress distinct");
+            var refresh=MapJiraTree.Merge(map,state,tree);
+            check(refresh.Parents.Count==4&&refresh.Links.Count==1&&refresh.Bindings().Select(x=>x.Binding.Id)
+                .SequenceEqual(state.Bindings().Select(x=>x.Binding.Id)),"repeat merges in place without duplicates");
+            var portable=MapFiles.Load(MapFiles.Native(MapDocument.Capture(map,state),_=>[]),"vmap",out _);
+            check(portable.State.Styles[4].Details?.Issue?.Percent==80&&
+                MapJiraTree.Merge(portable.Root(),portable.State,tree).Parents.Count==4,"progress and keys survive vmap");
             int count=handler.Calls;
             try{await Jira.ReadTree(http,"https://other.test/browse/T-1",default);check(false,"wrong origin");}
             catch(IOException){check(handler.Calls==count,"foreign origin never contacted");}

@@ -60,6 +60,9 @@ public sealed partial class AnswerMap
     static int DetailSize(MapDetails? details)
     {
         if(details==null)return 0;
+        if(details.Issue is {} stamp&&(!Jira.IssueKey(stamp.Key)||!Line(stamp.Status,90)||
+            stamp.Percent is <0 or >100||stamp.Children is <0 or >Limit||stamp.Closed<0||stamp.Closed>stamp.Children))
+            throw new IOException("Недопустимый статус задачи Jira.");
         var d=details;
         if(!Line(d.Tag,60)||!Line(d.Zone,48)||d.Progress is <-1 or >100||d.Minutes is <0 or >5256000||
            d.Checklist is not {Length:<=8000}||!Line(d.Url,2048)||!Line(d.Sticker,24)||!Line(d.Illustration,48)||

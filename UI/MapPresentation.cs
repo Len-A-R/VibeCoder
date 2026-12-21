@@ -47,6 +47,7 @@ internal sealed partial class AnswerMapScene
         if(details==null)return "";
         var d=details;
         var text=new List<string>();
+        if(d.Issue!=null)text.Add(d.Issue.Caption);
         if(d.Tag!="")text.Add(d.Tag);
         if(d.Progress>=0)text.Add(TaskText(d));
         if(d.Formula!="")text.Add(d.Formula);
@@ -56,11 +57,12 @@ internal sealed partial class AnswerMapScene
     static void DrawBadge(SKCanvas canvas,MapDetails data,SKRect box,SKColor color,SKColor background,string text,string[]? rows)
     {
         using var paint=new SKPaint{IsAntialias=true,Color=color,Typeface=regular.Value,TextSize=10.5f};
-        if(data.Progress>=0)
+        int progress=data.Issue?.Percent??data.Progress;
+        if(progress>=0)
         {
             float l=box.Left+15,r=box.Right-15;
             paint.StrokeWidth=2;paint.Color=Mix(background,color,.25f);canvas.DrawLine(l,box.Bottom-4,r,box.Bottom-4,paint);
-            paint.Color=color;canvas.DrawLine(l,box.Bottom-4,l+(r-l)*data.Progress/100,box.Bottom-4,paint);
+            paint.Color=color;canvas.DrawLine(l,box.Bottom-4,l+(r-l)*progress/100,box.Bottom-4,paint);
         }
         if(text=="")return;
         if(rows is {Length:>0})

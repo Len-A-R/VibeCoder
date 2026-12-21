@@ -110,7 +110,7 @@ internal sealed partial class AnswerMapScene
         var route=link.Route??new();
         int a=route.Start,b=route.End;
         bool side=Math.Abs(from.X-to.X)>(Card(link.From).Width+Card(link.To).Width)/2+4;
-        int common=2;
+        int common=link.JiraRoot!=""&&from.X<centers[VisibleRoot].X?4:2;
         if(!side&&State.Summaries.Any(s=>s.Members.Contains(link.From)||s.Members.Contains(link.To)))
             common=(from.X+to.X)/2>=centers[VisibleRoot].X?4:2;
         if(a==0)a=side?from.X<to.X?2:4:common;

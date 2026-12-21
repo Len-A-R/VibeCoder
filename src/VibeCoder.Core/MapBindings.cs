@@ -242,6 +242,7 @@ public sealed partial class AnswerMap
                 if(index<0)list.Add(binding);else list[index]=binding;
             }
         }
+        if(data.Issue is {} issue&&!list.Any(b=>b.Kind=="jira"&&b.Target==issue.Key))data=data with{Issue=null};
         state.Styles[id]=style with{Details=data with{Bindings=list.Count==0?null:list.ToArray()}};
     }
 

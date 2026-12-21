@@ -21,7 +21,7 @@ public sealed record MapNode(int Id,int Parent,int Depth,int Group,int Start,int
 
 // Ports are automatic (0), top, right, bottom or left. Handles are relative to their port.
 public sealed record MapRoute(int Start=0,int End=0,MapPoint? First=null,MapPoint? Second=null);
-public sealed record MapLink(int From,int To,string Label,bool Ai=false,MapRoute? Route=null,LinkDesign? Design=null);
+public sealed record MapLink(int From,int To,string Label,bool Ai=false,MapRoute? Route=null,LinkDesign? Design=null,string JiraRoot="");
 public readonly record struct MapPoint(double X,double Y);
 public sealed record MapStyle(string Title="",string Comment="",int Color=0,int Icon=0,string Region="",MapDetails? Details=null,TopicDesign? Design=null);
 public sealed record MapAsset(string Id,string Name,string Kind,double Aspect=1);
@@ -29,7 +29,7 @@ public sealed record MapAsset(string Id,string Name,string Kind,double Aspect=1)
 public sealed record MapReference(string Kind,int Node=-1,string Key="");
 public sealed record MapDetails(string Tag="",string Zone="",int Minutes=0,int Progress=-1,string Checklist="",string Url="",
     string Sticker="",string Illustration="",string Formula="",MapAsset[]? Media=null,MapArt[]? Art=null,bool PendingUrl=false,MapReference? Reference=null,
-    MapBinding[]? Bindings=null,string Anchor="");
+    MapBinding[]? Bindings=null,string Anchor="",JiraBadge? Issue=null);
 public sealed record MapSummary(int[] Members,string Title,int Topic=-1);
 public sealed record MapEdit(string Action,int Node=0,int Target=0,string Label="",double X=0,double Y=0,
     MapStyle? Style=null,MapState? Snapshot=null,int? Expected=null,int[]? Selection=null,MapRoute? Route=null,MapZone? Zone=null,int Item=0,

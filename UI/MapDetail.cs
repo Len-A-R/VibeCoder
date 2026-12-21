@@ -16,6 +16,8 @@ internal sealed partial class AnswerMapScene
     {
         if(exporting||!Options.SemanticZoom||id==EditingNode||id==Selected&&ArtIndex>=0)return MapDetail.Full;
         float z=Scale*densityFactor*Math.Clamp(State.FontSize(Map.Nodes[id])/13f,.85f,1.3f);
+        // Preserve the status, progress and link captions at common epic fit scales.
+        if(z>=.45f&&z<.7f&&State.Styles.GetValueOrDefault(id)?.Details?.Issue!=null)return MapDetail.Compact;
         return Level(z);
     }
     static MapDetail Level(float z)=>z switch{
@@ -92,7 +94,13 @@ internal sealed partial class AnswerMapScene
         if(style?.Icon is >0){DrawIcon(canvas,style.Icon,left+6,box.MidY,tone);left+=18;}
         bool extra=style?.Details!=null||style?.Comment is {Length:>0};
         var text=TrimLine(pen,node.Title,Math.Max(1,box.Right-left-(extra?29:12)));
-        canvas.DrawText(text,left,box.MidY+pen.TextSize*.34f,pen);
+        if(style?.Details?.Issue is {} issue&&level>=MapDetail.Titles)
+        {
+            canvas.DrawText(text,left,box.MidY-3,pen);
+            pen.Typeface=regular.Value;pen.TextSize=Math.Min(pen.TextSize,16);
+            canvas.DrawText(TrimLine(pen,issue.ProgressText+" · "+issue.Status,box.Width-24),left,box.MidY+pen.TextSize+3,pen);
+        }
+        else canvas.DrawText(text,left,box.MidY+pen.TextSize*.34f,pen);
         if(extra){pen.Color=tone;canvas.DrawCircle(box.Right-14,box.MidY,4.5f,pen);}
     }
     void PaintPreview(SKCanvas canvas,float density,SKColor paper,SKColor ink,SKColor accent)
