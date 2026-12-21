@@ -1,6 +1,6 @@
 #requires -Version 7.0
 param(
-    [string]$Output='dist\0.37.0\Windows-Light',
+    [string]$Output='dist\0.38.0\Windows-Light',
     [string]$ToolsRoot,
     [switch]$NoPublish
 )
@@ -47,7 +47,7 @@ try {
         }
         Publish-VibeLight 'VibeCoder.csproj' $stage @('-p:VibeLight=true','-p:UseAppHost=false')
         Publish-VibeLight 'src/VibeCoder.Server' (Join-Path $stage 'Server') @()
-        Copy-Item -LiteralPath 'README.md','DEVICES.md' -Destination $stage
+        Copy-Item -LiteralPath 'README.md','DEVICES.md','MAP-AGENTS.md' -Destination $stage
     }
     foreach($part in 'VibeCoder.dll','VibeCoder.runtimeconfig.json','Server\VibeCoder.Server.exe','WebView2Loader.dll','e_sqlite3.dll'){
         if(!(Test-Path -LiteralPath (Join-Path $stage $part))){throw "Нет компонента $part"}
