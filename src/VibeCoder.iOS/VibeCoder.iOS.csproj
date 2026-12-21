@@ -5,8 +5,8 @@
     <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
     <ApplicationId>app.vibecoder.mobile</ApplicationId>
     <ApplicationTitle>VibeCoder</ApplicationTitle>
-    <ApplicationDisplayVersion>0.41.3</ApplicationDisplayVersion>
-    <ApplicationVersion>63</ApplicationVersion>
+    <ApplicationDisplayVersion>0.41.4</ApplicationDisplayVersion>
+    <ApplicationVersion>64</ApplicationVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseInterpreter>true</UseInterpreter>

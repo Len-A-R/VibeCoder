@@ -1,6 +1,6 @@
 #requires -Version 7.0
 param(
-    [string]$Output='dist\0.41.3\Windows-Light',
+    [string]$Output='dist\0.41.4\Windows-Light',
     [string]$ToolsRoot,
     [switch]$NoPublish
 )
