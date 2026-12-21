@@ -39,6 +39,7 @@ public sealed record MapEdit(string Action,int Node=0,int Target=0,string Label=
 public sealed partial class MapState
 {
     public int Revision {get;set;}
+    public Dictionary<int,string> AgentKeys {get;set;}=[];
     public HashSet<int> Folded {get;set;}=[];
     public HashSet<int> Excluded {get;set;}=[];
     public Dictionary<int,MapPoint> Offsets {get;set;}=[];
@@ -54,7 +55,7 @@ public sealed partial class MapState
     public MapDesign Design {get;set;}=new();
     public Dictionary<string,TopicDesign> Regions {get;set;}=[];
     public Dictionary<int,MapPoint> Floating {get;set;}=[];
-    public MapState Copy()=>new(){Revision=Revision,Scenarios=Scenarios,Folded=[..Folded],Excluded=[..Excluded],Offsets=new(Offsets),Links=[..Links],HideLinks=HideLinks,
+    public MapState Copy()=>new(){Revision=Revision,Scenarios=Scenarios,AgentKeys=new(AgentKeys),Folded=[..Folded],Excluded=[..Excluded],Offsets=new(Offsets),Links=[..Links],HideLinks=HideLinks,
         Adjustments=new(Adjustments),ParentOverrides=new(ParentOverrides),ChildOrder=new(ChildOrder),Origins=new(Origins),
         Parents=[..Parents],Styles=new(Styles),Arrangement=Arrangement,Design=Design,Floating=new(Floating),Regions=new(Regions),Serial=Serial,After=new(After),Summaries=[..Summaries],Zones=[..Zones]};
 }

@@ -16,6 +16,8 @@ public sealed partial class MapState
             ids[id]=newBase+Parents.Count;
             Parents.Add(detached.Contains(id)?0:ids.GetValueOrDefault(parent,0));
         }
+        foreach(var (id,key) in source.AgentKeys)
+            if(ids.TryGetValue(id,out var mapped)&&!AgentKeys.ContainsValue(key))AgentKeys[mapped]=key;
         ImportHierarchy(source,ids);
         Scenarios=Scenarios.Import(source.Scenarios,ids);
         foreach(var (id,point) in source.Floating)if(ids.TryGetValue(id,out var floating))Floating[floating]=point;
@@ -158,6 +160,8 @@ public sealed partial class AnswerMap
         Require(state.Excluded.All(id=>id>0&&id<Nodes.Count));
         int count=Nodes.Count+state.Parents.Count;
         MapScenarios.Validate(state.Scenarios,count);
+        Require(state.AgentKeys!=null&&state.AgentKeys.All(p=>(uint)p.Key<count&&Guid.TryParseExact(p.Value,"N",out _))&&
+            state.AgentKeys.Values.Distinct().Count()==state.AgentKeys.Count);
         Require(count<=Limit&&state.Links.Count<=Limit&&(state.Arrangement is "auto" or "tree" or "vertical" or "outline"||MapStructures.Special(state.Arrangement)));
         bool Valid(int id)=>(uint)id<count;
         Require(state.ParentOverrides.All(e=>e.Key>0&&Valid(e.Key)&&Valid(e.Value)&&(!state.Floating.ContainsKey(e.Key)||e.Value==0)&&!state.Summaries.Any(s=>s.Topic==e.Key))&&

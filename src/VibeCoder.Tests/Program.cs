@@ -18,6 +18,11 @@ void Check(bool ok,string label)
 }
 
 // A named group runs alone while it is being developed. The full run always includes it.
+if(args.Length==0||args[0]=="map-tools")
+{
+    await MapCommandChecks.Run(root,Check);
+    if(args.Length>0){Console.WriteLine($"PASS {count} · map-tools");return;}
+}
 if(args is ["scenarios",..])
 {
     ScenarioChecks.Run(Check);
