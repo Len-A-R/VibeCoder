@@ -310,6 +310,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     internal async Task PreviewSection(string name)
     {
         if(name.EndsWith("-dark")){ApplyPalette(true);name=name[..^5];}
+        if(name=="manager"){OpenManager();return;}
         if(name=="presentation-remote")
         {
             var status=new PitchStatus(Guid.NewGuid(),1,4,false,["Архитектура","Клиентские приложения","Обмен данными","Обзор"]);

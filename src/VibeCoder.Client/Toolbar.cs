@@ -79,15 +79,16 @@ public sealed partial class WorkspaceView
         foreach(string name in Protocol.Agents)
         {
             var logo=Logo(name.ToLowerInvariant(),21);
-            var start=ToolButton(!phone&&shellSize==3?Row(logo,Single(name,13,Ink,true)):logo,
+            var start=ToolButton(logo,
                 "Новый диалог "+name,()=>StartAgent(name));
             start.IsEnabled=state?.Observer!=true;tools.Children.Add(start);
         }
-        var note=ToolButton(!phone&&shellSize==3?Row(Glyph(1,Ink),Text("Заметка",13,Ink,true)):Glyph(1,Ink),
+        var note=ToolButton(Glyph(1,Ink),
             "Новая заметка · Ctrl+N",()=>{if(service==null)OpenSidebar(4);else NewTab(false,1,true);});
         note.IsEnabled=state?.Observer!=true;tools.Children.Add(note);
         if(!phone)
         {
+            if(service!=null&&service==local)tools.Children.Add(ToolButton(Glyph(19,Ink),"Файловый менеджер",OpenManager));
             tools.Children.Add(ToolButton(Glyph(17),"Оформление",AppearanceMenu));
         }
         if(phone&&!portrait)tools.Children.Add(ToolButton(Glyph(13,Ink),"Настройки",SettingsMenu));
@@ -130,10 +131,10 @@ public sealed partial class WorkspaceView
         {
             var view=page as WorkspaceView;
             bool shown=page==primary||wide&&page==secondary;
-            string title=view?.Caption()??"Терминал";
+            string title=view?.Caption()??(page is Manager?"Файлы":"Терминал");
             var label=Single(title,13,shown?Accent:Muted,shown);
             label.MaxWidth=phone?125:190;
-            var icon=view?.tab==0?ChatLogo(view.agent,view.selected,17):Glyph(view?.tab==Files?19:view?.tab==Maps?MapGlyph:view?.tab??16,shown?Accent:Muted,16);
+            var icon=view?.tab==0?ChatLogo(view.agent,view.selected,17):Glyph(page is Manager||view?.tab==Files?19:view?.tab==Maps?MapGlyph:view?.tab??16,shown?Accent:Muted,16);
             var button=ToolButton(Row(icon,label),title,()=>Activate(page));
             button.Padding=new Thickness(10,6,page==this?11:3,6);
             var row=Row(button);row.Spacing=0;
@@ -162,7 +163,7 @@ public sealed partial class WorkspaceView
             var items=Stack();
             foreach(var p in pages)
             {
-                string text=p is WorkspaceView w?w.Caption():"Терминал";
+                string text=p is WorkspaceView w?w.Caption():p is Manager?"Файлы":"Терминал";
                 var jump=ToolButton(Single(text),text,()=>{CloseChooser();Activate(p);},p==primary);
                 jump.HorizontalAlignment=HorizontalAlignment.Stretch;
                 items.Children.Add(jump);

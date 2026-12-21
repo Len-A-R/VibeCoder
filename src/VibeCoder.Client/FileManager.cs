@@ -1,0 +1,299 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Templates;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
+
+namespace VibeCoder.Client;
+
+public sealed partial class WorkspaceView
+{
+    void OpenManager()
+    {
+        if(phone||local==null||service!=local||!Path.IsPathFullyQualified(project))return;
+        var manager=new Manager(this,FileLocation.Local(project));
+        pages.Add(manager);Activate(manager);
+    }
+
+    sealed class Manager:UserControl,IDisposable
+    {
+        readonly WorkspaceView owner;
+        readonly FileLocation home;
+        readonly TextBlock status=Single("Tab  Панели     F3  Просмотр     F5  Копировать     F6  Перенести     F7  Папка     F8  Удалить",12,Muted);
+        readonly CancellationTokenSource life=new();
+        readonly Side left,right;
+        Side active;
+        CancellationTokenSource? op;
+        bool closed;
+        public Manager(WorkspaceView owner,FileLocation home)
+        {
+            this.owner=owner;this.home=home;
+            active=left=new(this,home);
+            right=new(this,FileLocation.Local(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
+            void Add(WrapPanel bar,string text,Action action)=>bar.Children.Add(ToolButton(text,text,action));
+            var bar=new WrapPanel();
+            Add(bar,"Просмотр",View);Add(bar,"Копировать",()=>Transfer(false));Add(bar,"Перенести",()=>Transfer(true));
+            Add(bar,"Переименовать",()=>New("rename"));Add(bar,"Папка",()=>New("folder"));Add(bar,"Файл",()=>New("file"));
+            Add(bar,"Удалить",Delete);Add(bar,"Сеть",Connect);
+            var pair=Columns("*,5,*",left.Frame,new GridSplitter{ResizeDirection=GridResizeDirection.Columns,Background=Divider},right.Frame);
+            pair.ColumnSpacing=3;
+            var footer=Columns("*,Auto",status,ToolButton("×","Отменить операцию",()=>op?.Cancel()));
+            Content=Box(Rows("Auto,*,Auto",bar,pair,footer),Paper,7,0);
+            SetActive(left);
+            AttachedToVisualTree+=(_,_)=>{_=left.Navigate(left.Folder);_=right.Navigate(right.Folder);};
+            KeyDown+=(_,e)=>{
+                if(e.Source is TextBox)return;
+                switch(e.Key)
+                {
+                    case Key.Tab:SetActive(active==left?right:left);active.Files.Focus();break;
+                    case Key.F2:New("rename");break;
+                    case Key.F3:View();break;
+                    case Key.F5:Transfer(false);break;
+                    case Key.F6:Transfer(true);break;
+                    case Key.F7:New("folder");break;
+                    case Key.F8:case Key.Delete:Delete();break;
+                    case Key.Escape:op?.Cancel();break;
+                    default:return;
+                }
+                e.Handled=true;
+            };
+        }
+        public void Dispose(){closed=true;life.Cancel();op?.Cancel();life.Dispose();}
+        void SetActive(Side panel)
+        {
+            active=panel;
+            left.Frame.BorderBrush=active==left?Accent:Divider;
+            right.Frame.BorderBrush=active==right?Accent:Divider;
+        }
+        void Error(string text){status.Text=text;status.Foreground=Warn;ToolTip.SetTip(status,text);}
+        async Task Run(string label,Func<FileOperations,Task> action,bool reload=true)
+        {
+            if(op!=null||closed)return;
+            using var source=op=CancellationTokenSource.CreateLinkedTokenSource(life.Token);
+            status.Text=label+"…";status.Foreground=Ink;
+            try
+            {
+                await Task.Run(async ()=>{
+                    await using var io=new FileOperations(source.Token);
+                    await action(io);
+                },source.Token);
+                status.Text=label+" · готово";
+            }
+            catch(OperationCanceledException){Error("Операция отменена.");}
+            catch(Exception e){Error(e.Message);}
+            finally
+            {
+                if(reload&&!closed)await Task.WhenAll(left.Navigate(left.Folder),right.Navigate(right.Folder));
+                op=null;
+            }
+        }
+        void Prompt(string title,string description,string? value,string submit,Func<FileOperations,string,Task> work)
+        {
+            if(op!=null||closed)return;
+            var name=Field("Название",value??"");
+            var form=Stack(Text(description,13,Muted));
+            if(value!=null)form.Children.Add(name);
+            form.Children.Add(Click(submit,()=>{
+                if(value!=null&&string.IsNullOrWhiteSpace(name.Text))return;
+                var text=name.Text??"";owner.CloseChooser();
+                _=Run(title,io=>work(io,text));
+            },true));
+            owner.Choose(title,form);
+            if(value!=null){name.Focus();name.SelectAll();}
+        }
+        void New(string kind)
+        {
+            var dir=active.Folder;
+            if(kind=="rename")
+            {
+                if(active.Selection is not [var file]||!file.CanChange){Error("Выберите один объект.");return;}
+                Prompt("Переименовать",dir.Address,file.Name,"Сохранить",(io,name)=>io.Rename(file,dir.Child(name)));
+            }
+            else
+            {
+                string label=kind=="folder"?"Новая папка":"Новый файл";
+                Prompt(label,dir.Address,label,"Создать",(io,name)=>io.Create(dir.Child(name),kind=="folder"));
+            }
+        }
+        void Transfer(bool move)
+        {
+            var items=active.Selection;
+            if(items.Length==0||items.Any(i=>!i.CanChange)){Error("Выберите файлы или папки.");return;}
+            var to=(active==left?right:left).Folder;
+            string action=move?"Перенести":"Копировать";
+            Prompt(action,$"Объектов {items.Length} · в {to.Address}",items.Length==1?items[0].Name:null,action,async (io,name)=>{
+                foreach(var file in items)await io.Transfer(file,to.Child(items.Length==1?name:file.Name),move);
+            });
+        }
+        void Delete()
+        {
+            var items=active.Selection;
+            if(items.Length==0||items.Any(i=>!i.CanChange)){Error("Выберите файлы или папки.");return;}
+            Prompt("Удалить без восстановления?",string.Join("\n",items.Take(6).Select(i=>i.Address))+$"\nОбъектов {items.Length}, включая содержимое папок.",
+                null,"Удалить",async (io,_)=>{foreach(var file in items)await io.Delete(file);});
+        }
+        void PathInput(Side side)
+        {
+            var field=Field("Путь к папке",side.Folder.Site==null?side.Folder.Address:home.Path);
+            var error=Text("",12,Warn);
+            void Go()
+            {
+                try
+                {
+                    var path=field.Text??"";
+                    var next=FileLocation.Local(path);
+                    owner.CloseChooser();_=side.Navigate(next);
+                }
+                catch(Exception e){error.Text=e.Message;}
+            }
+            field.KeyDown+=(_,e)=>{if(e.Key==Key.Enter){e.Handled=true;Go();}};
+            owner.Choose("Открыть папку",Stack(field,error,Click("Открыть",Go,true),
+                Click("Папка проекта",()=>{owner.CloseChooser();_=side.Navigate(home);}),
+                Click("Сетевое подключение…",Connect)));
+            field.Focus();field.SelectAll();
+        }
+        void Connect()
+        {
+            var panel=active;
+            TextBox address=Field("ftps://сервер:21/папка"),user=Field("Логин"),password=Field("Пароль","",true);
+            var error=Text("",12,Warn);
+            owner.Choose("Сетевое подключение",Stack(Click("Выбрать подключённую папку SMB",async ()=>{
+                try
+                {
+                    if(TopLevel.GetTopLevel(this) is not {} top)return;
+                    var folders=await top.StorageProvider.OpenFolderPickerAsync(new(){Title="Сетевая папка SMB"});
+                    if(folders.FirstOrDefault()?.TryGetLocalPath() is not {} path)return;
+                    owner.CloseChooser();await panel.Navigate(FileLocation.Local(path));
+                }
+                catch(Exception e){error.Text=e.Message;}
+            }),Text("FTP / FTPS",14,Ink,true),address,user,password,Text("Для шифрования используйте ftps://. Обычный FTP передаёт пароль открыто.",12,Muted),
+                error,Click("Подключить",()=>{
+                    try
+                    {
+                        var location=FileLocation.Connect(address.Text??"",user.Text??"",password.Text??"");
+                        owner.CloseChooser();_=panel.Navigate(location);
+                    }
+                    catch(Exception e){error.Text=e.Message;}
+                },true)));
+        }
+        async void View()
+        {
+            if(active.Files.SelectedItem is not FileRow file||op!=null)return;
+            if(file.Directory){await active.Navigate(file.Location);return;}
+            var path=file.Location.Path;
+            string? folder=null;
+            try
+            {
+                if(file.Location.Site!=null)
+                {
+                    folder=Directory.CreateTempSubdirectory("vc-view-").FullName;
+                    var copy=FileLocation.Local(folder).Child(file.Name);
+                    await Run("Просмотр",io=>io.Transfer(file,copy,false),false);
+                    path=copy.Path;
+                    if(!File.Exists(path)||closed)return;
+                }
+                Control preview;
+                var ext=Path.GetExtension(path).TrimStart('.').ToLowerInvariant();
+                if(ext is "jpg" or "jpeg" or "png" or "webp" or "bmp")
+                {
+                    var bmp=await Task.Run(()=>{using var stream=File.OpenRead(path);return new Bitmap(stream);});
+                    preview=new Image{Source=bmp,Stretch=Stretch.Uniform};
+                }
+                else
+                {
+                    var text=await Task.Run(()=>Platform.ReadTextFile(path));
+                    preview=Scroll(ext=="md"?owner.Formatted(text):owner.Snippet(text,ext));
+                }
+                if(!closed&&TopLevel.GetTopLevel(this) is Window window)
+                    await new Window{Title=file.Name,Content=Box(preview,Paper,12,0),Width=850,Height=620,
+                        WindowStartupLocation=WindowStartupLocation.CenterOwner}.ShowDialog(window);
+            }
+            catch(Exception e){Error(e.Message);}
+            finally
+            {
+                if(folder!=null)try{if(Path.GetDirectoryName(path)==folder)File.Delete(path);Directory.Delete(folder,false);}
+                    catch(Exception e) when(e is IOException or UnauthorizedAccessException){Error("Не удалось удалить временный файл.");}
+            }
+        }
+        sealed class Side
+        {
+            readonly Manager manager;
+            readonly List<FileLocation> tabs=[];
+            int index,request;
+            public FileLocation Folder=>tabs[index];
+            public FileRow[] Selection=>Files.SelectedItems?.OfType<FileRow>().Where(f=>!f.Up).ToArray()??[];
+            public readonly ListBox Files=new(){SelectionMode=SelectionMode.Multiple,Background=Paper,Padding=new Thickness(0)};
+            public readonly Border Frame;
+            readonly StackPanel headers=Row(),path=Row();
+            readonly TextBlock count=Single("",12,Muted);
+            public Side(Manager manager,FileLocation initial)
+            {
+                this.manager=manager;
+                tabs.Add(initial);
+                Files.ItemTemplate=new FuncDataTemplate<FileRow>((row,_)=>{
+                    var label=Single(row.Name,13);
+                    ToolTip.SetTip(label,row.Address);
+                    return Columns("Auto,*,Auto",row.Up?Single("↑"):Glyph(row.Directory?19:1,row.Directory?Warn:Muted,15),label,Single(row.Length,12,Muted));
+                });
+                Files.DoubleTapped+=(_,_)=>manager.View();
+                Files.KeyDown+=(_,e)=>{
+                    if(e.Key==Key.Enter){e.Handled=true;manager.View();}
+                    if(e.Key==Key.Back&&Folder.Parent is {} up){e.Handled=true;_=Navigate(up);}
+                };
+                var bar=Columns("*,Auto",Strip(headers),ToolButton("+","Новая вкладка",()=>{tabs.Add(Folder);Switch(tabs.Count-1);}));
+                var nav=Columns("Auto,*,Auto,Auto",ToolButton("↑","Вверх",()=>{if(Folder.Parent is {} up)_=Navigate(up);}),
+                    Strip(path),ToolButton("…","Ввести путь",()=>manager.PathInput(this)),ToolButton("↻","Обновить",()=>_=Navigate(Folder)));
+                Frame=WorkspaceView.Frame(Box(Rows("Auto,Auto,*,Auto",bar,nav,Files,count),Paper,6));
+                Frame.AddHandler(InputElement.PointerPressedEvent,(_,_)=>manager.SetActive(this),Avalonia.Interactivity.RoutingStrategies.Tunnel);
+                Frame.GotFocus+=(_,_)=>manager.SetActive(this);
+                Draw();
+            }
+            void Switch(int i){index=i;Files.ItemsSource=null;Draw();_=Navigate(Folder);}
+            void Draw()
+            {
+                headers.Children.Clear();headers.Spacing=2;
+                for(int i=0;i<tabs.Count;i++)
+                {
+                    int item=i;
+                    var label=Single(tabs[i].Name,13,Ink);label.MaxWidth=160;
+                    headers.Children.Add(ToolButton(label,tabs[i].Address,()=>Switch(item),item==index));
+                    if(tabs.Count>1)headers.Children.Add(ToolButton("×","Закрыть",()=>{
+                        tabs.RemoveAt(item);Switch(Math.Clamp(index-(item<index?1:0),0,tabs.Count-1));
+                    }));
+                }
+                path.Children.Clear();path.Spacing=0;
+                var chain=new Stack<FileLocation>();
+                for(FileLocation? p=Folder;p!=null;p=p.Parent)chain.Push(p);
+                foreach(var part in chain)
+                {
+                    var b=ToolButton(Single(part.Name,12,part==Folder?Accent:Muted),part.Address,()=>_=Navigate(part));
+                    if(part==Folder)b.Loaded+=(_,_)=>b.BringIntoView();
+                    path.Children.Add(b);
+                    if(part!=Folder)path.Children.Add(Single("›",13,Muted));
+                }
+            }
+            internal async Task Navigate(FileLocation target)
+            {
+                if(manager.closed)return;
+                int id=++request;
+                count.Text="Чтение…";
+                try
+                {
+                    var token=manager.life.Token;
+                    var rows=await Task.Run(async ()=>{
+                        await using var io=new FileOperations(token);
+                        return (await io.List(target)).OrderByDescending(i=>i.Directory).ThenBy(i=>i.Name,StringComparer.CurrentCultureIgnoreCase).ToList();
+                    },token);
+                    if(id!=request||manager.closed)return;
+                    tabs[index]=target;Draw();count.Text="Объектов "+rows.Count;
+                    if(target.Parent is {} parent)rows.Insert(0,new(parent,true,0,default,Up:true));
+                    Files.ItemsSource=rows;
+                }
+                catch(Exception e){if(id==request&&!manager.closed){count.Text="Ошибка";manager.Error(e.Message);}}
+            }
+        }
+    }
+}

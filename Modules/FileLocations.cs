@@ -39,6 +39,11 @@ internal sealed record FileLocation(string Path,FtpSite? Site=null)
 
     internal static FileLocation Local(string raw)
     {
+        if(!OperatingSystem.IsWindows())
+        {
+            if(!System.IO.Path.IsPathFullyQualified(raw))throw new IOException("Введите полный путь.");
+            return new(System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(raw)));
+        }
         var path=raw.Trim().Replace('/','\\');
         if(path.StartsWith(@"\\?\")||path.StartsWith(@"\\.\")||path.Any(char.IsControl))
             throw new IOException("Недопустимый путь.");
@@ -69,7 +74,7 @@ internal sealed record FileLocation(string Path,FtpSite? Site=null)
     internal FileLocation Child(string name)
     {
         if(string.IsNullOrWhiteSpace(name)||name is "." or ".."||name.IndexOfAny(['/','\\'])>=0||name.Any(char.IsControl)||
-           Site==null&&(name.IndexOfAny(System.IO.Path.GetInvalidFileNameChars())>=0||name.EndsWith(' ')||name.EndsWith('.')||
+           Site==null&&OperatingSystem.IsWindows()&&(name.IndexOfAny(System.IO.Path.GetInvalidFileNameChars())>=0||name.EndsWith(' ')||name.EndsWith('.')||
            System.Text.RegularExpressions.Regex.IsMatch(name,@"(?i)^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)")))
             throw new IOException("Недопустимое имя файла или папки.");
         return new(Site==null?System.IO.Path.Combine(Path,name):Path.TrimEnd('/')+"/"+name,Site);
@@ -79,9 +84,9 @@ internal sealed record FileLocation(string Path,FtpSite? Site=null)
     internal bool Contains(FileLocation other)
     {
         if(!string.Equals(Site?.Address,other.Site?.Address,StringComparison.OrdinalIgnoreCase))return false;
-        char slash=Site==null?'\\':'/';
+        char slash=Site==null?System.IO.Path.DirectorySeparatorChar:'/';
         return (other.Path.TrimEnd(slash)+slash).StartsWith(Path.TrimEnd(slash)+slash,
-            Site==null?StringComparison.OrdinalIgnoreCase:StringComparison.Ordinal);
+            Site==null&&OperatingSystem.IsWindows()?StringComparison.OrdinalIgnoreCase:StringComparison.Ordinal);
     }
 }
 
@@ -91,9 +96,11 @@ internal sealed record FileRow(FileLocation Location,bool Directory,long Size,Da
     public string Extension=>Directory?"":Path.GetExtension(Name).TrimStart('.');
     public string Length=>Directory?"":Size<0?"—":Size.ToString("N0");
     public string Date=>Modified==DateTime.MinValue?"":Modified.ToString("dd.MM.yyyy HH:mm");
+#if WINDOWS
     public string Glyph=>Up?"\uE74A":Directory?"\uE8B7":Results.Format(Name) switch{
         "png" or "jpg" or "gif" or "bmp" or "webp" or "svg"=>"\uEB9F","pdf"=>"\uEA90",
         "mp4" or "webm"=>"\uE714","mp3" or "wav"=>"\uE8D6",_=>MainWindow.Syntax(Name)!=""?"\uE943":"\uE8A5"};
+#endif
     public string Address=>Location.Address;
     public bool CanChange=>!Up&&!Link&&Location.Parent is {IsServer:false};
 }

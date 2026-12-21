@@ -10,7 +10,7 @@ public static class Platform
     public static Func<string,string> ReadSecret {get;set;}=_=>"";
     public static string JiraKey(Preferences p)=>"Jira/"+p.Jira.TrimEnd('/')+"/"+p.JiraAuth+"/"+p.User;
 
-    internal static string ReadTextFile(string path)=>ReadTextFile(path,0).Text;
+    public static string ReadTextFile(string path)=>ReadTextFile(path,0).Text;
 
     internal static (string Text,int CodePage) ReadTextFile(string path,int codePage)
     {

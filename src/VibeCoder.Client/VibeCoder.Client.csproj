@@ -6,6 +6,9 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../VibeCoder.Runtime/VibeCoder.Runtime.csproj" />
+    <Compile Include="../../Modules/FileLocations.cs" Link="FileLocations.cs" />
+    <Compile Include="../../Modules/FileOperations.cs" Link="FileOperations.cs" />
+    <PackageReference Include="FluentFTP" Version="55.1.0" />
     <PackageReference Include="Avalonia" Version="11.3.22" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.22" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.22" />
