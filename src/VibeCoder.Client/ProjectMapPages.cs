@@ -73,7 +73,7 @@ public sealed partial class WorkspaceView
                     state=state with{Boards=[updated,..(state.Boards??[]).Where(b=>b.Id!=selected)]};
                 }
                 host.DrawTabs();host.version="";_=host.Refresh();
-            },()=>host.StartBoard(),host.OpenKnownBoard,host.MapLinks);
+            },()=>host.StartBoard(),host.OpenKnownBoard,host.MapLinks,presentationFolder:target==local&&!device?project:"");
     }
 
     // One set of viewers and one Back/Forward history for all map tabs of the window.

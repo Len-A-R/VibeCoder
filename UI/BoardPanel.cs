@@ -50,6 +50,7 @@ internal sealed class BoardLinks
 internal sealed class BoardPanel:Grid
 {
     readonly BoardLinks links;
+    readonly string presentationFolder;
     readonly IWorkspace service;
     readonly Func<bool> dark;
     readonly Func<string,Brush> color;
@@ -71,9 +72,9 @@ internal sealed class BoardPanel:Grid
     internal BoardInfo? Info=>doc?.Info;
     internal BoardPanel(IWorkspace service,string id,string group,string title,BoardRef[] initial,bool writable,bool files,
         Func<bool> dark,Func<string,Brush> color,Func<string,Element> excerpt,Action<BoardPart,MapNode> jump,Action<BoardInfo?> changed,
-        Action createBoard,Action<BoardInfo> openBoard,BoardLinks? links=null,string start=StartBlank)
+        Action createBoard,Action<BoardInfo> openBoard,BoardLinks? links=null,string start=StartBlank,string presentationFolder="")
     {
-        this.links=links??new();
+        this.presentationFolder=presentationFolder;this.links=links??new();
         this.createBoard=createBoard;this.openBoard=openBoard;
         this.service=service;this.id=id;this.group=group;initialTitle=title;this.initial=initial;this.start=start;
         this.writable=writable;this.files=files;this.dark=dark;this.color=color;this.excerpt=excerpt;
@@ -210,6 +211,7 @@ internal sealed class BoardPanel:Grid
         }
         var session=Pane?.Automation??new AnswerMapPane.AssistantSession();
         var pane=Pane=new AnswerMapPane(scene,dark,color,n=>excerpt(map.Excerpt(n)),Jump,null,project:true);
+        pane.PresentationFolder=presentationFolder;pane.PresentationFiles=current.Info.Files;
         Pane.IsAnswerSource=i=>(uint)i<current.Parts.Length&&current.Parts[i].Ref.Kind=="answer";
         if(writable&&current.Parts.Any(p=>p.Ref.Kind=="answer"))
             pane.Follow(async ()=>{

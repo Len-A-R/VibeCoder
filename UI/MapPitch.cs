@@ -156,6 +156,7 @@ internal sealed partial class MapPitch:Grid
     {
         showId=show;this.preview=preview;
         source=owner.Scene;options=source.Options;this.root=root;
+        folder=owner.PresentationFolder;needsFiles=owner.PresentationFiles;
         dark=options.Theme==0?current():options.Theme==2;
         paper=dark?Tone(36,41,50):Tone(255,255,255);
         ink=dark?Tone(238,243,250):Tone(28,39,55);
@@ -224,12 +225,16 @@ internal sealed partial class MapPitch:Grid
             }
         };
     }
-    internal void Begin(){began=Environment.TickCount64;begun=true;Wake();Focus();RenderStep(false);timer.Start();}
+    internal void Begin()
+    {
+        began=Environment.TickCount64;begun=true;Wake();Focus();RenderStep(false);timer.Start();
+        if(!preview&&folder!="")broadcasts.Add(this);
+    }
     void Wake(){lastInput=Environment.TickCount64;Visible(tools,!blank&&!AudienceOnly);}
     internal void Finish()
     {
         if(ended)return;
-        ended=true;timer.Stop();EndSpeakerPanel();Ink.Finish();ClearTiles();display.StopMotion();display.ReleaseImages();
+        ended=true;broadcasts.Remove(this);timer.Stop();EndSpeakerPanel();Ink.Finish();ClearTiles();display.StopMotion();display.ReleaseImages();
         if(preview)return;
         source.LastShow=showId;source.LastCue=Steps[Index].Cue?.Id??default;
         source.LastStep=Index;source.LastStart=root;source.SaveJournal();

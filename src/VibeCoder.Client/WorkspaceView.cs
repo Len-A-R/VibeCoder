@@ -310,7 +310,15 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     internal async Task PreviewSection(string name)
     {
         if(name.EndsWith("-dark")){ApplyPalette(true);name=name[..^5];}
-        if(name=="more")
+        if(name=="presentation-remote")
+        {
+            var status=new PitchStatus(Guid.NewGuid(),1,4,false,["Архитектура","Клиентские приложения","Обмен данными","Обзор"]);
+            var controls=RemoteControls(status,(_,_)=>{},out var update);
+            update(status with{Step=2,Paused=true});
+            if(!controls.Children.OfType<TextBlock>().Any(label=>label.Text=="Обмен данными"))throw new IOException("Шаг пульта не обновился.");
+            Choose("Пульт презентации",Stack(Text("VibeCoder",13,Muted),controls));
+        }
+        else if(name=="more")
         {
             var buttons=(UniformGrid)phoneBar.Child!;
             if(buttons.Children.Count!=6)throw new InvalidOperationException("Неверное число категорий.");

@@ -106,6 +106,7 @@ public sealed partial class WorkspaceView
             items.Children.Add(b);
         }
         if(phone)ItemButton(HomePage,"Начало",Home);
+        if(HasPresentationControl)ItemButton(24,"Пульт презентации",OpenPresentationRemote);
         ItemButton(17,"Оформление",AppearanceMenu);
         ItemButton(13,"MindMap",()=>Choose("Навигация и презентация",
             AnswerMapPane.SettingsFields(MapNavigationOptions.Current,MapNavigationOptions.Current.Save)));

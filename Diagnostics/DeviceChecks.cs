@@ -5,6 +5,56 @@ namespace VibeCoder;
 
 internal static partial class SelfTest
 {
+    static async Task CheckRemotePresentation(MainWindow w,string folder,RemoteWorkspace phone,
+        RemoteWorkspace different,RemoteWorkspace viewer,DeviceAccess devices,CancellationToken cancel)
+    {
+        var scene=new AnswerMapScene(new AnswerMap("# Доклад\n## Клиент\n## Сервер",DateTime.UnixEpoch,"Codex"),
+            new(),false,_=>throw new NotSupportedException());
+        var pane=new AnswerMapPane(scene,()=>false,key=>(Brush)w.FindResource(key),_=>new TextBlock(),_=>{},null)
+            {PresentationFolder=folder};
+        var host=new Window{Owner=w,Width=850,Height=550,Content=new Border{Child=pane},ShowInTaskbar=false};
+        host.Show();host.UpdateLayout();
+        var grant=devices.Devices.First();
+        var original=grant.Rights;
+        try
+        {
+            Request Command(string action,Guid session=default,int step=0)=>new("presentation",Pitch:new(action,session,step));
+            pane.Present();var live=pane.Pitch!;
+            var first=await phone.Call(Command("status"),cancel);
+            Check(first.Pitch is {Step:0,Titles.Length:5,Count:5},"desktop relay publishes the active presentation");
+            var id=first.Pitch!.Session;
+            Check((await different.Call(Command("status",id),cancel)).Error!="","another project cannot see the presentation");
+            Check((await viewer.Call(Command("next",id),cancel)).Error!=""&&live.Index==0,"read-only device cannot control a presentation");
+            Check((await phone.Call(Command("next"),cancel)).Error!=""&&live.Index==0,"control requires the active session id");
+            Check((await phone.Call(Command("next",id),cancel)).Pitch?.Step==1&&live.Index==1,"phone advances a slide");
+            Check((await phone.Call(Command("previous",id),cancel)).Pitch?.Step==0,"phone goes back");
+            Check((await phone.Call(Command("go",id,3),cancel)).Pitch?.Step==3,"phone jumps to a specified step");
+            Check((await phone.Call(Command("go",id,50),cancel)).Error!=""&&live.Index==3,"invalid step rejected");
+            Check((await phone.Call(Command("pause",id),cancel)).Pitch?.Paused==true&&live.Paused,"phone pauses the running timer");
+            devices.Change(grant.Id,0,false);
+            Check((await phone.Call(Command("finish",id),cancel)).Error!=""&&live.Running,"downgrade blocks further control immediately");
+            devices.Change(grant.Id,1,false);
+            Check((await phone.Call(Command("resume",id),cancel)).Pitch?.Paused==false,"management right is sufficient for resume");
+            Check((await phone.Call(Command("finish",id),cancel)).Error==""&&!live.Running&&pane.Pitch==null,"phone terminates presentation");
+            pane.PresentationFiles=true;pane.Present();
+            Check((await phone.Call(Command("status"),cancel)).Error!="","file maps require the file grant");
+            devices.Change(grant.Id,1,false,true);
+            Check((await phone.Call(Command("finish",id),cancel)).Error!=""&&pane.Pitch!.Running,"stale session cannot stop another presentation");
+            Check((await phone.Call(Command("status"),cancel)).Pitch is {} fresh&&fresh.Session!=id,"a new presentation has a fresh id");
+            await using var revoked=new RemoteWorkspace(devices.Invite(1,false,true));
+            await revoked.Call(new("list"),cancel);
+            var controller=revoked.Select(phone.ProjectId);
+            var active=(await controller.Call(Command("status"),cancel)).Pitch;
+            Check(active!=null,"new controller selects the project where the show is running");
+            devices.Revoke(devices.Devices.Last().Id);
+            Check((await controller.Call(Command("finish",active!.Session),cancel)).Revoked&&pane.Pitch!.Running,"revoked remote cannot end the active show");
+        }
+        finally
+        {
+            devices.Change(grant.Id,original.Mode,original.Git,original.Files);pane.Pitch?.Exit();host.Close();
+        }
+    }
+
     static async Task DeviceChecks(MainWindow w,CancellationToken cancel)
     {
         var folder=Directory.CreateDirectory(Path.Combine(App.DataDir,"Подключение")).FullName;
@@ -120,6 +170,7 @@ internal static partial class SelfTest
         Check(w.link==link&&link.Running&&updated.Projects!.Any(p=>p.Id==first.ProjectId),"switching project keeps access");
         var second=remote.Select(updated.Projects!.Single(p=>p.Name=="Другой").Id);
         var data=(await second.Call(new("list"),cancel)).State!;
+        await CheckRemotePresentation(w,folder,remote,second,watch,devices,cancel);
         Check(data.Notes.Single().Title=="Другой проект"&&data.Chats.Length==0,"select a separate project on the phone");
         Check((await second.Call(new("chat",Id:page.Id),cancel)).Error!="","cross-project chat read refused");
         Check((await remote.Call(new("find-messages",Text:"Посмотри изменения"),cancel)).Hits!.Single().Chat==page.Id&&

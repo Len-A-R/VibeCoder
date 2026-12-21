@@ -276,6 +276,12 @@ public sealed partial class WorkspaceView
             button.MinHeight=48;button.Tag=i;
             items.Children.Add(button);
         }
+        if(HasPresentationControl)
+        {
+            var remote=ToolButton(Row(Glyph(MapGlyph,Accent),Text("Пульт презентации",15,Ink,true)),"Пульт презентации",OpenPresentationRemote);
+            remote.HorizontalAlignment=remote.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+            remote.MinHeight=48;items.Children.Add(remote);
+        }
         var settingsButton=ToolButton(Row(Glyph(13,Accent,19),Text("Настройки",15,Ink,true)),"Настройки",()=>{
             CloseChooser();SettingsMenu();
         });

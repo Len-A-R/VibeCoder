@@ -62,6 +62,7 @@ public partial class MainWindow
             bool Permitted(PageState page)=>CanAnswer(page)&&(edit||page.Access==AgentAccess.ReadOnly);
             var pages=window.Pages.Where(p=>SameFolder(p.Folder,folder));
             if(observer&&!Protocol.ReadAction(request.Action))return new(Error:"Доступно только чтение.");
+            if(request.Action=="presentation")return MapPitch.Remote(folder,request,observer);
             if(ProjectMaps.Handles(request.Action))return window.BoardCommand(folder,request,observer,mapJobs);
             if(ProjectLinks.Handles(request.Action))return await window.Links(folder).Execute(request,observer,rights.Files,cancel);
             if(request.Action=="watch")return For(folder).After(request.Version);

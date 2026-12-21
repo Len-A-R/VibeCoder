@@ -89,7 +89,7 @@ public partial class MainWindow
                     tab.ContentId=summary.Id;open[summary.Id]=tab;
                 }
                 page.Title=summary.Title;RefreshHeader(tab,page);QueueNav();
-            },()=>NewBoard(),board=>Open(BoardPage(board)),MapLinks,draft.Start??BoardPanel.StartBlank);
+            },()=>NewBoard(),board=>Open(BoardPage(board)),MapLinks,draft.Start??BoardPanel.StartBlank,page.Folder);
         return view;
     }
 
