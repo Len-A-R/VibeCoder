@@ -19,7 +19,7 @@ public sealed partial class WorkspaceView
         pages.Add(manager);Activate(manager);
     }
 
-    sealed class Manager:UserControl,IDisposable
+    sealed partial class Manager:UserControl,IDisposable
     {
         readonly WorkspaceView owner;
         readonly FileLocation home;
@@ -32,6 +32,7 @@ public sealed partial class WorkspaceView
         public Manager(WorkspaceView owner,FileLocation home)
         {
             this.owner=owner;this.home=home;
+            tone=options.Matcher();
             active=left=new(this,home);
             right=new(this,FileLocation.Local(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
             void Add(WrapPanel bar,string text,Action action)=>bar.Children.Add(ToolButton(text,text,action));
@@ -39,6 +40,8 @@ public sealed partial class WorkspaceView
             Add(bar,"Просмотр",View);Add(bar,"Копировать",()=>Transfer(false));Add(bar,"Перенести",()=>Transfer(true));
             Add(bar,"Переименовать",()=>New("rename"));Add(bar,"Папка",()=>New("folder"));Add(bar,"Файл",()=>New("file"));
             Add(bar,"Удалить",Delete);Add(bar,"Сеть",Connect);
+            Add(bar,"Упаковать",()=>Archive(false));Add(bar,"Распаковать",()=>Archive(true));
+            Add(bar,"Сравнить",()=>_=Compare());Add(bar,"Вид",ListSettings);
             var pair=Columns("*,5,*",left.Frame,new GridSplitter{ResizeDirection=GridResizeDirection.Columns,Background=Divider},right.Frame);
             pair.ColumnSpacing=3;
             var footer=Columns("*,Auto",status,ToolButton("×","Отменить операцию",()=>op?.Cancel()));
@@ -49,6 +52,9 @@ public sealed partial class WorkspaceView
                 if(e.Source is TextBox)return;
                 switch(e.Key)
                 {
+                    case Key.D when e.KeyModifiers.HasFlag(KeyModifiers.Control):_=Compare();break;
+                    case Key.F5 when e.KeyModifiers.HasFlag(KeyModifiers.Alt):Archive(false);break;
+                    case Key.F9 when e.KeyModifiers.HasFlag(KeyModifiers.Alt):Archive(true);break;
                     case Key.Tab:SetActive(active==left?right:left);active.FocusListing();break;
                     case Key.F2:New("rename");break;
                     case Key.F3:View();break;
@@ -79,6 +85,12 @@ public sealed partial class WorkspaceView
             left.Files.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.Back});
             await Expect("Source");
             await right.Navigate(home);
+            await Expect("Source");
+            left.Files.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.Space});
+            if(left.Selection is not [{Name:"Source",Mark.Marked:true}])throw new IOException("Нет отметки папки по пробелу.");
+            left.Files.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.Escape});
+            if(left.Files.Items.OfType<FileRow>().Any(f=>f.Mark.Marked))throw new IOException("Отметки не сняты.");
+            left.Files.SelectedItem=left.Files.Items.OfType<FileRow>().Single(r=>r.Name=="Source");left.FocusListing();
             await Expect("Source");
             left.Files.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.Enter});
             await Expect("..");
@@ -251,7 +263,14 @@ public sealed partial class WorkspaceView
             readonly List<FolderTab> tabs=[];
             int index,request;
             public FileLocation Folder=>tabs[index].Folder;
-            public FileRow[] Selection=>Files.SelectedItems?.OfType<FileRow>().Where(f=>!f.Up).ToArray()??[];
+            public FileRow[] Selection
+            {
+                get
+                {
+                    var marked=Files.Items.OfType<FileRow>().Where(f=>f.Mark.Marked).ToArray();
+                    return marked.Length>0?marked:Files.SelectedItems?.OfType<FileRow>().Where(f=>!f.Up).ToArray()??[];
+                }
+            }
             public readonly ListBox Files=new(){SelectionMode=SelectionMode.Multiple,Background=Paper,Padding=new Thickness(0)};
             public readonly Border Frame;
             readonly StackPanel headers=Row(),path=Row();
@@ -263,13 +282,22 @@ public sealed partial class WorkspaceView
                 Files.SelectionChanged+=(_,_)=>{
                     if(Files.SelectedItem is FileRow row)tabs[index].Selected=row.Name;
                 };
-                Files.ItemTemplate=new FuncDataTemplate<FileRow>((row,_)=>{
-                    // A recycled ListBoxItem briefly has no row when the folder changes.
-                    if(row==null)return null;
-                    var label=Single(row.Name,13);
-                    ToolTip.SetTip(label,row.Address);
-                    return Columns("Auto,*,Auto",row.Up?Single("↑"):Glyph(row.Directory?19:1,row.Directory?Warn:Muted,15),label,Single(row.Length,12,Muted));
-                });
+                Appearance();
+                Files.AddHandler(InputElement.KeyDownEvent,(_,e)=>{
+                    if(e.Key==Key.Space)
+                    {
+                        e.Handled=true;
+                        if(Files.SelectedItem is not FileRow file)return;
+                        if(!file.Up)file.Mark.Set(!file.Mark.Marked);
+                        if(Files.SelectedIndex+1<Files.ItemCount)Files.SelectedIndex++;
+                        FocusListing();Totals();
+                    }
+                    if(e.Key==Key.Escape&&manager.op==null)
+                    {
+                        foreach(var file in Files.Items.OfType<FileRow>())file.Mark.Set(false);
+                        Totals();e.Handled=true;
+                    }
+                },Avalonia.Interactivity.RoutingStrategies.Tunnel);
                 Files.DoubleTapped+=(_,_)=>manager.View();
                 Files.KeyDown+=(_,e)=>{
                     if(e.Key==Key.Enter){e.Handled=true;manager.View();}
@@ -282,6 +310,33 @@ public sealed partial class WorkspaceView
                 Frame.AddHandler(InputElement.PointerPressedEvent,(_,_)=>manager.SetActive(this),Avalonia.Interactivity.RoutingStrategies.Tunnel);
                 Frame.GotFocus+=(_,_)=>manager.SetActive(this);
                 Draw();
+            }
+            void Totals()
+            {
+                int marked=Files.Items.OfType<FileRow>().Count(f=>f.Mark.Marked);
+                count.Text="Объектов "+Files.Items.OfType<FileRow>().Count(f=>!f.Up)+(marked>0?"   ·   Отмечено "+marked:"");
+            }
+            public void Appearance()
+            {
+                var options=manager.options;
+                Files.ItemTemplate=new FuncDataTemplate<FileRow>((row,_)=>{
+                    if(row==null)return null;
+                    int color=row.Directory?-1:manager.tone(row.Name);
+                    var label=Single(row.Name,options.Mode==1?12:13,color<0?Ink:Color((dark?FileListOptions.Dark:FileListOptions.Light)[color]));
+                    ToolTip.SetTip(label,row.Address);
+                    var mark=Single("",14,Accent,true);
+                    mark.Bind(TextBlock.TextProperty,new Avalonia.Data.Binding("Mark.Symbol"));
+                    var detail=Row();detail.Spacing=8;
+                    if(options.Mode!=2&&!row.Up)
+                    {
+                        if(options.Extension&&Files.Bounds.Width>400)detail.Children.Add(Single(row.Extension,11,Muted));
+                        if(options.Size)detail.Children.Add(Single(row.Length,12,Muted));
+                        if(options.Modified&&Files.Bounds.Width>450)detail.Children.Add(Single(row.Date,11,Muted));
+                    }
+                    var line=Columns("Auto,*,Auto",Row(row.Up?Single("↑"):Glyph(row.Directory?19:1,row.Directory?Warn:Muted,15),mark),label,detail);
+                    line.Margin=new Thickness(0,options.Mode==1?0:3);
+                    return line;
+                });
             }
             void Switch(int i){index=i;Files.ItemsSource=null;Draw();_=Navigate(Folder);}
             void Draw()

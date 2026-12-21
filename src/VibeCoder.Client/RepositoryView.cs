@@ -241,9 +241,14 @@ public sealed partial class WorkspaceView
             _=Run(()=>ShowPatch(file,repo,commit));
         }
         body.Children.Add(Row(Text("Контекст",13,Muted),Mini("−",()=>Context(-1)),Text(contextLines.ToString(),13,Accent),Mini("+",()=>Context(1))));
+        AppendComparison(body,response.Diff,narrow);
+        Display(Path.GetFileName(file.Path),body);
+    }
+    static void AppendComparison(StackPanel body,string value,bool narrow,string before="До",string after="После")
+    {
         var patch=new StackPanel{Spacing=1};
-        var rows=response.Diff.Split('\n');
-        if(!narrow)body.Children.Add(Columns("*,*",Text("До",13,Muted,true),Text("После",13,Muted,true)));
+        var rows=value.Split('\n');
+        if(!narrow)body.Children.Add(Columns("*,*",Text(before,13,Muted,true),Text(after,13,Muted,true)));
         var removed=new List<string>();var added=new List<string>();
         Control Line(string line,IBrush brush,IBrush bg)=>Box(Code(line,brush),bg,3,2);
         void Flush()
@@ -274,7 +279,6 @@ public sealed partial class WorkspaceView
         }
         Flush();body.Children.Add(patch);
         if(rows.Length>2000)body.Children.Add(Text("Показаны первые 2 000 строк.",13,Warn));
-        Display(Path.GetFileName(file.Path),body);
     }
     async Task Resolve(Change file,RepoInfo repo)
     {
