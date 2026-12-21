@@ -227,6 +227,8 @@ internal static partial class SelfTest
         await sample.ArrangeSelection("top");
         Check(Math.Abs(sample.State.Zones.Single().Y-sample.Box(6).Top)<.01,"align a zone and a topic");
         await sample.Undo();sample.Select(6);AddPart(new(zoneBox.MidX,zoneBox.MidY));
+        // Direct manipulation of stickers is available at the detailed scale.
+        sample.Travel(sample.Viewport with{Zoom=1},animate:false);
         var star=sample.InsideBox(5,sample.Card(5).Items.First().Box);
         AddPart(new(star.MidX,star.MidY));
         var edge=sample.State.Links.Single();
@@ -501,6 +503,7 @@ internal static partial class SelfTest
         Check(File.Exists(MapMedia.FilePath(media)+".png")&&File.ReadAllText(MapMedia.FilePath(attachment))=="README",
             "store local image with thumbnail and attachment separately");
         await Click("Скрыть панель карты");
+        scene.Travel(scene.Viewport with{Zoom=1},animate:false);
         var noteBox=scene.InsideBox(manual,scene.Card(manual).Buttons.Single(b=>b.Kind=="note").Box);
         var noteIcon=scene.Screen(new(noteBox.MidX,noteBox.MidY));
         scene.Press(noteIcon.X,noteIcon.Y);scene.Release(noteIcon.X,noteIcon.Y);await Layout();
@@ -540,6 +543,7 @@ internal static partial class SelfTest
         await scene.Edit(new("metadata",risk,Style:new(Details:new(Sticker:"★"))));
         await scene.Edit(new("metadata",Node("Неполный заказ"),Style:new(Details:new(Illustration:"Горы"))));
         scene.Frame();await Layout();await Capture(w,"map-objects");
+        scene.Travel(scene.Viewport with{Zoom=1},animate:false);
         Transfer(risk,manual,2);await Layout();
         Check(scene.Card(manual).Items.Count==2&&scene.Card(risk).Items.Count==0,"drag sticker to a picture node");
         await scene.Undo();await Layout();
@@ -561,6 +565,7 @@ internal static partial class SelfTest
         var icons=scene.Card(manual).Buttons.Select(b=>b.Kind).ToArray();
         Check(icons.Contains("url")&&icons.Contains("audio")&&icons.Contains("note"),"independent inline note, link, and audio targets");
         scene.Frame();await Layout();await Capture(w,"map-contents");
+        scene.Travel(scene.Viewport with{Zoom=1},animate:false);
         var speaker=scene.InsideBox(manual,scene.Card(manual).Buttons.Single(b=>b.Kind=="audio").Box);
         var play=scene.Screen(new(speaker.MidX,speaker.MidY));
         scene.Press(play.X,play.Y);scene.Release(play.X,play.Y);

@@ -75,7 +75,7 @@ internal sealed partial class AnswerMapScene
     Flight? flight;
     internal bool Animating=>flight!=null;
     internal event Action? RequestFrame;
-    internal void StopMotion(){flight=null;flashNode=-1;}
+    internal void StopMotion(){flight=null;flashNode=previewTopic=-1;}
     void Place(MapViewport v)
     {
         Scale=v.Zoom;tx=width/2-v.X*Scale;ty=height/2-v.Y*Scale;
@@ -238,6 +238,7 @@ internal sealed partial class AnswerMapPane
         Flag("Плавные переходы",options.Smooth,x=>options.Smooth=x);
         Flag("Анимация масштаба",options.ZoomMotion,x=>options.ZoomMotion=x);
         Flag("Центрировать при переходе стрелками",options.Center,x=>options.Center=x);
+        Flag("Семантическое масштабирование",options.SemanticZoom,x=>options.SemanticZoom=x);
         Flag("Подсвечивать цель",options.Highlight,x=>options.Highlight=x);
         Values("Скорость, %",options.Speed,[50,75,100,150,200],x=>options.Speed=x);
         Values("Подсветка, мс",options.Pulse,[500,1000,1600,2500],x=>options.Pulse=x);

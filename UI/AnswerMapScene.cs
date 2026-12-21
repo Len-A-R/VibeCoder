@@ -370,7 +370,7 @@ internal sealed partial class AnswerMapScene
     }
     internal void Press(double x,double y,bool toggle=false,bool shift=false,bool pan=false,bool touch=false)
     {
-        StopMotion();
+        previewTopic=-1;ClearPicture();StopMotion();
         if(pan){pressed=-5;dragged=false;down=new(x,y);origin=new(tx,ty);return;}
         if(Overview&&NavigateOverview(x,y,false)){pressed=-2;return;}
         previewBranch=false;branchDrop=null;dragIds=[];
@@ -515,10 +515,10 @@ internal sealed partial class AnswerMapScene
             if(!set.Add(id)&&set.Count>1)set.Remove(id);
             Choose(set,id);return;
         }
-        if(!Linking&&RichTitle(id,null,default,default,World(x,y)) is {} url&&
+        if(!Linking&&!Simplified(id)&&RichTitle(id,null,default,default,World(x,y)) is {} url&&
             Uri.TryCreate(url,UriKind.Absolute,out var uri)&&uri.Scheme is "http" or "https")
         {OpenMarkdownLink?.Invoke(url);return;}
-        if(!Linking&&Map.Nodes[id].Children.Count>0&&Distance(World(x,y),new(TitleBox(id).Right-17,TitleBox(id).MidY))<=14)
+        if(!Linking&&!Simplified(id)&&Map.Nodes[id].Children.Count>0&&Distance(World(x,y),new(TitleBox(id).Right-17,TitleBox(id).MidY))<=14)
         {
             ResetTarget(true);Selected=id;ResetSelection();LocalFold(id);return;
         }
@@ -545,6 +545,10 @@ internal sealed partial class AnswerMapScene
     static SKColor Mix(SKColor a,SKColor b,float t)=>new((byte)(a.Red*(1-t)+b.Red*t),(byte)(a.Green*(1-t)+b.Green*t),(byte)(a.Blue*(1-t)+b.Blue*t));
     internal void Paint(SKCanvas canvas,float density,bool dark)
     {
+        densityFactor=Math.Clamp(MathF.Sqrt(density),1,1.15f);
+        bool silhouetteMode=!exporting&&Options.SemanticZoom&&Scale*densityFactor<.15f&&
+            pressed==null&&!Linking&&EditingNode<0&&EdgeSelection==null&&preview==null&&!Dim;
+        if(!silhouetteMode)ClearPicture();
         if(Slide is {} slide){PaintSlide(canvas,density,dark,slide);return;}
         var bg=dark?new SKColor(30,34,40):new SKColor(248,250,252);
         bg=Resolve(State.Design.Background,bg);
@@ -575,7 +579,7 @@ internal sealed partial class AnswerMapScene
         if(!exporting&&State.Design.Background==""&&State.Design.Variant==0)for(float x=tx%21;x<width;x+=21)for(float y=ty%21;y<height;y+=21)canvas.DrawCircle(x,y,.9f,paint);
         canvas.Translate(tx,ty);canvas.Scale(Scale);
         PaintZones(canvas,dark,ink,palette[0]);
-        if(!Isolated&&MapStructures.Special(State.Arrangement))Structure(canvas,ink,bg,ColorFor,independent);
+        if(!silhouetteMode&&!Isolated&&MapStructures.Special(State.Arrangement))Structure(canvas,ink,bg,ColorFor,independent);
         DrawRegions(canvas,dark,ink);
         paint.Style=SKPaintStyle.Stroke;paint.StrokeCap=SKStrokeCap.Round;
         var detached=State.Summaries.Select(s=>s.Topic).Concat(State.Floating.Keys).ToHashSet();
@@ -617,14 +621,26 @@ internal sealed partial class AnswerMapScene
                 DrawBranch(canvas,start,finish,stroke,tint,n.Depth,vertical,id);
             }
         }
-        Branches(false);
-        DrawLinks(canvas,paper,ink,palette,false);
+        if(silhouetteMode)PaintSilhouette(canvas,dark,palette,paper);
+        else
+        {
+            Branches(false);
+            DrawLinks(canvas,paper,ink,palette,false);
+        }
+        using var small=new SKPaint{IsAntialias=true};
         void Node(int id)
         {
             var box=Box(id);
             if(tx+box.Right*Scale<0||ty+box.Bottom*Scale<0||tx+box.Left*Scale>width||ty+box.Top*Scale>height)return;
             var n=Map.Nodes[id];var tone=ColorFor(n);
             bool selected=!exporting&&HasTopic&&SelectedRegion==null&&(Selected==id||others.Contains(id));
+            if(silhouetteMode&&!selected&&!Matches.Contains(id))return;
+            var detail=Detail(id);
+            if(detail<MapDetail.Compact)
+            {
+                SmallCard(canvas,small,id,box,ink,paper,tone,selected,detail,silhouetteMode);
+                return;
+            }
             var style=State.Styles.GetValueOrDefault(id);
             var look=style?.Design??new();
             int shape=ShapeFor(n,look);
@@ -706,12 +722,13 @@ internal sealed partial class AnswerMapScene
         }
         foreach(int id in centers.Keys)if(id!=Selected&&(!highlight||focused.Contains(id)))Node(id);
         if(Visible(Selected))Node(Selected);
-        DrawLinks(canvas,paper,ink,palette,true);
+        if(!silhouetteMode)DrawLinks(canvas,paper,ink,palette,true);
         DrawSummaries(canvas,ink);
         PaintFlash(canvas,palette[0]);
         PaintDrag(canvas,palette[0],paper);
         PaintBranchDrop(canvas,Node,paper);
         canvas.Restore();
+        PaintPreview(canvas,density,paper,ink,palette[0]);
         if(Overview&&!exporting)DrawOverview(canvas,density,ink,paper,palette[1]);
         if(boxMode&&dragged)DrawSelection(canvas,density,palette[0]);
     }

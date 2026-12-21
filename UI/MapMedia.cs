@@ -62,6 +62,7 @@ internal sealed partial class AnswerMapScene
     readonly Dictionary<string,SKBitmap?> imageCache=[];
     internal void ReleaseImages()
     {
+        ClearPicture();previewTopic=-1;
         foreach(var b in imageCache.Values)b?.Dispose();
         imageCache.Clear();
     }

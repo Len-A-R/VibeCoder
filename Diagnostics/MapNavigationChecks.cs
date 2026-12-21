@@ -140,6 +140,23 @@ internal static partial class SelfTest
         }
         scene.Options.Reveal=0;
         Check(originalState==System.Text.Json.JsonSerializer.Serialize(state)&&scene.Selected==apps,"presentation preserves editor and document");
+        scene.Select(apps);
+        var bounds=scene.Box(desktop);
+        foreach(var (percent,detail) in new[]{(100,MapDetail.Full),(82,MapDetail.Compact),(52,MapDetail.Titles),(30,MapDetail.Branches),(12,MapDetail.Silhouette)})
+        {
+            scene.SetZoom(percent/100d);await Layout();
+            Check(scene.Detail(desktop)==detail&&scene.Box(desktop)==bounds,"semantic level without relayout "+percent);
+            if(percent==52)
+            {
+                var point=scene.Position(desktop);
+                scene.Hover(point.X,point.Y);
+                Check(scene.PreviewTopic==desktop,"preview of a simplified card");
+                await Capture(host,"stage6f-preview");scene.PointerGone();
+            }
+        }
+        scene.Options.SemanticZoom=false;
+        Check(scene.Detail(desktop)==MapDetail.Full,"semantic zoom can be disabled");
+        scene.Options.SemanticZoom=true;scene.Frame();
         pane.OpenScenarios();await Layout();
         var draft=pane.Draft!;
         draft.Update(draft.Scenario! with{Name="Архитектура клиента"});
@@ -235,6 +252,11 @@ internal static partial class SelfTest
             timer.Stop();
             Check(view.Sequence(0).Count==size+2&&view.Visible(size-1),
                 $"render {size} topics with overview, {timer.Elapsed.TotalMilliseconds/16:F2} ms/frame, CPU 1280x720");
+            view.SetZoom(.1);
+            view.Paint(surface.Canvas,1,false);
+            int builds=view.PictureBuilds;
+            for(int i=0;i<5;i++){view.Pan(2,1);view.Paint(surface.Canvas,1,false);}
+            Check(builds>0&&view.PictureBuilds==builds,"world geometry cached during pan "+size);
             view.ReleaseImages();
         }
     }

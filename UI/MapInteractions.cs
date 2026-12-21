@@ -144,6 +144,7 @@ internal sealed partial class AnswerMapScene
         }
         if(id>=0)
         {
+            if(Simplified(id))return false;
             var c=Card(id);var box=Box(id);var px=p.X-box.Left;var py=p.Y-box.Top;
             var art=c.Items.FirstOrDefault(i=>i.Box.Contains(px,py));
             var button=c.Buttons.FirstOrDefault(i=>i.Box.Contains(px,py));

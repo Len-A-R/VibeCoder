@@ -169,13 +169,13 @@ internal sealed partial class AnswerMapScene
 
     internal MapLink? LinkAt(double x,double y)
     {
-        if(State.HideLinks||preview!=null)return null;
+        if(State.HideLinks||preview!=null||HideMinorLinks)return null;
         var cursor=World(x,y);
         float tolerance=6/Scale;
         foreach(var edge in State.Links.AsEnumerable().Reverse())
         {
             if(PathFor(edge) is not {} curve)continue;
-            if(edge.Label!=""&&LinkLabel(curve,edge.Label,edge.Design?.Text).Contains(cursor.X,cursor.Y))return edge;
+            if(!Simplified(edge.From)&&edge.Label!=""&&LinkLabel(curve,edge.Label,edge.Design?.Text).Contains(cursor.X,cursor.Y))return edge;
             var points=curve.Points;
             if(cursor.X<points.Min(p=>p.X)-tolerance||cursor.X>points.Max(p=>p.X)+tolerance||
                cursor.Y<points.Min(p=>p.Y)-tolerance||cursor.Y>points.Max(p=>p.Y)+tolerance)continue;
@@ -207,13 +207,14 @@ internal sealed partial class AnswerMapScene
         }
         var over=id<0?LinkAt(x,y):null;
         if(HotEdge!=over){HotEdge=over;Redraw?.Invoke();}
-        if(HoverChip(x,y))return true;
+        bool chip=HoverChip(x,y);PreviewHover(id);
+        if(chip)return true;
         return over!=null||HandleAt(x,y)>=0||Interactive(x,y);
     }
     internal void PointerGone()
     {
         if(pressed!=null)return;
-        HotEdge=null;pointer=null;toNode=-1;LeaveChip();Redraw?.Invoke();
+        PreviewHover(-1);HotEdge=null;pointer=null;toNode=-1;LeaveChip();Redraw?.Invoke();
     }
     void PointLink(double x,double y,int id)
     {
@@ -310,9 +311,10 @@ internal sealed partial class AnswerMapScene
         Redraw?.Invoke();
     }
 
+    bool HideMinorLinks=>!exporting&&Options.SemanticZoom&&Scale*densityFactor<.4f&&!Linking&&preview==null&&EdgeSelection==null;
     void DrawLinks(SKCanvas canvas,SKColor paper,SKColor ink,SKColor[] palette,bool controls)
     {
-        if(State.HideLinks&&!Linking&&preview==null)return;
+        if(HideMinorLinks||State.HideLinks&&!Linking&&preview==null)return;
         using var paint=new SKPaint{IsAntialias=true,StrokeCap=SKStrokeCap.Round,Typeface=regular.Value,TextSize=12};
         float k=exporting?1:Math.Clamp(1/Scale,.75f,2.1f);
         void Circle(SKPoint p,SKColor color,float radius,bool solid=false)
@@ -376,7 +378,7 @@ internal sealed partial class AnswerMapScene
                 Ports(link.From,shown.Route?.Start??0,tone);
                 Ports(link.To,shown.Route?.End??0,tone);
             }
-            Edge(path,tone,EditingLink==link?"":link.Label,hot,selected&&Writable,!hot,link.Design);
+            Edge(path,tone,EditingLink==link||!hot&&Simplified(link.From)?"":link.Label,hot,selected&&Writable,!hot,link.Design);
         }
         if(preview!=null&&PathFor(preview) is {} proposal)Edge(proposal,palette[3],preview.Label,true,false,true);
         if(!Linking)return;

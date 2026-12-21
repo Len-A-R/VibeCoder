@@ -53,7 +53,7 @@ internal sealed partial class AnswerMapScene
     internal (int Node,CardChip Chip)? ChipAt(double x,double y)
     {
         int id=Hit(x,y);
-        if(id<0)return null;
+        if(id<0||Simplified(id))return null;
         var p=World(x,y);var box=Box(id);
         return Card(id).Chips.FirstOrDefault(c=>c.Box.Contains(p.X-box.Left,p.Y-box.Top)) is {} chip?(id,chip):null;
     }
@@ -112,7 +112,8 @@ internal sealed partial class AnswerMapScene
             paint.Style=SKPaintStyle.Fill;paint.Color=Mix(paper,hue,hot?.26f:.11f);
             canvas.DrawRoundRect(r,r.Height/2,r.Height/2,paint);
             paint.Style=SKPaintStyle.Stroke;paint.StrokeWidth=1;paint.Color=Mix(paper,hue,hot?.85f:.48f);
-            paint.PathEffect=state?.Broken==true?SKPathEffect.CreateDash([3,2.5f],0):null;
+            using var dash=state?.Broken==true?SKPathEffect.CreateDash([3,2.5f],0):null;
+            paint.PathEffect=dash;
             canvas.DrawRoundRect(r,r.Height/2,r.Height/2,paint);
             paint.PathEffect=null;
             float baseline=r.MidY-(paint.FontMetrics.Ascent+paint.FontMetrics.Descent)/2;
@@ -129,7 +130,7 @@ internal sealed partial class AnswerMapScene
             canvas.Restore();
             paint.Style=SKPaintStyle.Fill;
             float right=r.Right-7;
-            if(state is {Status:{Length:>0} label})
+            if(Detail(id)==MapDetail.Full&&state is {Status:{Length:>0} label})
             {
                 label=label.Short(24);
                 float w=paint.MeasureText(label)+10;

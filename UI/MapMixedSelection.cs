@@ -29,7 +29,7 @@ internal sealed partial class AnswerMapScene
         if(fresh){topics.Clear();zones.Clear();links.Clear();art.Clear();}
         if(id>=0)
         {
-            var hit=Card(id).Items.FirstOrDefault(i=>InsideBox(id,i.Box).Contains(point.X,point.Y));
+            var hit=Simplified(id)?null:Card(id).Items.FirstOrDefault(i=>InsideBox(id,i.Box).Contains(point.X,point.Y));
             if(hit!=null)Flip(art,new(id,hit.Index));
             else if(Mixed||SelectedArt!=null||ChosenZone!=null||EdgeSelection!=null)Flip(topics,id);
             else return false;
@@ -81,10 +81,10 @@ internal sealed partial class AnswerMapScene
             return bounds.Contains(a.X,a.Y)&&bounds.Contains(c.X,c.Y);
         }
         foreach(var z in VisibleZones)if(Inside(ZoneRect(z)))zones.Add(z.Id);
-        if(!State.HideLinks)
+        if(!State.HideLinks&&!HideMinorLinks)
             foreach(var link in State.Links)
             {
-                if(PathFor(link) is not {} curve||link.Label=="")continue;
+                if(Simplified(link.From)||PathFor(link) is not {} curve||link.Label=="")continue;
                 if(Inside(LinkLabel(curve,link.Label,link.Design?.Text))&&(!topics.Contains(link.From)||!topics.Contains(link.To)))
                     edges.Add(new(link.From,link.To));
             }

@@ -149,6 +149,7 @@ internal sealed partial class AnswerMapPane:Grid
 
     void PlaceActions(Border flyout)
     {
+        flyout.Opacity=Scene.PreviewTopic>=0?0:1;
         if(Scene.ViewWidth<=0||Scene.ViewHeight<=0)return;
 #if WINDOWS
         var w=flyout.ActualWidth;var h=flyout.ActualHeight;

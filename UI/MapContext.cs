@@ -24,10 +24,10 @@ internal sealed partial class AnswerMapScene
             if(!Selection.Contains(id)||SelectionCount==1)
             {
                 var rect=Box(id);
-                var art=Card(id).Items.FirstOrDefault(i=>i.Box.Contains(point.X-rect.Left,point.Y-rect.Top));
+                var art=Simplified(id)?null:Card(id).Items.FirstOrDefault(i=>i.Box.Contains(point.X-rect.Left,point.Y-rect.Top));
                 Select(id);
                 if(art!=null){ArtIndex=art.Index;SelectionVersion++;Notify();}
-                ContextBinding=Card(id).Chips.FirstOrDefault(c=>c.Box.Contains(point.X-rect.Left,point.Y-rect.Top))?.Binding;
+                ContextBinding=Simplified(id)?null:Card(id).Chips.FirstOrDefault(c=>c.Box.Contains(point.X-rect.Left,point.Y-rect.Top))?.Binding;
             }
         }
         else if(TargetPress(x,y,true))
