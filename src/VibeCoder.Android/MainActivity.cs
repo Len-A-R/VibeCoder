@@ -49,6 +49,7 @@ public sealed class MainActivity : AvaloniaMainActivity<PortableApp>
     SystemBack? back;
     protected override void OnCreate(global::Android.OS.Bundle? savedInstanceState)
     {
+        PortableApp.MapAnimations=()=>!OperatingSystem.IsAndroidVersionAtLeast(26)||global::Android.Animation.ValueAnimator.AreAnimatorsEnabled();
         PortableApp.Portrait=()=>Resources?.Configuration?.Orientation!=global::Android.Content.Res.Orientation.Landscape;
         if(OperatingSystem.IsAndroidVersionAtLeast(30))PortableApp.KeyboardHeight=()=>{
             if(!OperatingSystem.IsAndroidVersionAtLeast(30)||Window?.DecorView.RootWindowInsets is not {} insets||

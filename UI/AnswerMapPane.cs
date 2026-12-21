@@ -44,7 +44,7 @@ internal sealed partial class AnswerMapPane:Grid
         RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
         RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
         Background=color("Paper");ClipToBounds=true;
-        zoom=Tool("100%","Масштаб 100%",()=>Scene.Zoom(1/Scene.Scale));
+        zoom=Tool("100%","Ввести масштаб",ScaleInput);
         bar.Children.Add(links=IconButton("M9 6L11 4A6 6 0 0 1 20 12L17 15 M15 18L13 20A6 6 0 0 1 4 12L7 9 M8 16L16 8","Скрыть или показать связи",()=>_=Scene.Edit(new("toggle"))));
         if(expand!=null)utilities.Children.Add(IconButton("M3 14V21H10 M14 3H21V10 M3 21L21 3","Развернуть карту",expand));
         if(close!=null)utilities.Children.Add(IconButton("M3 3L21 21M3 21L21 3","Закрыть карту",close,false,13));
@@ -52,7 +52,10 @@ internal sealed partial class AnswerMapPane:Grid
         InstallEditor();
         AutomationProperties.SetName(CanvasView,"Карта ответа. Ctrl-клик, Shift и стрелки выделяют узлы. Tab добавляет потомка, Enter — соседа, Ctrl+Enter открывает источник.");
         var stage=new Grid();stage.Children.Add(CanvasView);stage.Children.Add(inlineLayer);
-        scene.Redraw+=()=>positionField?.Invoke();
+        scene.Redraw+=()=>{
+            positionField?.Invoke();
+            if(scene.Animating)zoom.Content=Scene.Scale<.01?"<1%":Math.Round(Scene.Scale*100)+"%";
+        };
         var surface=new Border{BorderBrush=color("Edge"),BorderThickness=new Thickness(0,1,0,1),Child=stage,ClipToBounds=true};
         SetRow(surface,1);Children.Add(surface);
         var flyout=new Border{Child=contextItems,MaxWidth=390,Background=color("Paper"),CornerRadius=new CornerRadius(8),

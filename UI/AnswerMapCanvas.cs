@@ -15,7 +15,7 @@ using FrameworkElement=Avalonia.Controls.Control;
 
 namespace VibeCoder;
 
-internal sealed class AnswerMapCanvas:FrameworkElement
+internal sealed partial class AnswerMapCanvas:FrameworkElement
 {
     readonly AnswerMapScene scene;
     readonly Func<bool> dark;
@@ -38,6 +38,12 @@ internal sealed class AnswerMapCanvas:FrameworkElement
         this.scene=scene;this.dark=dark;
         Focusable=true;ClipToBounds=true;
         scene.Redraw+=InvalidateVisual;
+        clock.Tick+=(_,_)=>{if(!scene.AdvanceCamera())clock.Stop();};
+#if WINDOWS
+        Loaded+=(_,_)=>AttachCamera();Unloaded+=(_,_)=>DetachCamera();
+#else
+        AttachedToVisualTree+=(_,_)=>AttachCamera();DetachedFromVisualTree+=(_,_)=>DetachCamera();
+#endif
 #if WINDOWS
         SizeChanged+=(_,e)=>scene.Resize(e.NewSize.Width,e.NewSize.Height);
         Loaded+=(_,_)=>{window=PresentationSource.FromVisual(this) as HwndSource;window?.AddHook(WheelHook);};

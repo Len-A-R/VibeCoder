@@ -59,6 +59,7 @@ internal sealed partial class AnswerMapScene
     internal void Resize(double w,double h)
     {
         if(w<=0||h<=0)return;
+        StopMotion();
         if(EditingNode>=0||EditingLink!=null)
         {
             width=(float)w;height=(float)h;
@@ -96,9 +97,9 @@ internal sealed partial class AnswerMapScene
     }
     // Width at the left edge taken by the floating tools. A fitted map stays clear of it.
     internal float Reserve;
-    internal void Frame(bool all=true)
+    internal void Frame(bool all=true,bool notify=true)
     {
-        fit=true;fitAll=all;
+        StopMotion();fit=true;fitAll=all;
         float reserve=this.width>Reserve*5?Reserve:0;
         float width=this.width-reserve;
         double x0=centers.Values.Min(p=>p.X)-W/2,x1=centers.Values.Max(p=>p.X)+W/2;
@@ -114,12 +115,13 @@ internal sealed partial class AnswerMapScene
             if((x1-x0)*Scale>width-28)tx=(float)(reserve+14-x0*Scale);
             if((y1-y0)*Scale>AvailableHeight-28)ty=(float)(14-y0*Scale);
         }
-        Notify();
+        if(notify)Notify();
     }
     internal void Zoom(double factor,double? x=null,double? y=null)
     {
+        StopMotion();
         float cx=(float)(x??width/2),cy=(float)(y??height/2);
-        float scale=Math.Clamp((float)(Scale*factor),Math.Min(.12f,Scale),2.4f);
+        float scale=Math.Clamp((float)(Scale*factor),Math.Min(.01f,Scale),4f);
         tx=cx-(cx-tx)*scale/Scale;ty=cy-(cy-ty)*scale/Scale;
         Scale=scale;fit=false;Notify();
     }
@@ -134,8 +136,7 @@ internal sealed partial class AnswerMapScene
         ClearEdge();ClearObject();ResetSelection();ResetTarget(true);Selected=id;Error="";
         if(center)
         {
-            fit=false;Scale=Math.Max(.85f,Scale);
-            tx=width/2-(float)p.X*Scale;ty=height/2-(float)p.Y*Scale;
+            Travel(new((float)p.X,(float)p.Y,Math.Max(.85f,Scale)),id);return;
         }
         Notify();
     }
@@ -166,6 +167,7 @@ internal sealed partial class AnswerMapScene
     }
     internal void Preview(MapLink? link)
     {
+        StopMotion();
         if(preview==null)beforePreview=(Scale,tx,ty,fit);
         pressed=null;preview=link;centers=Layout();
         if(link==null)
@@ -174,12 +176,7 @@ internal sealed partial class AnswerMapScene
             (Scale,tx,ty,fit)=beforePreview;
             if(fit)Frame(fitAll);else Notify();return;
         }
-        var a=centers[link.From];var b=centers[link.To];
-        fit=false;
-        Scale=Math.Clamp((float)Math.Min((width-28)/(Math.Abs(a.X-b.X)+W+55),(height-24)/(Math.Abs(a.Y-b.Y)+H)),.02f,1.1f);
-        tx=(float)(width/2-((a.X+b.X)/2+18)*Scale);
-        ty=(float)(height/2-(a.Y+b.Y)/2*Scale);
-        Notify();
+        Travel(Fitted([link.From,link.To],1.1f));
     }
     internal void RenameProject(AnswerMap renamed)
     {
@@ -190,7 +187,7 @@ internal sealed partial class AnswerMapScene
     internal void UpdateState(MapState state)
     {
         if(Saving||state.Revision<=State.Revision)return;
-        pressed=null;
+        StopMotion();pressed=null;
         undo.Clear();redo.Clear();preview=null;searchTarget=null;Linking=false;ResetSelection();ClearEdge();ClearObject();ResetTarget(HasTopic);
         if(state.Arrangement!=State.Arrangement)fit=fitAll=true;
         State=state;Map=Map.Original.Edited(state);centers=Layout();
@@ -207,7 +204,7 @@ internal sealed partial class AnswerMapScene
         if(Saving||preview!=null&&edit.Action!="accept")return;
         if(!Writable&&edit.Action is not ("fold" or "expand" or "toggle"))return;
         bool insertedTopic=false;
-        Saving=true;
+        StopMotion();Saving=true;
         try
         {
             Error="";
@@ -356,6 +353,7 @@ internal sealed partial class AnswerMapScene
     }
     internal void Press(double x,double y,bool toggle=false,bool shift=false,bool pan=false,bool touch=false)
     {
+        StopMotion();
         if(pan){pressed=-5;dragged=false;down=new(x,y);origin=new(tx,ty);return;}
         if(Overview&&NavigateOverview(x,y,false)){pressed=-2;return;}
         previewBranch=false;branchDrop=null;dragIds=[];
@@ -513,12 +511,12 @@ internal sealed partial class AnswerMapScene
         if(preview!=null)return;
         var ids=VisibleOrder();
         int id=ids[Math.Clamp(Array.IndexOf(ids,Selected)+delta,0,ids.Length-1)];
-        if(!extend){Select(id,true);return;}
+        if(!extend){Select(id,Options.Center);if(!Options.Center)EnsureVisible(id);return;}
         Extend(id);
         var p=Position(id);
         if(p.X<0||p.X>width||p.Y<0||p.Y>height)
         {
-            tx+=(float)(width/2-p.X);ty+=(float)(height/2-p.Y);fit=false;Redraw?.Invoke();
+            var target=centers[id];Travel(new((float)target.X,(float)target.Y,Scale),id);
         }
     }
 

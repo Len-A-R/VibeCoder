@@ -48,6 +48,10 @@ internal sealed partial class AnswerMapPane
 #endif
             switch(e.Key)
             {
+                case Key.D0 when ctrl:Scene.FitMap();break;
+                case Key.D1 when ctrl:Scene.SetZoom(1);break;
+                case Key.D2 when ctrl&&Scene.HasTopic:Scene.FitSelection();break;
+                case Key.Home when !ctrl:Scene.FindNode(0);break;
                 case Key.S when ctrl&&shift:_=SaveAs();break;
                 case Key.S when ctrl&&!shift&&Scene.Writable&&fileSave!=null:fileSave();break;
                 case Key.F10 when shift:ObjectMenu();break;

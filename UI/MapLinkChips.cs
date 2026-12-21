@@ -73,23 +73,16 @@ internal sealed partial class AnswerMapScene
     // A short pulse shows where a followed link landed.
     internal void Flash(int id)
     {
-        flashNode=id;flashEnd=DateTime.UtcNow.AddSeconds(1.6);Redraw?.Invoke();
-        _=Fade();
-        async Task Fade()
-        {
-            while(DateTime.UtcNow<flashEnd&&flashNode==id)
-            {
-                await Task.Delay(40);Redraw?.Invoke();
-            }
-            if(flashNode==id){flashNode=-1;Redraw?.Invoke();}
-        }
+        if(!Options.Highlight||RequestFrame==null)return;
+        flashNode=id;flashEnd=DateTime.UtcNow.AddMilliseconds(Math.Clamp(Options.Pulse,100,5000));
+        RequestFrame();Redraw?.Invoke();
     }
     void PaintFlash(SKCanvas canvas,SKColor accent)
     {
         if(flashNode<0||exporting||!centers.ContainsKey(flashNode))return;
         double left=(flashEnd-DateTime.UtcNow).TotalSeconds;
         if(left<=0)return;
-        float phase=(float)(left/1.6);
+        float phase=Options.Animate?(float)Math.Clamp(left*1000/Math.Clamp(Options.Pulse,100,5000),0,1):1f;
         var box=Box(flashNode);float grow=5+7*(1-phase);box.Inflate(grow,grow);
         using var paint=new SKPaint{IsAntialias=true,Style=SKPaintStyle.Stroke,StrokeWidth=3,Color=accent.WithAlpha((byte)(230*phase))};
         canvas.DrawRoundRect(box,14,14,paint);

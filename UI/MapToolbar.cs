@@ -106,12 +106,15 @@ internal sealed partial class AnswerMapPane
         topicCount=Label("","Muted");topicCount.VerticalAlignment=VerticalAlignment.Center;
         zoom.Width=56;zoom.Padding=new Thickness(2);
         zoomTools.Children.Add(topicCount);
-        var minus=Tool("−","Уменьшить",()=>Scene.Zoom(1/1.2));
+        var minus=Tool("−","Уменьшить",()=>Scene.SetZoom(Scene.Destination.Zoom/1.2));
         minus.Width=minus.MinWidth=32;minus.Margin=new Thickness(0);minus.Padding=new Thickness(3);
         zoomTools.Children.Add(minus);
         zoomTools.Children.Add(zoom);
-        zoomTools.Children.Add(IconButton("M3 12H21M12 3V21","Увеличить",()=>Scene.Zoom(1.2),false,12));
-        zoomTools.Children.Add(IconButton("M2 9V2H9 M15 2H22V9 M22 15V22H15 M9 22H2V15","Показать всю карту",()=>Scene.Frame()));
+        Button menu=null!;
+        menu=IconButton("M4 8L12 16L20 8","Масштаб и навигация",()=>ScaleMenu(menu),false,11);
+        menu.Width=menu.MinWidth=21;zoomTools.Children.Add(menu);
+        zoomTools.Children.Add(IconButton("M3 12H21M12 3V21","Увеличить",()=>Scene.SetZoom(Scene.Destination.Zoom*1.2),false,12));
+        zoomTools.Children.Add(IconButton("M2 9V2H9 M15 2H22V9 M22 15V22H15 M9 22H2V15","Показать всю карту",Scene.FitMap));
         zoomTools.Children.Add(IconButton("M1 3H23V21H1Z M5 7H14V14H5Z M17 17H20","Переключить мини-карту",Scene.ToggleOverview));
         zoomStrip=ZoomBar(zoomTools);
         zoomStrip.HorizontalAlignment=HorizontalAlignment.Right;

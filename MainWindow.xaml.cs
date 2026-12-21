@@ -213,6 +213,9 @@ public partial class MainWindow : Window
     void Hotkey(object s,KeyEventArgs e)
     {
         if(e.OriginalSource is DependencyObject focused&&FindGallery(focused)!=null)return;
+        if(e.Key is Key.D1 or Key.D2&&Keyboard.Modifiers==ModifierKeys.Control)
+            for(var parent=e.OriginalSource as Visual;parent!=null;parent=VisualTreeHelper.GetParent(parent) as Visual)
+                if(parent is AnswerMapPane)return;
         if(Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Alt)&&(e.Key==Key.System?e.SystemKey:e.Key)==Key.S&&Dock.ActiveContent is ChatPane pane)
         {
             if(!e.IsRepeat)pane.ToggleSide();

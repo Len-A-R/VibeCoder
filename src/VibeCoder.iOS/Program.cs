@@ -54,6 +54,7 @@ public sealed class AppDelegate : AvaloniaAppDelegate<PortableApp>
             if(!player.Play()){player.Dispose();throw new System.IO.IOException("Не удалось воспроизвести запись.");}
             return ()=>{player.Stop();player.Dispose();};
         };
+        PortableApp.MapAnimations=()=>!UIKit.UIAccessibility.IsReduceMotionEnabled;
         PortableApp.Preview=Preview;
         PortableApp.Notifications=async on=>{
             var center=UNUserNotificationCenter.Current;

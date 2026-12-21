@@ -12,6 +12,7 @@ namespace VibeCoder.Client;
 
 public sealed class PortableApp : Application
 {
+    public static Func<bool>? MapAnimations {get;set;}
     public static string[] Arguments {get;set;}=[];
     public static Func<bool,Task<bool>>? Notifications {get;set;}
     public static Action<Runtime.AgentEvent>? Alert {get;set;}

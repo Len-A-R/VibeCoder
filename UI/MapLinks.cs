@@ -515,7 +515,6 @@ internal sealed partial class AnswerMapPane
         if(overlay!=null)CloseOverlay();
         if(findBar!=null)ToggleSearchOff();
         Scene.FindNode(node);
-        Scene.Flash(node);
         return true;
     }
 
