@@ -140,6 +140,33 @@ internal static partial class SelfTest
         }
         scene.Options.Reveal=0;
         Check(originalState==System.Text.Json.JsonSerializer.Serialize(state)&&scene.Selected==apps,"presentation preserves editor and document");
+        pane.OpenScenarios();await Layout();
+        var draft=pane.Draft!;
+        draft.Update(draft.Scenario! with{Name="Архитектура клиента"});
+        draft.Add([apps,phone,desktop]);
+        draft.Edit(draft.Step! with{Title="Клиентские приложения",Mode=MapDelivery.Branch,Notes="Пояснить архитектуру",Seconds=6,
+            Camera=scene.Framing(apps),Transition=MapTransition.Smooth});
+        draft.Duplicate();draft.Edit(draft.Step! with{Enabled=false});
+        draft.Move(3,1);Check(draft.Resolve(draft.Step!)==desktop,"manual step reordering");
+        draft.Edit(draft.Step! with{Mode=MapDelivery.Slide,Title="Настольный клиент"});
+        draft.Index=3;draft.Duplicate();draft.Delete();
+        draft.Index=0;
+        pane.OpenScenarios();await Layout();await Capture(host,"stage6e-editor");
+        int revision=state.Revision;
+        Check(await draft.Save()&&state.Revision==revision+1,"single document change for entire scenario");
+        pane.Dismiss();await Layout();
+        var show=state.Scenarios.Items.Single();
+        pane.PlayScenario(show,state.Scenarios);await Layout();
+        var manual=pane.Pitch!;
+        Check(manual.Steps.Count==3&&manual.StepSeconds==6&&manual.Steps[1].Node==desktop,"play enabled steps and use specified timing");
+        manual.Move(1);await Capture(pane.ScreenWindow!,"stage6e-custom");
+        manual.Exit();await Layout();
+        pane.Present(resume:true);await Layout();
+        Check(pane.Pitch!.Index==1&&pane.Pitch.Steps[1].Cue?.Title=="Настольный клиент","resume from stable cue id");
+        pane.Pitch.Exit();await Layout();
+        Check(state.Revision==revision+1,"preview does not save to history");
+        await scene.Undo();Check(state.Scenarios.Items.IsEmpty,"undo whole scenario");
+        await scene.Redo();Check(state.Scenarios.Items.Single().Id==show.Id,"redo scenario with identity");
         host.Width=380;host.Height=720;await Layout();scene.Frame();await Capture(host,"stage6-narrow");
         scene.Options.Motion=true;
         scene.Travel(end);host.Close();await Layout();

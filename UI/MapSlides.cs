@@ -16,6 +16,8 @@ internal sealed partial class AnswerMapScene
         var accent=dark?new SKColor(101,216,191):new SKColor(22,126,111);
         canvas.Clear(paper);
         var topic=Map.Nodes[step.Node];
+        if(step.Cue is {Title.Length:>0} cue)
+            topic=topic with{Title=cue.Title,Markup=AnswerMap.ParseTitle(cue.Title)};
         var style=State.Styles.GetValueOrDefault(step.Node);
         bool title=step.Kind==PitchKind.Title;
         using var paint=new SKPaint{IsAntialias=true,Color=accent,Typeface=bold.Value};

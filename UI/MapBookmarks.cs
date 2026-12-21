@@ -18,7 +18,7 @@ namespace VibeCoder;
 internal sealed record MapSpot(MapView View,string Target,string Root,MapView? Return,int Revision);
 internal sealed record MapBookmark(string Title,int Color,MapSpot Spot);
 internal sealed record MapJournal(MapSpot Last,MapBookmark[] Marks,MapTrail.Stop[] Stops,int Index,
-    bool Mini,float Width,float Height,int Opacity,int Step=0,int Start=0);
+    bool Mini,float Width,float Height,int Opacity,int Step=0,int Start=0,Guid Show=default,Guid Cue=default);
 
 internal sealed partial class AnswerMapScene
 {
@@ -26,6 +26,7 @@ internal sealed partial class AnswerMapScene
     internal MapTrail Trail {get;private set;}=new();
     internal string Board {get;private set;}="";
     internal int LastStep,LastStart;
+    internal Guid LastShow,LastCue;
     internal bool Transient {get;set;}
     internal readonly HashSet<int> Matches=[];
     internal event Action<int>? TrailRequested;
@@ -70,7 +71,7 @@ internal sealed partial class AnswerMapScene
             if(data?.Last?.View==null||data.Marks==null||data.Stops==null)return;
             Marks.AddRange(data.Marks.Where(m=>m?.Spot?.View!=null&&m.Title!=null));
             Overview=data.Mini;MiniWidth=Math.Clamp(data.Width,114,600);MiniHeight=Math.Clamp(data.Height,80,480);
-            MiniOpacity=Math.Clamp(data.Opacity,25,100);LastStep=data.Step;LastStart=data.Start;
+            MiniOpacity=Math.Clamp(data.Opacity,25,100);LastStep=data.Step;LastStart=data.Start;LastShow=data.Show;LastCue=data.Cue;
             Trail.Load(data.Stops,data.Index);
             RestoreSpot(data.Last,false);
         }
@@ -81,7 +82,7 @@ internal sealed partial class AnswerMapScene
         if(!loaded||Transient||Board==""||ViewWidth<1)return;
         try
         {
-            var data=new MapJournal(Spot(),[..Marks],Trail.Stops,Trail.Index,Overview,MiniWidth,MiniHeight,MiniOpacity,LastStep,LastStart);
+            var data=new MapJournal(Spot(),[..Marks],Trail.Stops,Trail.Index,Overview,MiniWidth,MiniHeight,MiniOpacity,LastStep,LastStart,LastShow,LastCue);
             var file=JournalPath;
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             File.WriteAllText(file+".tmp",JsonSerializer.Serialize(data));

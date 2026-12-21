@@ -30,9 +30,9 @@ internal sealed partial class MapNavigationOptions
 }
 
 internal enum PitchKind { Title, Overview, Topic, End }
-internal sealed record PitchStep(int Node,PitchKind Kind,int Part=0,int Total=1)
+internal sealed record PitchStep(int Node,PitchKind Kind,int Part=0,int Total=1,MapCue? Cue=null)
 {
-    internal string Caption(AnswerMapScene scene)=>Kind switch{
+    internal string Caption(AnswerMapScene scene)=>Cue is {Title.Length:>0}?Cue.Title:Kind switch{
         PitchKind.Overview=>"Обзор карты",PitchKind.End=>"Итоговый обзор",
         _=>scene.Map.Nodes[Node].Title+(Total>1?$" · {Part+1}/{Total}":"")};
 }
@@ -58,6 +58,8 @@ internal sealed partial class AnswerMapScene
         return steps;
     }
     string GroupName(int id)=>State.Styles.GetValueOrDefault(id)?.Region??"";
+    internal bool Transitions(PitchStep step)=>step.Cue?.Transition switch{
+        MapTransition.Instant=>false,MapTransition.Smooth=>true,_=>Options.Transitions};
     internal void Project(PitchStep step,int index,bool animate)
     {
         Transient=true;SlideNumber=index+1;
@@ -65,12 +67,13 @@ internal sealed partial class AnswerMapScene
         var id=step.Node;
         bool title=step.Kind==PitchKind.Title;
         bool overall=step.Kind is PitchKind.Overview or PitchKind.End;
-        bool branch=Options.Mode==1||overall&&id!=0;
+        var mode=step.Cue?.Mode??(MapDelivery)Options.Mode;
+        bool branch=mode==MapDelivery.Branch||overall&&id!=0;
         var children=Map.Nodes[id].Children;
         var groups=Options.Reveal==3?children.Select(GroupName).Distinct().Take(step.Part+1).ToHashSet():null;
         SlideItems=children.Where((child,i)=>overall||step.Total==1||Options.Reveal switch{
             1=>i<=step.Part,3=>groups!.Contains(GroupName(child)),_=>true}).ToArray();
-        if(title||Options.Mode==2&&!overall)
+        if(title||mode==MapDelivery.Slide&&!overall)
         {
             Slide=step;Redraw?.Invoke();return;
         }
@@ -93,7 +96,9 @@ internal sealed partial class AnswerMapScene
         centers=Layout();ClearSelection(false);
         if(!overall&&Visible(id))Select(id);
         var target=overall||branch?Fitted(centers.Keys,1.55f):Fitted(new[]{id}.Concat(SlideItems),1.6f);
-        Travel(target,overall?-1:id,animate&&Options.Transitions,duration:520);
+        if(step.Cue?.Camera is {} shot&&centers.TryGetValue(id,out var center))
+            target=new((float)center.X+shot.X,(float)center.Y+shot.Y,shot.Zoom);
+        Travel(target,overall?-1:id,animate&&Transitions(step),duration:520);
     }
 }
 
@@ -118,9 +123,14 @@ internal sealed class MapPitch:Grid
     internal int Index {get;private set;}
     internal bool Running=>timer.IsEnabled;
     readonly int root;
+    readonly Guid showId;
+    readonly bool preview;
+    readonly TextBlock heading=new(){HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Top,
+        Padding=new Thickness(16,7,16,7),Margin=new Thickness(14),FontSize=19,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap};
+    internal int StepSeconds=>Steps[Index].Cue is {Seconds:>0} c?c.Seconds:options.Seconds;
     bool paused,blank,choosing,ended,begun;
     readonly bool dark;
-    long lastInput,stepStart;
+    long lastInput,stepStart,fadeStart;
     readonly SolidColorBrush paper,ink,accent,edge;
     static SolidColorBrush Tone(byte r,byte g,byte b)=>new(Color.FromArgb(255,r,g,b));
     static void Visible(ControlLike element,bool show)
@@ -142,8 +152,9 @@ internal sealed class MapPitch:Grid
         b.Click+=(_,_)=>{Wake();run();Focus();};
         return b;
     }
-    internal MapPitch(AnswerMapPane owner,Func<bool> current,int root,int from,bool resume)
+    internal MapPitch(AnswerMapPane owner,Func<bool> current,int root,int from,bool resume,List<PitchStep>? manual=null,Guid show=default,bool preview=false)
     {
+        showId=show;this.preview=preview;
         source=owner.Scene;options=source.Options;this.root=root;
         dark=options.Theme==0?current():options.Theme==2;
         paper=dark?Tone(36,41,50):Tone(255,255,255);
@@ -154,10 +165,11 @@ internal sealed class MapPitch:Grid
         var snapshot=source.State.Copy();snapshot.Folded.Clear();
         if(options.Theme!=0)snapshot.Design=snapshot.Design with{Background=""};
         display=new(source.Map.Original,snapshot,false,_=>throw new InvalidOperationException()){Transient=true};
-        Steps=display.Sequence(root);
+        Steps=manual??display.Sequence(root);
         Index=resume?Math.Clamp(source.LastStep,0,Steps.Count-1):from<=0?0:Math.Max(0,Steps.FindIndex(s=>s.Node==from));
+        if(resume&&show!=Guid.Empty&&Steps.FindIndex(s=>s.Cue?.Id==source.LastCue) is >=0 and var savedIndex)Index=savedIndex;
         canvas=new(display,()=>dark){IsHitTestVisible=false,Focusable=false};
-        Children.Add(canvas);
+        Children.Add(canvas);heading.Foreground=ink;heading.Background=paper;Children.Add(heading);
         var surface=new Border{Background=Brushes.Transparent};
         Children.Add(surface);
         var row=new StackPanel{Orientation=Orientation.Horizontal};
@@ -186,8 +198,14 @@ internal sealed class MapPitch:Grid
 #endif
         timer.Tick+=(_,_)=>{
             long now=Environment.TickCount64;
+            if(fadeStart!=0)
+            {
+                double t=Math.Clamp((now-fadeStart)/260d,0,1);
+                canvas.Opacity=t*t*(3-2*t);
+                if(t>=1){fadeStart=0;timer.Interval=TimeSpan.FromMilliseconds(160);}
+            }
             if(options.AutoHide&&!choosing&&!paused&&now-lastInput>2800)Visible(tools,false);
-            if(options.AutoPlay&&!paused&&!choosing&&!blank&&now-stepStart>=Math.Clamp(options.Seconds,2,3600)*1000L)
+            if(options.AutoPlay&&!paused&&!choosing&&!blank&&now-stepStart>=Math.Clamp(StepSeconds,1,3600)*1000L)
             {
                 if(Index==Steps.Count-1)TogglePause();else Move(1);
             }
@@ -199,13 +217,21 @@ internal sealed class MapPitch:Grid
     {
         if(ended)return;
         ended=true;timer.Stop();ClearTiles();display.StopMotion();display.ReleaseImages();
+        if(preview)return;
+        source.LastShow=showId;source.LastCue=Steps[Index].Cue?.Id??default;
         source.LastStep=Index;source.LastStart=root;source.SaveJournal();
     }
     internal void Exit(){Finish();CloseScreen?.Invoke();}
     void RenderStep(bool animate)
     {
         if(ended||display.ViewWidth<1||display.ViewHeight<1)return;
-        display.Project(Steps[Index],Index,animate);
+        var step=Steps[Index];
+        display.Project(step,Index,animate);
+        bool fade=animate&&display.Slide!=null&&options.Animate&&display.Transitions(step);
+        canvas.Opacity=fade?0:1;fadeStart=fade?Environment.TickCount64:0;
+        timer.Interval=TimeSpan.FromMilliseconds(fade?16:160);
+        heading.Text=step.Cue?.Title??"";
+        Visible(heading,display.Slide==null&&heading.Text!="");
         counter.Text=$"{Index+1} / {Steps.Count}";
         progress.Width=display.ViewWidth*(Index+1)/Steps.Count;
         stepStart=Environment.TickCount64;

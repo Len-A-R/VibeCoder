@@ -107,6 +107,9 @@ internal sealed partial class AnswerMapPane
             new("Начать с выбранной ветви",()=>Present(Scene.Selected),Scene.HasTopic),
             new("Продолжить презентацию",()=>Present(Scene.LastStart,resume:true),Scene.LastStep>0),
             SeparatorAction,
+            ..(Scene.Writable?new MapAction[]{new("Настроить последовательность…",OpenScenarios)}:[]),
+            ..Scene.State.Scenarios.Items.Select(item=>new MapAction("▶  "+item.Name,()=>PlayScenario(item,Scene.State.Scenarios))),
+            SeparatorAction,
             new("Режим показа",Children:[..MapPitch.Modes.Select((name,i)=>new MapAction(name,()=>{
                 Scene.Options.Mode=i;Scene.Options.Save();
             },Checked:Scene.Options.Mode==i))]),
@@ -115,11 +118,43 @@ internal sealed partial class AnswerMapPane
             },Checked:Scene.Options.Reveal==i))]),
             new("Настройки презентации…",NavigationSettings)],pitchButton,"Презентация");
     }
+    internal void PlayScenario(MapScenario scenario,MapScenarios data,bool resume=false)
+    {
+        var enabled=scenario.Steps.Where(s=>s.Enabled).ToArray();
+        var steps=enabled.Select(c=>new PitchStep(data.Resolve(c),PitchKind.Topic,Cue:c)).Where(s=>Scene.Valid(s.Node)).ToList();
+        bool preview=data!=Scene.State.Scenarios;
+        void Play()=>StartPitch(0,-1,resume,steps,scenario.Id,preview);
+        if(steps.Count!=enabled.Length||steps.Count==0)
+        {
+            var form=Sheet(scenario.Name,380);
+            form.Children.Add(Label(steps.Count==0?"Нет доступных шагов. Включите шаги и проверьте цели.":
+                $"Удалено целей: {enabled.Length-steps.Count}. Эти шаги будут пропущены.","Error"));
+            if(steps.Count>0)form.Children.Add(Tool("Продолжить","Пропустить удалённые цели",()=>{CloseOverlay();Play();}));
+            if(Scene.Writable)form.Children.Add(Tool("Изменить шаги","Переназначить цели",()=>{
+                CloseOverlay();OpenScenarios();
+                if(Draft!=null&&Array.FindIndex(Draft.Data.Items.ToArray(),item=>item.Id==scenario.Id) is >=0 and var index)
+                {Draft.Current=index;Draft.Index=0;ScenarioPanel();}
+            }));
+            return;
+        }
+        Play();
+    }
     internal void Present(int root=0,int from=-1,bool resume=false)
+    {
+        if(resume&&Scene.LastShow!=Guid.Empty)
+        {
+            var shows=Scene.State.Scenarios;
+            if(shows.Items.FirstOrDefault(s=>s.Id==Scene.LastShow) is {} show)PlayScenario(show,shows,true);
+            else Sheet("Продолжить показ",320).Children.Add(Label("Сценарий был удалён."));
+            return;
+        }
+        StartPitch(root,from,resume);
+    }
+    void StartPitch(int root,int from,bool resume,List<PitchStep>? manual=null,Guid show=default,bool preview=false)
     {
         if(Blocked||Pitch!=null)return;
         if(!Scene.Valid(root))root=0;
-        var pitch=Pitch=new MapPitch(this,isDark,root,from,resume);
+        var pitch=Pitch=new MapPitch(this,isDark,root,from,resume,manual,show,preview);
         pitch.CloseScreen=OpenScreen(pitch,()=>{
             pitch.Finish();Pitch=null;CanvasView.Focus();
         });

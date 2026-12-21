@@ -63,7 +63,7 @@ internal sealed partial class AnswerMapPane
         double width=Bounds.Width;
 #endif
         floatingInspector=width<780;
-        inspector.Width=Math.Min(322,Math.Max(width-16,235));
+        inspector.Width=Math.Min(inspectorTab==2?348:322,Math.Max(width-16,235));
         SetColumn(inspector,floatingInspector?0:1);
     }
     string? lastTarget;
@@ -73,6 +73,11 @@ internal sealed partial class AnswerMapPane
     void UpdateInspector(bool force=false)
     {
         if(inspector==null)return;
+        if(inspectorTab==2&&Draft!=null)
+        {
+            if(force||Draft.Revision!=Scene.State.Revision&&!Scene.Saving)ScenarioPanel();
+            return;
+        }
         var target=Scene.InspectorTarget;
         bool switched=lastTarget!=target;
         if(!force&&switched)inspectorTab=DefaultTab();
