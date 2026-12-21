@@ -56,6 +56,19 @@ internal sealed record MapDisplay(string Id,string Label,int X,int Y,int Width,i
 
 internal sealed partial class AnswerMapPane
 {
+    MapAction[] DisplayMenu()
+    {
+        if(OperatingSystem.IsAndroid()||OperatingSystem.IsIOS())return [];
+        var options=Scene.Options;
+        var screens=MapDisplay.Available();
+        void Choose(string key){options.AudienceDisplay=key;options.Save();}
+        return [
+            new("Режим докладчика",()=>{options.Presenter=!options.Presenter;options.Save();},Checked:options.Presenter),
+            new("Экран зрителей",Children:[
+                new("Авто",()=>Choose(""),Checked:!screens.Any(s=>s.Id==options.AudienceDisplay)),
+                ..screens.Select(s=>new MapAction(s.Label,()=>Choose(s.Id),Checked:options.AudienceDisplay==s.Id))])];
+    }
+
     SpeakerScreens? presentationScreens;
     internal void UpdateDisplays(MapDisplay[] screens)=>presentationScreens?.Recover(screens);
     sealed class SpeakerScreens
@@ -63,7 +76,7 @@ internal sealed partial class AnswerMapPane
         readonly Window audience;
         readonly MapPitch pitch;
         Window? desk;
-        MapDisplay output;
+        MapDisplay output=new("","",0,0,0,0);
         MapDisplay? console;
         bool disposed;
         internal SpeakerScreens(Window window,MapPitch pitch)
@@ -72,6 +85,7 @@ internal sealed partial class AnswerMapPane
             var options=MapNavigationOptions.Current;
             string current=MapDisplay.Current(window);
             var screens=MapDisplay.Available(window);
+            if(screens.Length==0)return;
             (output,console)=MapDisplay.Plan(screens,current,options.AudienceDisplay,options.Presenter);
             if(output.Id!=current)MoveWindow(audience,output);
 #if WINDOWS
@@ -148,7 +162,7 @@ internal sealed partial class AnswerMapPane
             Dispatcher.UIThread.Post(Recover);
 #endif
         }
-        void Recover()=>Recover(MapDisplay.Available(audience));
+        void Recover(){if(!disposed)Recover(MapDisplay.Available(audience));}
         internal void Recover(MapDisplay[] screens)
         {
             if(disposed)return;

@@ -116,6 +116,7 @@ internal sealed partial class AnswerMapPane
             new("Раскрытие ветвей",Children:[..MapPitch.Reveals.Select((name,i)=>new MapAction(name,()=>{
                 Scene.Options.Reveal=i;Scene.Options.Save();
             },Checked:Scene.Options.Reveal==i))]),
+            ..DisplayMenu(),
             new("Настройки презентации…",NavigationSettings)],pitchButton,"Презентация");
     }
     internal void PlayScenario(MapScenario scenario,MapScenarios data,bool resume=false)

@@ -370,10 +370,10 @@ internal sealed partial class AnswerMapScene
     }
     internal void Press(double x,double y,bool toggle=false,bool shift=false,bool pan=false,bool touch=false)
     {
-        previewTopic=-1;ClearPicture();StopMotion();
+        previewTopic=-1;StopMotion();
         if(pan){pressed=-5;dragged=false;down=new(x,y);origin=new(tx,ty);return;}
         if(Overview&&NavigateOverview(x,y,false)){pressed=-2;return;}
-        previewBranch=false;branchDrop=null;dragIds=[];
+        ClearPicture();previewBranch=false;branchDrop=null;dragIds=[];
         int id=Hit(x,y);pressed=id;dragged=false;
         down=corner=new(x,y);origin=new(tx,ty);
         if(!toggle&&!shift&&!SelectionMode&&MovingSelection(id,x,y))return;
@@ -547,7 +547,7 @@ internal sealed partial class AnswerMapScene
     {
         densityFactor=Math.Clamp(MathF.Sqrt(density),1,1.15f);
         bool silhouetteMode=!exporting&&Options.SemanticZoom&&Scale*densityFactor<.15f&&
-            pressed==null&&!Linking&&EditingNode<0&&EdgeSelection==null&&preview==null&&!Dim;
+            pressed is null or -5 or -2&&!Linking&&EditingNode<0&&EdgeSelection==null&&preview==null&&(FocusRoot==0||!Dim);
         if(!silhouetteMode)ClearPicture();
         if(Slide is {} slide){PaintSlide(canvas,density,dark,slide);return;}
         var bg=dark?new SKColor(30,34,40):new SKColor(248,250,252);

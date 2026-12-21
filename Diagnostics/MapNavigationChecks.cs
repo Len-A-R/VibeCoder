@@ -206,7 +206,7 @@ internal static partial class SelfTest
         Check(MapDisplay.Plan([left,left with{Id="copy"}],"L","",true).Desk==null,"no notes on mirrored displays");
         if(screens.Length<2)return;
         scene.Options.Presenter=true;
-        scene.Options.AudienceDisplay=screens.First(s=>s.Width>s.Height).Id;
+        scene.Options.AudienceDisplay=(screens.FirstOrDefault(s=>s.Width>s.Height)??screens[0]).Id;
         pane.PlayScenario(script,scene.State.Scenarios);await Task.Delay(320);
         var pitch=pane.Pitch!;var audience=pane.ScreenWindow!;
         var desk=audience.OwnedWindows.Cast<Window>().Single();
@@ -291,6 +291,7 @@ internal static partial class SelfTest
             view.Paint(surface.Canvas,1,false);
             int builds=view.PictureBuilds;
             for(int i=0;i<5;i++){view.Pan(2,1);view.Paint(surface.Canvas,1,false);}
+            view.Press(320,250,pan:true);view.Move(360,270);view.Paint(surface.Canvas,1,false);view.Release(360,270);
             Check(builds>0&&view.PictureBuilds==builds,"world geometry cached during pan "+size);
             view.ReleaseImages();
         }
