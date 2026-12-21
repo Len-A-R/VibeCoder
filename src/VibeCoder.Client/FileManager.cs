@@ -324,7 +324,7 @@ public sealed partial class WorkspaceView
                     int color=row.Directory?-1:manager.tone(row.Name);
                     var label=Single(row.Name,options.Mode==1?12:13,color<0?Ink:Color((dark?FileListOptions.Dark:FileListOptions.Light)[color]));
                     ToolTip.SetTip(label,row.Address);
-                    var mark=Single("",14,Accent,true);
+                    var mark=Single("",14,Warn,true);
                     mark.Bind(TextBlock.TextProperty,new Avalonia.Data.Binding("Mark.Symbol"));
                     var detail=Row();detail.Spacing=8;
                     if(options.Mode!=2&&!row.Up)
@@ -334,8 +334,15 @@ public sealed partial class WorkspaceView
                         if(options.Modified&&Files.Bounds.Width>450)detail.Children.Add(Single(row.Date,11,Muted));
                     }
                     var line=Columns("Auto,*,Auto",Row(row.Up?Single("↑"):Glyph(row.Directory?19:1,row.Directory?Warn:Muted,15),mark),label,detail);
-                    line.Margin=new Thickness(0,options.Mode==1?0:3);
-                    return line;
+                    line.Margin=new Thickness(4,options.Mode==1?1:3);
+                    var marked=new Border{Background=FileMarkFill,CornerRadius=new CornerRadius(3),IsHitTestVisible=false};
+                    marked.Bind(IsVisibleProperty,new Avalonia.Data.Binding("Mark.Marked"));
+                    var cursor=new Border{BorderBrush=Accent,BorderThickness=new Thickness(1),
+                        CornerRadius=new CornerRadius(3),IsHitTestVisible=false};
+                    cursor.Bind(IsVisibleProperty,new Avalonia.Data.Binding("IsKeyboardFocusWithin"){
+                        RelativeSource=new Avalonia.Data.RelativeSource(Avalonia.Data.RelativeSourceMode.FindAncestor){
+                            AncestorType=typeof(ListBoxItem),Tree=Avalonia.Data.TreeType.Visual}});
+                    return new Grid{Children={marked,line,cursor}};
                 });
             }
             void Switch(int i){index=i;Files.ItemsSource=null;Draw();_=Navigate(Folder);}

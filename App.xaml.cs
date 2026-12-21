@@ -23,7 +23,7 @@ public partial class App : Application
             ("PaneEdge","#D9DFE4","#34393E"),
             ("Ink","#272C31","#E0E4E6"),("Muted","#666F79","#A4AFB5"),("Edge","#E4E7E9","#353B40"),
             ("Paper","#FFFFFF","#212529"),("Rail","#F8F9FA","#1C2023"),("Top","#F0F2F4","#181C1F"),
-            ("Green","#277562","#8BD0C3"),
+            ("Green","#277562","#8BD0C3"),("FileMarkFill","#FFF2CE","#423724"),
             ("Warning","#94612C","#E0B687"),("Error","#AB4240","#F0968E"),("Hover","#ECEFF1","#31383D"),
             ("Code","#F3F5F6","#191D20"),("Quiet","#F3F5F6","#272D32"),
             ("SyntaxKeyword","#7540A7","#CEABF6"),("SyntaxType","#09685D","#77D6C0"),

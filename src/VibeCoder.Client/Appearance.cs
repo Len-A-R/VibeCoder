@@ -11,7 +11,7 @@ public sealed partial class WorkspaceView
 {
     // Match the native Windows palette. Shared brushes update open and parked documents together.
     static readonly SolidColorBrush BackgroundColor=new(),Panel=new(),Paper=new(),Raised=new(),Divider=new(),
-        Ink=new(),Muted=new(),Accent=new(),Tint=new(),Warn=new(),Solid=new(),CodePaper=new(),Red=new(),Keyword=new(),Quoted=new(),Function=new(),Removed=new(),RemovedInk=new();
+        Ink=new(),Muted=new(),Accent=new(),Tint=new(),FileMarkFill=new(),Warn=new(),Solid=new(),CodePaper=new(),Red=new(),Keyword=new(),Quoted=new(),Function=new(),Removed=new(),RemovedInk=new();
     static bool dark;
     static int accentIndex;
     static readonly string[] Accents=["#226F66","#21834F","#0785B8","#2966D3","#5654C7","#9245C4","#C1377D","#B14C27"];
@@ -45,6 +45,7 @@ public sealed partial class WorkspaceView
         if(Application.Current!=null)Application.Current.RequestedThemeVariant=night?ThemeVariant.Dark:ThemeVariant.Light;
         void Set(SolidColorBrush brush,string light,string dim)=>brush.Color=Avalonia.Media.Color.Parse(night?dim:light);
         Set(BackgroundColor,"#F8F9FA","#1C2023");Set(Panel,"#F0F2F4","#181C1F");
+        Set(FileMarkFill,"#FFF2CE","#423724");
         Set(Paper,"#FFFFFF","#212529");Set(Raised,"#EFF2F4","#292E33");
         Set(Divider,"#D9DFE4","#34393E");Set(Ink,"#272C31","#E0E4E6");
         Set(Muted,"#666F79","#A4AFB5");Set(Warn,"#94612C","#E0B687");

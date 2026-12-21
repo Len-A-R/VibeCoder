@@ -83,6 +83,34 @@ internal static partial class SelfTest
             panel.Listing.SelectedItem=panel.Listing.Items.Cast<FileRow>().Single(r=>r.Name==name);
             panel.FocusListing();await Layout();
         }
+        async Task CheckMarks(string theme)
+        {
+            DataGridRow Row(string name)=>Descendants<DataGridRow>(left.Listing).Single(r=>r.Item is FileRow f&&f.Name==name);
+            await FocusName(left,"App.xaml");
+            Press(Key.Space);await Layout();
+            Press(Key.Space);await Layout();
+            var firstMark=Row("App.xaml");var secondMark=Row("Init.sql");
+            var cursor=Row("MainWindow.xaml");
+            Check(cursor.IsKeyboardFocusWithin&&firstMark.Background.ToString()!=cursor.Background.ToString()&&
+                firstMark.Background==secondMark.Background,"marks and ordinary selection use distinct fills · "+theme);
+            Press(Key.Up);await Layout();
+            Check(Math.Abs(secondMark.ActualHeight-left.Listing.RowHeight)<.5&&
+                Descendants<ScrollViewer>(left.Listing).First().ScrollableWidth<1,
+                "focus outline leaves row height and column widths intact · "+theme);
+            Check(secondMark.IsKeyboardFocusWithin&&secondMark.BorderBrush==Paint("Brand")&&
+                firstMark.BorderBrush!=secondMark.BorderBrush&&firstMark.Background==secondMark.Background,
+                "focus outline on second marked file · "+theme);
+            await Capture(w,"file-marks-"+theme);
+            Press(Key.Up);await Layout();
+            Check(firstMark.IsKeyboardFocusWithin&&firstMark.BorderBrush==Paint("Brand")&&
+                secondMark.BorderBrush!=firstMark.BorderBrush&&left.Selection.Length==2,
+                "outline follows cursor without clearing adjacent marks · "+theme);
+            Press(Key.Escape);await Layout();
+        }
+        await CheckMarks("light");
+        manager.ApplyOptions(manager.Options with{Mode=1});
+        await Layout();await CheckMarks("compact");
+        manager.ApplyOptions(manager.Options with{Mode=0});await Layout();
         await FocusName(left,"Core");
         Press(Key.Space);await Layout();
         Check(left.Selection is [{Name:"Core",Directory:true}]&&Focused(left,"Documentation"),"space marks a directory and advances");
@@ -129,6 +157,7 @@ internal static partial class SelfTest
         await WaitForRepo(()=>!left.Loading&&!right.Loading,"return to manager document",cancel);
         Check(left.Folder.Path==folder&&right.Folder.Path==target,"document kept both paths");
         w.Width=w.MinWidth;w.Pref.Dark=true;w.ApplyTheme();await Layout();
+        await CheckMarks("dark");
         await Capture(w,"files-manager-dark");await Layout();
         Check(left.Listing.Columns[0].ActualWidth>left.ActualWidth*.5&&left.Listing.Columns[2].ActualWidth>=70,
             "narrow panel allocates space to name and size "+string.Join(" ",left.Listing.Columns.Select(col=>col.Header+":"+col.Visibility+":"+col.ActualWidth)));

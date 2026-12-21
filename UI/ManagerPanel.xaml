@@ -26,15 +26,26 @@
   </Style>
   <Style TargetType="DataGridRow">
    <Setter Property="Background" Value="Transparent"/>
-   <Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="BorderBrush" Value="Transparent"/>
+   <Setter Property="Template">
+    <Setter.Value><ControlTemplate TargetType="DataGridRow">
+     <Grid Background="{TemplateBinding Background}">
+      <DataGridCellsPresenter ItemsPanel="{TemplateBinding ItemsPanel}"/>
+      <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" IsHitTestVisible="False"/>
+     </Grid>
+    </ControlTemplate></Setter.Value>
+   </Setter>
    <Setter Property="ToolTip" Value="{Binding Address}"/>
    <Style.Triggers>
     <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Rail}"/></Trigger>
     <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{DynamicResource Tint}"/></Trigger>
     <DataTrigger Binding="{Binding Mark.Marked}" Value="True">
      <Setter Property="FontWeight" Value="SemiBold"/>
-     <Setter Property="Background" Value="{DynamicResource Tint}"/>
+     <Setter Property="Background" Value="{DynamicResource FileMarkFill}"/>
     </DataTrigger>
+    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+     <Setter Property="BorderBrush" Value="{DynamicResource Brand}"/>
+    </Trigger>
    </Style.Triggers>
   </Style>
   <Style TargetType="TextBlock" x:Key="Detail">
@@ -86,7 +97,7 @@
            </Style.Triggers>
           </Style></TextBlock.Style>
          </TextBlock>
-         <TextBlock Text="{Binding Mark.Symbol}" Foreground="{DynamicResource Brand}" VerticalAlignment="Center"/>
+         <TextBlock Text="{Binding Mark.Symbol}" Foreground="{DynamicResource Warning}" VerticalAlignment="Center"/>
          <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                     Foreground="{Binding RelativeSource={RelativeSource AncestorType=DataGridRow}, Path=Foreground}"/>
         </DockPanel>
