@@ -115,7 +115,7 @@ internal sealed partial class SideWorkspace
                 var view=new AnswerMapPane(scene,()=>host.Pref.Dark,Paint,
                     n=>new MarkdownView(map.Excerpt(n),true,OpenSource),
                     n=>ReturnTo(chat)?.RevealAnswer(map.Sources[n.SourceIndex].Index,n),chat.ReadOnlyHistory?null:n=>ReturnTo(chat)?.AskAbout(n));
-                view.OpenTarget=host.MapLinks.OpenBoard;view.BuildService=host.BoardService(chat.Folder);view.BuildKey=map.Key;
+                view.OpenTarget=host.MapLinks.OpenBoard;view.BuildService=host.BoardService(chat.Folder);view.BuildKey=map.Key;view.BuildChat=chat.Id;
                 view.PresentationFolder=chat.Folder;
                 view.Follow(()=>Task.FromResult(AnswerMaps.NewAnswers(map,Options()).Select(s=>
                     new BoardOption(new("answer",chat.Id,s.Key),s.Caption,chat.Agent,[])).ToArray()),async refs=>{

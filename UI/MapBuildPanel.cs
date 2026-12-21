@@ -206,14 +206,15 @@ internal sealed partial class AnswerMapPane
                     }
                     Scene.RememberPositions();await Scene.Edit(edit);
                     if(Scene.Error!="")throw new IOException(Scene.Error);
-                    run.Plan.Add(MapAudit.Capture(Scene.Map,edit,basis,Scene.State));
+                    var operation=MapAudit.Capture(Scene.Map,edit,basis,Scene.State);
+                    run.Plan.Add(operation);feed.Add(Scene.State.Revision,operation.Patch);
                     provisional=null;run.LastRevision=Scene.State.Revision;
                     return Scene.State;
                 }
                 finally{commitGate.Release();}
             }
             var dispatcher=run.Dispatcher=new MapCommandSession(BuildKey,Scene.Map,()=>provisional??Scene.State,Commit,task.Grants,task.Scope,Scene.Selection)
-            {Materials=task.Materials??[],Author=author,JiraSource=reference==null?null:Load,IncludeContent=task.IncludeMap,Usage=n=>{run.Usage=n;run.Refresh?.Invoke();},Paused=()=>run.Paused||Scene.Interacting||Scene.Saving,Connection=lost=>{run.Reconnecting=lost;run.Refresh?.Invoke();},
+            {Ask=task.Native?run.Ask:null,Materials=task.Materials??[],Author=author,JiraSource=reference==null?null:Load,IncludeContent=task.IncludeMap,Usage=n=>{run.Usage=n;run.Refresh?.Invoke();},Paused=()=>run.Paused||Scene.Interacting||Scene.Saving,Connection=lost=>{run.Reconnecting=lost;run.Refresh?.Invoke();},
                 Guidance=()=>{string value=run.Guidance;run.Guidance="";run.Refresh?.Invoke();return value;},
                 Verify=Links==null?null:VerifyBuildBinding,Status=b=>Scene.LinkOf(b.Id)?.Tip??b.Caption};
             dispatcher.Applied+=effect=>{

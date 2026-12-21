@@ -28,6 +28,7 @@ public sealed partial class MapCommandSession
     public MapAuthor? Author {get;init;}
     public MapMaterial[] Materials {get;init;}=[];
     public bool IncludeContent {get;init;}=true;
+    public Func<string,CancellationToken,Task<string>>? Ask {get;init;}
     public Action<long>? Usage {get;init;}
     public Action<bool>? Connection {get;init;}
     public MapCommand? FailedCommand {get;private set;}
@@ -47,6 +48,7 @@ public sealed partial class MapCommandSession
         var state=observed=read();seen=state.Revision;scopeKey=state.AgentKeys.GetValueOrDefault(scope);
     }
     public IEnumerable<MapTool> Tools=>MapTools.All.Values.Where(t=>Grants.HasFlag(t.Grant)&&
+        (Ask!=null||t.Name!="map_ask_user")&&
         (Materials.Length!=0||t.Name is not ("map_list_sources" or "map_read_source" or "map_find_source"))&&
         (JiraSource!=null||t.Name is not ("map_get_jira_tree" or "map_import_jira_tree"))&&
         (IncludeContent||t.Name is "map_list_sources" or "map_read_source" or "map_find_source" or "map_get_jira_tree" or "map_import_jira_tree" or "map_save" or "map_get_capabilities" or "map_progress" or "map_add_node" or "map_add_nodes" or "map_add_floating_node" or "map_add_relation" or "map_create")&&
@@ -175,6 +177,9 @@ public sealed partial class MapCommandSession
         }
         switch(tool)
         {
+            case "map_ask_user":
+                if(string.IsNullOrWhiteSpace(text))throw new IOException("Введите вопрос.");
+                Output(new{answer=await Ask!(text,cancel)});break;
             case "map_list_sources":
                 Output(Materials.Select((source,index)=>new{index,source.Title,source.Kind,source.First,length=source.Text.Length}));break;
             case "map_read_source":case "map_find_source":

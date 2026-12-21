@@ -13,7 +13,7 @@ internal static partial class SelfTest
         readonly Preferences prefs=new(){Folder=App.DataDir};
         public readonly TaskCompletionSource Paused=new(TaskCreationOptions.RunContinuationsAsynchronously);
         public readonly TaskCompletionSource Continue=new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public bool Stopped,Done,DropReceipt;
+        public bool Stopped,Done,DropReceipt,Ask;
         public List<string> Requests=[];
         string session="";
         public Task<Reply> Call(Request command,CancellationToken cancel=default)
@@ -37,6 +37,7 @@ internal static partial class SelfTest
             {
                 Emit("map_add_node",new{title="Рабочие станции",parentId="root",clientId="clients"});
                 Paused.TrySetResult();await Continue.Task.WaitAsync(t.Cancel);
+                if(Ask)Emit("map_ask_user",new{text="Добавить сервер?"});
                 Emit("map_add_nodes",new{nodes=new[]{
                     new{title="Windows",clientId="win",parentId="clients"},new{title="Linux",clientId="linux",parentId="clients"},
                     new{title="Служба устройств",clientId="server",parentId="root"}}});

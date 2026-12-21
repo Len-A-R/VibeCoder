@@ -47,6 +47,7 @@ public static class MapTools
         Tool("find_source",read,"Locate a literal in the chosen source. Returns line and offset.","index:integer query offset?:integer");
         Tool("get_changes",read,"List committed operations since a revision.","since:integer");
         Tool("get_capabilities",read,"List permitted tools and map limits.");
+        Tool("ask_user",read,"Ask the owner a specific clarification about the current map and wait for an answer.","text");
         Tool("progress",read,"Report actual work in a short sentence.","text");
         Tool("add_node",add,"Create one child. Use clientId in later calls.","parentId title clientId? comment? style?:style");
         Tool("add_nodes",add,"Create 1–40 ordered nodes atomically. Earlier clientIds can be parents.","nodes:nodes");

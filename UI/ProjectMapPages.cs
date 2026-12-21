@@ -11,7 +11,7 @@ public partial class MainWindow
         public Task<Reply> Call(Request command,CancellationToken cancel=default)
         {
             cancel.ThrowIfCancellationRequested();
-            if(host.stopping||!SameFolder(folder,host.Pref.Folder))return Task.FromResult(new Reply(Error:"Проект изменился."));
+            if(host.stopping||!SameFolder(folder,host.Pref.Folder)&&host.session.OwnerOf(folder)!=host)return Task.FromResult(new Reply(Error:"Проект изменился."));
             if(MapJobs.BuildAction(command.Action))return Task.FromResult(host.boardJobs.Build(command,host.Pref.ForFolder(folder),false));
             if(command.Action is "folder" or "read-file")return ProjectFiles.Read(folder,command,true,cancel);
             if(command.Action=="models")return WorkspaceService.Models(command,host.Pref.ForFolder(folder),cancel);

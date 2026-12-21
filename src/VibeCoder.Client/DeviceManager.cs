@@ -13,7 +13,8 @@ public sealed partial class WorkspaceView
     {
         if(sharing!=null)return;
         sharedProjects=new ProjectDirectory(()=>folders.Keys.ToArray(),()=>project,
-            (folder,request,observer,cancel)=>request.Action=="presentation"?
+            (folder,request,observer,cancel)=>request.Action is "work-watch" or "work-control"?
+                Task.FromResult(AnswerMapPane.WorkRequest(folder,request,observer)):request.Action=="presentation"?
                 Task.FromResult(MapPitch.Remote(folder,request,observer)):folders[folder].Execute(request,observer,cancel));
         var relay=new DesktopRelay(sharedProjects,address,mode>0,port){InitialMode=mode,InitialGit=git,InitialFiles=files};
         sharing=relay;listenAddress=address;

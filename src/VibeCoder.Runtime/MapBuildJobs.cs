@@ -47,7 +47,7 @@ public sealed partial class MapJobs
         long seen=Environment.TickCount64,tokens;
         public string Folder {get;}
         public string Session=>spec.Session;
-        public bool Expired=>Environment.TickCount64-seen>90000||lifetime.IsCancellationRequested;
+        public bool Expired=>Environment.TickCount64-seen>90000&&pending?.Tool!="map_ask_user"||lifetime.IsCancellationRequested;
         public BuildJob(Request request,Preferences prefs,IAgent? test)
         {
             spec=request.Build!;Folder=prefs.Folder;

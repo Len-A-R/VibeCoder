@@ -176,7 +176,17 @@ internal sealed class BoardPanel:Grid
             links.Trail.Forget(id);links.Forget(this);
             generation++;doc=null;Pane=null;content.Child=Label("Карта удалена или доступ к ней закрыт.");return;
         }
-        if(!choosing&&doc?.Info.Version!=latest.Version)Reload();
+        if(!choosing&&doc?.Info.Version!=latest.Version)
+            _=Run(async ()=>{
+                var updated=await Fetch(new("board-open",BoardId:id));
+                if(Pane!=null&&updated.Board!=null&&doc?.Stamp==updated.Board.Stamp&&updated.Map!=null&&
+                    updated.Board.Info.Title==doc.Info.Title&&!Pane.Scene.Saving)
+                {
+                    if(updated.Map.Revision>=Pane.Scene.State.Revision){doc=updated.Board;Pane.Scene.UpdateState(updated.Map);}
+                    return;
+                }
+                Display(updated);
+            });
     }
 
     async Task Change(string action,string title="",BoardRef[]? sources=null,bool accept=false)

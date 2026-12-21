@@ -54,6 +54,7 @@ internal sealed partial class AnswerMapPane
         run.Refresh=()=>{
             caption.Text=task.Engine.Agent+(run.Paused?" · Пауза":collapsed?$" · +{run.Nodes}":" · Построение");
             hint.Text=run.Status=run.Reconnecting?"Связь прервана. Переподключение…":run.Paused?"Пауза между командами. Запрос к модели может продолжаться.":message;
+            if(run.Question!="")hint.Text=run.Question;
             counts.Text=$"Узлы +{run.Nodes}    Связи +{run.Links}    Привязки +{run.Bindings}"+(run.Guidance!=""?"   ·   Есть уточнение":"");
             if(run.Usage>0)counts.Text+="  ·  "+run.Usage+" ток.";
             if(run.Queue.Items.Length>0)counts.Text+="  ·  Очередь: "+run.Queue.Items.Length;

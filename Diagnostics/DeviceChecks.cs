@@ -1,4 +1,5 @@
 using VibeCoder.Runtime;
+using AvalonDock.Layout;
 using System.Windows.Threading;
 
 namespace VibeCoder;
@@ -55,6 +56,41 @@ internal static partial class SelfTest
         }
     }
 
+    static async Task CheckWorkRemote(MainWindow w,string folder,RemoteWorkspace phone,RemoteWorkspace viewer,CancellationToken cancel)
+    {
+        var service=w.BoardService(folder);
+        var board=await MapAttachment.Create(service,"Наблюдение с телефона");
+        var editor=await new MapAttachment(board).Open(w.MapLinks.OpenBoard!);
+        await using var producer=new GateAgent{Ask=true};editor.BuildService=producer;
+        var task=editor.RunBuild(new(new("Codex","",false),"Проверка синхронизации"));
+        await producer.Paused.Task.WaitAsync(TimeSpan.FromSeconds(10),cancel);
+        Request Query(MapWatch q,bool control=false)=>new(control?"work-control":"work-watch",BoardId:board.Id,Work:q);
+        var initial=(await viewer.Call(Query(new()),cancel)).Feed!;
+        var remote=initial.Agents.Single();
+        Check(remote.Node==1&&initial.Full?.Parents.Count==1,"view-only device receives task, pointer and snapshot");
+        var cursor=new MapWatch(initial.Stream,initial.Sequence,initial.Revision,remote.Id);
+        Check((await viewer.Call(Query(cursor with{Action="stop"},true),cancel)).Error!=""&&!task.IsCompleted,"view-only control rejected");
+        var pause=await phone.Call(Query(cursor with{Action="pause"},true),cancel);
+        Check(pause.Feed?.Agents.Single().Paused==true,"remote pause");
+        var wrong=await phone.Call(Query(cursor with{Action="resume",Stream=Guid.NewGuid()},true),cancel);
+        Check(wrong.Error!="","stale stream rejected");
+        await phone.Call(Query(cursor with{Action="resume"},true),cancel);
+        producer.Continue.TrySetResult();
+        await WaitForRepo(()=>editor.ActiveRun?.Waiting!=null,"agent requests clarification",cancel);
+        var waiting=(await phone.Call(Query(cursor),cancel)).Feed!.Agents.Single();
+        Check(waiting.Question=="Добавить сервер?"&&waiting.QuestionId!=default,"remote clarification visible");
+        w.Dock.Layout.Descendents().OfType<AvalonDock.Layout.LayoutDocument>().Single(t=>t.ContentId==board.Id).Close();
+        var answer=await phone.Call(Query(cursor with{Action="clarify",Text="Да",Question=waiting.QuestionId},true),cancel);
+        Check(answer.Error=="","phone replies after editor tab closes");
+        await task.WaitAsync(TimeSpan.FromSeconds(10),cancel);
+        var missed=(await viewer.Call(Query(cursor),cancel)).Feed!;
+        var restored=missed.Apply(editor.Scene.Map,initial.Full!);
+        Check(missed.Full==null&&missed.Changes.Length==2&&restored.Parents.Count==4&&restored.Links.Count==1&&missed.Agents.Length==0,
+            "replay missed increments after disconnect, independent of map tab lifetime");
+        var reload=(await viewer.Call(Query(cursor with{Since=long.MaxValue}),cancel)).Feed!;
+        Check(reload.Full?.Revision==restored.Revision,"full reload after feed mismatch");
+        Check((await service.Call(new("board-open",BoardId:board.Id),cancel)).Map?.Parents.Count==4,"background edits persisted after tab close");
+    }
     static async Task DeviceChecks(MainWindow w,CancellationToken cancel)
     {
         var folder=Directory.CreateDirectory(Path.Combine(App.DataDir,"Подключение")).FullName;
@@ -165,6 +201,7 @@ internal static partial class SelfTest
         }
         var messages=(await remote.Call(new("chat",Id:page.Id),cancel)).Messages!;
         Check(messages.Last().Text=="Ответ","remote history refreshed after the turn");
+        await CheckWorkRemote(w,folder,remote,watch,cancel);
         w.Switch(other);
         var updated=await remote.Call(new("list",Version:list.Version),cancel);
         Check(w.link==link&&link.Running&&updated.Projects!.Any(p=>p.Id==first.ProjectId),"switching project keeps access");

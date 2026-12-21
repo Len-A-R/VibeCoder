@@ -40,7 +40,7 @@ internal sealed partial class AnswerMapPane
             return "До четырёх агентов на карте. Перестроение запускается отдельно.";
         var run=new MapRun(task,Scene.State);
         run.Slot=Enumerable.Range(0,4).First(i=>!runs.Any(r=>!r.Finished&&r.Slot==i));run.Exclusive=replace;
-        runs.Add(run);
+        runs.Add(run);Publish();
         if(runs.Count>12)runs.RemoveAll(r=>r.Finished&&!r.PendingReview&&r.Queue.Items.Length==0&&r.Dispatcher?.FailedCommand==null);
         try
         {
@@ -99,9 +99,10 @@ internal sealed partial class AnswerMapPane
         }
         string Prompt()=>((scope==""?"":"Выделено: "+scope+"\n")+(input.Text??"").Trim()).Short(15990);
         var actions=new WrapPanel();
-        if(run.TaskSpec.Native)actions.Children.Add(Tool("Уточнить","Передать с очередным ответом инструмента",()=>{
+        if(run.Question!="")form.Children.Add(Label(run.Question,"Brand",true));
+        if(run.TaskSpec.Native)actions.Children.Add(Tool(run.Question!=""?"Ответить":"Уточнить","Передать с очередным ответом инструмента",()=>{
             if(run.Finished||string.IsNullOrWhiteSpace(input.Text))return;
-            run.Guidance=(run.Guidance+"\n"+Prompt()).Trim().Short(16000);
+            run.Clarify(Prompt());
             run.Refresh?.Invoke();CloseOverlay();
         },true));
         actions.Children.Add(Tool("В очередь","Запустить следующий запрос после завершения",()=>{

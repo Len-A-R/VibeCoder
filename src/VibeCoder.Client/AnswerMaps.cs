@@ -57,7 +57,7 @@ public sealed partial class WorkspaceView
             n=>Formatted(scene.Map.Excerpt(n),ShowReference),
             Jump,state?.Observer==false?Question:null,CloseReference,
             compact?null:()=>{mapExpanded=!mapExpanded;ArrangeReading();});
-        view.OpenTarget=host.MapLinks.OpenBoard;view.BuildService=target;view.BuildKey=scene.Map.Key;
+        view.OpenTarget=host.MapLinks.OpenBoard;view.BuildService=target;view.BuildKey=scene.Map.Key;view.BuildChat=chat;
         if(target==local&&!device)view.PresentationFolder=project;
         MapEngine Engine()
         {
