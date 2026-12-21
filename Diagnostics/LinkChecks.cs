@@ -143,6 +143,8 @@ internal static partial class SelfTest
 
             var board=await Show(plan);
             var pane=board.Pane!;var scene=pane.Scene;
+            var verified=await pane.VerifyBuildBinding(new(MapBinding.NewId(),"commit",sha,Repo:"services/orders"),cancel);
+            Check(verified.Target==sha&&verified.Label.Contains("проверка остатков"),"agent binding checked against actual test commit");
             foreach(string title in new[]{"Проверка остатков","Сервис заказов","Выпуск 1.4","Связанные схемы"})
                 await scene.Edit(new("create",0,Style:new(title)));
             await scene.Edit(new("create",1,Style:new("Сверить резерв с адресным хранением")));

@@ -24,6 +24,7 @@ public sealed class MapCommandSession
     public MapGrant Grants {get;}
     public Func<MapBinding,CancellationToken,Task<MapBinding>>? Verify {get;init;}
     public Func<MapBinding,string>? Status {get;init;}
+    public bool IncludeContent {get;init;}=true;
     public Func<bool>? Paused {get;init;}
     public Func<string?>? Guidance {get;init;}
     public event Action<MapEffect>? Applied;
@@ -35,6 +36,7 @@ public sealed class MapCommandSession
         var state=read();seen=state.Revision;scopeKey=state.AgentKeys.GetValueOrDefault(scope);
     }
     public IEnumerable<MapTool> Tools=>MapTools.All.Values.Where(t=>Grants.HasFlag(t.Grant)&&
+        (IncludeContent||t.Name is "map_save" or "map_get_capabilities" or "map_progress" or "map_add_node" or "map_add_nodes" or "map_add_floating_node" or "map_add_relation" or "map_create")&&
         (scope==0||t.Name is not ("map_create" or "map_rename" or "map_set_layout" or "map_set_theme" or "map_add_floating_node"
             or "map_add_summary" or "map_update_summary" or "map_delete_summary" or "map_add_zone" or "map_update_zone" or "map_delete_zone" or "map_delete_node"))&&
         (Verify!=null||!t.Name.StartsWith("map_bind_")));
@@ -100,6 +102,8 @@ public sealed class MapCommandSession
         int Id(string name)
         {
             string key=pending.GetValueOrDefault(name)??aliases.GetValueOrDefault(name)??name;
+            if(!IncludeContent&&key!="root"&&!pending.ContainsValue(key)&&!aliases.ContainsValue(key))
+                throw new IOException("Содержимое карты не предоставлено.");
             return keys.TryGetValue(key,out int id)?id:throw new IOException("Узел вне области или не найден: "+name.Short(60));
         }
         int Node(string field)=>Id(a.Str(field));
@@ -172,7 +176,7 @@ public sealed class MapCommandSession
             case "map_progress":case "map_focus":case "map_show_branch":case "map_show_selection":case "map_show_all":
             case "map_highlight":case "map_expand":case "map_collapse":focus=target;view=true;break;
             case "map_create":case "map_rename":case "map_update_node":
-                if(tool=="map_create"&&(nodes.Count>1||initial!=0))throw new IOException("Карта уже заполнена.");
+                if(tool=="map_create"&&nodes.Any(n=>n.Id!=0&&!n.Omitted))throw new IOException("Карта уже заполнена.");
                 if(a["title"]==null&&a["comment"]==null)throw new IOException("Нет изменений.");
                 Apply(new("style",target,Style:style with{Title=a["title"]==null?style.Title:Title(a),
                     Comment=a["comment"]==null?style.Comment:a.Str("comment")}));focus=target;break;
@@ -279,6 +283,12 @@ public sealed class MapCommandSession
                         int at=objects.FindIndex(o=>o.Kind==type);
                         if(!insert&&at<0)throw new IOException("Объект не найден.");
                         if(!insert)objects.RemoveAt(at);
+                        if(!remove&&type=="image")
+                        {
+                            var image=state.Styles.Where(p=>Allowed(p.Key)).SelectMany(p=>p.Value.Details?.Media??[])
+                                .FirstOrDefault(f=>f.Kind=="image"&&f.Id==text)??throw new IOException("Изображение отсутствует в области карты.");
+                            if(details.Media?.Any(f=>f.Id==image.Id)!=true)details=details with{Media=[..details.Media??[],image]};
+                        }
                         if(!remove)objects.Add(new(type,text,type=="image"?140:40));
                         details=MapCard.WithObjects(details,objects);break;
                     default:throw new IOException("Нет обработчика.");

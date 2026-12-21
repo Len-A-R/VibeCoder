@@ -141,12 +141,14 @@ internal sealed partial class AnswerMapPane
         var activity=StartActivity(task);
         try
         {
+            MapState? provisional=null;
             if(replace)
             {
                 var old=Scene.State;
                 var reset=new MapState{Design=old.Design,Arrangement=old.Arrangement};
                 foreach(var child in Scene.Map.Original.Nodes[0].Children)reset.Excluded.Add(child);
-                await Commit(new("restore",Snapshot:reset,Expected:old.Revision),cancel);
+                // Keep the original until the first valid mutation, including on auth errors and cancellation.
+                reset.Revision=old.Revision;provisional=reset;
             }
             async Task<MapState> Commit(MapEdit edit,CancellationToken token)
             {
@@ -155,10 +157,11 @@ internal sealed partial class AnswerMapPane
                     throw new IOException("Карта редактируется. Обновите структуру.");
                 Scene.RememberPositions();await Scene.Edit(edit);
                 if(Scene.Error!="")throw new IOException(Scene.Error);
+                provisional=null;
                 return Scene.State;
             }
-            var dispatcher=new MapCommandSession(BuildKey,Scene.Map,()=>Scene.State,Commit,task.Grants,task.Scope,Scene.Selection)
-            {Paused=()=>buildPaused||Scene.Interacting,Guidance=()=>{string value=guidance;guidance="";refreshWatch?.Invoke();return value;},
+            var dispatcher=new MapCommandSession(BuildKey,Scene.Map,()=>provisional??Scene.State,Commit,task.Grants,task.Scope,Scene.Selection)
+            {IncludeContent=task.IncludeMap,Paused=()=>buildPaused||Scene.Interacting,Guidance=()=>{string value=guidance;guidance="";refreshWatch?.Invoke();return value;},
                 Verify=Links==null?null:VerifyBuildBinding,Status=b=>Scene.LinkOf(b.Id)?.Tip??b.Caption};
             dispatcher.Applied+=effect=>{
                 Scene.Observe(effect);
@@ -170,19 +173,19 @@ internal sealed partial class AnswerMapPane
                 parent=i==task.Scope?null:map.Nodes[i].Parent==task.Scope?"root":Scene.State.AgentKeys.GetValueOrDefault(map.Nodes[i].Parent)??"n"+map.Nodes[i].Parent,
                 title=map.Nodes[i].Title.Short(180)}).Take(120);
             string context=JsonSerializer.Serialize(new{mapId=BuildKey,revision=Scene.State.Revision,
-                structure=task.IncludeMap?topics:null,materials=task.Context},MapTools.Json);
+                structure=task.IncludeMap&&!replace?topics:null,materials=task.Context},MapTools.Json);
             if(context.Length>120000)throw new IOException("Сократите объём источников.");
             var spec=new MapBuildSpec(dispatcher.SessionId,BuildKey,task.Prompt,context,dispatcher.Tools.Select(t=>t.Name).ToArray(),task.Instructions,task.Native);
             var report=await MapJobs.StreamBuild(BuildService,new("build-start",Agent:task.Engine.Agent,Model:task.Engine.Model,Effort:task.Effort,
                 Direct:task.Engine.Direct,Build:spec,Accept:true),dispatcher,cancel);
-            ShowBuildResult($"Готово · операций: {count}. "+report);
+            ShowBuildResult((count==0?"Изменений нет. ":$"Готово · операций: {count}. ")+report);
         }
         catch(OperationCanceledException){ShowBuildResult($"Остановлено · выполнено операций: {count}. Результат сохранён.");}
         catch(Exception ex){ShowBuildResult(ex.Message.Short(220),true);}
         finally{refreshWatch=null;Scene.EndAgent();Building=null;}
         return BuildResult;
     }
-    async Task<MapBinding> VerifyBuildBinding(MapBinding b,CancellationToken token)
+    internal async Task<MapBinding> VerifyBuildBinding(MapBinding b,CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if(b.Kind=="code"&&Links!.Files)
@@ -196,7 +199,11 @@ internal sealed partial class AnswerMapPane
         if(b.Git)
         {
             if(b.Kind=="repo"&&(await LinkCall(new("link-repos"))).Link?.Repos?.Any(r=>r.Id==b.Repo)==true)return b;
-            if(b.Kind=="commit"&&(await LinkCall(new("link-commit",Link:new(Key:b.Target,Repo:b.Repo)))).Revisions?.Any(r=>r.Hash==b.Target)==true)return b;
+            if(b.Kind=="commit")
+            {
+                var commit=await LinkCall(new("link-commit",Link:new(Key:b.Target,Repo:b.Repo)));
+                if(commit.Changes!=null)return b with{Label=commit.Live.ReplaceLineEndings(" ").Short(72)};
+            }
             if((await LinkCall(new("link-refs",Link:new(Repo:b.Repo)))).Link?.Refs?.Any(r=>r.Name==b.Target&&r.Kind==b.Kind)==true)return b;
         }
         throw new IOException("Объект проекта не подтверждён.");

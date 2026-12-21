@@ -66,6 +66,15 @@ internal static class MapCommandChecks
         await Send("map_get_structure",new{});
         await Send("map_delete_node",new{nodeId="c"});
         check(AnswerMaps.Load(db,"demo",map).AgentKeys[1]==added.NodeId,"stable key persisted in SQLite");
+        var withheld=new MapCommandSession("demo",map,()=>state,Save,MapGrant.Editor){IncludeContent=false};
+        check(!withheld.Tools.Any(t=>t.Name=="map_get_structure")&&
+            !(await withheld.Execute(new(withheld.SessionId,"read",1,"map_get_node",new(){["nodeId"]="root"}),default)).Success,"withheld content is unavailable to tools");
+        var image=new MapAsset(Guid.NewGuid().ToString("N"),"diagram.png","image");
+        await Save(new("metadata",1,Style:new(Details:new(Media:[image]))),default);
+        await Send("map_get_structure",new{});
+        await Send("map_add_image",new{nodeId="b",text=image.Id});
+        check(state.Styles[2].Details!.Art!.Any(a=>a.Value==image.Id),"image references an authorized asset");
+        await Send("map_add_image",new{nodeId="b",text="C:/unavailable.png"},false);
         using var cancelled=new CancellationTokenSource();cancelled.Cancel();
         try{await agent.Execute(Cmd("map_delete_node",new{nodeId="a"}),cancelled.Token);check(false,"cancellation");}
         catch(OperationCanceledException){check(true,"stop rejects new calls");}
