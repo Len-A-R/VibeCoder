@@ -8,7 +8,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.41.5</Version>
+    <Version>0.42.0</Version>
     <ApplicationIcon>Assets/vibe.ico</ApplicationIcon>
     <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;dist/**;tools/**;src/**</DefaultItemExcludes>
   </PropertyGroup>
