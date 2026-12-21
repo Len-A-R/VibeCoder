@@ -33,7 +33,7 @@ internal sealed partial class AnswerMapPane
         var actions=new WrapPanel{Margin=new Thickness(12,5,12,10),HorizontalAlignment=HorizontalAlignment.Right};
         var form=Sheet(title,540,actions);
         var engine=EngineNow();
-        var efforts=new ComboBox{Margin=new Thickness(3),HorizontalAlignment=HorizontalAlignment.Stretch,MinHeight=30};
+        var efforts=new ComboBox{ItemsSource=new[]{"Авто"},SelectedIndex=0,Margin=new Thickness(3),HorizontalAlignment=HorizontalAlignment.Stretch,MinHeight=30};
         async Task Efforts(MapEngine chosen)
         {
             engine=chosen;
@@ -56,7 +56,7 @@ internal sealed partial class AnswerMapPane
             Row(form,name,picker);return picker;
         }
         var target=Pick("Область",["Дополнить карту","Выбранная ветвь","Отдельная карта","Перестроить карту"],branch?1:0);
-        var transport=Pick("Подключение",["Инструменты · MCP / API","Текстовый поток · JSON Lines"]);
+        var transport=Pick("Подключение",["MCP / API","JSON Lines"]);
         form.Children.Add(Label("MCP и API возвращают агенту результат каждого вызова. В JSON Lines команды поступают с текстом, без обратного канала."));
         var rights=Pick("Права",["Редактор","Только добавление","Наблюдатель"]);
         var layout=Pick("Структура",["По задаче",..Structures.Select(s=>s.Title)]);
@@ -128,7 +128,12 @@ internal sealed partial class AnswerMapPane
     {
         BuildResult=text;Show(activityBox,true);
         buildBar.Children.Clear();
-        var row=new WrapPanel();row.Children.Add(Label(text.Short(250),error?"Error":"Brand"));
+        var row=new WrapPanel();row.Children.Add(Label(text.Short(125),error?"Error":"Brand"));
+        if(text.Length>125)row.Children.Add(Tool("Подробнее","Открыть отчёт",()=>{
+            if(Blocked)return;
+            var form=Sheet("Результат построения");
+            form.Children.Add(Label(text,"Ink"));
+        }));
         row.Children.Add(Tool("×","Скрыть отчёт",CloseReport));buildBar.Children.Add(row);
     }
     internal async Task<string> RunBuild(MapTask task,bool replace=false)

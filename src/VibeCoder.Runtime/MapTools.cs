@@ -16,7 +16,7 @@ public sealed record MapTool(string Name,string Description,MapGrant Grant,JsonO
 public static class MapTools
 {
     public const int Limit=65536;
-    public static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web){MaxDepth=20,
+    public static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web){MaxDepth=20,Encoder=System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         UnmappedMemberHandling=System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow};
     public static readonly Dictionary<string,MapTool> All=Catalog();
     static Dictionary<string,MapTool> Catalog()

@@ -159,6 +159,7 @@ internal static partial class MapBuilder
             "Каждая строка имеет формат "+JsonSerializer.Serialize(new{sessionId=spec.Session,commandId="c1",sequence=1,
                 tool="map_add_node",arguments=new{parentId="root",clientId="one",title="Тема"}},MapTools.Json)+
             ". Начни sequence с 1 и увеличивай на 1. commandId уникален. Вместо отдельного отчёта закончи map_progress с полем text. "+
+            "Для map_add_nodes передай массив nodes с объектами parentId, title, clientId. Для связи используй fromId и toId. "+
             "Доступно: "+string.Join("; ",spec.Tools.Select(k=>k+"("+string.Join(",",MapTools.All[k].Schema["properties"]!.AsObject().Select(p=>p.Key))+")"));
         return """
             Ты строишь интеллектуальную карту в VibeCoder. Используй только инструменты карты или выделенный протокол, не выполняй системных команд.

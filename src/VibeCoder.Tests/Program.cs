@@ -18,6 +18,11 @@ void Check(bool ok,string label)
 }
 
 // A named group runs alone while it is being developed. The full run always includes it.
+if(args is ["map-catalog"])
+{
+    Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(MapTools.All.Values,new System.Text.Json.JsonSerializerOptions(MapTools.Json){WriteIndented=true}));
+    return;
+}
 if(args.Length>0&&args[0] is "map-native" or "map-probe")
 {
     await MapNativeChecks.Run(folder,Check,args[1],args[0]=="map-probe");
