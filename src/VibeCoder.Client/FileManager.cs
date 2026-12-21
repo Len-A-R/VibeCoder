@@ -6,6 +6,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 
 namespace VibeCoder.Client;
 
@@ -48,7 +49,7 @@ public sealed partial class WorkspaceView
                 if(e.Source is TextBox)return;
                 switch(e.Key)
                 {
-                    case Key.Tab:SetActive(active==left?right:left);active.Files.Focus();break;
+                    case Key.Tab:SetActive(active==left?right:left);active.FocusListing();break;
                     case Key.F2:New("rename");break;
                     case Key.F3:View();break;
                     case Key.F5:Transfer(false);break;
@@ -60,6 +61,27 @@ public sealed partial class WorkspaceView
                 }
                 e.Handled=true;
             };
+        }
+        internal async Task CheckFolderFocus()
+        {
+            async Task Expect(string name)
+            {
+                for(int i=0;i<100;i++)
+                {
+                    if(left.Files.SelectedItem is FileRow row&&row.Name==name&&
+                       left.Files.ContainerFromIndex(left.Files.SelectedIndex)?.IsKeyboardFocusWithin==true)return;
+                    await Task.Delay(25);
+                }
+                throw new InvalidOperationException($"Не восстановлен фокус строки {name}, выбрана строка {(left.Files.SelectedItem as FileRow)?.Name}.");
+            }
+            await left.Navigate(home.Child("Source"));
+            await Expect("..");
+            left.Files.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.Back});
+            await Expect("Source");
+            await right.Navigate(home);
+            await Expect("Source");
+            left.Files.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.Enter});
+            await Expect("..");
         }
         public void Dispose(){closed=true;life.Cancel();op?.Cancel();life.Dispose();}
         void SetActive(Side panel)
@@ -221,9 +243,14 @@ public sealed partial class WorkspaceView
         sealed class Side
         {
             readonly Manager manager;
-            readonly List<FileLocation> tabs=[];
+            sealed class FolderTab(FileLocation folder)
+            {
+                internal FileLocation Folder=folder;
+                internal string? Selected;
+            }
+            readonly List<FolderTab> tabs=[];
             int index,request;
-            public FileLocation Folder=>tabs[index];
+            public FileLocation Folder=>tabs[index].Folder;
             public FileRow[] Selection=>Files.SelectedItems?.OfType<FileRow>().Where(f=>!f.Up).ToArray()??[];
             public readonly ListBox Files=new(){SelectionMode=SelectionMode.Multiple,Background=Paper,Padding=new Thickness(0)};
             public readonly Border Frame;
@@ -232,8 +259,13 @@ public sealed partial class WorkspaceView
             public Side(Manager manager,FileLocation initial)
             {
                 this.manager=manager;
-                tabs.Add(initial);
+                tabs.Add(new(initial));
+                Files.SelectionChanged+=(_,_)=>{
+                    if(Files.SelectedItem is FileRow row)tabs[index].Selected=row.Name;
+                };
                 Files.ItemTemplate=new FuncDataTemplate<FileRow>((row,_)=>{
+                    // A recycled ListBoxItem briefly has no row when the folder changes.
+                    if(row==null)return null;
                     var label=Single(row.Name,13);
                     ToolTip.SetTip(label,row.Address);
                     return Columns("Auto,*,Auto",row.Up?Single("↑"):Glyph(row.Directory?19:1,row.Directory?Warn:Muted,15),label,Single(row.Length,12,Muted));
@@ -243,7 +275,7 @@ public sealed partial class WorkspaceView
                     if(e.Key==Key.Enter){e.Handled=true;manager.View();}
                     if(e.Key==Key.Back&&Folder.Parent is {} up){e.Handled=true;_=Navigate(up);}
                 };
-                var bar=Columns("*,Auto",Strip(headers),ToolButton("+","Новая вкладка",()=>{tabs.Add(Folder);Switch(tabs.Count-1);}));
+                var bar=Columns("*,Auto",Strip(headers),ToolButton("+","Новая вкладка",()=>{tabs.Add(new(Folder));Switch(tabs.Count-1);}));
                 var nav=Columns("Auto,*,Auto,Auto",ToolButton("↑","Вверх",()=>{if(Folder.Parent is {} up)_=Navigate(up);}),
                     Strip(path),ToolButton("…","Ввести путь",()=>manager.PathInput(this)),ToolButton("↻","Обновить",()=>_=Navigate(Folder)));
                 Frame=WorkspaceView.Frame(Box(Rows("Auto,Auto,*,Auto",bar,nav,Files,count),Paper,6));
@@ -258,8 +290,8 @@ public sealed partial class WorkspaceView
                 for(int i=0;i<tabs.Count;i++)
                 {
                     int item=i;
-                    var label=Single(tabs[i].Name,13,Ink);label.MaxWidth=160;
-                    headers.Children.Add(ToolButton(label,tabs[i].Address,()=>Switch(item),item==index));
+                    var label=Single(tabs[i].Folder.Name,13,Ink);label.MaxWidth=160;
+                    headers.Children.Add(ToolButton(label,tabs[i].Folder.Address,()=>Switch(item),item==index));
                     if(tabs.Count>1)headers.Children.Add(ToolButton("×","Закрыть",()=>{
                         tabs.RemoveAt(item);Switch(Math.Clamp(index-(item<index?1:0),0,tabs.Count-1));
                     }));
@@ -275,9 +307,25 @@ public sealed partial class WorkspaceView
                     if(part!=Folder)path.Children.Add(Single("›",13,Muted));
                 }
             }
+            internal void FocusListing()
+            {
+                if(manager.active!=this||manager.closed||!Files.IsEffectivelyVisible)return;
+                var snapshot=Files.ItemsSource;
+                var selected=Files.SelectedIndex;
+                if(selected<0){Files.Focus();return;}
+                Files.ScrollIntoView(selected);
+                Dispatcher.UIThread.Post(()=>{
+                    if(manager.active!=this||manager.closed||!Files.IsEffectivelyVisible||
+                       Files.ItemsSource!=snapshot||Files.SelectedIndex!=selected)return;
+                    Files.UpdateLayout();
+                    Files.ContainerFromIndex(selected)?.Focus();
+                },DispatcherPriority.Loaded);
+            }
             internal async Task Navigate(FileLocation target)
             {
                 if(manager.closed)return;
+                var tab=tabs[index];
+                var selected=target==Folder?tab.Selected:target==Folder.Parent?Folder.Name:null;
                 int id=++request;
                 count.Text="Чтение…";
                 try
@@ -288,9 +336,12 @@ public sealed partial class WorkspaceView
                         return (await io.List(target)).OrderByDescending(i=>i.Directory).ThenBy(i=>i.Name,StringComparer.CurrentCultureIgnoreCase).ToList();
                     },token);
                     if(id!=request||manager.closed)return;
-                    tabs[index]=target;Draw();count.Text="Объектов "+rows.Count;
+                    tab.Folder=target;Draw();count.Text="Объектов "+rows.Count;
                     if(target.Parent is {} parent)rows.Insert(0,new(parent,true,0,default,Up:true));
+                    Files.SelectedIndex=-1;
                     Files.ItemsSource=rows;
+                    Files.SelectedItem=rows.FirstOrDefault(r=>r.Name==selected)??rows.FirstOrDefault(r=>!r.Up)??rows.FirstOrDefault();
+                    FocusListing();
                 }
                 catch(Exception e){if(id==request&&!manager.closed){count.Text="Ошибка";manager.Error(e.Message);}}
             }
