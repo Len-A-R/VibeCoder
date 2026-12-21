@@ -40,7 +40,7 @@ public sealed class Api : IAgent
             File=e.File!=null&&File.Exists(e.File.Location)?e.File:null,
             ExtraImages=e.ExtraImages?.Where(f=>File.Exists(f.Location)).ToArray()
         }).Where(e=>e.Text!=""||e.Images.Any())??[];
-        var messages=main.Concat(d.History).Where(e=>!e.ExcludeFromApi&&(e.Role=="Вы"||e.Role==d.Agent))
+        var messages=(t.MapContext??[]).Concat(main).Concat(d.History).Where(e=>!e.ExcludeFromApi&&(e.Role=="Вы"||e.Role==d.Agent))
             .Select(e=>new {role=e.Role=="Вы"?"user":"assistant",content=MessageContent(e)}).ToArray();
         var body=new Dictionary<string,object>{{"model",d.Model},{"stream",true}};
         body[d.Agent=="Codex"?"input":"messages"]=messages;

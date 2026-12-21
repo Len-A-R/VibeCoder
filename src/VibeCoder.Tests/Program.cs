@@ -31,6 +31,7 @@ if(args.Length==0||args is ["jira-tree"])
 if(args.Length==0||args is ["map-work"])
 {
     await MapWorkChecks.Run(root,Check);
+    await MapConversationChecks.Run(root,Check);
     if(args.Length>0){Console.WriteLine($"PASS {count} · map-work");return;}
 }
 if(args is ["map-catalog"])

@@ -84,43 +84,35 @@ public static partial class MapAnalysis
     }
 
     public static async Task<MapSuggestion[]> Analyze(AnswerMap map,MapState state,MapEngine engine,Preferences settings,
-        CancellationToken cancel,IAgent? testAgent=null)
+        CancellationToken cancel,IAgent? testAgent=null,string? address=null)
     {
         var current=map.Edited(state);
-        string raw=await Execute(Input(current,state),engine,settings,cancel,testAgent).ConfigureAwait(false);
+        string raw=await Execute(Input(current,state),engine,settings,cancel,testAgent,address??MapConversation.Address(map.Key)).ConfigureAwait(false);
         return Parse(raw,current,state);
     }
 
-    static Task<string> Execute(string input,MapEngine engine,Preferences settings,CancellationToken cancel,IAgent? testAgent)
+    static Task<string> Execute(string input,MapEngine engine,Preferences settings,CancellationToken cancel,IAgent? testAgent,string address)
     {
         var paths=new Dictionary<string,string>(settings.Paths);
         return Task.Run(async ()=>{
             if(!Protocol.Agents.Contains(engine.Agent))throw new IOException("Этот агент недоступен.");
             if(testAgent==null&&engine.Direct&&Platform.ReadSecret(Api.Key(engine.Agent))=="")
                 throw new IOException("Укажите API-ключ в настройках агента.");
-            var sandbox=engine.Direct?null:Directory.CreateTempSubdirectory("vc-map-");
-            try
+            using var conversation=await MapConversation.Open(address,engine,settings,cancel);
+            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            timeout.CancelAfter(TimeSpan.FromMinutes(3));
+            var page=conversation.Page;
+            page.History.Add(new Entry("Вы",input,DateTime.Now));
+            var turn=new Turn(page,new Preferences{Folder=page.Folder,Paths=paths},input,timeout.Token,_=>false,conversation.Remember){MapContext=conversation.Prior};
+            try{await (testAgent??AgentExecution.Create(page)).Run(turn);}
+            catch(Exception) when(timeout.IsCancellationRequested)
             {
-                using var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancel);
-                timeout.CancelAfter(TimeSpan.FromMinutes(3));
-                var page=new PageState{Agent=engine.Agent,Access=AgentAccess.ReadOnly,Direct=engine.Direct,
-                    Model=engine.Model,Folder=sandbox?.FullName??settings.Folder};
-                page.History.Add(new Entry("Вы",input,DateTime.Now));
-                var turn=new Turn(page,new Preferences{Folder=page.Folder,Paths=paths},input,timeout.Token,_=>false,_=>{});
-                try{await (testAgent??AgentExecution.Create(page)).Run(turn);}
-                catch(Exception) when(timeout.IsCancellationRequested)
-                {
-                    cancel.ThrowIfCancellationRequested();
-                    throw new IOException("Истекло время анализа. Попробуйте выбрать меньше ответов.");
-                }
-                catch(Exception){throw new IOException("Не удалось получить ответ. Проверьте авторизацию и модель "+engine.Agent+".");}
                 cancel.ThrowIfCancellationRequested();
-                return page.Live[turn.AnswerStart..];
+                throw new IOException("Истекло время анализа. Попробуйте выбрать меньше ответов.");
             }
-            finally
-            {
-                try{sandbox?.Delete();}catch(IOException){}catch(UnauthorizedAccessException){}
-            }
+            catch(Exception){throw new IOException("Не удалось получить ответ. Проверьте авторизацию и модель "+engine.Agent+".");}
+            cancel.ThrowIfCancellationRequested();
+            return conversation.Complete(input,page.Live[turn.AnswerStart..]);
         },cancel);
     }
 }

@@ -31,7 +31,7 @@ public partial class MainWindow
         var pages=Pages.Where(p=>SameFolder(p.Folder,folder)).Concat(Conversations.Where(p=>SameFolder(p.Folder,folder)));
         var library=new ProjectMaps(Db,folder,Pref.Jira,Catalog,pages,
             p=>local?p.History.ToArray():p.History.TakeLast(200).ToArray(),files);
-        var reply=library.Handle(request,observer,jobs,Pref);
+        var reply=library.Handle(request,observer,jobs,Pref.ForFolder(folder));
         if(reply.Error==""&&ProjectMaps.Modifies(request.Action))
         {
             session.DeviceRevision++;

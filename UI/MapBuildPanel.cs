@@ -252,7 +252,7 @@ internal sealed partial class AnswerMapPane
                 sources=dispatcher.Materials.Select((s,i)=>new{index=i,s.Kind,s.Title,s.First,length=s.Text.Length,
                     text=s.Text.Short(task.Native?160:Math.Max(128,30000/dispatcher.Materials.Length))})},MapTools.Json);
             if(context.Length>120000)throw new IOException("Сократите объём источников.");
-            var spec=new MapBuildSpec(dispatcher.SessionId,BuildKey,task.Prompt,context,dispatcher.Tools.Select(t=>t.Name).ToArray(),task.Instructions,task.Native,task.Budget);
+            var spec=new MapBuildSpec(dispatcher.SessionId,BuildKey,task.Prompt,context,dispatcher.Tools.Select(t=>t.Name).ToArray(),task.Instructions,task.Native,task.Budget,BuildChat);
             var report=await MapJobs.StreamBuild(service,new("build-start",Agent:task.Engine.Agent,Model:task.Engine.Model,Effort:task.Effort,
                 Direct:task.Engine.Direct,Build:spec,Accept:true),dispatcher,cancel);
             Report((count==0?"Изменений нет. ":$"Готово · операций: {count}. ")+report);

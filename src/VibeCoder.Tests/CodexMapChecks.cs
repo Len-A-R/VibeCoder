@@ -32,11 +32,11 @@ internal static class CodexMapChecks
             int index=round++;
             forbiddenListed|=tools.ToJsonString().Contains("map_delete_node",StringComparison.Ordinal);
             string response="resp_"+index;
-            var target=index<names.Length?names[index]:"";
+            var target=index<names.Length?names[index]:index==5?names[0]:"";
             var group=tools.FirstOrDefault(t=>t!.ToJsonString().Contains("map_get_structure"));
             var member=group.Items("tools").FirstOrDefault(t=>t.Str("name").EndsWith(target,StringComparison.Ordinal));
             JsonObject item;
-            if(index<names.Length)
+            if(target!="")
             {
                 var function=tools.FirstOrDefault(t=>t.Str("name").EndsWith(target,StringComparison.Ordinal));
                 string name=function?.Str("name")??member?.Str("name")??"mcp__vibecoder__"+target;
@@ -50,7 +50,7 @@ internal static class CodexMapChecks
             Task Event(object data)=>http.Response.WriteAsync("data: "+JsonSerializer.Serialize(data)+"\n\n");
             await Event(new{type="response.created",response=new{id=response,status="in_progress"}});
             await Event(new{type="response.output_item.done",output_index=0,item});
-            await Event(new{type="response.completed",response=new{id=response,status="completed",output=new[]{item}}});
+            await Event(new{type="response.completed",response=new{id=response,status="completed",usage=new{input_tokens=100,output_tokens=20,total_tokens=120},output=new[]{item}}});
         });
         using var stop=new CancellationTokenSource(TimeSpan.FromSeconds(45));
         await model.StartAsync(stop.Token);
@@ -69,7 +69,9 @@ internal static class CodexMapChecks
         Environment.SetEnvironmentVariable("OPENAI_API_KEY",null);
         Environment.SetEnvironmentVariable("CODEX_API_KEY",null);
         var prefs=new Preferences{Folder=root,Paths=new(){{"Codex",cli}}};
-        var page=new PageState{Agent="Codex",Model="gpt-5.4",Access=AgentAccess.ReadOnly,Folder=root};
+        var address=MapConversation.Address("test");
+        var engine=new MapEngine("Codex","gpt-5.4",false);
+        string previous="";
         var map=AnswerMap.Project("Fixture",[],[]);
         using var db=new Store(root);
         MapState state=new();
@@ -77,9 +79,12 @@ internal static class CodexMapChecks
         var spec=new MapBuildSpec(session.SessionId,"test","test","{}",session.Tools.Select(t=>t.Name).ToArray());
         var bridge=new MapNative(spec,session.Execute);
         string token=Guid.NewGuid().ToString("N");
-        var relay=MapMcp.Serve(token,bridge,stop.Token);
+        using var first=CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+        var relay=MapMcp.Serve(token,bridge,first.Token);
         try
         {
+            using var conversation=await MapConversation.Open(address,engine,prefs,stop.Token);
+            var page=conversation.Page;
             var launch=bridge.Launch(server,token);
             var args=launch.CodexArgs;
             var options=Codex.SessionOptions(page);
@@ -87,13 +92,35 @@ internal static class CodexMapChecks
                 "map turn keeps read-only sandbox and denies unrelated prompts");
             check(!args.Any(a=>a.Contains("map_delete_node")||a.Contains("default_tools_approval_mode"))&&
                 args.Count(a=>a.EndsWith(".approval_mode=\"approve\""))==spec.Tools.Length,"only permitted map tools get an override");
-            await new Codex().Run(new Turn(page,prefs,"Local test",stop.Token,_=>false,_=>{}){MapServer=launch});
+            await new Codex().Run(new Turn(page,prefs,"Local test",stop.Token,_=>false,conversation.Remember){MapServer=launch,MapContext=conversation.Prior});
+            previous=page.Session;
             Console.WriteLine($"Requests: {round}, tool receipts: {bridge.Count}");
             if(bridge.Count==0&&outputs.Count>0)Console.WriteLine(outputs[0].Short(420));
             check(bridge.Listed.Task.IsCompletedSuccessfully,"Codex discovered scoped MCP server");
             check(!forbiddenListed,"delete tool is not exposed to the model");
             check(bridge.Count==4&&outputs.Count==4&&outputs.All(s=>!s.Contains("requires approval")),"Codex invokes all three reads and one edit through MCP");
             check(AnswerMaps.Load(db,"test",map).Styles[1].Title=="Test topic","Codex edit persisted in SQLite");
+        }
+        finally
+        {
+            first.Cancel();
+            try{await relay;}catch(OperationCanceledException){}
+        }
+        // Resume from disk in a fresh app-server with a different MCP endpoint.
+        var next=new MapCommandSession("test",map,()=>state,(_,_)=>throw new InvalidOperationException(),MapGrant.Editor);
+        bridge=new MapNative(spec with{Session=next.SessionId},next.Execute);
+        token=Guid.NewGuid().ToString("N");
+        relay=MapMcp.Serve(token,bridge,stop.Token);
+        try
+        {
+            using var conversation=await MapConversation.Open(address,engine,prefs,stop.Token);
+            check(previous!=""&&conversation.Page.Session==previous,"second turn restores the same stored thread");
+            long tokens=0;
+            await new Codex().Run(new Turn(conversation.Page,prefs,"Continue",stop.Token,_=>false,conversation.Remember)
+                {MapServer=bridge.Launch(server,token),MapContext=conversation.Prior,MapUsage=n=>tokens=n});
+            check(tokens==240,"token budget excludes previous turn: "+tokens);
+            check(conversation.Page.Session==previous&&round==7,"Codex resumes without creating another thread");
+            check(bridge.Count==1&&bridge.Listed.Task.IsCompletedSuccessfully,"resumed turn calls the fresh MCP bridge");
         }
         finally
         {

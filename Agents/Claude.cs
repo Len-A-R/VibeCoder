@@ -37,9 +37,9 @@ public sealed class Claude : IAgent
     {
         var args=new List<string>{"-p","--verbose","--input-format","stream-json","--output-format","stream-json",
             "--include-partial-messages","--permission-prompts","host","--permission-mode",PermissionMode(d?.Access??AgentAccess.ReadOnly)};
-        if(turn?.MapOutput!=null||turn?.MapServer!=null)
+        if(turn?.MapContext!=null||turn?.MapOutput!=null||turn?.MapServer!=null)
         {
-            args.AddRange(["--no-session-persistence","--strict-mcp-config","--tools",""]);
+            args.AddRange(["--strict-mcp-config","--tools",""]);
             if(turn.MapServer!=null)args.AddRange(["--mcp-config",turn.MapServer.ClaudeConfig,"--allowedTools","mcp__vibecoder"]);
         }
         else if(d==null)args.Add("--no-session-persistence");

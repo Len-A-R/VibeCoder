@@ -50,13 +50,15 @@ public sealed partial class MapJobs:IDisposable
                 completed.Add(current.Id,(current,DateTime.UtcNow.AddMinutes(2)));
             }
             var stop=new CancellationTokenSource();
+            string address=board==null?MapConversation.Address(map.Key,chat.Id,request.Rights):
+                MapConversation.Address(request.BoardId,null,request.Rights);
             async Task<Reply> Analyze()
             {
                 try
                 {
                     if(request.MapQuestion is {Kind:"expand" or "explain"} question)
-                        return new(MapResponse:await MapAnalysis.Ask(map,state,engine,question,settings,stop.Token,testAgent).ConfigureAwait(false));
-                    return new(Suggestions:await MapAnalysis.Analyze(map,state,engine,settings,stop.Token,testAgent).ConfigureAwait(false));
+                        return new(MapResponse:await MapAnalysis.Ask(map,state,engine,question,settings,stop.Token,testAgent,address).ConfigureAwait(false));
+                    return new(Suggestions:await MapAnalysis.Analyze(map,state,engine,settings,stop.Token,testAgent,address).ConfigureAwait(false));
                 }
                 catch(OperationCanceledException){return new(Error:"Анализ отменён.");}
                 catch(IOException ex){return new(Error:ex.Message.Short());}

@@ -136,6 +136,9 @@ public sealed class Codex : IAgent
         using var rpc=new AgentProcess("Codex",t.Settings,d.Folder,t.Cancel,t.MapServer?.CodexArgs??["app-server","--listen","stdio://"]);
         await Start(rpc);
         bool done=false;
+        // Codex reports lifetime thread totals. Count only the current map task.
+        long? before=d.Session==""?0:null;
+        string turnId="";
         var streamed=new HashSet<string>();
         var apps=new List<JsonNode>();
         string? problem=null;
@@ -178,7 +181,16 @@ public sealed class Codex : IAgent
                     break;
                 case "thread/tokenUsage/updated":
                     var u=p?["tokenUsage"];
-                    if(long.TryParse(u?["total"].Str("totalTokens")??"",out var tokens))t.MapUsage?.Invoke(tokens);
+                    if(t.MapUsage!=null&&long.TryParse(u?["total"].Str("totalTokens")??"",out var tokens))
+                    {
+                        if(turnId==""||p.Str("turnId") is {Length:>0} reported&&reported!=turnId)before=tokens;
+                        else
+                        {
+                            if(before==null&&long.TryParse(u?["last"].Str("totalTokens")??"",out var last))
+                                before=Math.Max(0,tokens-last);
+                            t.MapUsage(Math.Max(0,tokens-(before??0)));
+                        }
+                    }
                     d.Usage=u?["last"].Str("totalTokens")+" / "+u.Str("modelContextWindow")+" токенов";break;
                 case "turn/completed":
                     done=true;
@@ -196,7 +208,8 @@ public sealed class Codex : IAgent
         if(d.Model.Length>0)request["model"]=d.Model;
         if(d.Effort.Length>0)request["effort"]=d.Effort;
         var started=await rpc.Call("turn/start",request);
-        await AsyncQuestions.Pump(t,threadId,started["turn"].Str("id"),()=>done,rpc.Read,rpc.Send,rpc.Dispatch);
+        turnId=started["turn"].Str("id");
+        await AsyncQuestions.Pump(t,threadId,turnId,()=>done,rpc.Read,rpc.Send,rpc.Dispatch);
         if(problem!=null)throw new InvalidOperationException(problem);
         foreach(var app in apps.ToArray())
         {

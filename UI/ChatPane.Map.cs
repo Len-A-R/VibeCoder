@@ -136,10 +136,10 @@ internal sealed partial class SideWorkspace
                     ShowMap(chat,selection[0].Index,AnswerMap.KeyForSet(ids),ids.Length==1?null:ids);
                 },()=>MapEngine.For(chat),(engine,cancel)=>{
                     if(!engine.Fits(MapEngine.For(chat)))throw new IOException("Проверьте агента и модель и запустите анализ заново.");
-                    return MapAnalysis.Analyze(map,scene.State,engine,host.Pref,cancel);
+                    return MapAnalysis.Analyze(map,scene.State,engine,host.Pref.ForFolder(chat.Folder),cancel,address:MapConversation.Address(map.Key,chat.Id));
                 },(engine,question,cancel)=>{
                     if(!engine.Fits(MapEngine.For(chat)))throw new IOException("Проверьте агента и модель и запустите запрос заново.");
-                    return MapAnalysis.Ask(map,scene.State,engine,question,host.Pref,cancel);
+                    return MapAnalysis.Ask(map,scene.State,engine,question,host.Pref.ForFolder(chat.Folder),cancel,address:MapConversation.Address(map.Key,chat.Id));
                 },automation);
                 view.ListModels=async (engine,cancel)=>{
                     var listed=await WorkspaceService.Models(new("models",Agent:engine.Agent,Direct:engine.Direct),host.Pref.ForFolder(chat.Folder),cancel);

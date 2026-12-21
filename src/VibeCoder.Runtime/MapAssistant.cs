@@ -84,11 +84,11 @@ public static partial class MapAnalysis
     }
 
     public static async Task<MapResponse> Ask(AnswerMap map,MapState state,MapEngine engine,MapQuestion question,
-        Preferences settings,CancellationToken cancel,IAgent? testAgent=null)
+        Preferences settings,CancellationToken cancel,IAgent? testAgent=null,string? address=null)
     {
         if(state.Revision!=question.Revision)throw new IOException("Карта изменилась. Выберите узел заново.");
         var current=map.Edited(state);
-        var raw=await Execute(TopicInput(current,question),engine,settings,cancel,testAgent).ConfigureAwait(false);
+        var raw=await Execute(TopicInput(current,question),engine,settings,cancel,testAgent,address??MapConversation.Address(map.Key)).ConfigureAwait(false);
         return TopicResult(raw,current,question);
     }
 
