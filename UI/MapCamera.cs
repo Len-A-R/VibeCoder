@@ -86,7 +86,7 @@ internal sealed partial class AnswerMapScene
         StopMotion();fit=false;
         var from=Viewport;
         double span=Math.Max(Math.Abs(to.X-from.X)/Math.Max(1,width),Math.Abs(to.Y-from.Y)/Math.Max(1,height))*from.Zoom;
-        bool far=!zoomOnly&&span>1.3&&Options.ZoomMotion;
+        bool far=!Transient&&!zoomOnly&&span>1.3&&Options.ZoomMotion;
         if(!Options.ZoomMotion&&!zoomOnly)from=new(from.X,from.Y,to.Zoom);
         if(!animate||RequestFrame==null||!Options.Animate||!(zoomOnly?Options.ZoomMotion:Options.Smooth)||from==to||width<1)
         {
@@ -129,7 +129,10 @@ internal sealed partial class AnswerMapScene
     internal MapViewport Fitted(IEnumerable<int> ids,float maxZoom=1.35f)
     {
         SKRect bounds=default;
-        foreach(int id in ids)if(centers.ContainsKey(id))bounds=SKRect.Union(bounds,Box(id));
+        // SKRect.Union includes (0,0) for default rectangles. Seed from the first
+        // visible card so fitting is independent of the topic's distance to the root.
+        foreach(int id in ids)
+            if(centers.ContainsKey(id))bounds=bounds.IsEmpty?Box(id):SKRect.Union(bounds,Box(id));
         if(bounds.IsEmpty)return Viewport;
         float left=width>Reserve*5?Reserve:0;
         float scale=Math.Clamp(Math.Min((width-left-48)/bounds.Width,(AvailableHeight-48)/bounds.Height),.0001f,maxZoom);

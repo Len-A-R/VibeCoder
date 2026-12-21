@@ -155,7 +155,7 @@ internal sealed partial class AnswerMapScene
         if(miniLayout!=centers||pressed>=0)
         {
             miniLayout=centers;extent=default;miniSelected=-2;
-            foreach(int id in centers.Keys)extent=SKRect.Union(extent,Box(id));
+            foreach(int id in centers.Keys)extent=extent.IsEmpty?Box(id):SKRect.Union(extent,Box(id));
             foreach(var zone in VisibleZones)extent=SKRect.Union(extent,ZoneRect(zone));
         }
         float scale=Math.Max(.00001f,Math.Min((box.Width-18)/extent.Width,(box.Height-18)/extent.Height));
@@ -229,7 +229,7 @@ internal sealed partial class AnswerMapScene
             float w=(float)Card(id).Width*k,h=(float)Card(id).Height*k;
             var rect=SKRect.Create(x-w/2,y-h/2,Math.Max(2,w),Math.Max(1,h));
             canvas.DrawRect(rect,paint);
-            if(focused.Contains(id))focus=SKRect.Union(focus,rect);
+            if(focused.Contains(id))focus=focus.IsEmpty?rect:SKRect.Union(focus,rect);
             if(Matches.Contains(id)){paint.Color=new SKColor(240,150,26);canvas.DrawCircle(x,y,3,paint);}
         }
         foreach(var mark in Marks)

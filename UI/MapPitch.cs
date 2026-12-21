@@ -96,6 +96,9 @@ internal sealed partial class AnswerMapScene
         centers=Layout();ClearSelection(false);
         if(!overall&&Visible(id))Select(id);
         var target=overall||branch?Fitted(centers.Keys,1.55f):Fitted(new[]{id}.Concat(SlideItems),1.6f);
+        // Keep the active topic readable even when its descendants span many screens.
+        // Overview steps and manually saved framing still use their full requested extent.
+        if(!overall&&target.Zoom<.85f&&Visible(id))target=Fitted([id],1f);
         if(step.Cue?.Camera is {} shot&&centers.TryGetValue(id,out var center))
             target=new((float)center.X+shot.X,(float)center.Y+shot.Y,shot.Zoom);
         Travel(target,overall?-1:id,animate&&Transitions(step),duration:520);

@@ -192,6 +192,7 @@ internal static partial class SelfTest
         scene.Travel(end);host.Close();await Layout();
         Check(!scene.Animating,"closing map cancels frames");
         await Task.Run(CheckLargeViews);
+        CheckPitchScale();
     }
 
     static async Task CheckPresenter(AnswerMapPane pane,MapScenario script)
@@ -268,6 +269,41 @@ internal static partial class SelfTest
         pitch.Move(-1);ink.Undo();Check(ink.Count==3,"undo clear");
         ink.ClearAll();draw.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
+    static void CheckPitchScale()
+    {
+        var map=new AnswerMap("# Доклад\n"+string.Join("\n",Enumerable.Range(1,38).Select(i=>$"- Тема {i:00}")),DateTime.UnixEpoch,"Codex");
+        var scene=new AnswerMapScene(map,new(){Arrangement="tree"},false,_=>throw new NotSupportedException());
+        scene.Resize(1080,620);
+        scene.Options.Mode=0;
+        var steps=scene.Sequence(0);
+        var zooms=new List<float>();
+        foreach(int i in Enumerable.Range(2,38).Concat(Enumerable.Range(2,38).Reverse()))
+        {
+            scene.Project(steps[i],i,false);
+            zooms.Add(scene.Scale);
+        }
+        Check(zooms.Min()>1&&zooms.Max()-zooms.Min()<.01,
+            $"constant zoom on equal topics forward and back: {zooms.Min():0.00} to {zooms.Max():0.00}");
+        scene.Options.Mode=1;
+        scene.Options.Motion=true;
+        scene.RequestFrame+=()=>{};
+        foreach(int i in new[]{2,36,6,37,8,35,3,33,10,38})
+        {
+            scene.Project(steps[i],i,true);
+            scene.AdvanceCamera();
+            Check(scene.Destination.Zoom>1&&scene.Scale>1,"quick jump keeps branch zoom on step "+i);
+        }
+        scene.Project(steps[37],37,false);
+        var pos=scene.Position(steps[37].Node);
+        Check(Math.Abs(pos.X-540)<1&&Math.Abs(pos.Y-280)<1,"distant branch centred in usable viewport");
+        scene.Project(steps[1],1,false);
+        Check(scene.Scale<1,"overview still shows the entire tree");
+        var manual=new MapCue(Guid.NewGuid(),Guid.NewGuid(),Camera:new(0,0,.33f));
+        scene.Project(steps[3] with{Cue=manual},3,false);
+        Check(Math.Abs(scene.Scale-.33)<.001,"explicit manual framing wins");
+        scene.ReleaseImages();
+    }
+
     static void CheckLargeViews()
     {
         foreach(int size in new[]{100,500,1000,2000})
