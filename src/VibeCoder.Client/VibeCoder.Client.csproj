@@ -70,6 +70,7 @@
     <Compile Include="../../UI/MapPresentation.cs" Link="MapPresentation.cs" />
     <Compile Include="../../UI/AnswerMapScene.cs" Link="AnswerMapScene.cs" />
     <Compile Include="../../UI/AnswerMapCanvas.cs" Link="AnswerMapCanvas.cs" />
+    <Compile Include="../../UI/MapSheets.cs" Link="MapSheets.cs" />
     <Compile Include="../../UI/BoardPanel.cs" Link="BoardPanel.cs" />
     <Compile Include="../../UI/AnswerMapTools.cs" Link="AnswerMapTools.cs" />
     <Compile Include="../../UI/AnswerMapPane.cs" Link="AnswerMapPane.cs" />

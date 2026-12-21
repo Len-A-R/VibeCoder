@@ -47,7 +47,7 @@ internal sealed class BoardLinks
 }
 
 // Shared desktop and phone workspace. All reads and writes go through the active project.
-internal sealed class BoardPanel:Grid
+internal sealed partial class BoardPanel:Grid
 {
     readonly BoardLinks links;
     readonly string presentationFolder;
@@ -68,13 +68,15 @@ internal sealed class BoardPanel:Grid
     string id;
     bool working,choosing;
     int generation;
-    internal AnswerMapPane? Pane {get;private set;}
-    internal BoardInfo? Info=>doc?.Info;
+    AnswerMapPane? editor;
+    internal AnswerMapPane? Pane=>ActiveSheet.editor;
+    internal BoardInfo? SheetInfo=>ActiveSheet.doc?.Info;
+    internal BoardInfo? Info=>Root.doc?.Info;
     internal BoardPanel(IWorkspace service,string id,string group,string title,BoardRef[] initial,bool writable,bool files,
         Func<bool> dark,Func<string,Brush> color,Func<string,Element> excerpt,Action<BoardPart,MapNode> jump,Action<BoardInfo?> changed,
-        Action createBoard,Action<BoardInfo> openBoard,BoardLinks? links=null,string start=StartBlank,string presentationFolder="")
+        Action createBoard,Action<BoardInfo> openBoard,BoardLinks? links=null,string start=StartBlank,string presentationFolder="",BoardPanel? parent=null)
     {
-        this.presentationFolder=presentationFolder;this.links=links??new();
+        this.parent=parent;this.presentationFolder=presentationFolder;this.links=links??new();
         this.createBoard=createBoard;this.openBoard=openBoard;
         this.service=service;this.id=id;this.group=group;initialTitle=title;this.initial=initial;this.start=start;
         this.writable=writable;this.files=files;this.dark=dark;this.color=color;this.excerpt=excerpt;
@@ -84,7 +86,7 @@ internal sealed class BoardPanel:Grid
         Children.Add(content);notice=Label("","Error");SetRow(notice,1);Children.Add(notice);
         notice.Margin=new Thickness(10,0,10,0);
         content.Child=Label(id==""?"Создание карты…":"Загрузка материалов…");
-        if(id=="")_=Run(Create);else Reload();
+        if(parent==null){if(id=="")_=Run(Create);else Reload();}
     }
 
     // How a new map begins: empty with its title in edit, or followed by the choice of answers or other materials.
@@ -104,7 +106,7 @@ internal sealed class BoardPanel:Grid
         // A group map is meant for the group's dialogs. Offer them right away.
         var next=start==StartBlank&&group!=""&&initial.Length==0?StartAnswers:start;
         if(next!=StartBlank)await ChooseSources(next);
-        else if(initial.Length==0)Pane?.NameMap();
+        else if(initial.Length==0)editor?.NameMap();
     }
 
     TextBlock Label(string text,string tone="Muted",bool strong=false)=>new(){Text=text,Foreground=color(tone),
@@ -170,19 +172,30 @@ internal sealed class BoardPanel:Grid
     internal void Reload()=>_=Run(async ()=>Display(await Fetch(new("board-open",BoardId:id))));
     internal void Sync(BoardInfo? latest)
     {
-        if(id==""||working||Pane?.Scene.Saving==true)return;
+        if(parent!=null&&latest!=null){Root.SyncChild(latest);return;}
+        if(latest!=null&&latest.Id==id&&doc!=null&&latest.Book!=null&&latest.Book.Update!=doc.Info.Book?.Update)
+        {
+            AcceptHome(latest);
+            var active=ActiveSheet;
+            var tab=latest.Book.Tabs.FirstOrDefault(t=>t.Id==active.id&&!t.Deleted);
+            if(tab==null){_=GoSheet(latest.Book.Tabs.First(t=>!t.Deleted).Id);return;}
+            if(active!=this&&active.doc?.Info.Version!=tab.Version)active.Reload();
+            else if(active.editor!=null)_=active.editor.RefreshLinks(false);
+            if(active!=this)return;
+        }
+        if(id==""||working||editor?.Scene.Saving==true)return;
         if(latest==null)
         {
-            links.Trail.Forget(id);links.Forget(this);
-            generation++;doc=null;Pane=null;content.Child=Label("Карта удалена или доступ к ней закрыт.");return;
+            links.Trail.Forget(id);links.Forget(Root);
+            generation++;activeChild=null;openSheets.Clear();doc=null;editor=null;content.Child=Label("Карта удалена или доступ к ней закрыт.");return;
         }
         if(!choosing&&doc?.Info.Version!=latest.Version)
             _=Run(async ()=>{
                 var updated=await Fetch(new("board-open",BoardId:id));
-                if(Pane!=null&&updated.Board!=null&&doc?.Stamp==updated.Board.Stamp&&updated.Map!=null&&
-                    updated.Board.Info.Title==doc.Info.Title&&!Pane.Scene.Saving)
+                if(editor!=null&&updated.Board!=null&&doc?.Stamp==updated.Board.Stamp&&updated.Map!=null&&
+                    updated.Board.Info.Title==doc.Info.Title&&!editor.Scene.Saving)
                 {
-                    if(updated.Map.Revision>=Pane.Scene.State.Revision){doc=updated.Board;Pane.Scene.UpdateState(updated.Map);}
+                    if(updated.Map.Revision>=editor.Scene.State.Revision){doc=updated.Board;editor.Scene.UpdateState(updated.Map);}
                     return;
                 }
                 Display(updated);
@@ -196,7 +209,7 @@ internal sealed class BoardPanel:Grid
             MapKeys:action=="board-create"&&initial.Length>0?initial.Select(x=>x.Key).ToArray():null));
         if(action=="board-delete"){changed(null);return;}
         Display(reply);
-        changed(doc!.Info);
+        Notify();
     }
 
     void Display(Reply reply)
@@ -210,8 +223,8 @@ internal sealed class BoardPanel:Grid
             var saved=await Fetch(new("board-edit",BoardId:id,Map:edit,Text:current.Stamp,Version:doc!.Info.Version));
             if(version!=generation||saved.Board==null||saved.Map==null)throw new IOException("Обновите карту.");
             // Renaming the central topic renames the map, so the tab and the File menu follow it.
-            if(Pane!=null)Pane.BoardTitle=saved.Board.Info.Title;
-            doc=doc with{Info=saved.Board.Info};changed(doc.Info);
+            if(editor!=null)editor.BoardTitle=(saved.Board.Document??saved.Board.Info).Title;
+            doc=doc with{Info=saved.Board.Info,Document=saved.Board.Document};Notify();
             return saved.Map;
         });
         void Jump(MapNode node)
@@ -219,17 +232,17 @@ internal sealed class BoardPanel:Grid
             var source=current.Parts[node.SourceIndex];
             if(source.Available)jump(source,node);else notice.Text="Источник недоступен.";
         }
-        var session=Pane?.Automation??new AnswerMapPane.AssistantSession();
-        var pane=Pane=new AnswerMapPane(scene,dark,color,n=>excerpt(map.Excerpt(n)),Jump,null,project:true);
+        var session=editor?.Automation??new AnswerMapPane.AssistantSession();
+        var pane=editor=new AnswerMapPane(scene,dark,color,n=>excerpt(map.Excerpt(n)),Jump,null,project:true);
         pane.OpenTarget=links.OpenBoard;pane.BuildService=service;pane.BuildKey=id;pane.Sources=current.Parts;
         pane.PresentationFolder=presentationFolder;pane.PresentationFiles=current.Info.Files;
-        Pane.IsAnswerSource=i=>(uint)i<current.Parts.Length&&current.Parts[i].Ref.Kind=="answer";
+        editor.IsAnswerSource=i=>(uint)i<current.Parts.Length&&current.Parts[i].Ref.Kind=="answer";
         if(writable&&current.Parts.Any(p=>p.Ref.Kind=="answer"))
             pane.Follow(async ()=>{
-                if(choosing||working||Pane!=pane)return [];
+                if(choosing||working||editor!=pane)return [];
                 return (await Fetch(new("board-new-answers",BoardId:id))).Options??[];
             },async refs=>{
-                if(choosing||working||Pane!=pane)throw new IOException("Карта изменилась. Обновите список.");
+                if(choosing||working||editor!=pane)throw new IOException("Карта изменилась. Обновите список.");
                 working=true;pane.IsEnabled=false;
                 try{await Change("board-append",sources:refs);}
                 finally{working=false;pane.IsEnabled=true;}
@@ -245,12 +258,12 @@ internal sealed class BoardPanel:Grid
                 providers.Length==0?null:(engine,question,cancel)=>
                     MapJobs.RequestTopic(service,Provider().Id,map,engine,question,cancel,current),session);
         }
-        Pane.ProjectTools(current.Parts.Length,current.Info.Pinned,ShowParts,()=>_=Run(()=>ChooseSources()),
-            ()=>_=Run(()=>Change("board-pin",accept:!current.Info.Pinned)),Reload);
-        Pane.FileCommands(createBoard,async ()=>(await Fetch(new("board-list"))).Boards??[],openBoard,()=>_=SaveBoard(),
-            doc.Info.Title,title=>UpdateBoard("board-rename",title),()=>Change("board-delete",accept:true));
+        editor.ProjectTools(current.Parts.Length,Info!.Pinned,ShowParts,()=>_=Run(()=>ChooseSources()),
+            ()=>_=Run(()=>HomeCommand("board-pin",accept:!Info!.Pinned)),Reload);
+        editor.FileCommands(createBoard,async ()=>(await Fetch(new("board-list"))).Boards??[],openBoard,()=>_=SaveBoard(),
+            Info!.Title,title=>HomeCommand("board-rename",title),()=>HomeCommand("board-delete",accept:true));
         pane.LoadOperations=async ()=>(await Fetch(new("board-versions",BoardId:id,Accept:true))).Operations??[];
-        Pane.DocumentCommands(ImportBoard,async ()=>(await Fetch(new("board-versions",BoardId:id))).Versions??[],RestoreBoard);
+        editor.DocumentCommands(ImportBoard,async ()=>(await Fetch(new("board-versions",BoardId:id))).Versions??[],RestoreBoard);
         string board=id;
         pane.ProjectLinks(new MapLinkHost{
             Call=request=>service.Call(request),Board=board,Files=files,Trail=links.Trail,
@@ -261,27 +274,33 @@ internal sealed class BoardPanel:Grid
             Branch=!writable?null:async (title,piece)=>(await Fetch(new("board-branch",Title:title,ChatGroup:current.Info.Group,
                 Map:new("paste",Fragment:piece)))).Board?.Info??throw new IOException("Обновите VibeCoder на компьютере для создания карты из ветви."),
             Touched=info=>links.Find(info.Id)?.Sync(info)});
-        links.Touch(this);
-        scene.Changed+=()=>{if(Pane==pane)links.Touch(this);};
-        content.Child=Pane;
+        links.Touch(Root);
+        scene.Changed+=()=>{if(editor==pane&&Root.ActiveSheet==this)links.Touch(Root);};
+        content.Child=editor;
+        pane.InstallSheets(this);
+        if(parent==null&&current.Info.Book is {} opened)
+        {
+            if(opened.Tabs.Any(t=>t.Id==id&&t.Deleted))_=GoSheet(opened.Tabs.First(t=>!t.Deleted).Id);
+            else if(activeChild!=null)content.Child=activeChild;
+        }
         if(pendingStop is {} stop&&stop.Board==id){pendingStop=null;Show(stop);}
     }
 
     MapTrail.Stop? pendingStop;
     void Show(MapTrail.Stop stop)
     {
-        if(Pane==null)return;
-        if(Pane.Scene.ViewWidth<=0)
+        if(editor==null)return;
+        if(editor.Scene.ViewWidth<=0)
         {
             void Ready(object? sender,SizeChangedEventArgs e)
             {
-                if(Pane==null||Pane.Scene.ViewWidth<=0)return;
-                Pane.CanvasView.SizeChanged-=Ready;Show(stop);
+                if(editor==null||editor.Scene.ViewWidth<=0)return;
+                editor.CanvasView.SizeChanged-=Ready;Show(stop);
             }
-            Pane.CanvasView.SizeChanged+=Ready;return;
+            editor.CanvasView.SizeChanged+=Ready;return;
         }
-        if(stop.View!=null&&Pane.Scene.RestoreSpot(stop.View))return;
-        if(!Pane.RevealAddress(stop.Anchor,stop.Binding))
+        if(stop.View!=null&&editor.Scene.RestoreSpot(stop.View))return;
+        if(!editor.RevealAddress(stop.Anchor,stop.Binding))
         {
             notice.Foreground=color("Error");
             notice.Text="Узел, на который вела ссылка, удалён. Открыта карта целиком.";
@@ -290,18 +309,24 @@ internal sealed class BoardPanel:Grid
     // Follows a link to a node of this or another map. The tab is opened or activated by the window.
     async Task Go(MapTrail.Stop stop)
     {
-        if(stop.Board==id){Show(stop);return;}
+        if(Root.Tabs.Any(t=>t.Id==stop.Board&&!t.Deleted))
+        {
+            await Root.GoSheet(stop.Board,stop);return;
+        }
         if(links.OpenBoard==null)throw new IOException("Переход между картами недоступен в этом окне.");
-        var panel=await links.OpenBoard(stop.Board)??throw new IOException("Карта удалена или недоступна.");
-        panel.Reveal(stop);
+        var result=await Fetch(new("board-open",BoardId:stop.Board));
+        var parentId=result.Board?.Document?.Id??stop.Board;
+        var panel=await links.OpenBoard(parentId)??throw new IOException("Карта удалена или недоступна.");
+        if(parentId!=stop.Board)await panel.GoSheet(stop.Board,stop);else panel.Reveal(stop);
     }
     internal void Reveal(MapTrail.Stop stop)
     {
-        if(Pane!=null&&!working&&doc?.Info.Id==stop.Board)Show(stop);else pendingStop=stop;
+        if(activeChild!=null||stop.Board!=id&&doc!=null){_=GoSheet(stop.Board,stop);return;}
+        if(editor!=null&&!working&&doc?.Info.Id==stop.Board)Show(stop);else pendingStop=stop;
     }
 
     // The node a code viewer would bind its selection to, or null when there is none.
-    internal string? CodeTarget=>writable&&Pane is {} pane&&doc!=null&&!choosing&&pane.Scene.SelectionCount==1&&pane.Scene.HasTopic?
+    internal string? CodeTarget=>activeChild!=null?activeChild.CodeTarget:writable&&editor is {} pane&&doc!=null&&!choosing&&pane.Scene.SelectionCount==1&&pane.Scene.HasTopic?
         pane.Scene.Current.Title.ReplaceLineEndings(" ").Short(40)+" · "+doc.Info.Title.Short(30):null;
     internal Task<string> AttachCode(string path,string text,int first,int last)
     {
@@ -311,7 +336,8 @@ internal sealed class BoardPanel:Grid
     // Adds a binding made outside the map, in a viewer of the same window, to the selected node.
     internal async Task<string> Attach(MapBinding binding)
     {
-        if(CodeTarget==null||Pane is not {} pane)return "Выберите один узел на карте.";
+        if(activeChild!=null)return await activeChild.Attach(binding);
+        if(CodeTarget==null||editor is not {} pane)return "Выберите один узел на карте.";
         try
         {
             var scene=pane.Scene;int node=scene.Selected;
@@ -325,7 +351,7 @@ internal sealed class BoardPanel:Grid
     internal async Task ImportBoard(MapDocument document)
     {
         if(!writable)return;
-        var reply=await Fetch(new("board-import",Title:document.Title,Map:new("import",Snapshot:document.State)));
+        var reply=await Fetch(new(document.Sheets==null?"board-import":"board-book-import",Title:document.Title,Map:document.Sheets==null?new("import",Snapshot:document.State):null,Sheets:document.Sheets));
         if(reply.Board==null)throw new IOException("Обновите приложение на компьютере для импорта файлов.");
         if(doc==null){Display(reply);changed(reply.Board.Info);}
         else openBoard(reply.Board.Info);
@@ -338,14 +364,14 @@ internal sealed class BoardPanel:Grid
         try
         {
             var reply=await Fetch(new("board-restore",BoardId:id,Version:doc.Info.Version,MapVersion:key,Accept:true));
-            Display(reply);changed(doc!.Info);
+            Display(reply);Notify();
         }
         finally{working=false;}
     }
 
     async Task SaveBoard()
     {
-        if(working||Pane==null||doc==null||Pane.Scene.Saving)return;
+        if(working||editor==null||doc==null||editor.Scene.Saving)return;
         await Run(async ()=>{
             await UpdateBoard("board-save");
             notice.Foreground=color("Brand");notice.Text="Карта сохранена";
@@ -361,13 +387,13 @@ internal sealed class BoardPanel:Grid
 
     async Task UpdateBoard(string action,string title="")
     {
-        if(doc==null||Pane==null||Pane.Scene.Saving)throw new IOException("Дождитесь сохранения карты.");
-        var pane=Pane;
+        if(doc==null||editor==null||editor.Scene.Saving)throw new IOException("Дождитесь сохранения карты.");
+        var pane=editor;
         pane.IsEnabled=false;
         try
         {
             var reply=await Fetch(new(action,BoardId:id,Version:doc.Info.Version,Text:doc.Stamp,Title:title));
-            if(Pane!=pane||reply.Board==null)throw new IOException("Обновите карту.");
+            if(editor!=pane||reply.Board==null)throw new IOException("Обновите карту.");
             doc=reply.Board;
             if(action=="board-rename")
             {
@@ -375,7 +401,7 @@ internal sealed class BoardPanel:Grid
                 // The central topic carries the new name as well.
                 if(reply.Map is {} renamed)pane.Scene.UpdateState(renamed);
             }
-            changed(doc.Info);
+            Notify();
         }
         finally{pane.IsEnabled=true;}
     }
@@ -401,7 +427,7 @@ internal sealed class BoardPanel:Grid
             var line=new WrapPanel();
             line.Children.Add(ActionButton(part.Title.Short(42),()=>{
                 if(!part.Available){notice.Text="Источник недоступен.";return;}
-                var scene=Pane!.Scene;
+                var scene=editor!.Scene;
                 jump(part,scene.Map.Original.Nodes[scene.Map.Original.Nodes[0].Children[Array.IndexOf(doc.Parts,part)]]);
             },true,part.Title));
             if(writable)line.Children.Add(ActionButton("Исключить…",()=>

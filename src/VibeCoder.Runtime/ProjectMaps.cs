@@ -154,9 +154,9 @@ public sealed partial class ProjectMaps
         return state;
     }
 
-    public static bool Modifies(string action)=>action is "board-sheet" or "board-create" or "board-append" or "board-edit" or "board-pin"
+    public static bool Modifies(string action)=>action is "board-book-import" or "board-sheet" or "board-create" or "board-append" or "board-edit" or "board-pin"
         or "board-rename" or "board-save" or "board-delete" or "board-remove" or "board-import" or "board-restore" or "board-branch";
-    public static bool Handles(string action)=>action is "board-sheet" or "board-source" or "board-list" or "board-options" or "board-answers" or "board-create"
+    public static bool Handles(string action)=>action is "board-book-import" or "board-sheet" or "board-source" or "board-list" or "board-options" or "board-answers" or "board-create"
         or "board-open" or "board-append" or "board-edit" or "board-save" or "board-pin" or "board-rename" or "board-delete"
         or "board-analyze" or "board-poll" or "board-stop" or "board-remove" or "board-import" or "board-versions" or "board-restore" or "board-new-answers" or "board-branch";
 
@@ -168,7 +168,7 @@ public sealed partial class ProjectMaps
     }
     Reply Dispatch(Request r,bool observer,MapJobs jobs,Preferences prefs,bool mobile,IAgent? agent)
     {
-        string action=r.Action;
+        string action=r.Action=="board-book-import"?"board-import":r.Action;
         if(!Handles(action)||observer&&!Protocol.ReadAction(action))return new(Error:"Доступно только чтение.");
         if(action=="board-list")return new(Boards:List(db,folder,files));
         if(action=="board-options")return new(Options:Options());

@@ -221,9 +221,15 @@ internal sealed partial class AnswerMapPane
             new("Коммит Git…",()=>GitPicker(id,"commit")),
             new("Тег Git…",()=>GitPicker(id,"tag")),
             new("Репозиторий Git…",()=>GitPicker(id,"repo")),
+            new("Лист или задачу…",()=>MapPicker(id,sheets:true),sheetEditor?.Tabs.Any(t=>!t.Deleted&&t.Id!=Scene.Board)==true),
             new("Другую карту…",()=>MapPicker(id)),
             SeparatorAction,
             new("Создать карту из ветви…",()=>BranchSheet(id),Links.Branch!=null&&id!=0)]));
+        if(sheetEditor!=null&&write&&id!=0)
+        {
+            list.Add(new("Вынести ветвь на новый лист",()=>_=sheetEditor.SheetCommand("move",Scene.Board,node:id)));
+            list.Add(new("Копировать ветвь на новый лист",()=>_=sheetEditor.SheetCommand("copy",Scene.Board,node:id)));
+        }
         void Issue(string title,Action<MapBinding> run)=>Choose(id,issues,title,run);
         list.Add(new("Jira",Children:[
             new("Создать задачу…",()=>CreateIssue(id),write),

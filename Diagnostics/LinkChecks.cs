@@ -212,8 +212,8 @@ internal static partial class SelfTest
             }
             scene.Frame();scene.Select(1);await Layout();
             var actions=pane.ObjectActions();
-            Check(actions.Single(a=>a.Title=="Привязать").Children!.Where(a=>a.Title!="").Select(a=>a.Title).Take(7).SequenceEqual(
-                    ["Исходный код…","Задачу Jira…","Ветку Git…","Коммит Git…","Тег Git…","Репозиторий Git…","Другую карту…"])&&
+            Check(actions.Single(a=>a.Title=="Привязать").Children!.Where(a=>a.Title!="").Select(a=>a.Title).Take(8).SequenceEqual(
+                    ["Исходный код…","Задачу Jira…","Ветку Git…","Коммит Git…","Тег Git…","Репозиторий Git…","Лист или задачу…","Другую карту…"])&&
                 actions.Single(a=>a.Title=="Jira").Children!.Where(a=>a.Title!="").Select(a=>a.Title).Take(6).SequenceEqual(
                     ["Создать задачу…","Привязать существующую задачу…","Открыть задачу","Изменить статус…","Обновить сведения","Отвязать"])&&
                 !actions.Any(a=>a.Title.Contains("Свойства")),"the context menu offers every kind of binding and the Jira actions");

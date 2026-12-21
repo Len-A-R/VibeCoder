@@ -240,7 +240,7 @@ public sealed class ProjectLinks(string folder,Store db,Preferences prefs,object
             return new(b.Id,Caption:target.Info.Title,Broken:true,Tip:"Карта «"+target.Info.Title+"»\nУзел «"+b.Label+"» удалён.");
         string title=target.State.Styles[node].Title is {Length:>0} current?current.ReplaceLineEndings(" "):b.Label;
         var task=target.State.Styles[node].Details;
-        string progress=task is {Progress:>=0}?task.Progress+"%":"";
+        string progress=task?.Issue?.ProgressText??(task is {Progress:>=0}?task.Progress+"%":"");
         return new(b.Id,Caption:(target.Info.Title.Short(28)+" › "+title).Short(60),Status:progress,Tone:task?.Progress==100?"done":"",Tip:"Карта «"+target.Info.Title+"»\nУзел «"+title+"»");
     }
 

@@ -313,7 +313,8 @@ internal sealed partial class AnswerMapPane
         try
         {
             feedback.Text="Подготовка файла…";
-            byte[] data=await Task.Run(()=>extension=="vmap"?DocumentBytes():AnswerMapScene.Export(map,state,extension));
+            var book=extension=="vmap"&&sheetEditor!=null?await sheetEditor.CaptureBook():null;
+            byte[] data=await Task.Run(()=>extension=="vmap"?DocumentBytes(book):AnswerMapScene.Export(map,state,extension));
             feedback.Text="";
 #if WINDOWS
             var picker=new Microsoft.Win32.SaveFileDialog{FileName=stem+"."+extension,DefaultExt="."+extension,

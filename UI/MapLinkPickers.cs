@@ -887,10 +887,11 @@ internal sealed partial class AnswerMapPane
 
     // ---- Other maps of the project ----
 
-    internal void MapPicker(int node,MapBinding? replace=null)
+    internal void MapPicker(int node,MapBinding? replace=null,bool sheets=false)
     {
         if(Blocked||Links==null||!Scene.Writable)return;
-        var form=Sheet(replace==null?"Привязать другую карту":"Исправить ссылку на карту",540);
+        sheets|=replace!=null&&sheetEditor?.Tabs.Any(t=>t.Id==replace.Target)==true;
+        var form=Sheet(sheets?"Лист или задача":replace==null?"Привязать другую карту":"Исправить ссылку на карту",540);
         var dialog=overlay;
         form.Children.Add(Label("Узел: "+Scene.Map.Nodes[node].Title.Short(70)));
         var head=new WrapPanel();form.Children.Add(head);
@@ -910,15 +911,16 @@ internal sealed partial class AnswerMapPane
             opened=null;head.Children.Clear();rows.Children.Clear();
             string query=search.Text?.Trim()??"";
             foreach(var board in boards.Where(b=>b.Title.Contains(query,StringComparison.OrdinalIgnoreCase)))
-                rows.Children.Add(ListRow(board.Title,(board.Pinned?"Закреплена · ":"")+board.Updated.ToLocalTime().ToString("dd.MM.yyyy HH:mm"),()=>_=Open(board)));
+                rows.Children.Add(ListRow(board.Title,sheets?"Выбрать лист или узел":(board.Pinned?"Закреплена · ":"")+board.Updated.ToLocalTime().ToString("dd.MM.yyyy HH:mm"),()=>_=Open(board)));
             status.Text=boards.Length==0?"В проекте нет других карт.":rows.Children.Count==0?"Совпадений нет.":"Выберите карту";
         }
         void Nodes()
         {
             rows.Children.Clear();
             string query=search.Text?.Trim()??"";
-            foreach(var n in nodes.Where(n=>n.Id!=0&&n.Title.Contains(query,StringComparison.OrdinalIgnoreCase)).Take(400))
-                rows.Children.Add(ListRow(n.Title.ReplaceLineEndings(" ").Short(90),"",()=>_=PickNode(n),query==""?Math.Min(n.Depth-1,8)*14:0));
+            foreach(var n in nodes.Where(n=>(sheets||n.Id!=0)&&(n.Title.Contains(query,StringComparison.OrdinalIgnoreCase)||
+                opened?.Map?.Styles.GetValueOrDefault(n.Id)?.Details?.Bindings?.Any(b=>b.Kind=="jira"&&b.Target.Contains(query,StringComparison.OrdinalIgnoreCase))==true)).Take(400))
+                rows.Children.Add(ListRow(n.Title.ReplaceLineEndings(" ").Short(90),"",()=>_=PickNode(n),query==""?Math.Clamp(n.Depth-1,0,8)*14:0));
             status.Text=rows.Children.Count==0?"Узлы не найдены.":"Или выберите узел этой карты";
         }
         async Task Open(BoardInfo board)
@@ -939,8 +941,8 @@ internal sealed partial class AnswerMapPane
                 }
                 Visit(0);nodes=order.ToArray();
                 head.Children.Clear();
-                head.Children.Add(Tool("‹ Карты","Вернуться к списку карт",()=>{search.Text="";Boards();}));
-                head.Children.Add(Tool("Вся карта «"+board.Title.Short(30)+"»","Привязать карту целиком",
+                head.Children.Add(Tool(sheets?"‹ Листы":"‹ Карты","Вернуться к списку",()=>{search.Text="";Boards();}));
+                head.Children.Add(Tool((sheets?"Весь лист «":"Вся карта «")+board.Title.Short(30)+"»","Привязать целиком",
                     ()=>_=Bind(node,new(MapBinding.NewId(),"map",board.Id,board.Title),replace,error),true));
                 search.Text="";Nodes();
             }
@@ -973,7 +975,9 @@ internal sealed partial class AnswerMapPane
         {
             try
             {
-                boards=((await LinkCall(new("board-list"))).Boards??[]).Where(b=>b.Id!=Links!.Board).ToArray();
+                boards=sheets&&sheetEditor?.Info is {} home?
+                    sheetEditor.Tabs.Where(t=>!t.Deleted&&t.Id!=Links!.Board).Select(t=>home with{Id=t.Id,Title=t.Title}).ToArray():
+                    ((await LinkCall(new("board-list"))).Boards??[]).Where(b=>b.Id!=(sheetEditor?.Info?.Id??Links!.Board)).ToArray();
                 if(dialog==overlay){Boards();search.Focus();}
             }
             catch(Exception ex) when(Expected(ex)){status.Text="";error.Text=ex.Message.Short(240);}

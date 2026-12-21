@@ -57,9 +57,9 @@ internal sealed partial class AnswerMapPane
         });
     }
 
-    internal byte[] DocumentBytes()
+    internal byte[] DocumentBytes(MapDocument? book=null)
     {
-        var doc=MapDocument.Capture(Scene.Map,Scene.State,boardTitle);
+        var doc=book??MapDocument.Capture(Scene.Map,Scene.State,boardTitle);
         return MapFiles.Native(doc,asset=>{
             var path=MapMedia.FilePath(asset);
             if(!File.Exists(path))throw new IOException("Вложение «"+asset.Name+"» доступно только на исходном устройстве.");

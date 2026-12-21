@@ -36,13 +36,15 @@ public partial class MainWindow
         {
             session.DeviceRevision++;
             QueueNav();
-            if(!local&&open.GetValueOrDefault(reply.Id)?.Content is BoardPanel pane)
+            var home=reply.Board?.Document??reply.Board?.Info;
+            var owner=home?.Id??reply.Id;
+            if(!local&&open.GetValueOrDefault(owner)?.Content is BoardPanel pane)
             {
-                if(reply.Board==null)open[reply.Id].Close();
+                if(home==null)open[owner].Close();
                 else
                 {
-                    if(pane.DataContext is PageState page){page.Title=reply.Board.Info.Title;RefreshHeader(open[reply.Id],page);}
-                    pane.Sync(reply.Board.Info);
+                    if(pane.DataContext is PageState page){page.Title=home.Title;RefreshHeader(open[owner],page);}
+                    pane.Sync(home);
                 }
             }
         }
@@ -53,7 +55,7 @@ public partial class MainWindow
     internal Task ImportBoardDocument(string folder,MapDocument document)
     {
         if(!SameFolder(folder,Pref.Folder))throw new IOException("Изменился текущий проект.");
-        var result=BoardCommand(folder,new("board-import",Title:document.Title,Map:new("import",Snapshot:document.State)),false,boardJobs,true);
+        var result=BoardCommand(folder,new(document.Sheets==null?"board-import":"board-book-import",Title:document.Title,Map:document.Sheets==null?new("import",Snapshot:document.State):null,Sheets:document.Sheets),false,boardJobs,true);
         if(result.Board==null)throw new IOException(result.Error);
         Open(BoardPage(result.Board.Info));return Task.CompletedTask;
     }

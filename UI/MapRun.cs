@@ -40,7 +40,7 @@ internal sealed partial class AnswerMapPane
             return "До четырёх агентов на карте. Перестроение запускается отдельно.";
         var run=new MapRun(task,Scene.State);
         run.Slot=Enumerable.Range(0,4).First(i=>!runs.Any(r=>!r.Finished&&r.Slot==i));run.Exclusive=replace;
-        runs.Add(run);Publish();
+        runs.Add(run);Publish();sheetEditor?.ActivityChanged();
         string? scopeKey=task.Scope==0?null:Scene.State.Identity(task.Scope);
         foreach(var old in runs.Where(r=>r.Finished&&!r.PendingReview).Reverse().Skip(8).ToArray())runs.Remove(old);
         try
@@ -63,7 +63,7 @@ internal sealed partial class AnswerMapPane
         }
         finally
         {
-            run.Finished=true;run.Refresh=null;
+            run.Finished=true;run.Refresh=null;sheetEditor?.ActivityChanged();
             run.Dispatcher?.ReleaseBuffers();
             if(run.Dispatcher?.FailedCommand==null)run.Dispatcher=null;
             run.TaskSpec=run.TaskSpec with{Materials=null,Context=""};

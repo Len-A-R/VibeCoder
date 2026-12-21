@@ -73,8 +73,8 @@ public sealed partial class Store
         using var tx=db.BeginTransaction();
         foreach(var id in (sheets??[]).Append(key))
         {
-        using var cmd=Command("DELETE FROM map_operations WHERE owner=$k; DELETE FROM map_versions WHERE owner=$k; DELETE FROM prefs WHERE id=$k",id);
-        cmd.Transaction=tx;cmd.ExecuteNonQuery();
+            using var cmd=Command("DELETE FROM map_operations WHERE owner=$k; DELETE FROM map_versions WHERE owner=$k; DELETE FROM prefs WHERE id=$k",id);
+            cmd.Transaction=tx;cmd.ExecuteNonQuery();
         }
         tx.Commit();
     }

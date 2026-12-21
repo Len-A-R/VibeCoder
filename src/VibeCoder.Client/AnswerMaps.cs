@@ -92,7 +92,7 @@ public sealed partial class WorkspaceView
             scene.Map.Sources.Select(p=>new BoardRef("answer",chat,p.Key)).ToArray())));
         view.LoadOperations=async ()=>(await target.Call(new("map-versions",Id:chat,Text:scene.Map.Key,MapKeys:scene.Map.Keys,Accept:true))).Operations??[];
         view.DocumentCommands(async document=>{
-            var result=await target.Call(new("board-import",Title:document.Title,Map:new("import",Snapshot:document.State)));
+            var result=await target.Call(new(document.Sheets==null?"board-import":"board-book-import",Title:document.Title,Map:document.Sheets==null?new("import",Snapshot:document.State):null,Sheets:document.Sheets));
             if(result.Board==null)throw new IOException(result.Error);
             if(!disposed&&target==service)host.OpenKnownBoard(result.Board.Info);
         },async ()=>{
