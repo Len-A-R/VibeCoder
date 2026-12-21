@@ -103,7 +103,7 @@ internal sealed partial class AnswerMapScene
 }
 
 // Read-only projection. Does not borrow a tab's editor, undo stack, focus, camera or timer.
-internal sealed class MapPitch:Grid
+internal sealed partial class MapPitch:Grid
 {
     internal static readonly string[] Modes=["Обзор карты","Фокус на ветви","Слайд"];
     internal static readonly string[] Reveals=["Вся ветвь","По одному элементу","По уровням","По группам"];
@@ -171,29 +171,37 @@ internal sealed class MapPitch:Grid
         canvas=new(display,()=>dark){IsHitTestVisible=false,Focusable=false};
         Children.Add(canvas);heading.Foreground=ink;heading.Background=paper;Children.Add(heading);
         var surface=new Border{Background=Brushes.Transparent};
-        Children.Add(surface);
+        Ink=new(display);Children.Add(Ink);Children.Add(surface);ConnectSurface(surface);
         var row=new StackPanel{Orientation=Orientation.Horizontal};
         row.Children.Add(ButtonFor("◀",()=>Move(-1)));
         counter.Foreground=ink;row.Children.Add(counter);
         row.Children.Add(ButtonFor("▶",()=>Move(1)));
         row.Children.Add(ButtonFor("Обзор",Overview));
+        InstallPens(row);
         row.Children.Add(pause=ButtonFor("Пауза",TogglePause));
         row.Children.Add(ButtonFor("×",Exit));
+        var controls=new StackPanel();controls.Children.Add(tray);controls.Children.Add(row);
         tools.Child=new Border{Background=paper,CornerRadius=new CornerRadius(13),BorderThickness=new Thickness(1),
-            BorderBrush=edge,Padding=new Thickness(5,3,5,3),Child=row};
+            BorderBrush=edge,Padding=new Thickness(5,3,5,3),Child=controls};
         overview.Background=paper;progress.Background=accent;
         Children.Add(progress);Children.Add(overview);Children.Add(mask);Children.Add(tools);
         Visible(mask,false);Visible(overview,false);Visible(progress,options.Progress);
         SizeChanged+=(_,_)=>{if(choosing)OverviewPage(Index/PageSize);};
         canvas.SizeChanged+=(_,_)=>{if(begun)RenderStep(false);};
-        KeyDown+=(_,e)=>{e.Handled=HandleKey(e.Key);};
+        KeyDown+=(_,e)=>{
+#if WINDOWS
+            bool ctrl=Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+#else
+            bool ctrl=(e.KeyModifiers&(KeyModifiers.Control|KeyModifiers.Meta))!=0;
+#endif
+            if(e.Key==Key.Z&&ctrl){Ink.Undo();e.Handled=true;return;}
+            e.Handled=HandleKey(e.Key);
+        };
 #if WINDOWS
         MouseMove+=(_,_)=>Wake();
-        surface.MouseLeftButtonUp+=(_,e)=>{e.Handled=true;AdvanceAt(e.GetPosition(this).X);};
         Unloaded+=(_,_)=>Finish();
 #else
         PointerMoved+=(_,_)=>Wake();
-        surface.PointerReleased+=(_,e)=>{e.Handled=true;AdvanceAt(e.GetPosition(this).X);};
         DetachedFromVisualTree+=(_,_)=>Finish();
 #endif
         timer.Tick+=(_,_)=>{
@@ -204,8 +212,8 @@ internal sealed class MapPitch:Grid
                 canvas.Opacity=t*t*(3-2*t);
                 if(t>=1){fadeStart=0;timer.Interval=TimeSpan.FromMilliseconds(160);}
             }
-            if(options.AutoHide&&!choosing&&!paused&&now-lastInput>2800)Visible(tools,false);
-            if(options.AutoPlay&&!paused&&!choosing&&!blank&&now-stepStart>=Math.Clamp(StepSeconds,1,3600)*1000L)
+            if(options.AutoHide&&!choosing&&!paused&&!drawingOpen&&now-lastInput>2800)Visible(tools,false);
+            if(options.AutoPlay&&!paused&&!choosing&&!blank&&!Ink.Inking&&now-stepStart>=Math.Clamp(StepSeconds,1,3600)*1000L)
             {
                 if(Index==Steps.Count-1)TogglePause();else Move(1);
             }
@@ -216,7 +224,7 @@ internal sealed class MapPitch:Grid
     internal void Finish()
     {
         if(ended)return;
-        ended=true;timer.Stop();ClearTiles();display.StopMotion();display.ReleaseImages();
+        ended=true;timer.Stop();Ink.Finish();ClearTiles();display.StopMotion();display.ReleaseImages();
         if(preview)return;
         source.LastShow=showId;source.LastCue=Steps[Index].Cue?.Id??default;
         source.LastStep=Index;source.LastStart=root;source.SaveJournal();
@@ -225,6 +233,7 @@ internal sealed class MapPitch:Grid
     void RenderStep(bool animate)
     {
         if(ended||display.ViewWidth<1||display.ViewHeight<1)return;
+        Ink.Page(Index);
         var step=Steps[Index];
         display.Project(step,Index,animate);
         bool fade=animate&&display.Slide!=null&&options.Animate&&display.Transitions(step);
@@ -246,11 +255,11 @@ internal sealed class MapPitch:Grid
     internal void Go(int index)
     {
         if(blank)Black();
-        choosing=false;Visible(overview,false);ClearTiles();
+        choosing=false;Visible(overview,false);ClearTiles();UpdatePens();
         Index=Math.Clamp(index,0,Steps.Count-1);
         RenderStep(true);
     }
-    void Black(){blank=!blank;Visible(mask,blank);stepStart=Environment.TickCount64;Wake();}
+    void Black(){Ink.Cancel();blank=!blank;Visible(mask,blank);stepStart=Environment.TickCount64;Wake();}
     internal bool HandleKey(Key key)
     {
         Wake();
@@ -261,6 +270,7 @@ internal sealed class MapPitch:Grid
             case Key.Left:case Key.Up:case Key.Back:case Key.PageUp:Move(-1);break;
             case Key.Home:Go(0);break;
             case Key.End:Go(Steps.Count-1);break;
+            case Key.L:if(!choosing&&!blank)ChoosePen(PitchTool.Laser);break;
             case Key.P:TogglePause();break;
             case Key.B:Black();break;
             case Key.O:Overview();break;
@@ -271,7 +281,7 @@ internal sealed class MapPitch:Grid
     internal void Overview()
     {
         if(blank)Black();
-        choosing=!choosing;
+        choosing=!choosing;Ink.Cancel();UpdatePens();
         Visible(overview,choosing);stepStart=Environment.TickCount64;
         if(choosing)OverviewPage(Index/PageSize);else ClearTiles();
     }

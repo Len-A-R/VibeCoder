@@ -144,6 +144,7 @@ internal static partial class SelfTest
         var draft=pane.Draft!;
         draft.Update(draft.Scenario! with{Name="Архитектура клиента"});
         draft.Add([apps,phone,desktop]);
+        scene.Travel(scene.Fitted(scene.Subtree(apps),1.1f));
         draft.Edit(draft.Step! with{Title="Клиентские приложения",Mode=MapDelivery.Branch,Notes="Пояснить архитектуру",Seconds=6,
             Camera=scene.Framing(apps),Transition=MapTransition.Smooth});
         draft.Duplicate();draft.Edit(draft.Step! with{Enabled=false});
@@ -159,6 +160,7 @@ internal static partial class SelfTest
         pane.PlayScenario(show,state.Scenarios);await Layout();
         var manual=pane.Pitch!;
         Check(manual.Steps.Count==3&&manual.StepSeconds==6&&manual.Steps[1].Node==desktop,"play enabled steps and use specified timing");
+        await CheckPitchInk(pane,manual,phone);
         manual.Move(1);await Capture(pane.ScreenWindow!,"stage6e-custom");
         manual.Exit();await Layout();
         pane.Present(resume:true);await Layout();
@@ -174,6 +176,45 @@ internal static partial class SelfTest
         await Task.Run(CheckLargeViews);
     }
 
+    static async Task CheckPitchInk(AnswerMapPane pane,MapPitch pitch,int target)
+    {
+        var ink=pitch.Ink;
+        var window=pane.ScreenWindow!;
+        var point=ink.Topic(target);
+        var start=new Point(point.X-228,point.Y+80);
+        var end=new Point(point.X-106,point.Y+24);
+        var local=ink.Local(start);
+        Check((ink.ScreenPoint(local)-start).Length<.1,"map ink world coordinates");
+        pitch.HandleKey(System.Windows.Input.Key.L);
+        Check(ink.Tool==PitchTool.Laser,"L toggles laser");
+        pane.Scene.Options.Motion=true;
+        for(int i=0;i<45;i++)ink.Track(new(end.X-170+i*5,end.Y+Math.Cos(i*.1)*30));
+        if(pane.Scene.Options.Animate)Check(ink.Fading&&ink.TrailCount>0,"laser trail started");
+        await Capture(window,"stage6e-laser");
+        await Task.Delay(450);
+        Check(!ink.Fading&&ink.TrailCount==0,"laser tail expires and stops timer");
+        pane.Scene.Options.Motion=false;
+        ink.SetTool(PitchTool.Pencil);ink.Start(start);ink.Track(new(start.X+38,start.Y+24));ink.End(new(start.X+120,start.Y-18));
+        ink.SetTool(PitchTool.Highlighter);ink.InkColor=1;
+        ink.Start(new(point.X-65,point.Y));ink.End(new(point.X+40,point.Y));
+        var draw=Descendants<Button>(pitch).First(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Рисование");
+        draw.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var arrow=Descendants<Button>(pitch).First(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Стрелка");
+        arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        ink.InkColor=0;ink.Start(new(start.X,start.Y+60));ink.End(end);
+        Check(ink.Count==3,"pen marker and arrow recorded");
+        await Capture(window,"stage6e-draw");
+        ink.SetTool(PitchTool.Eraser);ink.Start(end);ink.End(end);
+        Check(ink.Count==2,"erase the targeted stroke");
+        ink.Undo();Check(ink.Count==3,"undo eraser");
+        pitch.Move(1);Check(ink.Count==0,"next slide is clear");
+        ink.SetTool(PitchTool.Pencil);ink.Start(start);ink.End(end);
+        Check(ink.Count==1&&(ink.ScreenPoint(ink.Local(end))-end).Length<.1,"slide ink relative coordinates");
+        pitch.Move(-1);Check(ink.Count==3,"previous step restores annotations");
+        ink.ClearAll();pitch.Move(1);Check(ink.Count==0,"clear all steps");
+        pitch.Move(-1);ink.Undo();Check(ink.Count==3,"undo clear");
+        ink.ClearAll();draw.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
     static void CheckLargeViews()
     {
         foreach(int size in new[]{100,500,1000,2000})

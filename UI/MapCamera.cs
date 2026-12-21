@@ -8,6 +8,7 @@ using System.Windows.Threading;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Layout;
 using FontWeights=Avalonia.Media.FontWeight;
 using Avalonia.Threading;
@@ -256,6 +257,23 @@ internal sealed partial class AnswerMapPane
         Values("Время показа шага, с",options.Seconds,[3,5,8,15,30,60],x=>options.Seconds=x);
         Flag("Показывать прогресс",options.Progress,x=>options.Progress=x);
         Flag("Скрывать панель при бездействии",options.AutoHide,x=>options.AutoHide=x);
+        form.Children.Add(Label("Лазерный указатель","Ink",true));
+        var palette=new WrapPanel();
+        var chips=new List<Button>();
+        foreach(int i in Enumerable.Range(0,MapInkLayer.Colors.Length))
+        {
+            var chip=new Button{Content="●",MinWidth=38,FontSize=21,Margin=new Thickness(2),
+                Foreground=new SolidColorBrush(MapInkLayer.Colors[i]),Opacity=options.LaserColor==i?1:.55};
+            chip.Click+=(_,_)=>{
+                options.LaserColor=i;save();
+                foreach(var c in chips)c.Opacity=.55;
+                chip.Opacity=1;
+            };
+            chips.Add(chip);palette.Children.Add(chip);
+        }
+        form.Children.Add(palette);
+        Values("Радиус, пкс",options.LaserSize,[4,6,9,12,16],x=>options.LaserSize=x);
+        Values("Длительность следа, мс",options.LaserTrail,[0,200,400,800,1200],x=>options.LaserTrail=x);
         return form;
     }
 }

@@ -105,7 +105,7 @@ internal sealed partial class AnswerMapPane
         ShowActions([new("Начать с начала  ·  F5",()=>Present()),
             new("Начать с выбранного узла  ·  Shift+F5",()=>Present(from:Scene.Selected),Scene.HasTopic),
             new("Начать с выбранной ветви",()=>Present(Scene.Selected),Scene.HasTopic),
-            new("Продолжить презентацию",()=>Present(Scene.LastStart,resume:true),Scene.LastStep>0),
+            new("Продолжить презентацию",()=>Present(Scene.LastStart,resume:true),Scene.LastStep>0||Scene.LastShow!=Guid.Empty),
             SeparatorAction,
             ..(Scene.Writable?new MapAction[]{new("Настроить последовательность…",OpenScenarios)}:[]),
             ..Scene.State.Scenarios.Items.Select(item=>new MapAction("▶  "+item.Name,()=>PlayScenario(item,Scene.State.Scenarios))),
