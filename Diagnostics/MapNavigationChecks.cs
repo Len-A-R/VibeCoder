@@ -174,6 +174,7 @@ internal static partial class SelfTest
         Check(await draft.Save()&&state.Revision==revision+1,"single document change for entire scenario");
         pane.Dismiss();await Layout();
         var show=state.Scenarios.Items.Single();
+        await CheckPresenter(pane,show);
         pane.PlayScenario(show,state.Scenarios);await Layout();
         var manual=pane.Pitch!;
         Check(manual.Steps.Count==3&&manual.StepSeconds==6&&manual.Steps[1].Node==desktop,"play enabled steps and use specified timing");
@@ -191,6 +192,40 @@ internal static partial class SelfTest
         scene.Travel(end);host.Close();await Layout();
         Check(!scene.Animating,"closing map cancels frames");
         await Task.Run(CheckLargeViews);
+    }
+
+    static async Task CheckPresenter(AnswerMapPane pane,MapScenario script)
+    {
+        var scene=pane.Scene;
+        var screens=MapDisplay.Available();
+        var left=new MapDisplay("L","Левый",-1920,0,1920,1080);
+        var right=new MapDisplay("R","Правый",0,0,1920,1080);
+        Check(MapDisplay.Plan([left,right],"R","",true)==(left,right),"speaker stays on the current monitor");
+        Check(MapDisplay.Plan([left,right],"R","R",true)==(right,left),"audience display preference");
+        Check(MapDisplay.Plan([left],"L","R",true)==(left,(MapDisplay?)null),"unplugged output falls back to one screen");
+        Check(MapDisplay.Plan([left,left with{Id="copy"}],"L","",true).Desk==null,"no notes on mirrored displays");
+        if(screens.Length<2)return;
+        scene.Options.Presenter=true;
+        scene.Options.AudienceDisplay=screens.First(s=>s.Width>s.Height).Id;
+        pane.PlayScenario(script,scene.State.Scenarios);await Task.Delay(320);
+        var pitch=pane.Pitch!;var audience=pane.ScreenWindow!;
+        var desk=audience.OwnedWindows.Cast<Window>().Single();
+        Check(pitch.AudienceOnly&&desk.Opacity==1&&MapDisplay.Current(desk)!=MapDisplay.Current(audience),"two separate windows for audience and notes");
+        Check(Descendants<TextBlock>(desk).Any(t=>t.Text==script.Steps[0].Notes)&&
+            !Descendants<TextBlock>(audience).Any(t=>t.Text==script.Steps[0].Notes),"private speaker notes");
+        await Capture(audience,"stage6g-audience");await Capture(desk,"stage6g-speaker");
+        pitch.TogglePause();long paused=pitch.ElapsedMs;
+        await Task.Delay(100);Check(pitch.ElapsedMs==paused,"elapsed timer freezes on pause");pitch.TogglePause();
+        string before=MapDisplay.Current(desk);
+        Descendants<Button>(desk).Single(b=>b.Content as string=="Поменять экраны").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(250);
+        Check(MapDisplay.Current(audience)==before&&desk.Opacity==1&&MapDisplay.Current(desk)!=before,"swap preserves separate presentation screens");
+        await Capture(desk,"stage6g-landscape");
+        pitch.Move(1);
+        pane.UpdateDisplays([screens.First(s=>s.Id==MapDisplay.Current(desk))]);
+        await Task.Delay(100);
+        Check(!pitch.AudienceOnly&&pitch.Running&&pitch.Index==1,"monitor loss leaves single-screen presentation running at the same step");
+        pitch.Exit();scene.Options.Presenter=false;scene.Options.AudienceDisplay="";
     }
 
     static async Task CheckPitchInk(AnswerMapPane pane,MapPitch pitch,int target)

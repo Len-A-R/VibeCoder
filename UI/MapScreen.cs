@@ -156,8 +156,10 @@ internal sealed partial class AnswerMapPane
         if(!Scene.Valid(root))root=0;
         var pitch=Pitch=new MapPitch(this,isDark,root,from,resume,manual,show,preview);
         pitch.CloseScreen=OpenScreen(pitch,()=>{
+            presentationScreens?.Close();presentationScreens=null;
             pitch.Finish();Pitch=null;CanvasView.Focus();
         });
         pitch.Begin();
+        if(ScreenWindow is {} audience)presentationScreens=new SpeakerScreens(audience,pitch);
     }
 }

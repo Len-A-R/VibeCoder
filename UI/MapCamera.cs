@@ -250,6 +250,14 @@ internal sealed partial class AnswerMapPane
         Flag("Сворачивать предыдущую ветвь",options.AutoCollapse,x=>options.AutoCollapse=x);
         Values("Непрозрачность фона, %",options.Opacity,[10,15,20,30],x=>options.Opacity=x);
         form.Children.Add(Label("Презентация","Ink",true));
+        if(!OperatingSystem.IsAndroid()&&!OperatingSystem.IsIOS())
+        {
+            Flag("Режим докладчика на двух экранах",options.Presenter,x=>options.Presenter=x);
+            var screens=MapDisplay.Available();
+            form.Children.Add(Label("Экран зрителей"));
+            ChoiceRow(["Авто",..screens.Select(s=>s.Label)],Array.FindIndex(screens,s=>s.Id==options.AudienceDisplay)+1,
+                i=>options.AudienceDisplay=i==0?"":screens[i-1].Id);
+        }
         ChoiceRow(MapPitch.Modes,options.Mode,x=>options.Mode=x);
         ChoiceRow(MapPitch.Reveals,options.Reveal,x=>options.Reveal=x);
         ChoiceRow(["Текущая тема","Светлая","Тёмная"],options.Theme,x=>options.Theme=x);

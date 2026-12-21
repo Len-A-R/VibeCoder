@@ -187,7 +187,12 @@ internal sealed partial class MapPitch:Grid
         Children.Add(progress);Children.Add(overview);Children.Add(mask);Children.Add(tools);
         Visible(mask,false);Visible(overview,false);Visible(progress,options.Progress);
         SizeChanged+=(_,_)=>{if(choosing)OverviewPage(Index/PageSize);};
-        canvas.SizeChanged+=(_,_)=>{if(begun)RenderStep(false);};
+        canvas.SizeChanged+=(_,_)=>{
+            if(!begun)return;
+            var timing=(stepStart,stepBegan);
+            RenderStep(false);
+            if(timing.stepStart!=0)(stepStart,stepBegan)=timing;
+        };
         KeyDown+=(_,e)=>{
 #if WINDOWS
             bool ctrl=Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
@@ -205,7 +210,7 @@ internal sealed partial class MapPitch:Grid
         DetachedFromVisualTree+=(_,_)=>Finish();
 #endif
         timer.Tick+=(_,_)=>{
-            long now=Environment.TickCount64;
+            long now=Environment.TickCount64;RefreshConsole();
             if(fadeStart!=0)
             {
                 double t=Math.Clamp((now-fadeStart)/260d,0,1);
@@ -219,12 +224,12 @@ internal sealed partial class MapPitch:Grid
             }
         };
     }
-    internal void Begin(){begun=true;Wake();Focus();RenderStep(false);timer.Start();}
-    void Wake(){lastInput=Environment.TickCount64;Visible(tools,!blank);}
+    internal void Begin(){began=Environment.TickCount64;begun=true;Wake();Focus();RenderStep(false);timer.Start();}
+    void Wake(){lastInput=Environment.TickCount64;Visible(tools,!blank&&!AudienceOnly);}
     internal void Finish()
     {
         if(ended)return;
-        ended=true;timer.Stop();Ink.Finish();ClearTiles();display.StopMotion();display.ReleaseImages();
+        ended=true;timer.Stop();EndSpeakerPanel();Ink.Finish();ClearTiles();display.StopMotion();display.ReleaseImages();
         if(preview)return;
         source.LastShow=showId;source.LastCue=Steps[Index].Cue?.Id??default;
         source.LastStep=Index;source.LastStart=root;source.SaveJournal();
@@ -243,12 +248,15 @@ internal sealed partial class MapPitch:Grid
         Visible(heading,display.Slide==null&&heading.Text!="");
         counter.Text=$"{Index+1} / {Steps.Count}";
         progress.Width=display.ViewWidth*(Index+1)/Steps.Count;
-        stepStart=Environment.TickCount64;
+        stepStart=Environment.TickCount64;stepBegan=ElapsedMs;RefreshConsole();
     }
-    void TogglePause()
+    internal void TogglePause()
     {
+        long now=Environment.TickCount64;
+        if(!paused)pausedAt=now;
+        else{pausedDuration+=now-pausedAt;pausedAt=0;}
         paused=!paused;pause.Content=paused?"Продолжить":"Пауза";
-        stepStart=Environment.TickCount64;Wake();
+        stepStart=Environment.TickCount64;Wake();RefreshConsole();
     }
     void AdvanceAt(double x){if(blank){Black();return;}Wake();Move(x<display.ViewWidth*.28?-1:1);}
     internal void Move(int delta)=>Go(Index+delta);
@@ -280,6 +288,7 @@ internal sealed partial class MapPitch:Grid
     }
     internal void Overview()
     {
+        if(AudienceOnly)return;
         if(blank)Black();
         choosing=!choosing;Ink.Cancel();UpdatePens();
         Visible(overview,choosing);stepStart=Environment.TickCount64;
@@ -292,7 +301,7 @@ internal sealed partial class MapPitch:Grid
         foreach(var bitmap in thumbnails)bitmap.Dispose();
         thumbnails.Clear();
     }
-    Image Thumbnail(int target)
+    Image Thumbnail(int target,List<IDisposable>? resources=null)
     {
         const int w=425,h=300;
         using var bitmap=new SKBitmap(w,h,SKColorType.Bgra8888,SKAlphaType.Premul);
@@ -305,7 +314,7 @@ internal sealed partial class MapPitch:Grid
 #else
         var image=new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.PixelFormat.Bgra8888,Avalonia.Platform.AlphaFormat.Premul,
             bitmap.GetPixels(),new PixelSize(w,h),new Vector(96,96),bitmap.RowBytes);
-        thumbnails.Add(image);
+        (resources??thumbnails).Add(image);
 #endif
         return new Image{Source=image,Stretch=Stretch.Uniform,Margin=new Thickness(2)};
     }
