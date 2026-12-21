@@ -75,7 +75,7 @@ internal static partial class SelfTest
         }
         Check(Descendants<Button>(board).Any(b=>AutomationProperties.GetName(b)=="Файл")&&
             board.Pane.FileActions().Where(m=>m.Title!="").Select(m=>m.Title).SequenceEqual(
-                ["Создать карту…","Открыть карту…","Импорт…","Сохранить","Сохранить как…","Переименовать…","Экспорт…","История версий…","Удалить карту…"]),
+                ["Создать карту…","Открыть карту…","Импорт…","Сохранить","Сохранить как…","Переименовать…","Экспорт…","История действий…","История версий…","Удалить карту…"]),
             "project file menu contains creation, opening, saving, renaming, export and deletion");
         var originalBoard=board;
         await FileCommand("Создать карту…");

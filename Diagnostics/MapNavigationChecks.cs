@@ -207,7 +207,8 @@ internal static partial class SelfTest
         if(screens.Length<2)return;
         scene.Options.Presenter=true;
         scene.Options.AudienceDisplay=(screens.FirstOrDefault(s=>s.Width>s.Height)??screens[0]).Id;
-        pane.PlayScenario(script,scene.State.Scenarios);await Task.Delay(320);
+        pane.PlayScenario(script,scene.State.Scenarios);
+        await pane.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
         var pitch=pane.Pitch!;var audience=pane.ScreenWindow!;
         var desk=audience.OwnedWindows.Cast<Window>().Single();
         Check(pitch.AudienceOnly&&desk.Opacity==1&&MapDisplay.Current(desk)!=MapDisplay.Current(audience),"two separate windows for audience and notes");
@@ -218,7 +219,7 @@ internal static partial class SelfTest
         await Task.Delay(100);Check(pitch.ElapsedMs==paused,"elapsed timer freezes on pause");pitch.TogglePause();
         string before=MapDisplay.Current(desk);
         Descendants<Button>(desk).Single(b=>b.Content as string=="Поменять экраны").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        await Task.Delay(250);
+        await pane.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
         Check(MapDisplay.Current(audience)==before&&desk.Opacity==1&&MapDisplay.Current(desk)!=before,"swap preserves separate presentation screens");
         await Capture(desk,"stage6g-landscape");
         pitch.Move(1);
