@@ -1,0 +1,205 @@
+using VibeCoder.Runtime;
+using System.Text.Json;
+#if WINDOWS
+using System.Windows.Input;
+#else
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Controls.Primitives;
+#endif
+
+namespace VibeCoder;
+
+internal sealed record MapTask(MapEngine Engine,string Prompt,string Effort="",MapGrant Grants=MapGrant.Editor,
+    int Scope=0,string Context="",string Instructions="",bool Native=false,bool Follow=true,bool Activity=true,bool IncludeMap=true);
+
+internal sealed partial class AnswerMapPane
+{
+    internal IWorkspace? BuildService;
+    internal string BuildKey="";
+    internal BoardPart[] Sources=[];
+    internal Func<MapTask,Task>? Separate {get;set;}
+    internal CancellationTokenSource? Building;
+    internal string LastBuild="";
+    internal string BuildResult="";
+    readonly StackPanel buildBar=new();
+    internal void StopBuild()=>Building?.Cancel();
+
+    internal void BuildSetup(string title="Построить карту по описанию",string seed="",bool branch=false)
+    {
+        if(Blocked||Building!=null||BuildService==null||!Scene.Writable)return;
+        var form=Sheet(title,540);
+        var engine=EngineNow();
+        var efforts=new ComboBox{Margin=new Thickness(3),HorizontalAlignment=HorizontalAlignment.Stretch,MinHeight=30};
+        async Task Efforts(MapEngine chosen)
+        {
+            engine=chosen;
+            string[] values=[];
+            try
+            {
+                if(ListModels!=null&&chosen.Model!="")
+                    values=(await ListModels(chosen,default)).FirstOrDefault(m=>m.Id==chosen.Model)?.Efforts??[];
+            }
+            catch(Exception){/* Custom models may not advertise reasoning controls. */}
+            if(chosen!=engine)return;
+            efforts.ItemsSource=new[]{"Авто"}.Concat(values).ToArray();efforts.SelectedIndex=0;
+        }
+        form.Children.Add(EngineChoice(chosen=>_=Efforts(chosen)));_=Efforts(engine);
+        Row(form,"Рассуждение",efforts);
+        ComboBox Pick(string name,string[] choices,int index=0)
+        {
+            var picker=new ComboBox{ItemsSource=choices,SelectedIndex=index,HorizontalAlignment=HorizontalAlignment.Stretch,
+                Margin=new Thickness(3),MinHeight=30,FontSize=13};
+            Row(form,name,picker);return picker;
+        }
+        var target=Pick("Область",["Дополнить карту","Выбранная ветвь","Отдельная карта","Перестроить карту"],branch?1:0);
+        var rights=Pick("Права",["Редактор","Только добавление","Наблюдатель"]);
+        var layout=Pick("Структура",["По задаче",..Structures.Select(s=>s.Title)]);
+        var detail=Pick("Детализация",["Краткая","Средняя","Подробная"],1);
+        CheckBox Flag(string caption,bool initial=false)
+        {
+            var c=new CheckBox{Content=caption,IsChecked=initial,Margin=new Thickness(3),Foreground=color("Ink")};
+            form.Children.Add(c);return c;
+        }
+        var content=Flag("Передать содержимое текущей карты",true);
+        var sources=Sources.Where(s=>s.Available).Select(s=>(part:s,flag:Flag(s.Ref.Kind+" · "+s.Title.Short(48)))).ToArray();
+        form.Children.Add(Label("Задача","Ink",true));
+        var input=Input("Описание задачи",seed,16000);
+        input.Height=105;input.AcceptsReturn=true;input.TextWrapping=TextWrapping.Wrap;
+        form.Children.Add(input);
+        var follow=Flag("Следовать за агентом",true);
+        var activity=Flag("Показывать процесс построения",true);
+        var delete=Flag("Разрешить удаление узлов и объектов");
+        var bind=Links==null?null:Flag("Разрешить проверку и добавление привязок");
+        var instructions=Input("Инструкции проекта",LoadBuildInstructions(),6000);
+        form.Children.Add(Label("Дополнительные инструкции проекта"));form.Children.Add(instructions);
+        form.Children.Add(Label("Запрос расходует токены. Изменения сохраняются по мере поступления команд. После остановки результат останется на карте."));
+        var error=Label("","Error");form.Children.Add(error);
+        bool confirm=false;
+        var actions=new WrapPanel();
+        actions.Children.Add(Tool("Отмена","Закрыть без запроса",CloseOverlay));
+        actions.Children.Add(Tool("Начать","Построить с помощью ИИ",()=>_=Begin(),true));
+        form.Children.Add(actions);
+        async Task Begin()
+        {
+            if(Building!=null||editorBusy||Scene.Saving)return;
+            string prompt=input.Text?.Trim()??"";
+            if(prompt==""){error.Text="Опишите задачу.";return;}
+            if(engine.Direct&&engine.Model==""){error.Text="Выберите модель API.";return;}
+            int mode=target.SelectedIndex;
+            if(mode==1&&Scene.SelectionCount!=1){error.Text="Выберите одну тему.";return;}
+            if(mode==2&&Separate==null){error.Text="Создайте карту через меню «Файл».";return;}
+            if(mode==3&&!confirm)
+            {
+                confirm=true;error.Text="Повторно нажмите «Начать», чтобы заменить карту. Предыдущая версия останется в истории.";return;
+            }
+            var grants=rights.SelectedIndex switch{1=>MapGrant.Add,2=>MapGrant.Read,_=>MapGrant.Editor};
+            if(grants==MapGrant.Editor&&delete.IsChecked==true)grants|=MapGrant.Delete;
+            if(grants.HasFlag(MapGrant.Edit)&&bind?.IsChecked==true)grants|=MapGrant.Bind;
+            if(mode==3&&!grants.HasFlag(MapGrant.Edit)){error.Text="Для перестроения выберите редактора.";return;}
+            string materials=string.Join("\n",sources.Where(s=>s.flag.IsChecked==true).Select(s=>s.part.Title+"\n"+s.part.Text.Short(8000))).Short(32000);
+            string structure=layout.SelectedIndex>0?"\nИспользуй map_set_layout: "+Structures[layout.SelectedIndex-1].Key:"";
+            var task=new MapTask(engine,prompt+"\nДетализация: "+detail.SelectedItem+structure,
+                efforts.SelectedIndex>0?efforts.SelectedItem?.ToString()??"":"",grants,mode==1?Scene.Selected:0,materials,
+                instructions.Text??"",Follow:follow.IsChecked==true,Activity:activity.IsChecked==true,IncludeMap:content.IsChecked==true);
+            SaveBuildInstructions(task.Instructions);
+            LastBuild=prompt;CloseOverlay();
+            if(mode==2){try{await Separate!(task);}catch(Exception ex){ShowBuildResult(ex.Message,true);}return;}
+            await RunBuild(task,mode==3);
+        }
+        input.Focus();
+    }
+    string InstructionsFile=>Path.Combine(Platform.DataDirectory,"MapInstructions",AnswerMap.KeyFor(DateTime.UnixEpoch,
+        PresentationFolder!=""?PresentationFolder:BuildKey)+".txt");
+    string LoadBuildInstructions()
+    {
+        try{return File.Exists(InstructionsFile)?File.ReadAllText(InstructionsFile).Short(6000):"";}
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException){return "";}
+    }
+    void SaveBuildInstructions(string value)
+    {
+        try{Directory.CreateDirectory(Path.GetDirectoryName(InstructionsFile)!);File.WriteAllText(InstructionsFile,value);}
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException){/* Keep this turn usable. */}
+    }
+    void ShowBuildResult(string text,bool error=false)
+    {
+        BuildResult=text;
+        buildBar.Children.Clear();
+        var row=new WrapPanel();row.Children.Add(Label(text.Short(250),error?"Error":"Brand"));
+        row.Children.Add(Tool("×","Скрыть отчёт",()=>buildBar.Children.Clear()));buildBar.Children.Add(row);
+    }
+    internal async Task<string> RunBuild(MapTask task,bool replace=false)
+    {
+        if(BuildService==null||Building!=null||!Scene.Writable||Scene.Saving)return "Построение недоступно.";
+        using var stop=Building=new CancellationTokenSource();
+        var cancel=stop.Token;
+        int count=0;
+        buildBar.Children.Clear();
+        var buildLabel=Label("","Brand");var line=new WrapPanel();line.Children.Add(buildLabel);
+        buildLabel.Text=task.Engine.Caption+" · Запуск…";buildLabel.Foreground=color("Brand");
+        line.Children.Add(Tool("Остановить","Остановить построение",StopBuild));
+        buildBar.Children.Add(line);
+        try
+        {
+            if(replace)
+            {
+                var old=Scene.State;
+                var reset=new MapState{Design=old.Design,Arrangement=old.Arrangement};
+                foreach(var child in Scene.Map.Original.Nodes[0].Children)reset.Excluded.Add(child);
+                await Commit(new("restore",Snapshot:reset,Expected:old.Revision),cancel);
+            }
+            async Task<MapState> Commit(MapEdit edit,CancellationToken token)
+            {
+                token.ThrowIfCancellationRequested();
+                if(Scene.Saving||Scene.State.Revision!=edit.Expected||inlineName!=null||Scene.Linking||reviewing)
+                    throw new IOException("Карта редактируется. Обновите структуру.");
+                await Scene.Edit(edit);
+                if(Scene.Error!="")throw new IOException(Scene.Error);
+                return Scene.State;
+            }
+            var dispatcher=new MapCommandSession(BuildKey,Scene.Map,()=>Scene.State,Commit,task.Grants,task.Scope,Scene.Selection)
+            {Verify=Links==null?null:VerifyBuildBinding,Status=b=>Scene.LinkOf(b.Id)?.Tip??b.Caption};
+            dispatcher.Applied+=effect=>{
+                if(effect.Tool!="map_progress")count++;
+                buildLabel.Text=task.Engine.Agent+"  ·  "+(effect.Message!=""?effect.Message.Short(90):$"Операций: {count}");
+            };
+            var map=Scene.Map;
+            var topics=Scene.Subtree(task.Scope).Select(i=>new{id=i==task.Scope?"root":Scene.State.AgentKeys.GetValueOrDefault(i)??"n"+i,
+                parent=i==task.Scope?null:map.Nodes[i].Parent==task.Scope?"root":Scene.State.AgentKeys.GetValueOrDefault(map.Nodes[i].Parent)??"n"+map.Nodes[i].Parent,
+                title=map.Nodes[i].Title.Short(180)}).Take(120);
+            string context=JsonSerializer.Serialize(new{mapId=BuildKey,revision=Scene.State.Revision,
+                structure=task.IncludeMap?topics:null,materials=task.Context},MapTools.Json);
+            if(context.Length>120000)throw new IOException("Сократите объём источников.");
+            var spec=new MapBuildSpec(dispatcher.SessionId,BuildKey,task.Prompt,context,dispatcher.Tools.Select(t=>t.Name).ToArray(),task.Instructions,task.Native);
+            var report=await MapJobs.StreamBuild(BuildService,new("build-start",Agent:task.Engine.Agent,Model:task.Engine.Model,Effort:task.Effort,
+                Direct:task.Engine.Direct,Build:spec,Accept:true),dispatcher,cancel);
+            ShowBuildResult($"Готово · операций: {count}. "+report);
+        }
+        catch(OperationCanceledException){ShowBuildResult($"Остановлено · выполнено операций: {count}. Результат сохранён.");}
+        catch(Exception ex){ShowBuildResult(ex.Message.Short(220),true);}
+        finally{Building=null;}
+        return BuildResult;
+    }
+    async Task<MapBinding> VerifyBuildBinding(MapBinding b,CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if(b.Kind=="code"&&Links!.Files)
+        {
+            var file=await LinkCall(new("read-file",Text:b.Target));
+            return CodeAnchor.Capture(b.Target,file.Live,b.First,b.Last,b.Id);
+        }
+        if(b.Kind=="map"&&fileList!=null&&(await fileList()).FirstOrDefault(m=>m.Id==b.Target&&m.Id!=BuildKey) is {} map)
+            return b with{Label=map.Title};
+        if(b.Kind=="jira"&&(await LinkCall(new("link-issues",Link:new(Text:b.Target)))).Link?.Issues?.Any(i=>i.Key==b.Target&&!i.Missing)==true)return b;
+        if(b.Git)
+        {
+            if(b.Kind=="repo"&&(await LinkCall(new("link-repos"))).Link?.Repos?.Any(r=>r.Id==b.Repo)==true)return b;
+            if(b.Kind=="commit"&&(await LinkCall(new("link-commit",Link:new(Key:b.Target,Repo:b.Repo)))).Revisions?.Any(r=>r.Hash==b.Target)==true)return b;
+            if((await LinkCall(new("link-refs",Link:new(Repo:b.Repo)))).Link?.Refs?.Any(r=>r.Name==b.Target&&r.Kind==b.Kind)==true)return b;
+        }
+        throw new IOException("Объект проекта не подтверждён.");
+    }
+}

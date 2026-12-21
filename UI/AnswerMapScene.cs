@@ -543,6 +543,7 @@ internal sealed partial class AnswerMapScene
     static readonly Lazy<SKTypeface> regular=new(()=>SKTypeface.FromFamilyName(OperatingSystem.IsWindows()?"Segoe UI":"sans-serif")??SKTypeface.Default);
     static readonly Lazy<SKTypeface> bold=new(()=>SKTypeface.FromFamilyName(OperatingSystem.IsWindows()?"Segoe UI":"sans-serif",SKFontStyle.Bold)??SKTypeface.Default);
     static SKColor Mix(SKColor a,SKColor b,float t)=>new((byte)(a.Red*(1-t)+b.Red*t),(byte)(a.Green*(1-t)+b.Green*t),(byte)(a.Blue*(1-t)+b.Blue*t));
+    internal Action<int>? Painted {get;set;}
     internal void Paint(SKCanvas canvas,float density,bool dark)
     {
         densityFactor=Math.Clamp(MathF.Sqrt(density),1,1.15f);
@@ -632,6 +633,7 @@ internal sealed partial class AnswerMapScene
         {
             var box=Box(id);
             if(tx+box.Right*Scale<0||ty+box.Bottom*Scale<0||tx+box.Left*Scale>width||ty+box.Top*Scale>height)return;
+            Painted?.Invoke(id);
             var n=Map.Nodes[id];var tone=ColorFor(n);
             bool selected=!exporting&&HasTopic&&SelectedRegion==null&&(Selected==id||others.Contains(id));
             if(silhouetteMode&&!selected&&!Matches.Contains(id))return;

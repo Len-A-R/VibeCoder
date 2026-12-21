@@ -58,6 +58,7 @@
     <Compile Include="../../UI/MapSpeaker.cs" Link="MapSpeaker.cs" />
     <Compile Include="../../UI/MapDisplays.cs" Link="MapDisplays.cs" />
     <Compile Include="../../UI/MapRemote.cs" Link="MapRemote.cs" />
+    <Compile Include="../../UI/MapBuildPanel.cs" Link="MapBuildPanel.cs" />
     <Compile Include="../../UI/MapPresentation.cs" Link="MapPresentation.cs" />
     <Compile Include="../../UI/AnswerMapScene.cs" Link="AnswerMapScene.cs" />
     <Compile Include="../../UI/AnswerMapCanvas.cs" Link="AnswerMapCanvas.cs" />

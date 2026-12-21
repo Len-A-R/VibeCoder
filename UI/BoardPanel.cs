@@ -211,6 +211,7 @@ internal sealed class BoardPanel:Grid
         }
         var session=Pane?.Automation??new AnswerMapPane.AssistantSession();
         var pane=Pane=new AnswerMapPane(scene,dark,color,n=>excerpt(map.Excerpt(n)),Jump,null,project:true);
+        pane.BuildService=service;pane.BuildKey=id;pane.Sources=current.Parts;
         pane.PresentationFolder=presentationFolder;pane.PresentationFiles=current.Info.Files;
         Pane.IsAnswerSource=i=>(uint)i<current.Parts.Length&&current.Parts[i].Ref.Kind=="answer";
         if(writable&&current.Parts.Any(p=>p.Ref.Kind=="answer"))
@@ -223,13 +224,13 @@ internal sealed class BoardPanel:Grid
                 try{await Change("board-append",sources:refs);}
                 finally{working=false;pane.IsEnabled=true;}
             });
-        if(writable&&(current.Engine!=null||current.Parts.Any(p=>p.Ref.Kind=="answer")))
+        if(writable)
         {
             var providers=current.Agents??(current.Engine==null?[]:[new BoardAgent(current.AgentChat,current.Engine)]);
             pane.Providers=providers;
             BoardAgent Provider()=>providers.FirstOrDefault(a=>a.Id==session.Provider)??providers.First();
             pane.ListModels=(engine,cancel)=>MapJobs.RequestModels(service,engine,cancel);
-            pane.Configure(null,null,()=>Provider().Engine,providers.Length==0?null:(engine,cancel)=>
+            pane.Configure(null,null,()=>providers.Length==0?new("Codex","",false):Provider().Engine,providers.Length==0?null:(engine,cancel)=>
                 MapJobs.RequestSuggestions(service,Provider().Id,map,engine,cancel,current,scene.State.Revision),
                 providers.Length==0?null:(engine,question,cancel)=>
                     MapJobs.RequestTopic(service,Provider().Id,map,engine,question,cancel,current),session);

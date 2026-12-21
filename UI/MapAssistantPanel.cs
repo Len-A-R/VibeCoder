@@ -26,6 +26,17 @@ internal sealed partial class AnswerMapPane
         bool available=autoAnalysis==null&&!updating;
         bool selected=available&&Scene.SelectionCount==1&&!Scene.Mixed&&Scene.EdgeSelection==null&&Scene.SelectedArt==null;
         var list=new List<MapAction>();
+        if(BuildService!=null&&Scene.Writable)
+        {
+            if(Building!=null)return [new("Остановить построение",StopBuild)];
+            list.Add(new("Построить карту по описанию…",()=>BuildSetup(),available));
+            list.Add(new("Продолжить построение…",()=>BuildSetup("Продолжить построение",LastBuild),available));
+            list.Add(new("Перестроить выделенную ветвь…",()=>BuildSetup("Перестроить ветвь","Перестрой выбранную ветвь. ",true),selected));
+            foreach(string task in new[]{"Детализировать","Объяснить","Упростить","Найти зависимости","Найти проблемные места"})
+                list.Add(new(task,()=>BuildSetup(task,task+" выбранную тему. ",true),selected));
+            list.Add(new("Выполнить свой запрос…",()=>BuildSetup("Свой запрос"),available));
+            list.Add(SeparatorAction);
+        }
         if(AskAgent!=null)
         {
             list.Add(new("Раскрыть ветку",()=>AskAboutTopic("expand"),selected));

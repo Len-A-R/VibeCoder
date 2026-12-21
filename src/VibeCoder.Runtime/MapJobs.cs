@@ -2,7 +2,7 @@ namespace VibeCoder.Runtime;
 
 // The desktop relay serves one call at a time. Never hold it while waiting for an LLM.
 // Dispatch is serialized on the UI thread or by WorkspaceService.gate.
-public sealed class MapJobs:IDisposable
+public sealed partial class MapJobs:IDisposable
 {
     sealed record Job(string Id,string Chat,string Key,CancellationTokenSource Stop,Task<Reply> Result);
     Job? current;
@@ -70,6 +70,7 @@ public sealed class MapJobs:IDisposable
 
     public void Dispose()
     {
+        foreach(var job in builds.Values)job.Dispose();builds.Clear();
         if(current!=null)Release(current);
         foreach(var prior in completed.Values.ToArray())Release(prior.Job);
     }

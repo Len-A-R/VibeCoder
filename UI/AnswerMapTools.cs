@@ -30,7 +30,7 @@ internal sealed partial class AnswerMapPane
             });
             bar.Children.Add(choose);
         }
-        if(Scene.Writable&&(Analyze!=null||fetchUpdates!=null))
+        if(Scene.Writable&&(Analyze!=null||fetchUpdates!=null||BuildService!=null))
             bar.Children.Add(assistantButton=IconButton("M10 3Q10 10 2 12Q10 13 10 21Q11 13 19 12Q11 10 10 3Z M19 2V8M16 5H22","ИИ и обновление карты",ShowAssistant,true));
         Scene.Changed+=RevisionForSearch;
 #if WINDOWS

@@ -124,7 +124,16 @@ public sealed class AgentProcess : IDisposable
 public record Turn(PageState Doc, Preferences Settings, string Prompt, CancellationToken Cancel,
     Func<string,bool> Approve, Action<string> SaveSession)
 {
-    public void Append(string text) => Doc.Live+=text;
+    internal Action<string>? MapOutput {get;init;}
+    public void Append(string text)
+    {
+        if(MapOutput!=null)
+        {
+            MapOutput(text);
+            if(Doc.Live.Length>32768)Doc.Live=Doc.Live[^8192..];
+        }
+        Doc.Live+=text;
+    }
     public ResultFile? Image { get; init; }
     internal ResultFile[]? ExtraImages {get;init;}
     internal SideContext? Context { get; init; }
