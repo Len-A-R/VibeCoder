@@ -26,6 +26,7 @@ public sealed partial class MapCommandSession
     public Func<MapBinding,string>? Status {get;init;}
     public Func<CancellationToken,Task<JiraTree>>? JiraSource {get;init;}
     public MapAuthor? Author {get;init;}
+    public bool Preview {get;init;}
     public MapMaterial[] Materials {get;init;}=[];
     public bool IncludeContent {get;init;}=true;
     public Func<string,CancellationToken,Task<string>>? Ask {get;init;}
@@ -363,14 +364,24 @@ public sealed partial class MapCommandSession
             cancel.ThrowIfCancellationRequested();
             if(read().Revision!=initial)throw new IOException("Карта изменилась.");
             var diff=MapPatch.Between(original,before,state);
-            CheckChanges(original,before,state,diff,changed);
+            if(!Grants.HasFlag(MapGrant.Edit)&&tool.StartsWith("map_add_")&&a["nodeId"]!=null&&
+                !aliases.ContainsValue(Key(target)))
+                throw new MapConflict("DENIED","Редактирование существующих узлов не разрешено.");
+            try{CheckChanges(original,before,state,diff,changed);}
+            catch(MapConflict e) when(e.Code=="NODE_CHANGED"&&tool=="map_update_node")
+            {
+                Conflict=new(initial,before.Identity(target),nodes[target].Title,style.Comment,
+                    a["title"]?.ToString(),a["comment"]?.ToString());throw;
+            }
             state=await save(new("restore",Snapshot:state,Expected:initial,Author:Author==null?null:Author with{Tool=tool,Session=SessionId}),cancel);
             if(state.Revision!=initial+1)throw new IOException("Сохранение не подтверждено.");
             observed=state;seen=state.Revision;
+            if(tool=="map_update_node")Conflict=null;
             foreach(var pair in pending)aliases.Add(pair.Key,pair.Value);
             history.Add((seen,effect));
         }
         if(write||view)Applied?.Invoke(effect);
-        return new(command.CommandId,true,state.Revision,assigned,a["clientId"]?.ToString(),data);
+        if(data!=null)MapMaterial.Redact(data);
+        return new(command.CommandId,true,state.Revision,assigned,a["clientId"]?.ToString(),data,Proposed:Preview&&write);
     }
 }

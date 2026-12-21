@@ -14,6 +14,20 @@ public sealed record MapMaterial(string Kind,string Title,string Text,int First=
             return "[Содержимое с приватным ключом не передано]";
         return Credentials.Replace(text,"[скрыто]");
     }
+    internal static void Redact(System.Text.Json.Nodes.JsonNode node)
+    {
+        if(node is System.Text.Json.Nodes.JsonObject obj)
+        {
+            foreach(var pair in obj.ToArray())
+                if(pair.Value is System.Text.Json.Nodes.JsonValue v&&v.TryGetValue<string>(out var text))
+                {
+                    if(pair.Key is "title" or "text" or "comment" or "caption" or "status" or "label" or "checklist" or "formula" or "answer")
+                        obj[pair.Key]=Clean(text);
+                }
+                else if(pair.Value!=null)Redact(pair.Value);
+        }
+        else if(node is System.Text.Json.Nodes.JsonArray items)foreach(var entry in items)if(entry!=null)Redact(entry);
+    }
     public static bool SafePath(string path)=>!path.Split('/').Any(piece=>piece is ".ssh" or ".git" or ".aws"||
         piece.StartsWith(".env",StringComparison.OrdinalIgnoreCase)||Regex.IsMatch(piece,
             @"(?i)^(id_rsa|id_ed25519|credentials|secrets\.json|.*\.(pfx|p12|key|pem|kdbx|keystore))$"));

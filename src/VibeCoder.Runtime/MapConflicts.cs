@@ -5,8 +5,24 @@ public sealed class MapConflict(string code,string message):IOException(message)
     public string Code {get;}=code;
 }
 
+public sealed record TopicConflict(int Revision,string Identity,string Original,string Note,string? Title,string? Comment);
+
 public sealed partial class MapCommandSession
 {
+    public TopicConflict? Conflict {get;private set;}
+    public async Task<MapReceipt> ResolveConflict(TopicConflict conflict,string title,string comment,CancellationToken cancel)
+    {
+        if(conflict!=Conflict||read().Revision!=conflict.Revision||FailedCommand is not {Tool:"map_update_node"} failed)
+            throw new IOException("Карта изменилась. Сначала обновите сведения о теме.");
+        var args=failed.Arguments.DeepClone().AsObject();
+        args["revision"]=conflict.Revision;
+        if(conflict.Title!=null)args["title"]=title;
+        if(conflict.Comment!=null)args["comment"]=comment;
+        changed.Remove(conflict.Identity);
+        return await Execute(failed with{Arguments=args,Sequence=Next,CommandId=Guid.NewGuid().ToString("N")},cancel);
+    }
+    public void ReleaseBuffers(){replies.Clear();history.Clear();}
+
     MapState observed;
     readonly HashSet<string> changed=[];
     void ObserveExternal(MapState state)

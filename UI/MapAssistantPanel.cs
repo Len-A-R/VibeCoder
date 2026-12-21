@@ -38,6 +38,8 @@ internal sealed partial class AnswerMapPane
                 list.Add(new("Остановить всех",()=>{foreach(var r in runs.Where(r=>!r.Finished).ToArray())r.Cancel();}));
                 return list.ToArray();
             }
+            foreach(var prior in runs.Where(r=>r.Finished&&!r.PendingReview&&(r.Interrupted||r.Failed||r.Dispatcher?.FailedCommand!=null)).TakeLast(4))
+                list.Add(new("Результат задачи · "+prior.Caption+" · "+prior.TaskSpec.Prompt.Short(32),()=>ResultOptions(prior)));
             foreach(var run in runs.Where(r=>r.PendingReview))
                 list.Add(new("Предложения · "+run.TaskSpec.Engine.Agent+" · "+run.TaskSpec.Prompt.Short(30),()=>ReviewWork(run)));
             list.Add(new("История действий…",()=>_=ActivityHistory()));

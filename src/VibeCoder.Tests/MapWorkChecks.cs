@@ -14,7 +14,13 @@ internal static class MapWorkChecks
         Edit(new("style",1,Style:new("Ручное название")));
         check((await Do("map_update_node",new(){["nodeId"]="n3",["title"]="Независимо"})).Success,"independent branch after user edit");
         check((await Do("map_update_node",new(){["nodeId"]="n1",["title"]="Устарело"})).Error?.Code=="NODE_CHANGED"&&state.Styles[1].Title=="Ручное название","same-node conflict survives independent commit");
-        await Do("map_get_node",new(){["nodeId"]="n1"});
+        check((await agent.ResolveConflict(agent.Conflict!,"Совместное название","",default)).Success&&
+            state.Styles[1].Title=="Совместное название","explicit conflict merge checks the current revision");
+        Edit(new("style",1,Style:new("Ручное название","api_key=local-demo-secret")));
+        var read=await Do("map_get_node",new(){["nodeId"]="n1"});
+        check(read.Success&&!read.Data!.ToJsonString().Contains("local-demo-secret"),"topic credentials masked before provider response");
+        var addOnly=new MapCommandSession("map",map,()=>state,(_,_)=>throw new Exception("unexpected write"),MapGrant.Add);
+        check((await addOnly.Execute(new(addOnly.SessionId,"add",1,"map_add_comment",new(){["nodeId"]="n1",["text"]="extra"}),default)).Error?.Code=="DENIED","add-only cannot edit a pre-existing topic");
         check((await Do("map_add_comment",new(){["nodeId"]="n1",["text"]="Примечание"})).Success,"refresh one topic");
         Edit(new("protect",1,Item:(int)MapProtection.Branch));
         await Do("map_get_structure",new());
@@ -31,6 +37,9 @@ internal static class MapWorkChecks
         check(found.Success&&found.Data!["line"]!.GetValue<int>()==3,"selected code keeps original line numbering");
         var denied=await scoped.Execute(new(scoped.SessionId,"bad",2,"map_read_source",new(){["index"]=1}),default);
         check(!denied.Success,"agent cannot name an unselected source");
+        var feed=new MapWorkFeed();
+        for(int i=1;i<=100;i++)feed.Add(i,new MapPatch(4,[]));
+        check(feed.Read(new MapWatch(feed.Id,1,1),new MapState{Revision=100},[]).Full!=null,"overflowing the bounded log falls back to snapshot");
         var before=state;
         await Do("map_add_node",new(){["parentId"]="root",["title"]="Агент"});
         var patch=MapPatch.Between(map,before,state);

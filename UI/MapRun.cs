@@ -58,6 +58,10 @@ internal sealed partial class AnswerMapPane
         finally
         {
             run.Finished=true;run.Refresh=null;
+            run.Dispatcher?.ReleaseBuffers();
+            if(run.Dispatcher?.FailedCommand==null)run.Dispatcher=null;
+            run.TaskSpec=run.TaskSpec with{Materials=null,Context=""};
+            run.Before=Scene.State;
             run.Stop.Dispose();run.Queue.Dispose();
             Scene.RemovePointer(run.Id);run.Panel=null;
             if(ActiveRun is {} remaining)
@@ -125,7 +129,25 @@ internal sealed partial class AnswerMapPane
         form.Children.Add(Tool("Оставить на карте","Оставить сохранённые изменения",CloseOverlay));
         form.Children.Add(Tool("Сохранить отдельную карту","Создать копию результата",()=>_=SaveCopy(),true));
         form.Children.Add(Tool("Отменить правки задачи","Вернуть карту без этой задачи",()=>_=RollBack()));
-        if(run.Dispatcher?.FailedCommand is {} failed)
+        if(run.Dispatcher?.Conflict is {} conflict&&run.Dispatcher.FailedCommand?.Tool=="map_update_node")
+        {
+            form.Children.Add(Label("Конфликт · "+conflict.Original,"Ink",true));
+            if(conflict.Note!="")form.Children.Add(Label(conflict.Note.Short(260)));
+            var name=Input("Итоговое название",conflict.Title??conflict.Original,8000);
+            var note=Input("Итоговый комментарий",conflict.Comment??conflict.Note,4000);
+            if(conflict.Title!=null)form.Children.Add(name);
+            if(conflict.Comment!=null){note.AcceptsReturn=true;note.Height=90;form.Children.Add(note);}
+            form.Children.Add(Tool("Оставить мою правку","Закрыть без изменений",CloseOverlay));
+            form.Children.Add(Tool("Применить итог","Проверить и сохранить выбранные значения",async ()=>{
+                try
+                {
+                    var r=await run.Dispatcher.ResolveConflict(conflict,name.Text??"",note.Text??"",default);
+                    if(r.Success)CloseOverlay();else error.Text=r.Error?.Message;
+                }
+                catch(Exception e){error.Text=e.Message.Short(180);}
+            },true));
+        }
+        else if(run.Dispatcher?.FailedCommand is {} failed)
             form.Children.Add(Tool("Повторить · "+failed.Tool,"Повторить неуспешную операцию без запроса к модели",()=>_=Retry()));
         form.Children.Add(Tool("Продолжить…","Открыть задачу с прежним запросом",()=>{
             CloseOverlay();BuildSetup("Продолжить построение",run.TaskSpec.Prompt);

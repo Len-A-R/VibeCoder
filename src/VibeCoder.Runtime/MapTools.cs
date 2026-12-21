@@ -9,7 +9,7 @@ public enum MapGrant { Read=0,Add=1,Edit=2,Move=4,Style=8,Delete=16,Bind=32,Edit
 public sealed record MapCommand(string SessionId,string CommandId,int Sequence,string Tool,JsonObject Arguments);
 public sealed record MapProblem(string Code,string Message,int CurrentRevision,bool Retryable=false);
 public sealed record MapReceipt(string CommandId,bool Success,int Revision,string? NodeId=null,string? ClientId=null,
-    JsonNode? Data=null,MapProblem? Error=null,string? Guidance=null);
+    JsonNode? Data=null,MapProblem? Error=null,string? Guidance=null,bool Proposed=false);
 public sealed record MapEffect(string Tool,int Node,int Other=-1,string Message="",int Added=0,int Links=0,int Bindings=0);
 public sealed record MapTool(string Name,string Description,MapGrant Grant,JsonObject Schema);
 
@@ -78,7 +78,7 @@ public static class MapTools
         Tool("set_progress",edit,"Set percent complete (0–100), or -1 to clear.","nodeId percent:integer");
         Tool("set_style",style,"Change topic style.","nodeId style:style");
         Tool("set_color",style,"Set topic fill #RRGGBB.","nodeId color");
-        Tool("set_layout",style,"Choose auto, tree, vertical, outline, mind, two-sided, fishbone, timeline, table or grid.","layout");
+        Tool("set_layout",style|move,"Choose auto, tree, vertical, outline, mind, two-sided, fishbone, timeline, table or grid.","layout");
         Tool("set_theme",style,"Set theme variant (0–5).","variant:integer");
         Tool("set_branch_style",style,"Set branch stroke color and width.","nodeId color width?:integer");
         Tool("align distribute",move,"Align centres or distribute on axis x or y.","nodeIds:ids axis");

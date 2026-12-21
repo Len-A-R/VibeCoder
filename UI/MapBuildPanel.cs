@@ -114,7 +114,7 @@ internal sealed partial class AnswerMapPane
                 if(delete.IsChecked==true)grants|=MapGrant.Delete;
             }
             if(grants.HasFlag(MapGrant.Edit)&&bind?.IsChecked==true)grants|=MapGrant.Bind;
-            if(mode==3&&!grants.HasFlag(MapGrant.Edit)){error.Text="Для перестроения выберите редактора.";return;}
+            if(mode==3&&!grants.HasFlag(MapGrant.Editor)){error.Text="Для перестроения выберите редактора.";return;}
             string materials=string.Join("\n",sources.Where(s=>s.flag.IsChecked==true).Select(s=>s.part.Title+"\n"+s.part.Text.Short(8000))).Short(32000);
             string structure=layout.SelectedIndex>0?"\nИспользуй map_set_layout: "+Structures[layout.SelectedIndex-1].Key:"";
             var task=new MapTask(engine,prompt+"\nДетализация: "+detail.SelectedItem+structure,
@@ -188,7 +188,7 @@ internal sealed partial class AnswerMapPane
                 // Keep the original until the first valid mutation, including on auth errors and cancellation.
                 reset.Revision=old.Revision;provisional=reset;
             }
-            var author=new MapAuthor(run.TaskId.ToString("N"),"",task.Engine.Agent,task.Engine.Model,task.Prompt.ReplaceLineEndings(" ").Short(160),"");
+            var author=new MapAuthor(run.TaskId.ToString("N"),"",task.Engine.Agent,task.Engine.Model,MapMaterial.Clean(task.Prompt).ReplaceLineEndings(" ").Short(160),"");
             async Task<MapState> Commit(MapEdit edit,CancellationToken token)
             {
                 await commitGate.WaitAsync(token);
@@ -201,7 +201,7 @@ internal sealed partial class AnswerMapPane
                     if(task.Propose)
                     {
                         provisional=Scene.Map.Original.Apply(basis,edit);
-                        run.Plan.Add(MapAudit.Capture(Scene.Map,edit,basis,provisional));run.PendingReview=true;
+                        run.Plan.Add(MapAudit.Capture(Scene.Map,edit,replace&&run.Plan.Steps.Count==0?run.Before:basis,provisional));run.PendingReview=true;
                         return provisional;
                     }
                     Scene.RememberPositions();await Scene.Edit(edit);
@@ -214,7 +214,7 @@ internal sealed partial class AnswerMapPane
                 finally{commitGate.Release();}
             }
             var dispatcher=run.Dispatcher=new MapCommandSession(BuildKey,Scene.Map,()=>provisional??Scene.State,Commit,task.Grants,task.Scope,Scene.Selection)
-            {Ask=task.Native?run.Ask:null,Materials=task.Materials??[],Author=author,JiraSource=reference==null?null:Load,IncludeContent=task.IncludeMap,Usage=n=>{run.Usage=n;run.Refresh?.Invoke();},Paused=()=>run.Paused||Scene.Interacting||Scene.Saving,Connection=lost=>{run.Reconnecting=lost;run.Refresh?.Invoke();},
+            {Preview=task.Propose,Ask=task.Native?run.Ask:null,Materials=task.Materials??[],Author=author,JiraSource=reference==null?null:Load,IncludeContent=task.IncludeMap,Usage=n=>{run.Usage=n;run.Refresh?.Invoke();},Paused=()=>run.Paused||Scene.Interacting||Scene.Saving,Connection=lost=>{run.Reconnecting=lost;run.Refresh?.Invoke();},
                 Guidance=()=>{string value=run.Guidance;run.Guidance="";run.Refresh?.Invoke();return value;},
                 Verify=Links==null?null:VerifyBuildBinding,Status=b=>Scene.LinkOf(b.Id)?.Tip??b.Caption};
             dispatcher.Applied+=effect=>{
