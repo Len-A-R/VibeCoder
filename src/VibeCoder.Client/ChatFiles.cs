@@ -194,7 +194,7 @@ public sealed partial class WorkspaceView
     internal static string PreviewPage(string format,string source)
     {
         // Only the inner, opaque-origin frame may run scripts. Source is never inserted into the host document.
-        var body=source;
+        var body=format=="html"?ResultVariants.Preview(source):source;
         if(format is "chart" or "mermaid")
         {
             var name=format=="chart"?"chart-4.6.3.js":"mermaid-12.4.1.js";

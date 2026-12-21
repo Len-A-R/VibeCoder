@@ -6,7 +6,7 @@ namespace VibeCoder;
 
 public partial class MainWindow
 {
-    internal PageState ResultTab(ResultFile file,PageState? related=null,bool source=false,bool fromSources=false)
+    internal PageState ResultTab(ResultFile file,PageState? related=null,bool source=false,bool fromSources=false,int[]? variants=null)
     {
         var parent=related?.Kind==Kind.Chat?related.Id:related?.ParentChat??"";
         var existing=ProjectPages.FirstOrDefault(x=>x.Kind==Kind.Result&&x.ParentChat==parent&&x.Result==file);
@@ -24,7 +24,11 @@ public partial class MainWindow
         }
         else if(!fromSources&&existing.IsChatSource){existing.IsChatSource=false;Changed(existing);}
         Open(existing);
-        if(source&&open.GetValueOrDefault(existing.Id)?.Content is ResultPane pane)pane.Edit(true);
+        if(open.GetValueOrDefault(existing.Id)?.Content is ResultPane pane)
+        {
+            if(source)pane.Edit(true);
+            else if(variants is {Length:>0})pane.SelectVariants(variants);
+        }
         return existing;
     }
 
@@ -47,7 +51,8 @@ internal sealed class ResultPane : DockPanel
     readonly Grid stage=new(){ClipToBounds=true};
     readonly WrapPanel controls=new();
     readonly Button preview;
-    readonly Button? edit;
+    readonly Button? edit,resetZoom;
+    int[]? pendingVariants;
     readonly TextBox? editor;
     readonly StackPanel zoom=new(){Orientation=Orientation.Horizontal};
     ResultBrowser? web;
@@ -76,7 +81,7 @@ internal sealed class ResultPane : DockPanel
         preview=Btn("Просмотр",()=>Edit(false));
         controls.Margin=new Thickness(0,6,0,0);
         controls.Children.Add(preview);
-        if(inline)controls.Children.Add(Btn("Во вкладке",()=>host.ResultTab(file,page),"","Открыть во вкладке"));
+        if(inline)controls.Children.Add(Btn("Во вкладке",()=>_=OpenInTab(),"","Открыть выбранный вариант во вкладке"));
         else if(page.ParentChat!=""&&host.Conversations.FirstOrDefault(c=>c.Id==page.ParentChat&&MainWindow.SameFolder(c.Folder,page.Folder)) is {} chat)
             controls.Children.Add(Btn("К диалогу",()=>host.Open(chat)));
         if(file.Editable)
@@ -95,10 +100,10 @@ internal sealed class ResultPane : DockPanel
         controls.Children.Add(Btn("Сохранить…",Save));
         controls.Children.Add(MenuButton("Передать",()=>MainWindow.Agents.Select(a=>(a,(Action)(()=>Forward(a))))));
         if(!inline&&file.Editable&&file.Location!="")controls.Children.Add(Btn("Перечитать",Reload));
-        if(!inline||file.Picture)
+        if(!inline||file.Picture||file.Format=="html")
         {
             zoom.Children.Add(Btn("−",()=>Zoom(factor/1.2),"","Уменьшить"));
-            zoom.Children.Add(Btn("100 %",()=>Zoom(1),"","Исходный масштаб"));
+            zoom.Children.Add(resetZoom=Btn("100 %",()=>Zoom(1),"","Исходный масштаб"));
             zoom.Children.Add(Btn("＋",()=>Zoom(factor*1.2),"","Увеличить"));
             controls.Children.Add(zoom);
         }
@@ -126,6 +131,27 @@ internal sealed class ResultPane : DockPanel
         if(inline)stage.Height=file.Picture?285:360;
     }
 
+    internal async Task OpenInTab()
+    {
+        var request=revision;
+        var variants=web==null?null:await web.SelectedVariants();
+        if(request==revision)host.ResultTab(file,page,variants:variants);
+    }
+
+    internal void SelectVariants(int[] variants)
+    {
+        pendingVariants=variants;
+        if(editing)Edit(false);
+        else if(web?.LoadedPage.IsCompletedSuccessfully==true)_=RestoreVariants(web);
+    }
+
+    async Task RestoreVariants(ResultBrowser browser)
+    {
+        if(pendingVariants is not {} indices)return;
+        pendingVariants=null;
+        await browser.SelectVariants(indices);
+    }
+
     internal void Edit(bool source)
     {
         if(source&&editor==null)return;
@@ -133,8 +159,13 @@ internal sealed class ResultPane : DockPanel
         showing=inline?!showing:!source;
         Render();
     }
+    void ResizeVariants(object? sender=null,SizeChangedEventArgs? e=null)
+    {
+        stage.Height=Math.Clamp(host.ActualHeight*.8,360,760);
+    }
     void Reset()
     {
+        host.SizeChanged-=ResizeVariants;
         revision++;
         web?.Dispose();web=null;scroll=null;image=null;
         stage.Children.Clear();
@@ -180,17 +211,32 @@ internal sealed class ResultPane : DockPanel
                 return;
             }
             if(!file.Editable&&!File.Exists(file.Location))throw new FileNotFoundException("Файл больше не доступен. "+file.Location);
-            web=new ResultBrowser(file,SourceText,host.Pref.Dark);
-            stage.Children.Add(web);
-            if(await web.LoadedPage&&request==revision)Zoom(factor);
+            var source=SourceText;
+            if(inline&&file.Format=="html"&&ResultVariants.HasVariants(source))
+            {
+                ResizeVariants();
+                host.SizeChanged+=ResizeVariants;
+            }
+            var browser=web=new ResultBrowser(file,source,host.Pref.Dark);
+            stage.Children.Add(browser);
+            if(await browser.LoadedPage&&request==revision)
+            {
+                Zoom(factor);
+                await RestoreVariants(browser);
+            }
         }
-        catch(Exception ex){if(request==revision)stage.Children.Add(Text("Не удалось отобразить результат. "+ex.Message,13,"Error"));}
+        catch(Exception ex)
+        {
+            if(request!=revision)return;
+            Reset();
+            stage.Children.Add(Text("Не удалось отобразить результат. "+ex.Message,13,"Error"));
+        }
     }
 
     void Zoom(double scale)
     {
         factor=Math.Clamp(scale,.25,4);
-        ((Button)zoom.Children[1]).Content=factor.ToString("P0");
+        if(resetZoom!=null)resetZoom.Content=factor.ToString("P0");
         web?.Zoom(factor);
         if(image!=null&&scroll!=null)
         {

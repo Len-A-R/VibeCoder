@@ -36,6 +36,67 @@ internal static partial class SelfTest
         }
         w.Pref.Dark=false;w.ApplyTheme();
         var folder=Path.Combine(App.DataDir,"examples");Directory.CreateDirectory(folder);
+        if(Environment.GetCommandLineArgs().Contains("--variants-only"))
+        {
+            var fixture=Environment.GetEnvironmentVariable("VIBECODER_TEST_VARIANTS");
+            var source=string.IsNullOrEmpty(fixture)?"""
+                <div class="viz-carousel">
+                    <section data-variant="Раскрывающаяся строка"><button id="state" onclick="this.textContent='Готово'">Изменить</button></section>
+                    <section data-variant="Отдельная вкладка" hidden><div>Содержимое</div></section>
+                </div>
+                <div class="viz-carousel">
+                    <section data-variant="Первый">Раз</section>
+                    <section data-variant="Второй" hidden>Два</section>
+                    <section data-variant="Третий" hidden>Три</section>
+                </div>
+                """:File.ReadAllText(fixture);
+            var filePath=Path.Combine(folder,"variants.html");
+            File.WriteAllText(filePath,source);
+            var chat=new PageState{Agent="Codex",Direct=true,Kind=Kind.Chat,Title="Варианты интерфейса",Folder=folder};
+            chat.Add("Codex","Два варианта макета.\n\nvisualize{\"path\":\"variants.html\"}");
+            w.Add(chat);w.Arrange([chat],false);await Layout();
+            var card=Descendants<ResultPane>(w).Single(x=>x.IsVisible);
+            card.Edit(false);var view=await Wait(card);
+            async Task Shot(string name)
+            {
+                await Layout();
+                using var output=File.Create(Path.Combine(Out,name+".png"));
+                await view.Core!.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png,output);
+            }
+            const string bar="document.querySelector('[data-vc-variants]').shadowRoot";
+            const string active="document.querySelector('.viz-carousel > [data-variant]:not([hidden])').dataset.variant";
+            Check(!Descendants<TextBlock>(card).Any(t=>t.Text.StartsWith("Не удалось отобразить результат")),"no inline zoom exception");
+            Check(await WaitScript(view,active+"==='Раскрывающаяся строка' && "+bar+".querySelector('output').textContent==='1 / 2'",true),"named variant picker in inline preview");
+            await Shot("variants-first");
+            bool demo=string.IsNullOrEmpty(fixture);
+            var change=demo?"document.querySelector('#state').click()":"document.querySelector('.stock-head').click()";
+            var retained=demo?"document.querySelector('#state').textContent==='Готово'":"document.querySelector('.stock-head').getAttribute('aria-expanded')==='false'";
+            await view.PreviewFrame!.ExecuteScriptAsync(change+";"+bar+".querySelectorAll('button.arrow')[1].click()");
+            Check(await WaitScript(view,active+"==='Отдельная вкладка'",true),"next reveals initially hidden sibling");
+            await Shot("variants-second");
+            if(!demo)
+                Check(await WaitScript(view,"document.querySelector('.tabs button').click();!document.getElementById('goz-order-view').hidden && document.getElementById('goz-extra-view').hidden",true),"second design retains interactive inner tabs");
+            else
+                Check(await WaitScript(view,"document.querySelectorAll('.viz-carousel')[1].dataset.vcIndex==='0'",true),"independent carousel selection");
+            await view.PreviewFrame.ExecuteScriptAsync(bar+".querySelector('.arrow').click()");
+            Check(await WaitScript(view,active+"==='Раскрывающаяся строка' && "+retained,true),"previous restores first design with its own UI state");
+            await view.PreviewFrame.ExecuteScriptAsync(bar+".querySelectorAll('.choices button')[1].click()");
+            Check(await WaitScript(view,active+"==='Отдельная вкладка'",true),"select variant by name");
+            Check(await WaitScript(view,"document.querySelector('iframe').sandbox.value==='allow-scripts'")&&!view.Core!.Settings.IsWebMessageEnabled,"sandbox intact");
+            card.Width=404;await Layout();
+            Check(await WaitScript(view,"getComputedStyle("+bar+".querySelector('select')).display!=='none' && "+bar+".querySelector('select').selectedIndex===1",true),"compact picker follows selection in a narrow chat");
+            await view.PreviewFrame.ExecuteScriptAsync("(()=>{const s="+bar+".querySelector('select');s.selectedIndex=0;s.dispatchEvent(new Event('change'));})()");
+            Check(await WaitScript(view,active+"==='Раскрывающаяся строка'",true),"narrow picker changes visible design");
+            await view.PreviewFrame.ExecuteScriptAsync(bar+".querySelector('.arrow').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))");
+            Check(await WaitScript(view,active+"==='Отдельная вкладка'",true),"keyboard navigation selects next design");
+            await card.OpenInTab();await Layout();
+            var separate=Descendants<ResultPane>(w).First(x=>x.IsVisible&&x!=card);
+            var opened=await Wait(separate);
+            Check(await WaitScript(opened,active+"==='Отдельная вкладка'",true),"open tab at selected variant");
+            var copy=Path.Combine(folder,"saved-variants.html");separate.SaveTo(copy);
+            Check(File.ReadAllText(copy)==source,"viewer controls never enter saved source");
+            return;
+        }
         var html="""
             <!doctype html><html lang="ru"><meta charset="utf-8">
             <style>body{background:#f7f8fb;color:#213342;font:16px Segoe UI;padding:22px}

@@ -101,6 +101,38 @@ internal sealed partial class ResultBrowser : Grid,IDisposable
         }
         catch(Exception ex){Fail("Просмотр недоступен. "+ex.Message.Short());}
     }
+    // Only numeric selection indices cross between views. No message bridge or page HTML.
+    internal async Task<int[]?> SelectedVariants()
+    {
+        if(disposed||file.Format!="html"||PreviewFrame is not {} frame||!ResultVariants.HasVariants(source))return null;
+        try
+        {
+            var json=await frame.ExecuteScriptAsync("""
+                Array.from(document.querySelectorAll('.viz-carousel[data-vc-index]')).slice(0,64)
+                  .map(el=>Number(el.dataset.vcIndex))
+                """);
+            return JsonSerializer.Deserialize<int[]>(json);
+        }
+        catch(Exception e) when(e is InvalidOperationException or JsonException or System.Runtime.InteropServices.COMException){return null;}
+    }
+    internal async Task SelectVariants(int[] indices)
+    {
+        if(disposed||file.Format!="html"||PreviewFrame is not {} frame||!ResultVariants.HasVariants(source))return;
+        try
+        {
+            await frame.ExecuteScriptAsync($$"""
+                (()=>{
+                    const indices={{JsonSerializer.Serialize(indices)}};
+                    document.querySelectorAll('.viz-carousel[data-vc-index]').forEach((group,i)=>{
+                        const bar=group.querySelector(':scope > [data-vc-variants]');
+                        bar?.shadowRoot?.querySelectorAll('.choices button')[indices[i]]?.click();
+                    });
+                })()
+                """);
+        }
+        catch(Exception e) when(e is InvalidOperationException or System.Runtime.InteropServices.COMException){/* View closed. */}
+    }
+
     public void Zoom(double factor)
     {
         if(Core!=null)browser.ZoomFactor=Math.Clamp(factor,0.25,4);
@@ -194,6 +226,7 @@ internal sealed partial class ResultBrowser : Grid,IDisposable
         };
         if(file.Format=="html"&&source.Contains("data-lucide",StringComparison.OrdinalIgnoreCase))
             body="<script>"+Icons.Value+"\n</script>"+body+"<script>lucide.createIcons({attrs:{width:16,height:16}})</script>";
+        if(file.Format=="html")body=ResultVariants.Preview(body,dark);
         var bridge=file.Format=="mcp"?McpBridge(file,theme):"";
         return shell+bridge+"<iframe id='view' title='Результат' sandbox='allow-scripts' referrerpolicy='no-referrer' srcdoc=\""+
             WebUtility.HtmlEncode(body)+"\"></iframe>";
