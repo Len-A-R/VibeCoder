@@ -53,5 +53,15 @@ internal static partial class SelfTest
         Check(copy.Info!.Id!=home&&copy.Tabs.Length==3,"reopened copy does not reuse project identifiers");
         await copy.Pane!.Follow(1,copy.Pane.Scene.State.Bindings().First().Binding);await Layout();
         Check(copy.Pane!.Scene.Selected==2&&copy.SheetInfo!.Id!=second,"copy follows local target");
+        await using var agent=new GateAgent();
+        var original=copy.Pane;original.BuildService=agent;
+        var started=original.RunBuild(new(new("Claude","",false),"Продолжить"));
+        await agent.Paused.Task.WaitAsync(TimeSpan.FromSeconds(10),cancel);
+        await copy.GoSheet(copy.Info.Id);await Layout();
+        Check(copy.Pane!=original&&original.ActiveCount==1&&copy.Pane!.Scene.State.Parents.Count==3,"switch while worker remains on its own sheet");
+        agent.Continue.TrySetResult();await started;
+        Check(copy.Pane!.Scene.State.Parents.Count==3&&original.Scene.State.Parents.Count>2,"worker writes only to the initial sheet");
+        await copy.GoSheet(original.BuildKey);await Layout();
+        Check(copy.Pane==original&&copy.Pane.Scene.State.Links.Count==1,"return to completed background work");
     }
 }

@@ -293,7 +293,7 @@ internal sealed partial class AnswerMapPane
     {
         if(Blocked)return;
         var form=Sheet("Экспорт карты");
-        form.Children.Add(Label("В файл попадут все ветки, включая свёрнутые, связи и комментарии."));
+        form.Children.Add(Label(sheetEditor?.Info?.Book==null?"В файл попадут все ветки, включая свёрнутые, связи и комментарии.":"Экспортируется текущий лист. Чтобы сохранить все листы и переходы, выберите «Сохранить как…» и формат .vmap."));
         form.Children.Add(Label("XMind и FreeMind сохраняют дерево, заметки и связи. Для полного оформления и вложений используйте «Сохранить как…»."));
         var row=new WrapPanel();
         var result=Label("","Brand");

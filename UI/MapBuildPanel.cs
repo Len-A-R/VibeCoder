@@ -247,7 +247,7 @@ internal sealed partial class AnswerMapPane
             var topics=Scene.Subtree(task.Scope).Select(i=>new{id=i==task.Scope?"root":Scene.State.AgentKeys.GetValueOrDefault(i)??"n"+i,
                 parent=i==task.Scope?null:map.Nodes[i].Parent==task.Scope?"root":Scene.State.AgentKeys.GetValueOrDefault(map.Nodes[i].Parent)??"n"+map.Nodes[i].Parent,
                 protection=Scene.State.Guard(map.Nodes,i).ToString(),title=MapMaterial.Clean(map.Nodes[i].Title).Short(180)}).Take(120);
-            string context=JsonSerializer.Serialize(new{mapId=BuildKey,revision=Scene.State.Revision,
+            string context=JsonSerializer.Serialize(new{mapId=BuildKey,document=sheetEditor?.Info?.Id,sheet=sheetEditor?.Tabs.FirstOrDefault(t=>t.Id==BuildKey)?.Title,revision=Scene.State.Revision,
                 structure=task.IncludeMap&&!replace?topics:null,materials=MapMaterial.Clean(task.Context),jiraTree=reference,
                 sources=dispatcher.Materials.Select((s,i)=>new{index=i,s.Kind,s.Title,s.First,length=s.Text.Length,
                     text=s.Text.Short(task.Native?160:Math.Max(128,30000/dispatcher.Materials.Length))})},MapTools.Json);

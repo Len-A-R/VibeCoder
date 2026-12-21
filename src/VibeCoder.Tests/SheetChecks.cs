@@ -1,5 +1,7 @@
 using VibeCoder;
 using VibeCoder.Runtime;
+using VibeCoder.Server;
+using System.Net;
 
 internal static class SheetChecks
 {
@@ -64,6 +66,18 @@ internal static class SheetChecks
         check(copy.Map!.Styles[0].Title=="Разработка"&&(await Open(split.Id)).Map!.Parents.Count==1,"copy keeps source tree");
         var undone=await Ask(Change(copy,"undo-move"));
         check(undone.Map!.FindAnchor(anchor)==2&&(await Open(second.Id)).Map!.Bindings().Single().Binding.Target==id,"undo restores both sides and incoming links");
+        await using var server=new WorkspaceServer(host,IPAddress.Loopback,0);
+        await server.Start();
+        await using var control=new RemoteWorkspace(server.Connection());
+        await using var observer=new RemoteWorkspace(server.Connection(true));
+        var remove=Change(undone,"delete");
+        check((await observer.Call(remove)).Error!="","remote observer cannot delete sheets");
+        var hidden=await control.Call(remove);
+        check(hidden.Board?.Document?.Book?.Tabs.Single(t=>t.Id==id).Deleted==true&&hidden.Id!=id,"delete primary sheet remotely without deleting document");
+        var remote=await observer.Call(new("board-open",BoardId:hidden.Id));
+        check(remote.Board?.Document?.Id==id&&remote.Map!=null,"remote viewer reads other sheet");
+        var returned=await control.Call(Change(hidden,"restore") with{Id=id});
+        check(returned.Id==id&&returned.Map?.FindAnchor(anchor)==2,"remote recovery retains primary tab and anchors");
         await Ask(new("board-delete",BoardId:id,Version:(await Open(id)).Board!.Info.Version,Accept:true));
         check((await host.Call(new("board-open",BoardId:second.Id))).Error!="","deleting document removes its sheets");
     }

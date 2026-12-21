@@ -85,7 +85,7 @@ internal sealed partial class AnswerMapPane
     {
         if(Blocked)return;
         var form=Sheet("Сохранить как…",396);
-        form.Children.Add(Label("Файл .vmap содержит редактируемую копию карты и её вложения. Автосохранение продолжится в проекте."));
+        form.Children.Add(Label("Файл .vmap содержит все листы карты, внутренние ссылки и вложения. Автосохранение продолжится в проекте."));
         var message=Label("","Brand");form.Children.Add(message);
         await SaveMap("vmap","application/octet-stream",message);
         if(string.IsNullOrEmpty(message.Text))CloseOverlay();
