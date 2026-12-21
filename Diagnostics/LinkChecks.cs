@@ -155,6 +155,12 @@ internal static partial class SelfTest
 
             var board=await Show(plan);
             var pane=board.Pane!;var scene=pane.Scene;
+            var fragment=await MapMaterial.Load(service,new("file",file),20,34,cancel);
+            var projectTree=await MapMaterial.Load(service,new("folder","src/Orders"),cancel:cancel);
+            var commits=await MapMaterial.Load(service,new("git","services/orders"),cancel:cancel);
+            var diagram=await MapMaterial.Load(service,new("board",design),cancel:cancel);
+            Check(fragment.First==20&&fragment.Text.Split('\n').Length==15&&projectTree.Text.Contains("StockCheck.cs")&&
+                commits.Text.Contains(sha)&&diagram.Text.Contains("Сервис остатков"),"map source picker reads verified code ranges, folder, Git and another map");
             var verified=await pane.VerifyBuildBinding(new(MapBinding.NewId(),"commit",sha,Repo:"services/orders"),cancel);
             Check(verified.Target==sha&&verified.Label.Contains("проверка остатков"),"agent binding checked against actual test commit");
             foreach(string title in new[]{"Проверка остатков","Сервис заказов","Выпуск 1.4","Связанные схемы"})

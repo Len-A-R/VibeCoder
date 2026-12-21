@@ -26,6 +26,7 @@ public sealed partial class MapCommandSession
     public Func<MapBinding,string>? Status {get;init;}
     public Func<CancellationToken,Task<JiraTree>>? JiraSource {get;init;}
     public MapAuthor? Author {get;init;}
+    public MapMaterial[] Materials {get;init;}=[];
     public bool IncludeContent {get;init;}=true;
     public Action<bool>? Connection {get;init;}
     public MapCommand? FailedCommand {get;private set;}
@@ -45,8 +46,9 @@ public sealed partial class MapCommandSession
         var state=observed=read();seen=state.Revision;scopeKey=state.AgentKeys.GetValueOrDefault(scope);
     }
     public IEnumerable<MapTool> Tools=>MapTools.All.Values.Where(t=>Grants.HasFlag(t.Grant)&&
+        (Materials.Length!=0||t.Name is not ("map_list_sources" or "map_read_source" or "map_find_source"))&&
         (JiraSource!=null||t.Name is not ("map_get_jira_tree" or "map_import_jira_tree"))&&
-        (IncludeContent||t.Name is "map_get_jira_tree" or "map_import_jira_tree" or "map_save" or "map_get_capabilities" or "map_progress" or "map_add_node" or "map_add_nodes" or "map_add_floating_node" or "map_add_relation" or "map_create")&&
+        (IncludeContent||t.Name is "map_list_sources" or "map_read_source" or "map_find_source" or "map_get_jira_tree" or "map_import_jira_tree" or "map_save" or "map_get_capabilities" or "map_progress" or "map_add_node" or "map_add_nodes" or "map_add_floating_node" or "map_add_relation" or "map_create")&&
         (scope==0||t.Name is not ("map_create" or "map_rename" or "map_set_layout" or "map_set_theme" or "map_add_floating_node"
             or "map_add_summary" or "map_update_summary" or "map_delete_summary" or "map_add_zone" or "map_update_zone" or "map_delete_zone" or "map_delete_node"))&&
         (Verify!=null||!t.Name.StartsWith("map_bind_")));
@@ -172,6 +174,24 @@ public sealed partial class MapCommandSession
         }
         switch(tool)
         {
+            case "map_list_sources":
+                Output(Materials.Select((source,index)=>new{index,source.Title,source.Kind,source.First,length=source.Text.Length}));break;
+            case "map_read_source":case "map_find_source":
+            {
+                int index=Integer("index"),offset=Integer("offset");
+                if((uint)index>=Materials.Length)throw new IOException("Источник не выбран.");
+                var source=Materials[index];
+                if((uint)offset>source.Text.Length)throw new IOException("Недопустимое смещение.");
+                if(tool=="map_find_source")
+                {
+                    offset=source.Text.IndexOf(a.Str("query"),offset,StringComparison.OrdinalIgnoreCase);
+                    if(offset<0){Output(new{found=false});break;}
+                }
+                int line=source.First+source.Text.AsSpan(0,offset).Count('\n');
+                int end=Math.Min(offset+12000,source.Text.Length);
+                if(end>offset&&char.IsHighSurrogate(source.Text[end-1]))end--;
+                Output(new{source.Title,source.Kind,line,offset,next=end==source.Text.Length?-1:end,text=source.Text[offset..end]});break;
+            }
             case "map_get_jira_tree":
             {
                 var tree=await JiraSource!(cancel);

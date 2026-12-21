@@ -24,6 +24,13 @@ internal static class MapWorkChecks
         await Do("map_get_structure",new());
         check((await Do("map_set_color",new(){["nodeId"]="n1",["color"]="#447755"})).Success,"content lock permits style");
         check((await Do("map_update_node",new(){["nodeId"]="n1",["title"]="X"})).Error?.Code=="PROTECTED","content protected");
+        var sample=MapMaterial.Slice("src/Stock.cs","header\npassword=demo-test-value\nclass Stock {}\nend",2,3);
+        check(!sample.Text.Contains("demo-test-value")&&!MapMaterial.SafePath("config/.env.local"),"credentials excluded from material");
+        var scoped=new MapCommandSession("map",map,()=>state,(_,_)=>throw new Exception(),MapGrant.Read){Materials=[sample]};
+        var found=await scoped.Execute(new(scoped.SessionId,"search",1,"map_find_source",new(){["index"]=0,["query"]="Stock"}),default);
+        check(found.Success&&found.Data!["line"]!.GetValue<int>()==3,"selected code keeps original line numbering");
+        var denied=await scoped.Execute(new(scoped.SessionId,"bad",2,"map_read_source",new(){["index"]=1}),default);
+        check(!denied.Success,"agent cannot name an unselected source");
         var before=state;
         await Do("map_add_node",new(){["parentId"]="root",["title"]="Агент"});
         var patch=MapPatch.Between(map,before,state);

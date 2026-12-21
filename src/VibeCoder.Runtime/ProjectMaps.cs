@@ -152,7 +152,7 @@ public sealed class ProjectMaps
 
     public static bool Modifies(string action)=>action is "board-create" or "board-append" or "board-edit" or "board-pin"
         or "board-rename" or "board-save" or "board-delete" or "board-remove" or "board-import" or "board-restore" or "board-branch";
-    public static bool Handles(string action)=>action is "board-list" or "board-options" or "board-answers" or "board-create"
+    public static bool Handles(string action)=>action is "board-source" or "board-list" or "board-options" or "board-answers" or "board-create"
         or "board-open" or "board-append" or "board-edit" or "board-save" or "board-pin" or "board-rename" or "board-delete"
         or "board-analyze" or "board-poll" or "board-stop" or "board-remove" or "board-import" or "board-versions" or "board-restore" or "board-new-answers" or "board-branch";
 
@@ -168,6 +168,18 @@ public sealed class ProjectMaps
         if(!Handles(action)||observer&&!Protocol.ReadAction(action))return new(Error:"Доступно только чтение.");
         if(action=="board-list")return new(Boards:List(db,folder,files));
         if(action=="board-options")return new(Options:Options());
+        if(action=="board-source")
+        {
+            if(r.Sources is not [var choice]||choice==null||choice.Kind is not ("note" or "chat" or "jira" or "answer"))
+                throw new IOException("Укажите один источник текущего проекта.");
+            if(choice.Kind=="chat"&&pages.TryGetValue(choice.Id,out var dialog)&&dialog.Kind==Kind.Chat)
+            {
+                var history=entries(dialog).Where(e=>e.Role=="Вы"||e.Role==dialog.Agent).TakeLast(100);
+                return new(dialog.Title,Live:MapMaterial.Clean(string.Join("\n",history.Select(e=>e.Role+": "+e.Text))).Short(240000));
+            }
+            var part=Resolve(choice)??throw new IOException("Материал недоступен.");
+            return new(part.Title,Live:MapMaterial.Clean(part.Text).Short(240000));
+        }
         if(action=="board-answers")
         {
             if(!pages.TryGetValue(r.Id,out var chat)||chat.Kind!=Kind.Chat)return new(Error:"Диалог недоступен.");

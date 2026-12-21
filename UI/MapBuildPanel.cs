@@ -14,7 +14,7 @@ using Avalonia.Controls.Primitives;
 namespace VibeCoder;
 
 internal sealed record MapTask(MapEngine Engine,string Prompt,string Effort="",MapGrant Grants=MapGrant.Editor,
-    int Scope=0,string Context="",string Instructions="",bool Native=true,bool Follow=true,bool Activity=true,bool IncludeMap=true,bool DirectTree=true,bool Propose=false);
+    int Scope=0,string Context="",string Instructions="",bool Native=true,bool Follow=true,bool Activity=true,bool IncludeMap=true,bool DirectTree=true,bool Propose=false,MapMaterial[]? Materials=null);
 
 internal sealed partial class AnswerMapPane
 {
@@ -66,6 +66,7 @@ internal sealed partial class AnswerMapPane
         }
         var content=Flag("Передать содержимое текущей карты",true);
         var sources=Sources.Where(s=>s.Available).Select(s=>(part:s,flag:Flag(s.Ref.Kind+" · "+s.Title.Short(48)))).ToArray();
+        var picked=SourcePicker(form);
         form.Children.Add(Label("Задача","Ink",true));
         var input=Input("Описание задачи",seed,16000);
         input.Height=105;input.AcceptsReturn=true;input.TextWrapping=TextWrapping.Wrap;
@@ -115,7 +116,7 @@ internal sealed partial class AnswerMapPane
             string structure=layout.SelectedIndex>0?"\nИспользуй map_set_layout: "+Structures[layout.SelectedIndex-1].Key:"";
             var task=new MapTask(engine,prompt+"\nДетализация: "+detail.SelectedItem+structure,
                 efforts.SelectedIndex>0?efforts.SelectedItem?.ToString()??"":"",grants,mode==1?Scene.Selected:0,materials,
-                instructions.Text??"",Native:transport.SelectedIndex==0,Follow:follow.IsChecked==true,Activity:activity.IsChecked==true,IncludeMap:content.IsChecked==true,DirectTree:TreeRequest()&&directTree.IsChecked==true,Propose:rights.SelectedIndex==3);
+                instructions.Text??"",Native:transport.SelectedIndex==0,Follow:follow.IsChecked==true,Activity:activity.IsChecked==true,IncludeMap:content.IsChecked==true,DirectTree:TreeRequest()&&directTree.IsChecked==true,Propose:rights.SelectedIndex==3,Materials:[..picked]);
             SaveBuildInstructions(task.Instructions);
             LastBuild=prompt;CloseOverlay();
             if(mode==2){try{await Separate(task);}catch(Exception ex){ShowBuildResult(ex.Message,true);}return;}
@@ -204,7 +205,7 @@ internal sealed partial class AnswerMapPane
                 finally{commitGate.Release();}
             }
             var dispatcher=run.Dispatcher=new MapCommandSession(BuildKey,Scene.Map,()=>provisional??Scene.State,Commit,task.Grants,task.Scope,Scene.Selection)
-            {Author=author,JiraSource=reference==null?null:Load,IncludeContent=task.IncludeMap,Paused=()=>run.Paused||Scene.Interacting,Connection=lost=>{run.Reconnecting=lost;run.Refresh?.Invoke();},
+            {Materials=task.Materials??[],Author=author,JiraSource=reference==null?null:Load,IncludeContent=task.IncludeMap,Paused=()=>run.Paused||Scene.Interacting,Connection=lost=>{run.Reconnecting=lost;run.Refresh?.Invoke();},
                 Guidance=()=>{string value=run.Guidance;run.Guidance="";run.Refresh?.Invoke();return value;},
                 Verify=Links==null?null:VerifyBuildBinding,Status=b=>Scene.LinkOf(b.Id)?.Tip??b.Caption};
             dispatcher.Applied+=effect=>{
@@ -227,9 +228,11 @@ internal sealed partial class AnswerMapPane
             var map=Scene.Map;
             var topics=Scene.Subtree(task.Scope).Select(i=>new{id=i==task.Scope?"root":Scene.State.AgentKeys.GetValueOrDefault(i)??"n"+i,
                 parent=i==task.Scope?null:map.Nodes[i].Parent==task.Scope?"root":Scene.State.AgentKeys.GetValueOrDefault(map.Nodes[i].Parent)??"n"+map.Nodes[i].Parent,
-                protection=Scene.State.Guard(map.Nodes,i).ToString(),title=map.Nodes[i].Title.Short(180)}).Take(120);
+                protection=Scene.State.Guard(map.Nodes,i).ToString(),title=MapMaterial.Clean(map.Nodes[i].Title).Short(180)}).Take(120);
             string context=JsonSerializer.Serialize(new{mapId=BuildKey,revision=Scene.State.Revision,
-                structure=task.IncludeMap&&!replace?topics:null,materials=task.Context,jiraTree=reference},MapTools.Json);
+                structure=task.IncludeMap&&!replace?topics:null,materials=MapMaterial.Clean(task.Context),jiraTree=reference,
+                sources=dispatcher.Materials.Select((s,i)=>new{index=i,s.Kind,s.Title,s.First,length=s.Text.Length,
+                    text=s.Text.Short(task.Native?160:Math.Max(128,30000/dispatcher.Materials.Length))})},MapTools.Json);
             if(context.Length>120000)throw new IOException("Сократите объём источников.");
             var spec=new MapBuildSpec(dispatcher.SessionId,BuildKey,task.Prompt,context,dispatcher.Tools.Select(t=>t.Name).ToArray(),task.Instructions,task.Native);
             var report=await MapJobs.StreamBuild(service,new("build-start",Agent:task.Engine.Agent,Model:task.Engine.Model,Effort:task.Effort,
