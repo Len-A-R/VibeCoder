@@ -30,9 +30,34 @@ static class Program
             });
         }
     }
+    // Avalonia 11 does not expose a common reduced-motion flag. Query the
+    // desktop preference once, asynchronously, without invoking a shell.
+    static async Task ReadMotionPreference()
+    {
+        bool mac=OperatingSystem.IsMacOS();
+        if(!mac&&!OperatingSystem.IsLinux())return;
+        try
+        {
+            var start=new System.Diagnostics.ProcessStartInfo(mac?"/usr/bin/defaults":"/usr/bin/gsettings")
+                {UseShellExecute=false,RedirectStandardOutput=true,RedirectStandardError=true,CreateNoWindow=true};
+            start.ArgumentList.Add(mac?"read":"get");
+            start.ArgumentList.Add(mac?"com.apple.universalaccess":"org.gnome.desktop.interface");
+            start.ArgumentList.Add(mac?"reduceMotion":"enable-animations");
+            using var tool=System.Diagnostics.Process.Start(start);
+            if(tool==null)return;
+            using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            try{await tool.WaitForExitAsync(timeout.Token);}
+            catch(OperationCanceledException){if(!tool.HasExited)tool.Kill();return;}
+            if(tool.ExitCode!=0)return;
+            string value=(await tool.StandardOutput.ReadToEndAsync()).Trim();
+            PortableApp.MapAnimations=()=>mac?value is not ("1" or "true"):value!="false";
+        }
+        catch(Exception ex) when(ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception){}
+    }
     [STAThread]
     public static int Main(string[] args)
     {
+        _=ReadMotionPreference();
         PortableApp.Arguments=args;
         PortableApp.Preview=Preview;
         return AppBuilder.Configure<PortableApp>().UsePlatformDetect().WithInterFont()

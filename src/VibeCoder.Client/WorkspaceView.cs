@@ -336,7 +336,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
             ]);
         }
         else if(name=="drawer"){section=0;drawerOpen=true;DrawList();DrawShell();}
-        else if(name is "reading" or "reading-source" or "answer-map" or "map-review")
+        else if(name is "reading" or "reading-source" or "answer-map" or "map-review" or "map-focus")
         {
             if(state==null)throw new IOException("Откройте проект для проверки.");
             var sample=new Runtime.Conversation("preview","Codex","Авто","Анализ проекта","Ответ готов","",false,false,false,DateTime.Now,null);
@@ -351,7 +351,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
             SetTokenUsage("184235 / 828400 токенов");
             Notice("Локальный проект");
             if(name=="reading-source")ShowReference(new("Readme.md",2,3));
-            if(name is "answer-map" or "map-review")
+            if(name is "answer-map" or "map-review" or "map-focus")
             {
                 chatPanel.Children.Clear();
                 var answer=new Runtime.Message("Codex","# Импорт заказов\n\n## Риски\n\n- Дубли заказов\n- Неполный заказ\n\n"+
@@ -364,6 +364,14 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
                 var scene=new AnswerMapScene(map,layout,true,edit=>Task.FromResult(layout=map.Apply(layout,edit)));
                 scene.Select(5);
                 DisplayMap(sample.Id,service!,scene);
+                if(name=="map-focus")
+                {
+                    await Task.Delay(150);
+                    scene.FocusBranch(4);
+                    await Task.Delay(700);
+                    if(!scene.Visible(5)||scene.Visible(2)||scene.State.Revision!=layout.Revision)
+                        throw new InvalidOperationException("Ошибка фокусировки карты.");
+                }
                 if(name=="map-review"&&filePane?.Child is AnswerMapPane pane)
                 {
                     await Task.Delay(150);

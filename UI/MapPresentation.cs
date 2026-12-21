@@ -152,7 +152,7 @@ internal sealed partial class AnswerMapScene
         var box=new SKRect(width-Math.Min(width*.68f,MiniWidth)-10,height-Math.Min((height-74)*.72f,MiniHeight)-64,width-10,height-64);
         if(miniLayout!=centers||pressed>=0)
         {
-            miniLayout=centers;extent=default;miniSelected=-1;
+            miniLayout=centers;extent=default;miniSelected=-2;
             foreach(int id in centers.Keys)extent=SKRect.Union(extent,Box(id));
             foreach(var zone in VisibleZones)extent=SKRect.Union(extent,ZoneRect(zone));
         }
@@ -211,7 +211,7 @@ internal sealed partial class AnswerMapScene
         if(width<180||height<140)return;
         var (box,k,cx,cy)=OverviewBox();
         int selected=HasTopic?Selected:-1;
-        if(miniSelected!=selected||selected<0){miniSelected=selected;miniBranch=selected>=0?Branch(selected):[];}
+        if(miniSelected!=selected){miniSelected=selected;miniBranch=selected>=0?Branch(selected):[];}
         canvas.Save();canvas.Scale(density);
         using var paint=new SKPaint{IsAntialias=true,Color=paper.WithAlpha((byte)(255*MiniOpacity/100))};
         canvas.DrawRoundRect(box,9,9,paint);paint.Style=SKPaintStyle.Stroke;paint.Color=ink.WithAlpha(70);

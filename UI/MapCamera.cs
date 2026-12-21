@@ -9,6 +9,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
+using FontWeights=Avalonia.Media.FontWeight;
 using Avalonia.Threading;
 #endif
 
@@ -34,7 +35,9 @@ internal readonly record struct MapViewport(float X,float Y,float Zoom)
 
 internal sealed partial class MapNavigationOptions
 {
-    internal static readonly MapNavigationOptions Current=Read();
+    internal static MapNavigationOptions Current {get;private set;}=Read();
+    internal MapNavigationOptions Copy()=>(MapNavigationOptions)MemberwiseClone();
+    internal void Apply(){Current=this;Save();}
     static string FileName=>Path.Combine(Platform.DataDirectory,"MapNavigation.json");
     public bool Motion {get;set;}=true;
     public bool Smooth {get;set;}=true;
@@ -83,6 +86,7 @@ internal sealed partial class AnswerMapScene
         var from=Viewport;
         double span=Math.Max(Math.Abs(to.X-from.X)/Math.Max(1,width),Math.Abs(to.Y-from.Y)/Math.Max(1,height))*from.Zoom;
         bool far=!zoomOnly&&span>1.3&&Options.ZoomMotion;
+        if(!Options.ZoomMotion&&!zoomOnly)from=new(from.X,from.Y,to.Zoom);
         if(!animate||RequestFrame==null||!Options.Animate||!(zoomOnly?Options.ZoomMotion:Options.Smooth)||from==to||width<1)
         {
             Place(to);
@@ -138,7 +142,7 @@ internal sealed partial class AnswerMapScene
         foreach(int child in Map.Nodes[root].Children)
             foreach(int id in Subtree(child))yield return id;
     }
-    internal void FitBranch()=>Travel(Fitted(Subtree(Selected)),Selected);
+    internal void FitBranch()=>Travel(Fitted(Branch(Selected)),Selected);
     internal void SetZoom(double zoom)=>Travel(Destination with{Zoom=(float)Math.Clamp(zoom,.01,4)},zoomOnly:true);
 }
 
@@ -192,18 +196,42 @@ internal sealed partial class AnswerMapPane
     void NavigationSettings()
     {
         var form=Sheet("MindMap · Навигация и презентация",430);
-        var options=Scene.Options;
+        form.Children.Add(SettingsFields(Scene.Options,Scene.Options.Save,Scene,()=>{RefreshPath();CanvasView.InvalidateVisual();}));
+    }
+    internal static StackPanel SettingsFields(MapNavigationOptions options,Action save,AnswerMapScene? scene=null,Action? changed=null)
+    {
+        var form=new StackPanel();
+        TextBlock Label(string title,string? tone=null,bool bold=false)=>new(){Text=title,Margin=new Thickness(3,10,3,4),
+            FontSize=bold?15:13,FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal};
+        void ChoiceRow(string[] names,int selected,Action<int> set)
+        {
+            var row=new WrapPanel();
+            var buttons=new List<Button>();
+            void Pick(int index)
+            {
+                foreach(var b in buttons)b.Opacity=.7;
+                buttons[index].Opacity=1;
+                for(int i=0;i<buttons.Count;i++)buttons[i].Content=(index==i?"✓  ":"")+names[i];
+            }
+            foreach(int i in Enumerable.Range(0,names.Length))
+            {
+                var button=new Button{Content=names[i],Padding=new Thickness(8,5,8,5),Margin=new Thickness(2),FontSize=13};
+                button.Click+=(_,_)=>{Pick(i);set(i);save();changed?.Invoke();};
+                buttons.Add(button);row.Children.Add(button);
+            }
+            Pick(Math.Clamp(selected,0,names.Length-1));form.Children.Add(row);
+        }
+        form.Children.Add(Label("Навигация","Ink",true));
         void Flag(string label,bool value,Action<bool> set)
         {
             var check=new CheckBox{Content=label,IsChecked=value,Margin=new Thickness(3)};
-            check.Click+=(_,_)=>{set(check.IsChecked==true);options.Save();};
+            check.Click+=(_,_)=>{set(check.IsChecked==true);save();changed?.Invoke();};
             form.Children.Add(check);
         }
         void Values(string title,int current,int[] choices,Action<int> set)
         {
-            var row=new WrapPanel();
-            foreach(int n in choices)row.Children.Add(Tool(n.ToString(),title,()=>{set(n);options.Save();NavigationSettings();},current==n));
-            form.Children.Add(Label(title));form.Children.Add(row);
+            form.Children.Add(Label(title));
+            ChoiceRow(choices.Select(n=>n.ToString()).ToArray(),Array.IndexOf(choices,current),i=>set(choices[i]));
         }
         Flag("Разрешить анимации",options.Motion,x=>options.Motion=x);
         Flag("Плавные переходы",options.Smooth,x=>options.Smooth=x);
@@ -212,12 +240,22 @@ internal sealed partial class AnswerMapPane
         Flag("Подсвечивать цель",options.Highlight,x=>options.Highlight=x);
         Values("Скорость, %",options.Speed,[50,75,100,150,200],x=>options.Speed=x);
         Values("Подсветка, мс",options.Pulse,[500,1000,1600,2500],x=>options.Pulse=x);
-        Values("Непрозрачность мини-карты, %",Scene.MiniOpacity,[35,55,75,95,100],x=>{Scene.MiniOpacity=x;CanvasView.InvalidateVisual();});
+        if(scene!=null)Values("Непрозрачность мини-карты, %",scene.MiniOpacity,[35,55,75,95,100],x=>scene.MiniOpacity=x);
         form.Children.Add(Label("Фокусировка","Ink",true));
         Flag("Подсветка вместо изоляции",options.Dim,x=>options.Dim=x);
-        Flag("Показывать путь",options.Breadcrumbs,x=>{options.Breadcrumbs=x;RefreshPath();});
-        Flag("Внешние связи",options.Outside,x=>{options.Outside=x;RefreshPath();});
+        Flag("Показывать путь",options.Breadcrumbs,x=>options.Breadcrumbs=x);
+        Flag("Внешние связи",options.Outside,x=>options.Outside=x);
         Flag("Сворачивать предыдущую ветвь",options.AutoCollapse,x=>options.AutoCollapse=x);
         Values("Непрозрачность фона, %",options.Opacity,[10,15,20,30],x=>options.Opacity=x);
+        form.Children.Add(Label("Презентация","Ink",true));
+        ChoiceRow(MapPitch.Modes,options.Mode,x=>options.Mode=x);
+        ChoiceRow(MapPitch.Reveals,options.Reveal,x=>options.Reveal=x);
+        ChoiceRow(["Текущая тема","Светлая","Тёмная"],options.Theme,x=>options.Theme=x);
+        Flag("Анимация переходов",options.Transitions,x=>options.Transitions=x);
+        Flag("Автоматически переключать шаги",options.AutoPlay,x=>options.AutoPlay=x);
+        Values("Время показа шага, с",options.Seconds,[3,5,8,15,30,60],x=>options.Seconds=x);
+        Flag("Показывать прогресс",options.Progress,x=>options.Progress=x);
+        Flag("Скрывать панель при бездействии",options.AutoHide,x=>options.AutoHide=x);
+        return form;
     }
 }

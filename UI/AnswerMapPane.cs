@@ -40,7 +40,7 @@ internal sealed partial class AnswerMapPane:Grid
 #else
         SizeChanged+=(_,_)=>PlaceInspector();
 #endif
-        this.project=project;Scene=scene;this.color=color;this.excerpt=excerpt;this.question=question;
+        isDark=dark;this.project=project;Scene=scene;this.color=color;this.excerpt=excerpt;this.question=question;
         RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
         RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
         Background=color("Paper");ClipToBounds=true;

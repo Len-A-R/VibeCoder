@@ -78,7 +78,6 @@ internal sealed partial class AnswerMapPane
         if(ids.Length==0)return [];
         bool one=ids.Length==1;
         var list=new List<MapAction>();
-        if(one)list.Add(ViewActions(id));
         var art=Scene.SelectedArt;
         if(art!=null)
         {
@@ -129,6 +128,7 @@ internal sealed partial class AnswerMapPane
         list.Add(new("Ссылка",LinkDialog,one));
         list.Add(new("Список дел",()=>Edit("Список дел"),one));
         list.Add(SeparatorAction);
+        if(one)list.Add(ViewActions(id));
         if(LinkActions(id,one&&art==null) is {Length:>0} bound){list.AddRange(bound);list.Add(SeparatorAction);}
         if(one)
         {

@@ -107,6 +107,8 @@ public sealed partial class WorkspaceView
         }
         if(phone)ItemButton(HomePage,"Начало",Home);
         ItemButton(17,"Оформление",AppearanceMenu);
+        ItemButton(13,"MindMap",()=>Choose("Навигация и презентация",
+            AnswerMapPane.SettingsFields(MapNavigationOptions.Current,MapNavigationOptions.Current.Save)));
         ItemButton(13,"Агенты и Jira",()=>OpenSettings("settings"));
         ItemButton(4,"Подключить компьютер",()=>OpenSettings("server"));
         ItemButton(18,"Подключения",()=>OpenSidebar(4));

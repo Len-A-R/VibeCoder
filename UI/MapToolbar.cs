@@ -96,6 +96,7 @@ internal sealed partial class AnswerMapPane
             toolStrip.HorizontalAlignment=HorizontalAlignment.Left;toolStrip.VerticalAlignment=VerticalAlignment.Center;
             Scene.Reserve=ToolStripWidth;
         }
+        ScreenTools();
         utilities.Children.Add(IconButton("M2 10A8 8 0 1 0 18 10A8 8 0 1 0 2 10 M16 16L22 22","Найти на карте · Ctrl+F",Find));
         fileButton=Tool("Файл ▾","Файл",ShowFileMenu);
         fileButton.Width=fileButton.MinWidth=61;fileButton.Padding=new Thickness(4);fileButton.Height=32;
@@ -133,13 +134,16 @@ internal sealed partial class AnswerMapPane
         var width=header.Bounds.Width;
 #endif
         double Span(Panel group)=>group.Children.OfType<Button>().Sum(b=>b==fileButton?61:32.0);
-        // Both groups share one row. On a phone the buttons shrink instead of wrapping.
-        bool tight=width>0&&Span(bar)+Span(utilities)+10>width;
+        // Keep touch targets usable, including narrow split panes.
         int left=bar.Children.Count+1,right=Math.Max(1,utilities.Children.Count);
+        bool stacked=width>0&&width<(left+right)*26+4;
+        SetRow(utilities,stacked?1:0);SetColumn(utilities,stacked?0:2);
+        SetColumnSpan(utilities,stacked?3:1);SetColumnSpan(bar,stacked?3:1);
+        bool tight=!stacked&&width>0&&Span(bar)+Span(utilities)+10>width;
         header.ColumnDefinitions[0].Width=tight?new GridLength(left,GridUnitType.Star):GridLength.Auto;
         header.ColumnDefinitions[1].Width=tight?GridLength.Auto:new GridLength(1,GridUnitType.Star);
         header.ColumnDefinitions[2].Width=tight?new GridLength(right,GridUnitType.Star):GridLength.Auto;
-        var size=tight?Math.Clamp(Math.Floor((width-2)/(left+right)),24,32):32;
+        var size=stacked?Math.Clamp(Math.Floor((width-4)/Math.Max(left,right)),25,34):tight?Math.Clamp(Math.Floor((width-2)/(left+right)),24,32):32;
         foreach(var b in bar.Children.OfType<Button>().Concat(utilities.Children.OfType<Button>()))
             b.Width=b.MinWidth=b==fileButton?(tight?Math.Max(53,size*2-2):61):size;
     }

@@ -12,6 +12,8 @@ namespace VibeCoder.Client;
 
 public sealed class PortableApp : Application
 {
+    internal static Grid? MapLayer;
+    internal static Func<bool>? MapBack;
     public static Func<bool>? MapAnimations {get;set;}
     public static string[] Arguments {get;set;}=[];
     public static Func<bool,Task<bool>>? Notifications {get;set;}
@@ -23,7 +25,7 @@ public sealed class PortableApp : Application
     }
     public static Func<bool>? Portrait {get;set;}
     static WeakReference<WorkspaceView>? mobileView;
-    public static bool Back()=>mobileView!=null&&mobileView.TryGetTarget(out var view)&&view.GoBack();
+    public static bool Back()=>MapBack?.Invoke()??(mobileView!=null&&mobileView.TryGetTarget(out var view)&&view.GoBack());
     public static Action<string>? OpenAlert {get;set;}
     public static Func<string,Task>? Preview {get;set;}
     public static Func<string,Action,Action>? MapAudio {get;set;}
@@ -61,7 +63,7 @@ public sealed class PortableApp : Application
         else if(ApplicationLifetime is ISingleViewApplicationLifetime single)
         {
             var view=new WorkspaceView(true,"","");
-            mobileView=new(view);single.MainView=view;
+            mobileView=new(view);MapLayer=new Grid();MapLayer.Children.Add(view);single.MainView=MapLayer;
         }
         base.OnFrameworkInitializationCompleted();
     }

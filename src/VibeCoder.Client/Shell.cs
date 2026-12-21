@@ -109,7 +109,7 @@ public sealed partial class WorkspaceView
             if(PortableApp.KeyboardHeight!=null)timer.Tick+=(_,_)=>Sync();
         };
         if(compact&&!OperatingSystem.IsAndroid())AttachedToVisualTree+=(_,_)=>{
-            if(TopLevel.GetTopLevel(this) is {} top)top.BackRequested+=(_,args)=>args.Handled=GoBack();
+            if(TopLevel.GetTopLevel(this) is {} top)top.BackRequested+=(_,args)=>args.Handled=PortableApp.MapBack?.Invoke()??GoBack();
         };
         handle.DragCompleted+=(_,_)=>{sidebarWidth=Math.Clamp(sideSlot.Bounds.Width,218,440);SaveAppearance();};
         SizeChanged+=(_,e)=>{

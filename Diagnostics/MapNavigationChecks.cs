@@ -29,7 +29,8 @@ internal static partial class SelfTest
         var state=new MapState{Arrangement="mind"};
         var scene=new AnswerMapScene(original,state,true,edit=>Task.FromResult(state=original.Apply(state,edit)));
         var pane=new AnswerMapPane(scene,()=>w.Pref.Dark,k=>(Brush)w.FindResource(k),n=>new TextBlock{Text=n.Text},_=>{},null);
-        var host=new Window{Content=pane,Width=1230,Height=746,ShowInTaskbar=false,Owner=w};
+        var slot=new Border{Child=pane};
+        var host=new Window{Content=slot,Width=1230,Height=746,ShowInTaskbar=false,Owner=w};
         host.Show();
         async Task Layout(){await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);host.UpdateLayout();}
         await Layout();
@@ -85,8 +86,88 @@ internal static partial class SelfTest
         Check(scene.OverviewBox().Area.Width>mini.Width&&scene.MiniZoom(mini.MidX,mini.MidY,1),"resize and zoom on overview");
         scene.Frame();
         await Capture(host,"stage6c");pane.Bookmarks();await Capture(host,"stage6c-marks");pane.CloseOverlay();
+        scene.ToggleOverview();scene.Select(apps);scene.Frame();
+        var originalState=System.Text.Json.JsonSerializer.Serialize(state);
+        var saved=scene.Viewport;
+        var size=host.RenderSize;
+        pane.ToggleFullEditor();await Layout();
+        Check(pane.FullEditor&&pane.ScreenWindow!=null&&slot.Child==null,"F11 moves only the editor to full screen");
+        await Capture(pane.ScreenWindow!,"stage6d-editor");
+        await scene.Edit(new("link",phone,desktop,"данные"));
+        Check(state.Links.Count==2,"full-screen editor saves actual edits");
+        originalState=System.Text.Json.JsonSerializer.Serialize(state);
+        pane.ToggleFullEditor();await Layout();
+        Check(slot.Child==pane&&host.RenderSize==size&&!pane.FullEditor&&Math.Abs(scene.Scale-saved.Zoom)<.01,"F11 restores the slot and viewport");
+        foreach(int mode in new[]{0,1,2})
+        {
+            scene.Options.Mode=mode;scene.Options.Theme=mode==2?2:1;
+            pane.Present();await Layout();
+            var pitch=pane.Pitch!;
+            Check(pitch.Running&&pitch.Steps.Count==scene.Map.Nodes.Count+2,"automatic title, overview, topics and summary");
+            pitch.Go(2);await Layout();
+            Check(pitch.Steps[pitch.Index].Node==apps,"ordered topic traversal");
+            await Capture(pane.ScreenWindow!,"stage6d-mode"+mode);
+            pitch.Move(1);pitch.Move(-1);
+            Check(pitch.Index==2,"previous step restores the scene");
+            if(mode==2)
+            {
+                pitch.Overview();await Capture(pane.ScreenWindow!,"stage6d-overview");
+                pitch.Go(4);pitch.HandleKey(System.Windows.Input.Key.P);
+                pitch.HandleKey(System.Windows.Input.Key.B);pitch.HandleKey(System.Windows.Input.Key.B);
+            }
+            pitch.Exit();await Layout();
+            Check(pane.Pitch==null&&!pitch.Running&&slot.Child==pane,"presentation timer and screen close");
+        }
+        pane.Present(resume:true);await Layout();
+        Check(pane.Pitch!.Index==4,"resume from saved step");pane.Pitch.Exit();
+        scene.Options.Reveal=1;pane.Present(desktop);await Layout();
+        Check(pane.Pitch!.Steps.All(s=>scene.Branch(desktop).Contains(s.Node)),"branch presentation is scoped");
+        pane.Pitch.Exit();
+        scene.Options.Mode=1;
+        foreach(int reveal in new[]{1,2,3})
+        {
+            scene.Options.Reveal=reveal;
+            var projection=new AnswerMapScene(original,state,false,_=>throw new NotSupportedException()){Transient=true};
+            projection.Resize(640,420);
+            var steps=projection.Sequence(0);
+            foreach(var step in steps)
+            {
+                projection.Project(step,steps.IndexOf(step),false);
+                if(step.Kind==PitchKind.Topic&&!projection.Visible(step.Node))throw new InvalidOperationException("Hidden step");
+            }
+            Check(steps.Count>=scene.Map.Nodes.Count+2,"progressive branch display "+reveal);
+            projection.ReleaseImages();
+        }
+        scene.Options.Reveal=0;
+        Check(originalState==System.Text.Json.JsonSerializer.Serialize(state)&&scene.Selected==apps,"presentation preserves editor and document");
+        host.Width=380;host.Height=720;await Layout();scene.Frame();await Capture(host,"stage6-narrow");
         scene.Options.Motion=true;
         scene.Travel(end);host.Close();await Layout();
         Check(!scene.Animating,"closing map cancels frames");
+        await Task.Run(CheckLargeViews);
+    }
+
+    static void CheckLargeViews()
+    {
+        foreach(int size in new[]{100,500,1000,2000})
+        {
+            var text=new System.Text.StringBuilder("# Большая карта\n");
+            for(int i=1;i<size;i++)text.AppendLine(i%20==1?$"## Область {i}":$"- Компонент {i}");
+            var map=new AnswerMap(text.ToString(),DateTime.UnixEpoch,"Codex");
+            var view=new AnswerMapScene(map,new(),false,_=>throw new NotSupportedException());
+            view.Resize(1280,720);view.ToggleOverview();view.FindNode(size-1);
+            using var surface=SkiaSharp.SKSurface.Create(new SkiaSharp.SKImageInfo(1280,720));
+            view.Paint(surface.Canvas,1,false);
+            var timer=System.Diagnostics.Stopwatch.StartNew();
+            for(int frame=0;frame<16;frame++)
+            {
+                view.Pan(-1,2);
+                view.Paint(surface.Canvas,1,frame>=8);
+            }
+            timer.Stop();
+            Check(view.Sequence(0).Count==size+2&&view.Visible(size-1),
+                $"render {size} topics with overview, {timer.Elapsed.TotalMilliseconds/16:F2} ms/frame, CPU 1280x720");
+            view.ReleaseImages();
+        }
     }
 }

@@ -45,7 +45,7 @@ internal sealed partial class AnswerMapScene
     int ResolveNode(int id,string key)
     {
         if(key=="root")return 0;
-        if(key=="")return -1;
+        if(string.IsNullOrEmpty(key))return -1;
         if(Valid(id)&&NodeKey(id)==key)return id;
         if(key.StartsWith('m'))return -1;
         return Map.Nodes.FindIndex(n=>!n.Omitted&&NodeKey(n.Id)==key);
@@ -61,7 +61,7 @@ internal sealed partial class AnswerMapScene
     bool loaded;
     internal void LoadJournal()
     {
-        if(loaded||Board==""||ViewWidth<=0)return;
+        if(loaded||Board==""||ViewWidth<=0||Transient)return;
         loaded=true;
         try
         {
@@ -90,14 +90,14 @@ internal sealed partial class AnswerMapScene
         catch(Exception e) when(e is IOException or UnauthorizedAccessException or JsonException)
         {Error="Не удалось сохранить положение карты.";Notify();}
     }
-    internal bool RestoreSpot(MapSpot spot,bool animate=true)
+    internal bool RestoreSpot(MapSpot spot,bool animate=true,bool keepCamera=false)
     {
         var v=spot.View;
         if(v==null||v.Folds==null||v.Camera.Zoom is <=0 or >4)return false;
         int target=ResolveNode(v.Node,spot.Target);
         if(target<0)return false;
         int root=Math.Max(0,ResolveNode(v.Root,spot.Root));
-        bool same=State.Revision==spot.Revision;
+        bool same=keepCamera||State.Revision==spot.Revision;
         if(root!=0&&!Branch(root).Contains(target)&&!v.Dim)root=0;
         beforeFocus=root==0&&v.Only==null?null:spot.Return;
         RestoreView(v with{Node=target,Root=root,Only=same?v.Only:null,Folds=same?v.Folds:[..State.Folded]},animate);

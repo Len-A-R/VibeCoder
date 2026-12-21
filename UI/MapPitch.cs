@@ -1,0 +1,321 @@
+#if WINDOWS
+using System.Windows.Input;
+using ControlLike=System.Windows.FrameworkElement;
+using System.Windows.Threading;
+#else
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using ControlLike=Avalonia.Controls.Control;
+using Avalonia.Layout;
+using Avalonia.Media;
+using FontWeights=Avalonia.Media.FontWeight;
+using Avalonia.Threading;
+#endif
+using SkiaSharp;
+
+namespace VibeCoder;
+
+internal sealed partial class MapNavigationOptions
+{
+    public int Mode {get;set;}
+    public int Theme {get;set;}
+    public int Reveal {get;set;}
+    public bool Transitions {get;set;}=true;
+    public bool AutoPlay {get;set;}
+    public int Seconds {get;set;}=8;
+    public bool Progress {get;set;}=true;
+    public bool AutoHide {get;set;}=true;
+}
+
+internal enum PitchKind { Title, Overview, Topic, End }
+internal sealed record PitchStep(int Node,PitchKind Kind,int Part=0,int Total=1)
+{
+    internal string Caption(AnswerMapScene scene)=>Kind switch{
+        PitchKind.Overview=>"Обзор карты",PitchKind.End=>"Итоговый обзор",
+        _=>scene.Map.Nodes[Node].Title+(Total>1?$" · {Part+1}/{Total}":"")};
+}
+
+internal sealed partial class AnswerMapScene
+{
+    internal PitchStep? Slide;
+    internal int[] SlideItems=[];
+    internal int SlideNumber;
+    internal List<PitchStep> Sequence(int root)
+    {
+        List<PitchStep> steps=[new(root,PitchKind.Title),new(root,PitchKind.Overview)];
+        foreach(int id in Subtree(root).Skip(1))
+        {
+            var n=Map.Nodes[id];
+            int total=Options.Reveal switch{
+                1=>n.Children.Count,2=>Levels(id),
+                3=>n.Children.Select(GroupName).Distinct().Count(),_=>1};
+            total=Math.Max(1,total);
+            for(int i=0;i<total;i++)steps.Add(new(id,PitchKind.Topic,i,total));
+        }
+        steps.Add(new(root,PitchKind.End));
+        return steps;
+    }
+    string GroupName(int id)=>State.Styles.GetValueOrDefault(id)?.Region??"";
+    internal void Project(PitchStep step,int index,bool animate)
+    {
+        Transient=true;SlideNumber=index+1;
+        Slide=null;StopMotion();
+        var id=step.Node;
+        bool title=step.Kind==PitchKind.Title;
+        bool overall=step.Kind is PitchKind.Overview or PitchKind.End;
+        bool branch=Options.Mode==1||overall&&id!=0;
+        var children=Map.Nodes[id].Children;
+        var groups=Options.Reveal==3?children.Select(GroupName).Distinct().Take(step.Part+1).ToHashSet():null;
+        SlideItems=children.Where((child,i)=>overall||step.Total==1||Options.Reveal switch{
+            1=>i<=step.Part,3=>groups!.Contains(GroupName(child)),_=>true}).ToArray();
+        if(title||Options.Mode==2&&!overall)
+        {
+            Slide=step;Redraw?.Invoke();return;
+        }
+        FocusRoot=branch?id:0;Dim=false;only=null;localFolds=[];
+        if(!overall&&step.Total>1&&step.Part<step.Total-1)
+        {
+            var mask=Branch(id);
+            if(Options.Reveal==2)
+            {
+                foreach(int item in mask)
+                    if(Map.Nodes[item].Depth==Map.Nodes[id].Depth+step.Part+1)localFolds.Add(item);
+            }
+            else
+            {
+                only=Map.Nodes.Where(n=>!mask.Contains(n.Id)).Select(n=>n.Id).ToHashSet();
+                only.Add(id);
+                foreach(int child in SlideItems)only.UnionWith(Branch(child));
+            }
+        }
+        centers=Layout();ClearSelection(false);
+        if(!overall&&Visible(id))Select(id);
+        var target=overall||branch?Fitted(centers.Keys,1.55f):Fitted(new[]{id}.Concat(SlideItems),1.6f);
+        Travel(target,overall?-1:id,animate&&Options.Transitions,duration:520);
+    }
+}
+
+// Read-only projection. Does not borrow a tab's editor, undo stack, focus, camera or timer.
+internal sealed class MapPitch:Grid
+{
+    internal static readonly string[] Modes=["Обзор карты","Фокус на ветви","Слайд"];
+    internal static readonly string[] Reveals=["Вся ветвь","По одному элементу","По уровням","По группам"];
+    readonly AnswerMapScene source,display;
+    readonly AnswerMapCanvas canvas;
+    readonly MapNavigationOptions options;
+    readonly DispatcherTimer timer=new(){Interval=TimeSpan.FromMilliseconds(160)};
+    readonly Border mask=new(){Background=Brushes.Black,IsHitTestVisible=false};
+    readonly Border progress=new(){Height=3,VerticalAlignment=VerticalAlignment.Bottom,HorizontalAlignment=HorizontalAlignment.Left};
+    readonly Grid overview=new();
+    readonly Viewbox tools=new(){VerticalAlignment=VerticalAlignment.Bottom,HorizontalAlignment=HorizontalAlignment.Center,
+        Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly,Margin=new Thickness(10,6,10,16)};
+    readonly TextBlock counter=new(){VerticalAlignment=VerticalAlignment.Center,FontSize=14,Margin=new Thickness(8,0,8,0)};
+    readonly Button pause;
+    internal Action? CloseScreen;
+    internal readonly List<PitchStep> Steps;
+    internal int Index {get;private set;}
+    internal bool Running=>timer.IsEnabled;
+    readonly int root;
+    bool paused,blank,choosing,ended,begun;
+    readonly bool dark;
+    long lastInput,stepStart;
+    readonly SolidColorBrush paper,ink,accent,edge;
+    static SolidColorBrush Tone(byte r,byte g,byte b)=>new(Color.FromArgb(255,r,g,b));
+    static void Visible(ControlLike element,bool show)
+    {
+#if WINDOWS
+        element.Visibility=show?Visibility.Visible:Visibility.Collapsed;
+#else
+        element.IsVisible=show;
+#endif
+    }
+    Button ButtonFor(string title,Action run)
+    {
+        var b=new Button{Content=title,FontSize=14,Foreground=ink,Background=Brushes.Transparent,
+            Padding=new Thickness(11,7,11,7),Margin=new Thickness(1),MinHeight=38,MinWidth=38,Focusable=false,
+            VerticalContentAlignment=VerticalAlignment.Center,HorizontalContentAlignment=HorizontalAlignment.Center};
+#if !WINDOWS
+        b.CornerRadius=new CornerRadius(8);
+#endif
+        b.Click+=(_,_)=>{Wake();run();Focus();};
+        return b;
+    }
+    internal MapPitch(AnswerMapPane owner,Func<bool> current,int root,int from,bool resume)
+    {
+        source=owner.Scene;options=source.Options;this.root=root;
+        dark=options.Theme==0?current():options.Theme==2;
+        paper=dark?Tone(36,41,50):Tone(255,255,255);
+        ink=dark?Tone(238,243,250):Tone(28,39,55);
+        edge=dark?Tone(62,71,86):Tone(209,219,232);
+        accent=dark?Tone(77,210,180):Tone(24,128,112);
+        Background=paper;Focusable=true;ClipToBounds=true;
+        var snapshot=source.State.Copy();snapshot.Folded.Clear();
+        if(options.Theme!=0)snapshot.Design=snapshot.Design with{Background=""};
+        display=new(source.Map.Original,snapshot,false,_=>throw new InvalidOperationException()){Transient=true};
+        Steps=display.Sequence(root);
+        Index=resume?Math.Clamp(source.LastStep,0,Steps.Count-1):from<=0?0:Math.Max(0,Steps.FindIndex(s=>s.Node==from));
+        canvas=new(display,()=>dark){IsHitTestVisible=false,Focusable=false};
+        Children.Add(canvas);
+        var surface=new Border{Background=Brushes.Transparent};
+        Children.Add(surface);
+        var row=new StackPanel{Orientation=Orientation.Horizontal};
+        row.Children.Add(ButtonFor("◀",()=>Move(-1)));
+        counter.Foreground=ink;row.Children.Add(counter);
+        row.Children.Add(ButtonFor("▶",()=>Move(1)));
+        row.Children.Add(ButtonFor("Обзор",Overview));
+        row.Children.Add(pause=ButtonFor("Пауза",TogglePause));
+        row.Children.Add(ButtonFor("×",Exit));
+        tools.Child=new Border{Background=paper,CornerRadius=new CornerRadius(13),BorderThickness=new Thickness(1),
+            BorderBrush=edge,Padding=new Thickness(5,3,5,3),Child=row};
+        overview.Background=paper;progress.Background=accent;
+        Children.Add(progress);Children.Add(overview);Children.Add(mask);Children.Add(tools);
+        Visible(mask,false);Visible(overview,false);Visible(progress,options.Progress);
+        SizeChanged+=(_,_)=>{if(choosing)OverviewPage(Index/PageSize);};
+        canvas.SizeChanged+=(_,_)=>{if(begun)RenderStep(false);};
+        KeyDown+=(_,e)=>{e.Handled=HandleKey(e.Key);};
+#if WINDOWS
+        MouseMove+=(_,_)=>Wake();
+        surface.MouseLeftButtonUp+=(_,e)=>{e.Handled=true;AdvanceAt(e.GetPosition(this).X);};
+        Unloaded+=(_,_)=>Finish();
+#else
+        PointerMoved+=(_,_)=>Wake();
+        surface.PointerReleased+=(_,e)=>{e.Handled=true;AdvanceAt(e.GetPosition(this).X);};
+        DetachedFromVisualTree+=(_,_)=>Finish();
+#endif
+        timer.Tick+=(_,_)=>{
+            long now=Environment.TickCount64;
+            if(options.AutoHide&&!choosing&&!paused&&now-lastInput>2800)Visible(tools,false);
+            if(options.AutoPlay&&!paused&&!choosing&&!blank&&now-stepStart>=Math.Clamp(options.Seconds,2,3600)*1000L)
+            {
+                if(Index==Steps.Count-1)TogglePause();else Move(1);
+            }
+        };
+    }
+    internal void Begin(){begun=true;Wake();Focus();RenderStep(false);timer.Start();}
+    void Wake(){lastInput=Environment.TickCount64;Visible(tools,!blank);}
+    internal void Finish()
+    {
+        if(ended)return;
+        ended=true;timer.Stop();ClearTiles();display.StopMotion();display.ReleaseImages();
+        source.LastStep=Index;source.LastStart=root;source.SaveJournal();
+    }
+    internal void Exit(){Finish();CloseScreen?.Invoke();}
+    void RenderStep(bool animate)
+    {
+        if(ended||display.ViewWidth<1||display.ViewHeight<1)return;
+        display.Project(Steps[Index],Index,animate);
+        counter.Text=$"{Index+1} / {Steps.Count}";
+        progress.Width=display.ViewWidth*(Index+1)/Steps.Count;
+        stepStart=Environment.TickCount64;
+    }
+    void TogglePause()
+    {
+        paused=!paused;pause.Content=paused?"Продолжить":"Пауза";
+        stepStart=Environment.TickCount64;Wake();
+    }
+    void AdvanceAt(double x){if(blank){Black();return;}Wake();Move(x<display.ViewWidth*.28?-1:1);}
+    internal void Move(int delta)=>Go(Index+delta);
+    internal void Go(int index)
+    {
+        if(blank)Black();
+        choosing=false;Visible(overview,false);ClearTiles();
+        Index=Math.Clamp(index,0,Steps.Count-1);
+        RenderStep(true);
+    }
+    void Black(){blank=!blank;Visible(mask,blank);stepStart=Environment.TickCount64;Wake();}
+    internal bool HandleKey(Key key)
+    {
+        Wake();
+        switch(key)
+        {
+            case Key.Escape:Exit();break;
+            case Key.Right:case Key.Down:case Key.Space:case Key.PageDown:Move(1);break;
+            case Key.Left:case Key.Up:case Key.Back:case Key.PageUp:Move(-1);break;
+            case Key.Home:Go(0);break;
+            case Key.End:Go(Steps.Count-1);break;
+            case Key.P:TogglePause();break;
+            case Key.B:Black();break;
+            case Key.O:Overview();break;
+            default:return false;
+        }
+        return true;
+    }
+    internal void Overview()
+    {
+        if(blank)Black();
+        choosing=!choosing;
+        Visible(overview,choosing);stepStart=Environment.TickCount64;
+        if(choosing)OverviewPage(Index/PageSize);else ClearTiles();
+    }
+    readonly List<IDisposable> thumbnails=[];
+    void ClearTiles()
+    {
+        overview.Children.Clear();
+        foreach(var bitmap in thumbnails)bitmap.Dispose();
+        thumbnails.Clear();
+    }
+    Image Thumbnail(int target)
+    {
+        const int w=425,h=300;
+        using var bitmap=new SKBitmap(w,h,SKColorType.Bgra8888,SKAlphaType.Premul);
+        using var preview=new SKCanvas(bitmap);
+        display.PaintSlide(preview,.5f,dark,Steps[target],target+1);preview.Flush();
+#if WINDOWS
+        var image=System.Windows.Media.Imaging.BitmapSource.Create(w,h,96,96,PixelFormats.Pbgra32,null,
+            bitmap.GetPixels(),bitmap.ByteCount,bitmap.RowBytes);
+        image.Freeze();
+#else
+        var image=new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.PixelFormat.Bgra8888,Avalonia.Platform.AlphaFormat.Premul,
+            bitmap.GetPixels(),new PixelSize(w,h),new Vector(96,96),bitmap.RowBytes);
+        thumbnails.Add(image);
+#endif
+        return new Image{Source=image,Stretch=Stretch.Uniform,Margin=new Thickness(2)};
+    }
+    int TileColumns=>display.ViewWidth<620?1:display.ViewWidth<display.ViewHeight?2:3;
+    int TileRows=>TileColumns==1?Math.Clamp((int)(display.ViewHeight-140)/76,2,9):
+        TileColumns==2?4:display.ViewHeight<650?2:3;
+    int PageSize=>TileRows*TileColumns;
+    void OverviewPage(int page)
+    {
+        ClearTiles();
+        int pages=(Steps.Count+PageSize-1)/PageSize;
+        var head=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Top,Margin=new Thickness(0,10,0,0)};
+        head.Children.Add(ButtonFor("‹",()=>OverviewPage(Math.Max(0,page-1))));
+        head.Children.Add(ButtonFor($"Обзор   {page+1} / {pages}",Overview));
+        head.Children.Add(ButtonFor("›",()=>OverviewPage(Math.Min(pages-1,page+1))));
+        overview.Children.Add(head);
+        var tiles=new Grid{Margin=new Thickness(12,65,12,82)};
+        int columns=TileColumns;
+        for(int i=0;i<columns;i++)tiles.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+        for(int i=0;i<TileRows;i++)tiles.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
+        for(int n=0;n<PageSize&&page*PageSize+n<Steps.Count;n++)
+        {
+            int target=page*PageSize+n;var step=Steps[target];
+            var tile=ButtonFor("",()=>Go(target));tile.Padding=new Thickness(3);tile.Margin=new Thickness(5);
+            tile.HorizontalAlignment=HorizontalAlignment.Stretch;tile.VerticalAlignment=VerticalAlignment.Stretch;
+            tile.HorizontalContentAlignment=HorizontalAlignment.Stretch;tile.VerticalContentAlignment=VerticalAlignment.Stretch;
+            tile.BorderBrush=target==Index?accent:edge;tile.BorderThickness=new Thickness(target==Index?2:1);
+            var contents=new Grid{Margin=new Thickness(4)};
+            if(columns==1)
+            {
+                contents.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(74)});
+                contents.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+            }
+            else
+            {
+                contents.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
+                contents.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+            }
+            contents.Children.Add(Thumbnail(target));
+            var text=new TextBlock{Text=$"{target+1:00}   {step.Caption(display).Short(columns==1?28:40)}",
+                FontWeight=FontWeights.SemiBold,Foreground=target==Index?accent:ink,FontSize=columns==1?13:15,
+                VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(6)};
+            if(columns==1)SetColumn(text,1);else SetRow(text,1);
+            contents.Children.Add(text);
+            tile.Content=contents;SetRow(tile,n/columns);SetColumn(tile,n%columns);tiles.Children.Add(tile);
+        }
+        overview.Children.Add(tiles);
+    }
+}

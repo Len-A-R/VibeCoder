@@ -38,6 +38,9 @@ internal sealed partial class AnswerMapPane
         KeyDown+=(_,e)=>{
             if(e.Handled)return;
             if(e.Key==Key.Escape&&Dismiss()){e.Handled=true;return;}
+#if WINDOWS
+            if(e.OriginalSource is TextBox||Keyboard.FocusedElement is TextBox)return;
+#endif
             if(e.Source is TextBox||Blocked)return;
 #if WINDOWS
             var ctrl=Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
@@ -48,6 +51,8 @@ internal sealed partial class AnswerMapPane
 #endif
             switch(e.Key)
             {
+                case Key.F11:ToggleFullEditor();break;
+                case Key.F5:Present(from:shift?Scene.Selected:-1);break;
                 case Key.D when ctrl:EditMark(null);break;
                 case Key.D0 when ctrl:Scene.FitMap();break;
                 case Key.D1 when ctrl:Scene.SetZoom(1);break;
@@ -93,7 +98,12 @@ internal sealed partial class AnswerMapPane
         if(inlineName!=null){EndInline();return true;}
         if(overlay!=null){CloseOverlay();return true;}
         if(findBar==null&&inspector!=null){HideView();return true;}
-        if(findBar==null)return Scene.EscapeView();
+        if(findBar==null)
+        {
+            if(Scene.EscapeView())return true;
+            if(FullEditor){ToggleFullEditor();return true;}
+            return false;
+        }
         ToggleSearchOff();CanvasView.Focus();return true;
     }
 

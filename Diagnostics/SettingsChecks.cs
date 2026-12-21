@@ -24,7 +24,7 @@ internal static partial class SelfTest
         {
             await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
             var gitBefore=GitConfig.Current;
-            Check(d.Tabs.Items.Count==6&&d.AgentsTab.IsSelected,"settings open on local agents");
+            Check(d.Tabs.Items.Count==7&&d.AgentsTab.IsSelected,"settings open on local agents");
             Check(d.KimiButton is {IsVisible:true}&&d.KimiStatus!=null,"Kimi Code CLI can be installed from the agents page");
             foreach(var tab in d.Tabs.Items.Cast<TabItem>())
             {

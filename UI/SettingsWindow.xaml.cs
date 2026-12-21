@@ -8,6 +8,7 @@ namespace VibeCoder;
 internal partial class SettingsWindow : Window
 {
     readonly MainWindow host;
+    readonly MapNavigationOptions mapOptions=MapNavigationOptions.Current.Copy();
     internal string? GitRoot {get;}
     internal readonly GitSettingsPage GitPage;
     readonly Dictionary<string,TextBox> paths=[];
@@ -66,6 +67,7 @@ internal partial class SettingsWindow : Window
         if(GitRoot==null&&Directory.Exists(host.GitScope))
             for(var dir=new DirectoryInfo(host.GitScope);dir!=null;dir=dir.Parent)
                 if(Path.Exists(Path.Combine(dir.FullName,".git"))){GitRoot=dir.FullName;break;}
+        MapFields.Children.Add(AnswerMapPane.SettingsFields(mapOptions,()=>{}));
         GitScroll.Content=GitPage=new GitSettingsPage(this,GitRoot);
         var pref=owner.Pref;
         (pref.Dark?Dark:Light).IsChecked=true;
@@ -224,6 +226,7 @@ internal partial class SettingsWindow : Window
             pref.AccentColor=accentColor;
             host.Flush();
             git?.Save(host.Db);
+            mapOptions.Apply();
             DialogResult=true;
         }
         catch(Exception ex){Error.Text=ex.Message;}

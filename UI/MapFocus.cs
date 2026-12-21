@@ -50,7 +50,7 @@ internal sealed partial class AnswerMapScene
         {
             changed=false;
             foreach(var s in State.Summaries)
-                if(!set.Contains(s.Topic)&&s.Members.Any(set.Contains)){set.UnionWith(Subtree(s.Topic));changed=true;}
+                if(Valid(s.Topic)&&!set.Contains(s.Topic)&&s.Members.Any(set.Contains)){set.UnionWith(Subtree(s.Topic));changed=true;}
         }while(changed);
         return set;
     }
@@ -102,6 +102,17 @@ internal sealed partial class AnswerMapScene
         if(!Visible(Selected))Selected=VisibleRoot;
         others.RemoveWhere(i=>!Visible(i)||i==Selected);
     }
+    void RepairAfterRemoval(MapState next)
+    {
+        // Source topics keep their ids. Manual topics are renumbered on deletion.
+        // Keep the focus only when its identity is still unambiguous.
+        if(FocusRoot!=0&&Map.Custom(FocusRoot)&&
+            (!next.Styles.TryGetValue(FocusRoot,out var style)||style.Title!=State.Styles[FocusRoot].Title))
+        {ResetTransient();return;}
+        only=null;beforeStudy=null;reading=[];searchTarget=null;
+        localFolds?.RemoveWhere(Map.Custom);
+        if(beforeFocus!=null)beforeFocus=beforeFocus with{Folds=beforeFocus.Folds.Where(i=>!Map.Custom(i)).ToArray()};
+    }
     void ResetTransient()
     {
         FocusRoot=0;beforeFocus=beforeStudy=null;only=localFolds=null;reading=[];searchTarget=null;
@@ -144,7 +155,8 @@ internal sealed partial class AnswerMapScene
     {
         if(!Valid(id))return;
         var folds=LocalFolds();
-        if(!folds.Add(id))folds.Remove(id);
+        if(searchTarget is int hit&&Ancestors(hit).Skip(1).Contains(id))folds.Add(id);
+        else if(!folds.Add(id))folds.Remove(id);
         searchTarget=null;centers=Layout();RepairSelection();SelectionVersion++;
         if(fit)Frame(fitAll);else Notify();
     }

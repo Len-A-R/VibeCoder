@@ -187,6 +187,13 @@
      </StackPanel>
     </ScrollViewer>
    </TabItem>
+   <TabItem x:Name="MapTab" Header="MindMap" Tag="&#xE8D2;">
+    <ScrollViewer Style="{StaticResource Page}">
+     <StackPanel x:Name="MapFields">
+      <TextBlock Text="Навигация и презентация" Style="{StaticResource Heading}"/>
+     </StackPanel>
+    </ScrollViewer>
+   </TabItem>
    <TabItem x:Name="ThemeTab" Header="Оформление" Tag="&#xE790;">
     <ScrollViewer Style="{StaticResource Page}">
      <StackPanel>

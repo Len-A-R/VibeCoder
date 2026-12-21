@@ -153,7 +153,8 @@ internal sealed partial class AnswerMapScene
             if(FocusRoot!=0&&!focused.Contains(target)||only!=null&&!only.Contains(target))
             {FocusRoot=0;only=null;beforeFocus=null;}
         }
-        searchTarget=id;centers=Layout();
+        searchTarget=id;
+        centers=Layout();
         if(id is int node){Select(node,true);if(record)Record(previous);}
         else
         {
@@ -188,7 +189,7 @@ internal sealed partial class AnswerMapScene
         StopMotion();pressed=null;
         undo.Clear();redo.Clear();preview=null;searchTarget=null;Linking=false;ResetSelection();ClearEdge();ClearObject();ResetTarget(HasTopic);
         if(state.Arrangement!=State.Arrangement)fit=fitAll=true;
-        if(state.Parents.Count!=State.Parents.Count)ResetTransient();
+        if(state.Parents.Count<State.Parents.Count)RepairAfterRemoval(state);
         State=state;Map=Map.Original.Edited(state);centers=Layout();
         if(Selected>=Map.Nodes.Count)Selected=0;
         RepairSelection();
@@ -232,8 +233,14 @@ internal sealed partial class AnswerMapScene
             }
             if(edit.Action is "delete" or "delete-set" or "fold" or "restore" or "create" or "child" or "sibling")searchTarget=null;
             insertedTopic=next.Parents.Count>State.Parents.Count;
-            if(next.Parents.Count<State.Parents.Count||edit.Action=="restore-version")
-                ResetTransient();
+            if(edit.Action=="fold"&&localFolds!=null)
+            {
+                if(next.Folded.Contains(edit.Node))localFolds.Add(edit.Node);
+                else localFolds.Remove(edit.Node);
+            }
+            if(edit.Action=="expand")localFolds=null;
+            if(edit.Action=="restore-version")ResetTransient();
+            else if(next.Parents.Count<State.Parents.Count)RepairAfterRemoval(next);
             ClearObject();State=next;Map=Map.Original.Edited(next);AfterLinkChange(edit);
             if(edit.Action is "change-zone" or "draw-zone")ZoneSelection=edit.Zone?.Id;
             if(edit.Action=="metadata"&&edit.Item>0&&Selected==edit.Node)ArtIndex=edit.Item-1;
@@ -538,6 +545,7 @@ internal sealed partial class AnswerMapScene
     static SKColor Mix(SKColor a,SKColor b,float t)=>new((byte)(a.Red*(1-t)+b.Red*t),(byte)(a.Green*(1-t)+b.Green*t),(byte)(a.Blue*(1-t)+b.Blue*t));
     internal void Paint(SKCanvas canvas,float density,bool dark)
     {
+        if(Slide is {} slide){PaintSlide(canvas,density,dark,slide);return;}
         var bg=dark?new SKColor(30,34,40):new SKColor(248,250,252);
         bg=Resolve(State.Design.Background,bg);
         if(State.Design.Background!="")dark=Contrast(bg)==SKColors.White;
@@ -574,32 +582,40 @@ internal sealed partial class AnswerMapScene
         bool highlight=FocusRoot!=0&&Dim&&preview==null;
         void Branches(bool front)
         {
-        foreach(int id in centers.Keys)
-        {
-            if(id==0||detached.Contains(id)||highlight&&(focused.Contains(id)&&id!=FocusRoot)!=front)continue;
-            var n=Map.Nodes[id];int a=n.Parent;
-            if(!centers.TryGetValue(a,out var from))continue;
-            var to=centers[id];var node=State.Format(id);
-            var inherited=State.BranchStructure(a,Map.Nodes);
-            var stroke=State.Format(a).Branch??(a==0?new(Taper:true):State.Format(0).Branch is {} basis?basis with{Taper=false}:new());
-            var tint=ColorFor(n);
-            paint.Color=Resolve(stroke.Color,tint);paint.StrokeWidth=stroke.Width==0?1.7f:stroke.Width;
-            if(!Isolated&&!independent.Contains(id)&&inherited==0&&
-               (n.Depth==1&&State.Arrangement is "timeline" or "fishbone"||State.Format(a).Branch==null&&State.Format(0).Branch==null)&&
-               StructureEdge(canvas,paint,id,
-                (float)from.X,(float)from.Y,(float)to.X,(float)to.Y))continue;
-            bool vertical=inherited is 3 or 4||inherited==0&&Math.Abs(to.X-from.X)<W*.75&&Math.Abs(to.Y-from.Y)>H;
-            int side=vertical?(to.Y>from.Y?3:1):(to.X>from.X?2:4);
-            var start=Port(a,side);var finish=Port(id,(side+1)%4+1);
-            if(inherited==5||inherited==0&&!independent.Contains(id)&&(State.Arrangement=="outline"||State.Arrangement=="auto"&&compact))
+            foreach(int id in centers.Keys)
             {
-                start=new(Box(a).Left+8,Box(a).Bottom);finish=new(Box(id).Left,Box(id).MidY);
-                if(stroke.Shape==0)stroke=stroke with{Shape=3};vertical=true;
+                if(id==0||detached.Contains(id)||highlight&&(focused.Contains(id)&&id!=FocusRoot)!=front)continue;
+                var n=Map.Nodes[id];int a=n.Parent;
+                if(!centers.TryGetValue(a,out var from))continue;
+                var to=centers[id];
+                if(!exporting)
+                {
+                    var parentBox=Box(a);var childBox=Box(id);
+                    if(tx+Math.Max(parentBox.Right,childBox.Right)*Scale < -24||
+                       ty+Math.Max(parentBox.Bottom,childBox.Bottom)*Scale < -24||
+                       tx+Math.Min(parentBox.Left,childBox.Left)*Scale > width+24||
+                       ty+Math.Min(parentBox.Top,childBox.Top)*Scale > height+24)continue;
+                }
+                var inherited=State.BranchStructure(a,Map.Nodes);
+                var stroke=State.Format(a).Branch??(a==0?new(Taper:true):State.Format(0).Branch is {} basis?basis with{Taper=false}:new());
+                var tint=ColorFor(n);
+                paint.Color=Resolve(stroke.Color,tint);paint.StrokeWidth=stroke.Width==0?1.7f:stroke.Width;
+                if(!Isolated&&!independent.Contains(id)&&inherited==0&&
+                   (n.Depth==1&&State.Arrangement is "timeline" or "fishbone"||State.Format(a).Branch==null&&State.Format(0).Branch==null)&&
+                   StructureEdge(canvas,paint,id,
+                    (float)from.X,(float)from.Y,(float)to.X,(float)to.Y))continue;
+                bool vertical=inherited is 3 or 4||inherited==0&&Math.Abs(to.X-from.X)<W*.75&&Math.Abs(to.Y-from.Y)>H;
+                int side=vertical?(to.Y>from.Y?3:1):(to.X>from.X?2:4);
+                var start=Port(a,side);var finish=Port(id,(side+1)%4+1);
+                if(inherited==5||inherited==0&&!independent.Contains(id)&&(State.Arrangement=="outline"||State.Arrangement=="auto"&&compact))
+                {
+                    start=new(Box(a).Left+8,Box(a).Bottom);finish=new(Box(id).Left,Box(id).MidY);
+                    if(stroke.Shape==0)stroke=stroke with{Shape=3};vertical=true;
+                }
+                if(!vertical&&ShapeFor(Map.Nodes[a],State.Format(a))==6)start.Y=Box(a).Bottom;
+                if(!vertical&&ShapeFor(n,State.Format(id))==6)finish.Y=Box(id).Bottom;
+                DrawBranch(canvas,start,finish,stroke,tint,n.Depth,vertical,id);
             }
-            if(!vertical&&ShapeFor(Map.Nodes[a],State.Format(a))==6)start.Y=Box(a).Bottom;
-            if(!vertical&&ShapeFor(n,node)==6)finish.Y=Box(id).Bottom;
-            DrawBranch(canvas,start,finish,stroke,tint,n.Depth,vertical,id);
-        }
         }
         Branches(false);
         DrawLinks(canvas,paper,ink,palette,false);
@@ -635,7 +651,7 @@ internal sealed partial class AnswerMapScene
             box=TitleBox(id);var y=box.MidY;
             paint.Color=tone;paint.StrokeWidth=3;paint.Style=SKPaintStyle.Stroke;
             if(!summary&&State.Design.Variant==0&&look.Shape==0)canvas.DrawLine(box.Left+7,y-9,box.Left+7,y+9,paint);
-            bool parent=n.Children.Count!=0&&!exporting;
+            bool parent=n.Children.Count!=0&&!exporting&&!Transient;
             float indent=TextInset(style);
             if(style?.Icon is >0)DrawIcon(canvas,style.Icon,box.Left+22,y,tone);
             if(parent)

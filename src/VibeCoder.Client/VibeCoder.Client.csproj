@@ -48,6 +48,9 @@
     <Compile Include="../../UI/MapCamera.cs" Link="MapCamera.cs" />
     <Compile Include="../../UI/MapFocus.cs" Link="MapFocus.cs" />
     <Compile Include="../../UI/MapBookmarks.cs" Link="MapBookmarks.cs" />
+    <Compile Include="../../UI/MapScreen.cs" Link="MapScreen.cs" />
+    <Compile Include="../../UI/MapPitch.cs" Link="MapPitch.cs" />
+    <Compile Include="../../UI/MapSlides.cs" Link="MapSlides.cs" />
     <Compile Include="../../UI/MapPresentation.cs" Link="MapPresentation.cs" />
     <Compile Include="../../UI/AnswerMapScene.cs" Link="AnswerMapScene.cs" />
     <Compile Include="../../UI/AnswerMapCanvas.cs" Link="AnswerMapCanvas.cs" />

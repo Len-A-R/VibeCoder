@@ -337,7 +337,7 @@ internal static partial class SelfTest
         var newModes=AnswerMapPane.Structures.Take(6).ToArray();
         await Click("Раскладка и мини-карта");
         Check(PanelOpen()&&!Descendants<Button>(board).Any(b=>b.Content as string=="Свойства"),"sidebar contains only map and style");
-        var zoomControl=Descendants<Button>(board).Single(b=>AutomationProperties.GetName(b)=="Масштаб 100%");
+        var zoomControl=Descendants<Button>(board).Single(b=>AutomationProperties.GetName(b)=="Ввести масштаб");
         var beforePan=zoomControl.TranslatePoint(new Point(),board.Pane.CanvasView);
         scene.Pan(25,18);await Layout();
         Check(beforePan==zoomControl.TranslatePoint(new Point(),board.Pane.CanvasView)&&beforePan.Y>scene.ViewHeight-70&&

@@ -21,6 +21,7 @@ internal sealed partial class AnswerMapCanvas:FrameworkElement
     readonly Func<bool> dark;
     WriteableBitmap? pixels;
     bool down,right;
+    internal Func<bool>? EscapeEditor;
 #if WINDOWS
     HwndSource? window;
     // Precision touchpads report two-finger motion as vertical/horizontal wheel input.
@@ -149,6 +150,7 @@ internal sealed partial class AnswerMapCanvas:FrameworkElement
             {
                 case Key.Left when alt:scene.Browse(-1);break;
                 case Key.Right when alt:scene.Browse(1);break;
+                case Key.Escape when !down&&!scene.Linking&&EscapeEditor?.Invoke()==true:break;
                 case Key.Escape when !down&&!scene.Linking&&scene.EscapeView():break;
                 case Key.Right or Key.Down or Key.Space when scene.Studying:scene.StudyStep(1);break;
                 case Key.Left or Key.Up when scene.Studying:scene.StudyStep(-1);break;
