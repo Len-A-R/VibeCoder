@@ -9,7 +9,7 @@ public enum MapGrant { Read=0,Add=1,Edit=2,Move=4,Style=8,Delete=16,Bind=32,Edit
 public sealed record MapCommand(string SessionId,string CommandId,int Sequence,string Tool,JsonObject Arguments);
 public sealed record MapProblem(string Code,string Message,int CurrentRevision,bool Retryable=false);
 public sealed record MapReceipt(string CommandId,bool Success,int Revision,string? NodeId=null,string? ClientId=null,
-    JsonNode? Data=null,MapProblem? Error=null);
+    JsonNode? Data=null,MapProblem? Error=null,string? Guidance=null);
 public sealed record MapEffect(string Tool,int Node,int Other=-1,string Message="",int Added=0,int Links=0,int Bindings=0);
 public sealed record MapTool(string Name,string Description,MapGrant Grant,JsonObject Schema);
 

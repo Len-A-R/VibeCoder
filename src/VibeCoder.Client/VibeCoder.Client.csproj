@@ -60,6 +60,8 @@
     <Compile Include="../../UI/MapRemote.cs" Link="MapRemote.cs" />
     <Compile Include="../../UI/MapBuildPanel.cs" Link="MapBuildPanel.cs" />
     <Compile Include="../../UI/MapAttachment.cs" Link="MapAttachment.cs" />
+    <Compile Include="../../UI/MapAgentMotion.cs" Link="MapAgentMotion.cs" />
+    <Compile Include="../../UI/MapBuildActivity.cs" Link="MapBuildActivity.cs" />
     <Compile Include="../../UI/MapPresentation.cs" Link="MapPresentation.cs" />
     <Compile Include="../../UI/AnswerMapScene.cs" Link="AnswerMapScene.cs" />
     <Compile Include="../../UI/AnswerMapCanvas.cs" Link="AnswerMapCanvas.cs" />
@@ -71,5 +73,10 @@
     <EmbeddedResource Include="../../Vendor/chart-*.js;../../Vendor/mermaid-*.js" LogicalName="VibeCoder.Plot.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Vendor/chart-*.txt;../../Vendor/mermaid-*.txt" LogicalName="VibeCoder.Plot.%(Filename)%(Extension)" />
     <AvaloniaResource Include="../../Assets/*.png" Link="Assets/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../Assets/codex.png" LogicalName="MapAgent.codex.png" />
+    <EmbeddedResource Include="../../Assets/claude.png" LogicalName="MapAgent.claude.png" />
+    <EmbeddedResource Include="../../Assets/kimi.png" LogicalName="MapAgent.kimi.png" />
   </ItemGroup>
 </Project>

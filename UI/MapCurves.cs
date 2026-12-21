@@ -366,6 +366,7 @@ internal sealed partial class AnswerMapScene
         if(!State.HideLinks)
         foreach(var link in State.Links)
         {
+            if(effect is {Tool:"map_add_relation"}&&Phase<1&&link.From==AgentNode&&link.To==effect.Other)continue;
             bool selected=link==EdgeSelection&&!exporting;
             bool picked=!exporting&&pickedLinks.Contains(new(link.From,link.To));
             var shown=selected&&dragEdge!=null?dragEdge:link;

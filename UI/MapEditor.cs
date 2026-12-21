@@ -152,7 +152,7 @@ internal sealed partial class AnswerMapPane
         return input;
     }
 
-    StackPanel Sheet(string heading,double maxWidth=480)
+    StackPanel Sheet(string heading,double maxWidth=480,Element? footer=null)
     {
         if(Scene.Linking)Scene.ToggleLink();
         CloseOverlay();
@@ -164,10 +164,17 @@ internal sealed partial class AnswerMapPane
         caption.Children.Add(title);
         var close=Tool("×","Закрыть",CloseOverlay);SetColumn(close,1);caption.Children.Add(close);
         fields.Children.Add(caption);
-        var card=new Border{Child=new ScrollViewer{Content=fields,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled},Background=color("Paper"),BorderBrush=color("Edge"),
+        var scroll=new ScrollViewer{Content=fields,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+        var card=new Border{Child=scroll,Background=color("Paper"),BorderBrush=color("Edge"),
             BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(13),MaxWidth=maxWidth,
             Margin=new Thickness(10),VerticalAlignment=VerticalAlignment.Center};
+        if(footer!=null)
+        {
+            var rows=new Grid();rows.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
+            rows.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+            card.Child=null;rows.Children.Add(scroll);SetRow(footer,1);rows.Children.Add(footer);card.Child=rows;
+        }
         overlay=new Border{Background=new SolidColorBrush(Color.FromArgb(78,20,29,44)),Child=card};
         SetRowSpan(overlay,2);SetColumnSpan(overlay,2);Children.Add(overlay);
         top.IsEnabled=false;CanvasView.IsEnabled=false;contextItems.IsEnabled=false;

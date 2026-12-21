@@ -116,7 +116,7 @@ internal sealed partial class AnswerMapScene
         }
         if(DateTime.UtcNow>=flashEnd)flashNode=-1;
         Redraw?.Invoke();
-        return flight!=null||flashNode>=0;
+        return flight!=null||flashNode>=0||AgentAnimating;
     }
     internal void FitMap()
     {
@@ -144,7 +144,7 @@ internal sealed partial class AnswerMapScene
             foreach(int id in Subtree(child))yield return id;
     }
     internal void FitBranch()=>Travel(Fitted(Branch(Selected)),Selected);
-    internal void SetZoom(double zoom)=>Travel(Destination with{Zoom=(float)Math.Clamp(zoom,.01,4)},zoomOnly:true);
+    internal void SetZoom(double zoom){Manual();Travel(Destination with{Zoom=(float)Math.Clamp(zoom,.01,4)},zoomOnly:true);}
 }
 
 internal sealed partial class AnswerMapCanvas

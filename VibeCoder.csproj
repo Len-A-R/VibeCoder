@@ -56,4 +56,9 @@
     <PackageReference Include="Dirkster.AvalonDock.Themes.VS2013" Version="5.1.0" />
     <Resource Include="Assets/*.png" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Assets/codex.png" LogicalName="MapAgent.codex.png" />
+    <EmbeddedResource Include="Assets/claude.png" LogicalName="MapAgent.claude.png" />
+    <EmbeddedResource Include="Assets/kimi.png" LogicalName="MapAgent.kimi.png" />
+  </ItemGroup>
 </Project>

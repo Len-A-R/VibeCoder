@@ -94,11 +94,20 @@ internal static partial class SelfTest
             var pos=scene.Position(1);
             Check(pos.X>0&&pos.X<scene.ViewWidth&&pos.Y>0&&pos.Y<scene.ViewHeight&&scene.Hit(pos.X,pos.Y)==1&&
                 drawn.Contains(1)&&AnswerMaps.Load(db,"stream",map).Parents.Count==1,"first topic painted and durable while producer is blocked");
-            scene.Pan(25,0);scene.Select(0);producer.Continue.TrySetResult();
+            Check(scene.AgentNode==1&&scene.Selected!=1,"agent pointer is separate from the user selection");
+            pane.PauseBuild();producer.Continue.TrySetResult();await Task.Delay(250,token);
+            Check(state.Parents.Count==1&&!run.IsCompleted,"pause holds the next tool before the commit");
+            scene.Pan(25,0);scene.Select(0);
+            Check(scene.FollowingHeld,"manual pan suspends camera follow");
+            await Capture(host,"stage7-paused");
+            scene.FollowAgent(WatchMode.Branch);
+            Check(!scene.FollowingHeld&&scene.Watch==WatchMode.Branch,"resume camera on current branch");
+            pane.PauseBuild();
             var report=await run.WaitAsync(TimeSpan.FromSeconds(10),token);
             Check(producer.Done&&report.Contains("Связь создана")&&scene.State.Links.Count==1&&scene.Selected==0,
                 "second frame and relation committed, user selection retained");
-            await Capture(host,"stage7-built");
+            Check(scene.AgentNode==-1,"cursor released on completion");
+            scene.Frame();await Capture(host,"stage7-built");
             await using var stopped=new GateAgent();pane.BuildService=stopped;
             var partial=pane.RunBuild(task);
             await Task.WhenAny(stopped.Paused.Task,partial).WaitAsync(TimeSpan.FromSeconds(10),token);

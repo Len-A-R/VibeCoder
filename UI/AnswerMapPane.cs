@@ -49,7 +49,7 @@ internal sealed partial class AnswerMapPane:Grid
         if(expand!=null)utilities.Children.Add(IconButton("M3 14V21H10 M14 3H21V10 M3 21L21 3","Развернуть карту",expand));
         if(close!=null)utilities.Children.Add(IconButton("M3 3L21 21M3 21L21 3","Закрыть карту",close,false,13));
         CanvasView=new(scene,dark);
-        InstallJournal();InstallEditor();top.Children.Add(buildBar);
+        InstallJournal();InstallEditor();
         AutomationProperties.SetName(CanvasView,"Карта ответа. Ctrl-клик, Shift и стрелки выделяют узлы. Tab добавляет потомка, Enter — соседа, Ctrl+Enter открывает источник.");
         var stage=new Grid();stage.Children.Add(CanvasView);stage.Children.Add(inlineLayer);
         scene.Redraw+=()=>{
@@ -74,6 +74,7 @@ internal sealed partial class AnswerMapPane:Grid
             stage.Children.Insert(3,toolStrip);
             CanvasView.SizeChanged+=(_,_)=>PlaceToolStrip();
         }
+        InstallActivity(stage);
         scene.ActivatePart+=ActivatePart;
         scene.OpenMarkdownLink+=url=>_=OpenUrl(url);
         scene.ZoneName+=RenameZone;

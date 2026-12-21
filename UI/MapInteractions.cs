@@ -50,7 +50,7 @@ internal sealed partial class AnswerMapScene
     internal void Pan(double x,double y)
     {
         if(!double.IsFinite(x)||!double.IsFinite(y))return;
-        StopMotion();tx+=(float)x;ty+=(float)y;fit=false;Redraw?.Invoke();
+        Manual();StopMotion();tx+=(float)x;ty+=(float)y;fit=false;Redraw?.Invoke();
     }
     internal event Action<int,string,int>? ActivatePart;
     internal event Action<MapZone>? ZoneName;

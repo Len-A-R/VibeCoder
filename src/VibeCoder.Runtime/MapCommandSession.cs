@@ -24,6 +24,8 @@ public sealed class MapCommandSession
     public MapGrant Grants {get;}
     public Func<MapBinding,CancellationToken,Task<MapBinding>>? Verify {get;init;}
     public Func<MapBinding,string>? Status {get;init;}
+    public Func<bool>? Paused {get;init;}
+    public Func<string?>? Guidance {get;init;}
     public event Action<MapEffect>? Applied;
     public MapCommandSession(string mapId,AnswerMap map,Func<MapState> read,Func<MapEdit,CancellationToken,Task<MapState>> save,
         MapGrant grants,int scope=0,int[]? selection=null)
@@ -69,6 +71,7 @@ public sealed class MapCommandSession
             }
             catch(Exception e) when(e is IOException or ArgumentException or InvalidOperationException or JsonException or OverflowException)
             {result=Fail(read().Revision==state.Revision?"INVALID":"NODE_CHANGED",e.Message.Short(280),true);}
+            if(Guidance?.Invoke() is {Length:>0} note)result=result with{Guidance=note};
             replies.Add(cmd.CommandId,result);Next++;
             bytes+=JsonSerializer.SerializeToUtf8Bytes(result,MapTools.Json).Length;
             return result;
@@ -201,7 +204,7 @@ public sealed class MapCommandSession
                 focus=nodes.Count;assigned=Register(focus,a);added=part.Topics.Length;break;
             case "map_delete_node":
                 if(target==root)throw new IOException("Корень защищён.");
-                Apply(new("delete-set",Selection:[target]));focus=root;break;
+                other=target;Apply(new("delete-set",Selection:[target]));focus=root;break;
             case "map_add_relation":case "map_update_relation":case "map_delete_relation":
                 focus=Node("fromId");other=Node("toId");
                 Apply(new(tool=="map_add_relation"?"link":tool=="map_update_relation"?"relabel":"unlink",focus,other,a.Str("label")));break;

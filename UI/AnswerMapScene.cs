@@ -119,7 +119,7 @@ internal sealed partial class AnswerMapScene
     internal void Zoom(double factor,double? x=null,double? y=null)
     {
         StopMotion();
-        float cx=(float)(x??width/2),cy=(float)(y??height/2);
+        Manual();float cx=(float)(x??width/2),cy=(float)(y??height/2);
         float scale=Math.Clamp((float)(Scale*factor),Math.Min(.01f,Scale),4f);
         tx=cx-(cx-tx)*scale/Scale;ty=cy-(cy-ty)*scale/Scale;
         Scale=scale;fit=false;Notify();
@@ -371,8 +371,8 @@ internal sealed partial class AnswerMapScene
     internal void Press(double x,double y,bool toggle=false,bool shift=false,bool pan=false,bool touch=false)
     {
         previewTopic=-1;StopMotion();
-        if(pan){pressed=-5;dragged=false;down=new(x,y);origin=new(tx,ty);return;}
-        if(Overview&&NavigateOverview(x,y,false)){pressed=-2;return;}
+        if(pan){Manual();pressed=-5;dragged=false;down=new(x,y);origin=new(tx,ty);return;}
+        if(Overview&&NavigateOverview(x,y,false)){Manual();pressed=-2;return;}
         ClearPicture();previewBranch=false;branchDrop=null;dragIds=[];
         int id=Hit(x,y);pressed=id;dragged=false;
         down=corner=new(x,y);origin=new(tx,ty);
@@ -423,7 +423,7 @@ internal sealed partial class AnswerMapScene
         dragged=true;
         if(boxMode){corner=new(x,y);Redraw?.Invoke();return;}
         fit=false;
-        if(id<0||!Writable||Linking||Saving||preview!=null){tx=(float)(origin.X+dx);ty=(float)(origin.Y+dy);}
+        if(id<0||!Writable||Linking||Saving||preview!=null){Manual();tx=(float)(origin.X+dx);ty=(float)(origin.Y+dy);}
         else
         {
             dragDelta=new((float)(dx/Scale),(float)(dy/Scale));
@@ -546,6 +546,18 @@ internal sealed partial class AnswerMapScene
     internal Action<int>? Painted {get;set;}
     internal void Paint(SKCanvas canvas,float density,bool dark)
     {
+        if(effect==null||Phase>=1||previousPositions==null||Interacting||effect.Tool.Contains("delete"))
+        {PaintFrame(canvas,density,dark);return;}
+        var current=centers;
+        float t=Phase;t=t*t*(3-2*t);
+        var animated=new Dictionary<int,MapPoint>(current.Count);
+        foreach(var (id,p) in current)
+            animated[id]=previousPositions.TryGetValue(id,out var old)?new(old.X+(p.X-old.X)*t,old.Y+(p.Y-old.Y)*t):p;
+        try{centers=animated;PaintFrame(canvas,density,dark);}
+        finally{centers=current;}
+    }
+    void PaintFrame(SKCanvas canvas,float density,bool dark)
+    {
         densityFactor=Math.Clamp(MathF.Sqrt(density),1,1.15f);
         bool silhouetteMode=!exporting&&Options.SemanticZoom&&Scale*densityFactor<.15f&&
             pressed is null or -5 or -2&&!Linking&&EditingNode<0&&EdgeSelection==null&&preview==null&&(FocusRoot==0||!Dim);
@@ -619,6 +631,7 @@ internal sealed partial class AnswerMapScene
                 }
                 if(!vertical&&ShapeFor(Map.Nodes[a],State.Format(a))==6)start.Y=Box(a).Bottom;
                 if(!vertical&&ShapeFor(n,State.Format(id))==6)finish.Y=Box(id).Bottom;
+                if(Appearing(id))finish=new(start.X+(finish.X-start.X)*Phase,start.Y+(finish.Y-start.Y)*Phase);
                 DrawBranch(canvas,start,finish,stroke,tint,n.Depth,vertical,id);
             }
         }
@@ -630,6 +643,13 @@ internal sealed partial class AnswerMapScene
         }
         using var small=new SKPaint{IsAntialias=true};
         void Node(int id)
+        {
+            CardBody(id);
+            if(!Appearing(id))return;
+            small.Style=SKPaintStyle.Fill;small.Color=bg.WithAlpha((byte)(245*(1-Phase)));
+            canvas.DrawRoundRect(Box(id),10,10,small);
+        }
+        void CardBody(int id)
         {
             var box=Box(id);
             if(tx+box.Right*Scale<0||ty+box.Bottom*Scale<0||tx+box.Left*Scale>width||ty+box.Top*Scale>height)return;
@@ -726,11 +746,11 @@ internal sealed partial class AnswerMapScene
         if(Visible(Selected))Node(Selected);
         if(!silhouetteMode)DrawLinks(canvas,paper,ink,palette,true);
         DrawSummaries(canvas,ink);
-        PaintFlash(canvas,palette[0]);
+        PaintAgentChange(canvas,paper);PaintFlash(canvas,palette[0]);
         PaintDrag(canvas,palette[0],paper);
         PaintBranchDrop(canvas,Node,paper);
         canvas.Restore();
-        PaintPreview(canvas,density,paper,ink,palette[0]);
+        PaintAgent(canvas,density);PaintPreview(canvas,density,paper,ink,palette[0]);
         if(Overview&&!exporting)DrawOverview(canvas,density,ink,paper,palette[1]);
         if(boxMode&&dragged)DrawSelection(canvas,density,palette[0]);
     }

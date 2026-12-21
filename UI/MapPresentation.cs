@@ -236,6 +236,10 @@ internal sealed partial class AnswerMapScene
             paint.Color=customLight[Math.Clamp(mark.Color,0,5)];
             canvas.DrawCircle(cx+(float)pt.X*k,cy+(float)pt.Y*k-3,3.8f,paint);
         }
+        if(AgentNode>=0&&centers.TryGetValue(AgentNode,out var target))
+        {
+            paint.Color=AgentTone;canvas.DrawCircle(cx+(float)target.X*k,cy+(float)target.Y*k,5,paint);
+        }
         var camera=SKRect.Create(cx-tx*k/Scale,cy-ty*k/Scale,width*k/Scale,height*k/Scale);
         paint.Color=tone.WithAlpha(28);canvas.DrawRect(camera,paint);
         paint.Style=SKPaintStyle.Stroke;paint.StrokeWidth=1.5f;paint.Color=tone;canvas.DrawRect(camera,paint);

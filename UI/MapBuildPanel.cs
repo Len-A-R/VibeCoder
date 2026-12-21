@@ -30,7 +30,8 @@ internal sealed partial class AnswerMapPane
     internal void BuildSetup(string title="Построить карту по описанию",string seed="",bool branch=false)
     {
         if(Blocked||Building!=null||BuildService==null||!Scene.Writable)return;
-        var form=Sheet(title,540);
+        var actions=new WrapPanel{Margin=new Thickness(12,5,12,10),HorizontalAlignment=HorizontalAlignment.Right};
+        var form=Sheet(title,540,actions);
         var engine=EngineNow();
         var efforts=new ComboBox{Margin=new Thickness(3),HorizontalAlignment=HorizontalAlignment.Stretch,MinHeight=30};
         async Task Efforts(MapEngine chosen)
@@ -80,10 +81,8 @@ internal sealed partial class AnswerMapPane
         form.Children.Add(Label("Запрос расходует токены. Изменения сохраняются по мере поступления команд. После остановки результат останется на карте."));
         var error=Label("","Error");form.Children.Add(error);
         bool confirm=false;
-        var actions=new WrapPanel();
         actions.Children.Add(Tool("Отмена","Закрыть без запроса",CloseOverlay));
         actions.Children.Add(Tool("Начать","Построить с помощью ИИ",()=>_=Begin(),true));
-        form.Children.Add(actions);
         async Task Begin()
         {
             if(Building!=null||editorBusy||Scene.Saving)return;
@@ -127,22 +126,19 @@ internal sealed partial class AnswerMapPane
     }
     void ShowBuildResult(string text,bool error=false)
     {
-        BuildResult=text;
+        BuildResult=text;Show(activityBox,true);
         buildBar.Children.Clear();
         var row=new WrapPanel();row.Children.Add(Label(text.Short(250),error?"Error":"Brand"));
-        row.Children.Add(Tool("×","Скрыть отчёт",()=>buildBar.Children.Clear()));buildBar.Children.Add(row);
+        row.Children.Add(Tool("×","Скрыть отчёт",CloseReport));buildBar.Children.Add(row);
     }
     internal async Task<string> RunBuild(MapTask task,bool replace=false)
     {
         if(BuildService==null||Building!=null||!Scene.Writable||Scene.Saving)return "Построение недоступно.";
         using var stop=Building=new CancellationTokenSource();
         var cancel=stop.Token;
+        Scene.BeginAgent(task.Engine.Agent,task.Follow?WatchMode.Follow:WatchMode.Free);
         int count=0;
-        buildBar.Children.Clear();
-        var buildLabel=Label("","Brand");var line=new WrapPanel();line.Children.Add(buildLabel);
-        buildLabel.Text=task.Engine.Caption+" · Запуск…";buildLabel.Foreground=color("Brand");
-        line.Children.Add(Tool("Остановить","Остановить построение",StopBuild));
-        buildBar.Children.Add(line);
+        var activity=StartActivity(task);
         try
         {
             if(replace)
@@ -157,15 +153,17 @@ internal sealed partial class AnswerMapPane
                 token.ThrowIfCancellationRequested();
                 if(Scene.Saving||Scene.State.Revision!=edit.Expected||inlineName!=null||Scene.Linking||reviewing)
                     throw new IOException("Карта редактируется. Обновите структуру.");
-                await Scene.Edit(edit);
+                Scene.RememberPositions();await Scene.Edit(edit);
                 if(Scene.Error!="")throw new IOException(Scene.Error);
                 return Scene.State;
             }
             var dispatcher=new MapCommandSession(BuildKey,Scene.Map,()=>Scene.State,Commit,task.Grants,task.Scope,Scene.Selection)
-            {Verify=Links==null?null:VerifyBuildBinding,Status=b=>Scene.LinkOf(b.Id)?.Tip??b.Caption};
+            {Paused=()=>buildPaused||Scene.Interacting,Guidance=()=>{string value=guidance;guidance="";refreshWatch?.Invoke();return value;},
+                Verify=Links==null?null:VerifyBuildBinding,Status=b=>Scene.LinkOf(b.Id)?.Tip??b.Caption};
             dispatcher.Applied+=effect=>{
+                Scene.Observe(effect);
                 if(effect.Tool!="map_progress")count++;
-                buildLabel.Text=task.Engine.Agent+"  ·  "+(effect.Message!=""?effect.Message.Short(90):$"Операций: {count}");
+                activity(effect);
             };
             var map=Scene.Map;
             var topics=Scene.Subtree(task.Scope).Select(i=>new{id=i==task.Scope?"root":Scene.State.AgentKeys.GetValueOrDefault(i)??"n"+i,
@@ -181,7 +179,7 @@ internal sealed partial class AnswerMapPane
         }
         catch(OperationCanceledException){ShowBuildResult($"Остановлено · выполнено операций: {count}. Результат сохранён.");}
         catch(Exception ex){ShowBuildResult(ex.Message.Short(220),true);}
-        finally{Building=null;}
+        finally{refreshWatch=null;Scene.EndAgent();Building=null;}
         return BuildResult;
     }
     async Task<MapBinding> VerifyBuildBinding(MapBinding b,CancellationToken token)

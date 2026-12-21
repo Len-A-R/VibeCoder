@@ -136,6 +136,7 @@ public sealed partial class MapJobs
                     if(item.Error!="")throw new IOException(item.Error);
                     return item.Report;
                 }
+                if(item.Command!=null&&dispatcher.Paused?.Invoke()==true){await Task.Delay(150,cancel);continue;}
                 if(item.Command is {} cmd)ack=await dispatcher.Execute(cmd,cancel);
                 else await Task.Delay(24,cancel);
             }
@@ -153,7 +154,7 @@ internal static partial class MapBuilder
     internal static string Prompt(MapBuildSpec spec,bool native)
     {
         string format=native?
-            "Вызывай инструменты vibecoder по одному. Получай результат и используй фактические ID. В конце кратко сообщи итог.":
+            "Вызывай инструменты vibecoder по одному. Получай результат, учитывай уточнения пользователя из guidance и используй фактические ID. В конце кратко сообщи итог.":
             "Отвечай ТОЛЬКО JSON Lines, без Markdown, пояснений и пустых блоков. Одна команда на строку. "+
             "Каждая строка имеет формат "+JsonSerializer.Serialize(new{sessionId=spec.Session,commandId="c1",sequence=1,
                 tool="map_add_node",arguments=new{parentId="root",clientId="one",title="Тема"}},MapTools.Json)+
