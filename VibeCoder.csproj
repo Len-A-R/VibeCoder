@@ -36,6 +36,7 @@
            Text="Проверьте комплект библиотек. Для переносимой сборки используйте build/Publish-Portable.ps1." />
   </Target>
   <ItemGroup>
+    <PackageReference Include="FluentFTP" Version="55.1.0" />
     <ProjectReference Include="src/VibeCoder.Core/VibeCoder.Core.csproj" />
     <ProjectReference Include="src/VibeCoder.Runtime/VibeCoder.Runtime.csproj" />
     <Compile Remove="Core/Workspace.cs;Core/Store.cs;UI/ChatCatalog.cs;Modules/Jira*.cs;Modules/Results.cs;Modules/LocalHistory.cs;Modules/MergeDocument.cs" />

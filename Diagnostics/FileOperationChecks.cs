@@ -1,0 +1,74 @@
+namespace VibeCoder;
+
+internal static partial class SelfTest
+{
+    static async Task CheckFileOperations(CancellationToken cancel)
+    {
+        var root=FileLocation.Local(Directory.CreateDirectory(Path.Combine(App.DataDir,"FileTests")).FullName);
+        await using var io=new FileOperations(cancel);
+        async Task<FileRow> Item(FileLocation folder,string name)=>(await io.List(folder)).Single(r=>r.Name==name);
+        var source=root.Child("Папка 1");
+        await io.Create(source,true);
+        await io.Create(source.Child("Empty"),true);
+        var file=source.Child("пример 1.txt");
+        File.WriteAllText(file.Path,"Тестовая строка");
+        var data=await Item(root,source.Name);
+        var second=root.Child("Копия");
+        await io.Transfer(data,second,false);
+        Check(File.ReadAllText(second.Child(file.Name).Path)=="Тестовая строка"&&Directory.Exists(second.Child("Empty").Path),"recursive copy includes empty directories");
+        bool blocked=false;
+        try{await io.Transfer(data,source.Child("loop"),false);}catch(IOException){blocked=true;}
+        Check(blocked,"refuse recursive destination");
+        blocked=false;
+        try{await io.Transfer(data,second,false);}catch(IOException){blocked=true;}
+        Check(blocked&&File.Exists(file.Path),"copy cannot overwrite an existing destination");
+        var name=second.Child("sample.sql");
+        await io.Rename(await Item(second,file.Name),name);
+        Check(File.Exists(name.Path),"rename file");
+        await io.Transfer(await Item(second,name.Name),root.Child(name.Name),true);
+        Check(!File.Exists(name.Path)&&File.Exists(root.Child(name.Name).Path),"move file");
+        await io.Delete(await Item(root,second.Name));
+        Check(!Directory.Exists(second.Path),"remove folder tree");
+        foreach(var invalid in new[]{"..","a/b","a\\b","a:b","CON","trailing.","x\n"})
+        {
+            blocked=false;try{root.Child(invalid);}catch(IOException){blocked=true;}
+            Check(blocked,"reject unsafe component");
+        }
+        using var stop=new CancellationTokenSource();
+        stop.Cancel();
+        await using var stopped=new FileOperations(stop.Token);
+        bool cancelled=false;
+        try{await stopped.Transfer(data,second,false);}catch(OperationCanceledException){cancelled=true;}
+        Check(cancelled&&!Directory.Exists(second.Path)&&File.Exists(file.Path),"cancel leaves source intact");
+        var server=FileLocation.Local(@"\\localhost");
+        Check(server.IsServer&&server.Parent==null&&server.Child("share").Parent==server,"UNC server and share breadcrumbs");
+        if(Environment.GetEnvironmentVariable("VC_TEST_SMB")=="1")
+        {
+            var unc=FileLocation.Local(@"\\localhost\"+root.Path[0]+"$"+root.Path[2..]);
+            Check((await io.List(unc)).Any(r=>r.Name==source.Name),"list SMB folder");
+            var remote=unc.Child("SMB");
+            await io.Transfer(data,remote,false);
+            Check(File.ReadAllText(remote.Child(file.Name).Path)=="Тестовая строка","copy to SMB");
+            await io.Rename(await Item(unc,"SMB"),unc.Child("Renamed"));
+            await io.Delete(await Item(unc,"Renamed"));
+            Check(!Directory.Exists(unc.Child("Renamed").Path),"rename and remove SMB directory");
+        }
+        if(Environment.GetEnvironmentVariable("VC_TEST_FTP") is {} port&&int.TryParse(port,out int number))
+        {
+            var ftp=FileLocation.Connect("ftp://127.0.0.1:"+number+"/","test",Environment.GetEnvironmentVariable("VC_TEST_KEY")!);
+            Check(ftp.Site!=null&&ftp.Parent==null&&ftp.Child("sub").Parent==ftp,"FTP root and navigation");
+            await io.Transfer(data,ftp.Child(source.Name),false);
+            Check((await io.List(ftp.Child(source.Name))).Any(r=>r.Name==file.Name&&r.Size==new FileInfo(file.Path).Length),"FTP upload and list Unicode names");
+            await io.Rename(await Item(ftp,source.Name),ftp.Child("renamed"));
+            var remote=await Item(ftp,"renamed");
+            await io.Transfer(remote,ftp.Child("duplicate"),false);
+            await io.Delete(await Item(ftp,"duplicate"));
+            await io.Transfer(remote,root.Child("from-ftp"),true);
+            Check(File.ReadAllText(root.Child("from-ftp").Child(file.Name).Path)=="Тестовая строка"&&(await io.List(ftp)).Count==0,
+                "FTP rename, remote copy, delete and verified move to disk");
+            await io.Create(ftp.Child("empty.txt"),false);
+            Check((await Item(ftp,"empty.txt")).Size==0,"create empty FTP file");
+            await io.Delete(await Item(ftp,"empty.txt"));
+        }
+    }
+}
