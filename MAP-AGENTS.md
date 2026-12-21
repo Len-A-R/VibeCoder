@@ -1,4 +1,4 @@
-# VibeCoder 0.38.1 · Построение карт, 7A–7D
+# VibeCoder 0.39.0 · Построение карт, 7A–7D
 
 ## Как устроен сеанс
 
@@ -50,6 +50,12 @@ MapJobs · build-start / build-next / build-stop
 | Оформление | `map_set_style`, `map_set_color`, `map_set_layout`, `map_set_theme`, `map_set_branch_style`, `map_align`, `map_distribute` |
 | Привязки | `map_bind_code`, `map_bind_jira`, `map_bind_git`, `map_bind_map`, `map_remove_binding`, `map_resolve_binding` |
 | Наблюдение | `map_focus`, `map_show_branch`, `map_show_selection`, `map_show_all`, `map_highlight`, `map_expand`, `map_collapse`, `map_progress` |
+
+## Дерево Jira
+
+В 0.39.0 добавлены `map_get_jira_tree` и `map_import_jira_tree`. Первый инструмент читает по 100 задач за вызов с параметром `offset`, второй объединяет всё дерево с картой за одну транзакцию. Источник задаёт пользователь в своём запросе или привязке области. Произвольные URL от модели не принимаются. Для записи нужны разрешения добавления, изменения и привязок. В режиме прямой загрузки используется тот же диспетчер без обращения к модели.
+
+Проверка `dotnet run --project src/VibeCoder.Tests -c Release -- jira-tree` охватывает страницы Agile и JQL, вложенность, прогресс и повторную загрузку. Проверка интерфейса входит в `--self-test --links-only`.
 
 ## Ограничения первого выпуска
 
