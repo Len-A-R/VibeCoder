@@ -12,28 +12,19 @@ internal sealed partial class AnswerMapPane
 {
     readonly Border activityBox=new(){HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Top,
         Margin=new Thickness(10,9,10,5),CornerRadius=new CornerRadius(11),BorderThickness=new Thickness(1),Padding=new Thickness(7,4,7,4)};
-    Action? refreshWatch;
-    bool buildPaused;
-    string guidance="";
-    internal void PauseBuild()
-    {
-        buildPaused=!buildPaused;
-        refreshWatch?.Invoke();
-    }
     void InstallActivity(Grid stage)
     {
         activityBox.Background=color("Paper");activityBox.BorderBrush=color("Edge");activityBox.Child=buildBar;
         stage.Children.Insert(stage.Children.Count-1,activityBox);
         Show(activityBox,false);
         CanvasView.SizeChanged+=(_,_)=>activityBox.MaxWidth=Math.Max(180,Math.Min(490,Scene.ViewWidth-34));
-        Scene.ManualCamera+=()=>refreshWatch?.Invoke();
+        Scene.ManualCamera+=()=>ActiveRun?.Refresh?.Invoke();
     }
     void CloseReport(){buildBar.Children.Clear();Show(activityBox,false);}
-    Action<MapEffect> StartActivity(MapTask task)
+    Action<MapEffect> StartActivity(MapTask task,MapRun run)
     {
-        buildPaused=false;guidance="";
+        run.Paused=false;run.Guidance="";
         Show(activityBox,true);buildBar.Children.Clear();
-        int nodes=0,relations=0,bindings=0;
         bool collapsed=!task.Activity;
         string message="Ожидание первой команды";
         var header=new WrapPanel();
@@ -42,44 +33,36 @@ internal sealed partial class AnswerMapPane
         var details=new StackPanel();
         var buttons=new WrapPanel();
         var back=Tool("Вернуться к агенту","Продолжить следование",()=>{
-            Scene.FollowAgent(WatchMode.Follow);refreshWatch?.Invoke();
+            Scene.FollowAgent(WatchMode.Follow);run.Refresh?.Invoke();
         },true);
-        var pause=Tool("Пауза","Приостановить применение команд",PauseBuild);
+        var pause=Tool("Пауза","Приостановить применение команд",run.Pause);
         Button camera=null!;
         string[] labels=["Свободный просмотр","Следовать за агентом","Общий обзор","Текущая ветвь"];
         camera=IconButton("M2 5H16V19H2Z M16 10L22 6V18L16 14Z","Режим наблюдения",()=>{
             ShowActions([..labels.Select((label,i)=>new MapAction(label,()=>{
-                Scene.FollowAgent((WatchMode)i);refreshWatch?.Invoke();
+                Scene.FollowAgent((WatchMode)i);run.Refresh?.Invoke();
             },Checked:(int)Scene.Watch==i&&!Scene.FollowingHeld))],camera,"Режим наблюдения");
         });
-        var collapse=Tool("⌃","Свернуть или развернуть активность",()=>{collapsed=!collapsed;refreshWatch?.Invoke();});
+        var collapse=Tool("⌃","Свернуть или развернуть активность",()=>{collapsed=!collapsed;run.Refresh?.Invoke();});
         header.Children.Add(collapse);header.Children.Add(caption);header.Children.Add(camera);
-        header.Children.Add(Tool("Остановить","Остановить построение",StopBuild));
+        header.Children.Add(Tool("Остановить","Остановить построение",run.Cancel));
         buttons.Children.Add(back);
         buttons.Children.Add(pause);
-        if(task.Native)buttons.Children.Add(Tool("Дополнить","Передать уточнение при следующем вызове",()=>{
-            if(Blocked)return;
-            var form=Sheet("Уточнить задачу",420);
-            form.Children.Add(Label("Уточнение поступит агенту с результатом следующего вызова инструмента."));
-            var input=Input("Уточнение",guidance,1600);input.AcceptsReturn=true;input.Height=84;
-            form.Children.Add(input);
-            form.Children.Add(Tool("Добавить","Отправить со следующим результатом",()=>{
-                guidance=input.Text?.Trim()??"";CloseOverlay();refreshWatch?.Invoke();
-            },true));input.Focus();
-        }));
+        buttons.Children.Add(Tool("Дополнить · очередь","Уточнение и очередь",()=>RunInputs(run)));
         details.Children.Add(hint);details.Children.Add(counts);details.Children.Add(buttons);
         buildBar.Children.Add(header);buildBar.Children.Add(details);
-        refreshWatch=()=>{
-            caption.Text=task.Engine.Agent+(buildPaused?" · Пауза":collapsed?$" · +{nodes}":" · Построение");
-            hint.Text=buildPaused?"Пауза между командами. Запрос к модели может продолжаться.":message;
-            counts.Text=$"Узлы +{nodes}    Связи +{relations}    Привязки +{bindings}"+(guidance!=""?"   ·   Есть уточнение":"");
-            pause.Content=buildPaused?"Продолжить":"Пауза";
+        run.Refresh=()=>{
+            caption.Text=task.Engine.Agent+(run.Paused?" · Пауза":collapsed?$" · +{run.Nodes}":" · Построение");
+            hint.Text=run.Status=run.Reconnecting?"Связь прервана. Переподключение…":run.Paused?"Пауза между командами. Запрос к модели может продолжаться.":message;
+            counts.Text=$"Узлы +{run.Nodes}    Связи +{run.Links}    Привязки +{run.Bindings}"+(run.Guidance!=""?"   ·   Есть уточнение":"");
+            if(run.Queue.Items.Length>0)counts.Text+="  ·  Очередь: "+run.Queue.Items.Length;
+            pause.Content=run.Paused?"Продолжить":"Пауза";
             collapse.Content=collapsed?"⌄":"⌃";
             Show(details,!collapsed);Show(back,Scene.FollowingHeld||Scene.Watch==WatchMode.Free);
         };
-        refreshWatch();
+        run.Refresh();
         return effect=>{
-            nodes+=effect.Added;relations+=effect.Links;bindings+=effect.Bindings;
+            run.Nodes+=effect.Added;run.Links+=effect.Links;run.Bindings+=effect.Bindings;
             if(effect.Message!="")message=effect.Message;
             else
             {
@@ -92,7 +75,7 @@ internal sealed partial class AnswerMapPane
                     "map_set_layout"=>"Изменена структура",
                     _=>topic==""?"Команда выполнена":topic};
             }
-            refreshWatch?.Invoke();
+            run.Refresh?.Invoke();
         };
     }
 }

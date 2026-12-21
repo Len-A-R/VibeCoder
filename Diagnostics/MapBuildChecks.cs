@@ -13,12 +13,15 @@ internal static partial class SelfTest
         readonly Preferences prefs=new(){Folder=App.DataDir};
         public readonly TaskCompletionSource Paused=new(TaskCreationOptions.RunContinuationsAsynchronously);
         public readonly TaskCompletionSource Continue=new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public bool Stopped,Done;
+        public bool Stopped,Done,DropReceipt;
+        public List<string> Requests=[];
         string session="";
         public Task<Reply> Call(Request command,CancellationToken cancel=default)
         {
-            if(command.Build!=null)session=command.Build.Session;
-            return Task.FromResult(jobs.Build(command,prefs,false,false,this));
+            if(command.Build!=null){session=command.Build.Session;Requests.Add(command.Build.Prompt);}
+            var result=jobs.Build(command,prefs,false,false,this);
+            if(DropReceipt&&command.Receipt!=null){DropReceipt=false;throw new System.Net.Http.HttpRequestException("test: lost receipt");}
+            return Task.FromResult(result);
         }
         public ValueTask DisposeAsync(){jobs.Dispose();return ValueTask.CompletedTask;}
         public async Task Run(Turn t)
@@ -64,8 +67,14 @@ internal static partial class SelfTest
         await producer.Paused.Task.WaitAsync(TimeSpan.FromSeconds(10),token);
         var read=await w.BoardService(project).Call(new("board-open",BoardId:board.Id));
         Check(read.Map?.Parents.Count==1&&!work.IsCompleted,"first increment saved in project board");
+        var queue=pane.ActiveRun!.Queue;
+        queue.Change("enqueue",text:"A");queue.Change("enqueue",text:"B");
+        queue.Change("up",queue.Items[1].Id);queue.Change("remove",queue.Items[1].Id);
+        Check(queue.Items.Single().Text=="B","reorder and remove queued tasks");
+        producer.DropReceipt=true;
         producer.Continue.TrySetResult();await work;
-        Check((await w.BoardService(project).Call(new("board-open",BoardId:board.Id))).Map?.Links.Count==1,"project map persists all increments");
+        Check(producer.Requests.SequenceEqual(new[]{"Построй","B"})&&!producer.DropReceipt,"reconnect and run queued request exactly once");
+        Check((await w.BoardService(project).Call(new("board-open",BoardId:board.Id))).Map?.Links.Count==2,"project map persists all increments");
         chat.AttachMap(null);
     }
     static async Task MapBuildChecks(MainWindow w,CancellationToken token)

@@ -21,11 +21,9 @@ internal sealed partial class AnswerMapPane
     internal IWorkspace? BuildService;
     internal string BuildKey="";
     internal BoardPart[] Sources=[];
-    internal CancellationTokenSource? Building;
     internal string LastBuild="";
     internal string BuildResult="";
     readonly StackPanel buildBar=new();
-    internal void StopBuild()=>Building?.Cancel();
 
     internal void BuildSetup(string title="Построить карту по описанию",string seed="",bool branch=false)
     {
@@ -140,11 +138,10 @@ internal sealed partial class AnswerMapPane
         }));
         row.Children.Add(Tool("×","Скрыть отчёт",CloseReport));buildBar.Children.Add(row);
     }
-    internal async Task<string> RunBuild(MapTask task,bool replace=false)
+    async Task<string> RunOne(MapRun run,MapTask task,bool replace)
     {
-        if(BuildService==null||Building!=null||!Scene.Writable||Scene.Saving)return "Построение недоступно.";
-        using var stop=Building=new CancellationTokenSource();
-        var cancel=stop.Token;
+        var cancel=run.Stop.Token;
+        var service=BuildService!;
         string? reference=Links==null?null:JiraTree.Requested(task.Prompt);
         bool direct=reference!=null&&task.DirectTree&&task.Grants.HasFlag(MapGrant.Edit|MapGrant.Add);
         if(direct)task=task with{Grants=task.Grants|MapGrant.Bind,Native=false,Engine=new("Jira","",false)};
@@ -154,13 +151,13 @@ internal sealed partial class AnswerMapPane
         async Task<JiraTree> Load(CancellationToken token)
         {
             if(snapshot!=null)return snapshot;
-            var reply=await BuildService.Call(new("link-jira-tree",BoardId:BuildKey,Link:new(Key:reference!)),token);
+            var reply=await service.Call(new("link-jira-tree",BoardId:BuildKey,Link:new(Key:reference!)),token);
             token.ThrowIfCancellationRequested();
             return snapshot=reply.Link?.Tree??throw new IOException(reply.Error!=""?reply.Error:"Обновите VibeCoder на компьютере для загрузки дерева Jira.");
         }
         Scene.BeginAgent(task.Engine.Agent,task.Follow?WatchMode.Follow:WatchMode.Free);
         int count=0;
-        var activity=StartActivity(task);
+        var activity=StartActivity(task,run);
         try
         {
             MapState? provisional=null;
@@ -174,21 +171,28 @@ internal sealed partial class AnswerMapPane
             }
             async Task<MapState> Commit(MapEdit edit,CancellationToken token)
             {
-                token.ThrowIfCancellationRequested();
-                if(Scene.Saving||Scene.State.Revision!=edit.Expected||inlineName!=null||Scene.Linking||reviewing)
-                    throw new IOException("Карта редактируется. Обновите структуру.");
-                Scene.RememberPositions();await Scene.Edit(edit);
-                if(Scene.Error!="")throw new IOException(Scene.Error);
-                provisional=null;
-                return Scene.State;
+                await commitGate.WaitAsync(token);
+                try
+                {
+                    token.ThrowIfCancellationRequested();
+                    if(Scene.Saving||Scene.State.Revision!=edit.Expected||inlineName!=null||Scene.Linking||reviewing)
+                        throw new IOException("Карта редактируется. Обновите структуру.");
+                    Scene.RememberPositions();await Scene.Edit(edit);
+                    if(Scene.Error!="")throw new IOException(Scene.Error);
+                    provisional=null;run.LastRevision=Scene.State.Revision;
+                    return Scene.State;
+                }
+                finally{commitGate.Release();}
             }
-            var dispatcher=new MapCommandSession(BuildKey,Scene.Map,()=>provisional??Scene.State,Commit,task.Grants,task.Scope,Scene.Selection)
-            {JiraSource=reference==null?null:Load,IncludeContent=task.IncludeMap,Paused=()=>buildPaused||Scene.Interacting,Guidance=()=>{string value=guidance;guidance="";refreshWatch?.Invoke();return value;},
+            var dispatcher=run.Dispatcher=new MapCommandSession(BuildKey,Scene.Map,()=>provisional??Scene.State,Commit,task.Grants,task.Scope,Scene.Selection)
+            {JiraSource=reference==null?null:Load,IncludeContent=task.IncludeMap,Paused=()=>run.Paused||Scene.Interacting,Connection=lost=>{run.Reconnecting=lost;run.Refresh?.Invoke();},
+                Guidance=()=>{string value=run.Guidance;run.Guidance="";run.Refresh?.Invoke();return value;},
                 Verify=Links==null?null:VerifyBuildBinding,Status=b=>Scene.LinkOf(b.Id)?.Tip??b.Caption};
             dispatcher.Applied+=effect=>{
+                if(run.Finished)return;
                 Scene.Observe(effect);
                 if(effect.Tool!="map_progress")count++;
-                activity(effect);
+                run.Operations=count;activity(effect);
             };
             if(direct)
             {
@@ -209,13 +213,12 @@ internal sealed partial class AnswerMapPane
                 structure=task.IncludeMap&&!replace?topics:null,materials=task.Context,jiraTree=reference},MapTools.Json);
             if(context.Length>120000)throw new IOException("Сократите объём источников.");
             var spec=new MapBuildSpec(dispatcher.SessionId,BuildKey,task.Prompt,context,dispatcher.Tools.Select(t=>t.Name).ToArray(),task.Instructions,task.Native);
-            var report=await MapJobs.StreamBuild(BuildService,new("build-start",Agent:task.Engine.Agent,Model:task.Engine.Model,Effort:task.Effort,
+            var report=await MapJobs.StreamBuild(service,new("build-start",Agent:task.Engine.Agent,Model:task.Engine.Model,Effort:task.Effort,
                 Direct:task.Engine.Direct,Build:spec,Accept:true),dispatcher,cancel);
             ShowBuildResult((count==0?"Изменений нет. ":$"Готово · операций: {count}. ")+report);
         }
-        catch(OperationCanceledException){ShowBuildResult($"Остановлено · выполнено операций: {count}. Результат сохранён.");}
-        catch(Exception ex){ShowBuildResult(ex.Message.Short(220),true);}
-        finally{refreshWatch=null;Scene.EndAgent();Building=null;}
+        catch(OperationCanceledException){run.Interrupted=true;ShowBuildResult($"Остановлено · выполнено операций: {count}. Результат сохранён.");}
+        catch(Exception ex){run.Failed=true;ShowBuildResult(ex.Message.Short(220),true);}
         return BuildResult;
     }
     string? BoundIssue(int node)=>Scene.State.Styles.GetValueOrDefault(node)?.Details?.Bindings?.FirstOrDefault(b=>b.Kind=="jira")?.Target;

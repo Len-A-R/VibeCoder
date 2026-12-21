@@ -125,9 +125,12 @@ public sealed partial class MapJobs
             {
                 cancel.ThrowIfCancellationRequested();
                 Reply reply;
-                try{reply=await service.Call(poll with{Receipt=ack},cancel);retries=0;}
-                catch(Exception e) when(e is HttpRequestException or TimeoutException&&retries++<3)
-                {await Task.Delay(300*retries,cancel);continue;}
+                try{reply=await service.Call(poll with{Receipt=ack},cancel);if(retries>0)dispatcher.Connection?.Invoke(false);retries=0;}
+                catch(Exception e) when(!cancel.IsCancellationRequested&&e is HttpRequestException or TimeoutException or TaskCanceledException&&retries++<20)
+                {
+                    if(retries==1)dispatcher.Connection?.Invoke(true);
+                    await Task.Delay(Math.Min(2500,300*retries),cancel);continue;
+                }
                 if(reply.Error!="")throw new IOException(reply.Error);
                 if(reply.BuildEvent is not {} item)throw new IOException("Нет подтверждения от службы.");
                 ack=null;

@@ -1,0 +1,141 @@
+using VibeCoder.Runtime;
+#if !WINDOWS
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+#endif
+
+namespace VibeCoder;
+
+internal sealed partial class MapRun(MapTask task,MapState initial)
+{
+    internal readonly Guid Id=Guid.NewGuid();
+    internal readonly CancellationTokenSource Stop=new();
+    internal readonly MapRunQueue Queue=new();
+    internal MapTask TaskSpec=task;
+    internal MapState Before=initial;
+    internal int LastRevision=initial.Revision;
+    internal bool Paused,Reconnecting,Interrupted,Failed,Finished;
+    internal string Guidance="",Status="Ожидание первой команды",Report="";
+    internal int Nodes,Links,Bindings,Operations;
+    internal Action? Refresh;
+    internal MapCommandSession? Dispatcher;
+    internal void Pause(){Paused=!Paused;Refresh?.Invoke();}
+    internal void Cancel(){if(!Finished)Stop.Cancel();}
+}
+
+internal sealed partial class AnswerMapPane
+{
+    readonly List<MapRun> runs=[];
+    internal MapRun? ActiveRun=>runs.LastOrDefault(r=>!r.Finished);
+    internal CancellationTokenSource? Building=>ActiveRun?.Stop;
+    internal void StopBuild()=>ActiveRun?.Cancel();
+    internal void PauseBuild()=>ActiveRun?.Pause();
+    readonly SemaphoreSlim commitGate=new(1,1);
+    internal async Task<string> RunBuild(MapTask task,bool replace=false)
+    {
+        if(BuildService==null||Building!=null||!Scene.Writable||Scene.Saving)return "Построение недоступно.";
+        var run=new MapRun(task,Scene.State);
+        runs.Add(run);
+        if(runs.Count>12)runs.RemoveAll(r=>r.Finished&&r.Queue.Items.Length==0&&r.Dispatcher?.FailedCommand==null);
+        try
+        {
+            do
+            {
+                run.Before=Scene.State;run.LastRevision=Scene.State.Revision;
+                run.Operations=run.Nodes=run.Links=run.Bindings=0;
+                run.Report=await RunOne(run,run.TaskSpec,replace);
+                if(run.Stop.IsCancellationRequested||run.Failed||run.Queue.Take() is not {} next)break;
+                run.TaskSpec=run.TaskSpec with{Prompt=next,Context=(run.TaskSpec.Prompt.Short(4000)+"\n"+run.Report.Short(2000))};
+                replace=false;
+            }while(true);
+        }
+        finally
+        {
+            run.Finished=true;run.Refresh=null;
+            run.Stop.Dispose();run.Queue.Dispose();
+            if(ActiveRun==null)Scene.EndAgent();
+        }
+        if(run.Interrupted||run.Failed||run.Dispatcher?.FailedCommand!=null)
+            buildBar.Children.Add(Tool("Действия с результатом…","Продолжить, отменить или сохранить копию",()=>ResultOptions(run)));
+        return run.Report;
+    }
+
+    void RunInputs(MapRun run)
+    {
+        var form=Sheet("Задача · "+run.TaskSpec.Engine.Agent,460);
+        form.Children.Add(Label(run.TaskSpec.Prompt.Short(260),"Ink"));
+        string scope=string.Join(", ",Scene.Selection.Where(Scene.Valid).Take(12).Select(i=>
+            Scene.Map.Nodes[i].Title.Short(48)+" ["+(Scene.State.AgentKeys.GetValueOrDefault(i)??"n"+i)+"]"));
+        if(scope!="")form.Children.Add(Label("Выделено · "+scope));
+        var input=Input("Уточнение или следующий запрос","",15000);
+        input.Height=86;input.AcceptsReturn=true;input.TextWrapping=TextWrapping.Wrap;
+        var error=Label("","Error");
+        form.Children.Add(input);form.Children.Add(error);
+        void Change(string action,string id="",string text="")
+        {
+            if(run.Finished){error.Text="Задача завершилась.";return;}
+            string problem=run.Queue.Change(action,id,text);
+            if(problem!=""){error.Text=problem;return;}
+            run.Refresh?.Invoke();RunInputs(run);
+        }
+        string Prompt()=>((scope==""?"":"Выделено: "+scope+"\n")+(input.Text??"").Trim()).Short(15990);
+        var actions=new WrapPanel();
+        if(run.TaskSpec.Native)actions.Children.Add(Tool("Уточнить","Передать с очередным ответом инструмента",()=>{
+            if(run.Finished||string.IsNullOrWhiteSpace(input.Text))return;
+            run.Guidance=(run.Guidance+"\n"+Prompt()).Trim().Short(16000);
+            run.Refresh?.Invoke();CloseOverlay();
+        },true));
+        actions.Children.Add(Tool("В очередь","Запустить следующий запрос после завершения",()=>{
+            if(!string.IsNullOrWhiteSpace(input.Text))Change("enqueue",text:Prompt());
+        }));
+        form.Children.Add(actions);
+        form.Children.Add(Label(run.TaskSpec.Native?"Уточнение передаётся при следующем вызове инструмента. Запросы в очереди запускаются автоматически и расходуют токены.":
+            "В JSON Lines нет обратного канала. Уточнение можно отправить следующим запросом с контекстом карты."));
+        foreach(var item in run.Queue.Items)
+            form.Children.Add(Columns((Label(item.Text.Short(90),"Ink"),1),
+                (Tool("↑","Выше",()=>Change("up",item.Id)),0),(Tool("↓","Ниже",()=>Change("down",item.Id)),0),
+                (Tool("×","Убрать из очереди",()=>Change("remove",item.Id)),0)));
+        input.Focus();
+    }
+    void ResultOptions(MapRun run)
+    {
+        var form=Sheet("Результат задачи",430);
+        var error=Label("","Error");
+        form.Children.Add(Label(run.Report.Short(200),"Ink"));
+        form.Children.Add(Tool("Оставить на карте","Оставить сохранённые изменения",CloseOverlay));
+        form.Children.Add(Tool("Сохранить отдельную карту","Создать копию результата",()=>_=SaveCopy(),true));
+        form.Children.Add(Tool("Отменить правки задачи","Вернуть карту без этой задачи",()=>_=RollBack()));
+        if(run.Dispatcher?.FailedCommand is {} failed)
+            form.Children.Add(Tool("Повторить · "+failed.Tool,"Повторить неуспешную операцию без запроса к модели",()=>_=Retry()));
+        form.Children.Add(Tool("Продолжить…","Открыть задачу с прежним запросом",()=>{
+            CloseOverlay();BuildSetup("Продолжить построение",run.TaskSpec.Prompt);
+        }));
+        foreach(var item in run.Queue.Items)form.Children.Add(Tool(item.Text.Short(50),"Продолжить с этим запросом",()=>{
+            CloseOverlay();BuildSetup("Из очереди",item.Text);
+        }));
+        form.Children.Add(error);
+        async Task SaveCopy()
+        {
+            if(importDocument==null){error.Text="Недоступно в этой карте.";return;}
+            try{await importDocument(MapDocument.Capture(Scene.Map,Scene.State,"Копия · "+Scene.Map.Nodes[0].Title.Short(72)));CloseOverlay();}
+            catch(Exception e){error.Text=e.Message.Short(180);}
+        }
+        async Task RollBack()
+        {
+            if(run.LastRevision!=Scene.State.Revision){error.Text="Карта уже изменилась. Восстановление проверяется в истории.";return;}
+            await Scene.Edit(new("restore",Snapshot:run.Before));
+            if(Scene.Error!="")error.Text=Scene.Error;else CloseOverlay();
+        }
+        async Task Retry()
+        {
+            try
+            {
+                var response=await run.Dispatcher!.Retry(default);
+                if(response.Success)CloseOverlay();else error.Text=response.Error?.Message;
+            }
+            catch(Exception ex){error.Text=ex.Message.Short(150);}
+        }
+    }
+}

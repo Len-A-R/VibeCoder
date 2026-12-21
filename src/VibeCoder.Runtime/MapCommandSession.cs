@@ -26,6 +26,13 @@ public sealed class MapCommandSession
     public Func<MapBinding,string>? Status {get;init;}
     public Func<CancellationToken,Task<JiraTree>>? JiraSource {get;init;}
     public bool IncludeContent {get;init;}=true;
+    public Action<bool>? Connection {get;init;}
+    public MapCommand? FailedCommand {get;private set;}
+    public Task<MapReceipt> Retry(CancellationToken cancel)
+    {
+        if(FailedCommand is not {} cmd)throw new IOException("Нет команды для повтора.");
+        return Execute(cmd with{Sequence=Next,CommandId=Guid.NewGuid().ToString("N")},cancel);
+    }
     public Func<bool>? Paused {get;init;}
     public Func<string?>? Guidance {get;init;}
     public event Action<MapEffect>? Applied;
@@ -76,6 +83,8 @@ public sealed class MapCommandSession
             catch(Exception e) when(e is IOException or ArgumentException or InvalidOperationException or JsonException or OverflowException)
             {result=Fail(read().Revision==state.Revision?"INVALID":"NODE_CHANGED",e.Message.Short(280),true);}
             if(Guidance?.Invoke() is {Length:>0} note)result=result with{Guidance=note};
+            if(result.Error?.Retryable==true)FailedCommand=cmd;
+            else if(result.Success&&FailedCommand?.Tool==cmd.Tool)FailedCommand=null;
             replies.Add(cmd.CommandId,result);Next++;
             bytes+=JsonSerializer.SerializeToUtf8Bytes(result,MapTools.Json).Length;
             return result;
