@@ -25,6 +25,29 @@ internal sealed partial class AnswerMapPane
     internal string BuildResult="";
     readonly StackPanel buildBar=new();
 
+    sealed record Reading(int Mode,string Paths,bool BindCode);
+    string ReadingFile=>Path.Combine(Platform.DataDirectory,"MapInstructions",
+        AnswerMap.KeyFor(DateTime.UnixEpoch,sheetEditor?.Info?.Id??BuildKey)+".sources.json");
+    Reading AccessForMap()
+    {
+        if(Links?.Files!=true)return new(2,"",false);
+        try
+        {
+            if(!File.Exists(ReadingFile))return new(0,"",true);
+            if(JsonSerializer.Deserialize<Reading>(File.ReadAllText(ReadingFile)) is {Mode:>=0 and <=2,Paths:{Length:<=3600}} value)return value;
+        }
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException or JsonException){}
+        return new(2,"",false);
+    }
+    static string[] PathsOf(string value)=>value.ReplaceLineEndings("\n").Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries);
+    internal Task<string> BuildFromChat(MapTask task)
+    {
+        var access=AccessForMap();
+        var dirs=access.Mode==1?PathsOf(access.Paths):[];
+        if(access.Mode==1&&dirs.Length is 0 or >32)throw new IOException("Проверьте выбранные каталоги в настройках построения карты.");
+        return RunBuild(task with{ProjectFolders=dirs,MaterialsOnly=access.Mode==2,BindCode=access.BindCode});
+    }
+
     internal void BuildSetup(string title="Построить карту по описанию",string seed="",bool branch=false)
     {
         if(Blocked||ActiveCount>=4||BuildService==null||!Scene.Writable)return;
@@ -69,11 +92,12 @@ internal sealed partial class AnswerMapPane
         }
         var content=Flag("Передать содержимое текущей карты",true);
         var sources=Sources.Where(s=>s.Available).Select(s=>(part:s,flag:Flag(s.Ref.Kind+" · "+s.Title.Short(48)))).ToArray();
-        var access=Links?.Files==true?Pick("Исходники",["Чтение проекта","Выбранные каталоги","Только материалы"]):null;
-        var directories=Input("Каталоги проекта","",3600);
+        var savedAccess=AccessForMap();
+        var access=Links?.Files==true?Pick("Исходники",["Чтение проекта","Выбранные каталоги","Только материалы"],savedAccess.Mode):null;
+        var directories=Input("Каталоги проекта",savedAccess.Paths,3600);
         directories.AcceptsReturn=true;directories.Height=66;directories.TextWrapping=TextWrapping.Wrap;
         var accessHint=Label("");
-        var codeLinks=new CheckBox{Content="Привязывать файлы и строки к узлам",IsChecked=true,Margin=new Thickness(3),Foreground=color("Ink")};
+        var codeLinks=new CheckBox{Content="Привязывать файлы и строки к узлам",IsChecked=savedAccess.BindCode,Margin=new Thickness(3),Foreground=color("Ink")};
         if(access!=null)
         {
             form.Children.Add(accessHint);form.Children.Add(directories);form.Children.Add(codeLinks);
@@ -139,12 +163,22 @@ internal sealed partial class AnswerMapPane
             string materials=string.Join("\n",sources.Where(s=>s.flag.IsChecked==true).Select(s=>s.part.Title+"\n"+s.part.Text.Short(8000))).Short(32000);
             string structure=layout.SelectedIndex>0?"\nИспользуй map_set_layout: "+Structures[layout.SelectedIndex-1].Key:"";
             int reading=transport.SelectedIndex==0?access?.SelectedIndex??2:2;
-            var folders=reading==1?(directories.Text??"").ReplaceLineEndings("\n").Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries):[];
+            var folders=reading==1?PathsOf(directories.Text??""):[];
             if(reading==1&&folders.Length is 0 or >32){error.Text="Укажите от 1 до 32 каталогов проекта.";return;}
             var task=new MapTask(engine,prompt+"\nДетализация: "+detail.SelectedItem+structure,
                 efforts.SelectedIndex>0?efforts.SelectedItem?.ToString()??"":"",grants,mode==1?Scene.Selected:0,materials,
                 instructions.Text??"",Native:transport.SelectedIndex==0,Follow:follow.IsChecked==true,Activity:activity.IsChecked==true,IncludeMap:content.IsChecked==true,DirectTree:TreeRequest()&&directTree.IsChecked==true,Propose:rights.SelectedIndex==3,Materials:[..picked],Budget:limits[budget.SelectedIndex],
                 ProjectFolders:folders,MaterialsOnly:reading==2,BindCode:codeLinks.IsChecked==true);
+            if(access!=null&&transport.SelectedIndex==0&&mode!=2)
+            {
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(ReadingFile)!);
+                    File.WriteAllText(ReadingFile,JsonSerializer.Serialize(new Reading(reading,directories.Text??"",task.BindCode)));
+                }
+                catch(Exception e) when(e is IOException or UnauthorizedAccessException)
+                {error.Text="Не удалось сохранить доступ к исходникам для карты.";return;}
+            }
             SaveBuildInstructions(task.Instructions);
             LastBuild=prompt;CloseOverlay();
             if(mode==2){try{await Separate(task);}catch(Exception ex){ShowBuildResult(ex.Message,true);}return;}
@@ -286,7 +320,7 @@ internal sealed partial class AnswerMapPane
                     text=s.Text.Short(task.Native?160:Math.Max(128,30000/dispatcher.Materials.Length))})},MapTools.Json);
             if(context.Length>120000)throw new IOException("Сократите объём источников.");
             var spec=new MapBuildSpec(dispatcher.SessionId,BuildKey,task.Prompt,context,dispatcher.Tools.Select(t=>t.Name).ToArray(),task.Instructions,task.Native,task.Budget,BuildChat,
-                projectReader==null?"materials":projectReader.Full?"":projectInfo!["folders"]!.ToJsonString());
+                projectReader==null?"materials":projectReader.Full?"":projectInfo!["folders"]!.ToJsonString(MapTools.Json));
             var report=await MapJobs.StreamBuild(service,new("build-start",Agent:task.Engine.Agent,Model:task.Engine.Model,Effort:task.Effort,
                 Direct:task.Engine.Direct,Build:spec,Accept:true),dispatcher,cancel);
             Report((count==0?"Изменений нет. ":$"Готово · операций: {count}. ")+report);

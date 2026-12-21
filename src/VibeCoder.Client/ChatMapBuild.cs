@@ -71,7 +71,7 @@ public sealed partial class WorkspaceView
         if(host.service!=key.Service||disposed)return;
         string context=string.Join("\n",(history?.Messages??[]).Where(e=>e.Role=="Вы"||e.Role==engine.Agent).TakeLast(12)
             .Select(e=>e.Role+": "+e.Text.Short(1500)));
-        var result=await editor.RunBuild(new(engine,prompt,level,Scope:target.Scope,Context:context));
+        var result=await editor.BuildFromChat(new(engine,prompt,level,Scope:target.Scope,Context:context));
         if(target.Scope>0)chatMaps.Remove(key);
         mapReports[key]="◇  "+target.Caption+"\n"+prompt.Short(240)+"\n"+result.Short(600);
         if(!disposed&&service==key.Service)

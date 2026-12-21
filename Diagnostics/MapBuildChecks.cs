@@ -80,7 +80,7 @@ internal static partial class SelfTest
             "project access defaults to reading and exposes folder limit");
         pane.CloseOverlay();
         await using var producer=new GateAgent();pane.BuildService=producer;
-        var work=pane.RunBuild(new(new("Claude","",false),"Построй"));
+        var work=pane.BuildFromChat(new(new("Claude","",false),"Построй"));
         await producer.Paused.Task.WaitAsync(TimeSpan.FromSeconds(10),token);
         var read=await w.BoardService(project).Call(new("board-open",BoardId:board.Id));
         Check(producer.Tools.Contains("map_project_search")&&producer.Tools.Contains("map_project_read")&&producer.Tools.Contains("map_bind_code"),

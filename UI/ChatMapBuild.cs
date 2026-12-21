@@ -89,7 +89,7 @@ internal sealed partial class ChatPane
             }
             var editor=await target.Open(id=>host.OpenFromChat(d,id,mapPlacement));
             d.Add("Вы",prompt);d.Draft="";host.Changed(d);
-            var report=await editor.RunBuild(new(engine,prompt,effort,Scope:target.Scope,Context:history));
+            var report=await editor.BuildFromChat(new(engine,prompt,effort,Scope:target.Scope,Context:history));
             d.Add(d.Agent,"**Карта · "+target.Caption+"**\n\n"+report);host.Changed(d);
             if(target.Scope>0)AttachMap(null);
         }
