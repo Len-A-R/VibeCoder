@@ -132,7 +132,7 @@ internal sealed partial class FileManagerView:DockPanel
         var key=e.Key==Key.System?e.SystemKey:e.Key;
         switch(Keyboard.Modifiers,key)
         {
-            case (ModifierKeys.None,Key.Tab):Activate(Other);Active.Listing.Focus();break;
+            case (ModifierKeys.None,Key.Tab):Activate(Other);Active.FocusListing();break;
             case (ModifierKeys.None,Key.Enter):if(Current is {} f)Active.Open(f);break;
             case (ModifierKeys.None,Key.Back):Active.Up();break;
             case (ModifierKeys.Alt,Key.Left):Active.History(-1);break;
@@ -202,7 +202,7 @@ internal sealed partial class FileManagerView:DockPanel
         {
             if(refresh&&IsLoaded)await Task.WhenAll(Left.Reload(),Right.Reload());
             operation=null;cancel.Visibility=progress.Visibility=Visibility.Collapsed;
-            panes.IsEnabled=toolbar.IsEnabled=true;Active.Listing.Focus();
+            panes.IsEnabled=toolbar.IsEnabled=true;Active.FocusListing();
         }
     }
 

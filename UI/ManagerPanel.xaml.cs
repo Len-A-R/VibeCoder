@@ -67,7 +67,7 @@ internal partial class ManagerPanel:UserControl
         };
         Filter.TextChanged+=(_,_)=>{current.Filter=Filter.Text;DrawRows();};
         Filter.KeyDown+=(_,e)=>{if(e.Key==Key.Escape){ToggleFilter();e.Handled=true;}
-            if(e.Key==Key.Enter){Listing.Focus();e.Handled=true;}};
+            if(e.Key==Key.Enter){Listing.Focus();FocusListing();e.Handled=true;}};
         Listing.SelectionChanged+=(_,_)=>TotalsText();
         Listing.Sorting+=(_,e)=>{
             e.Handled=true;
@@ -128,10 +128,10 @@ internal partial class ManagerPanel:UserControl
         Address.Text=Folder.Address;Trail.Visibility=Visibility.Collapsed;Address.Visibility=Visibility.Visible;
         Address.Focus();Address.SelectAll();
     }
-    void FinishAddress(){Address.Visibility=Visibility.Collapsed;Trail.Visibility=Visibility.Visible;Listing.Focus();}
+    void FinishAddress(){Address.Visibility=Visibility.Collapsed;Trail.Visibility=Visibility.Visible;FocusListing();}
     internal void ToggleFilter()
     {
-        if(Filter.Visibility==Visibility.Visible){Filter.Clear();Filter.Visibility=Visibility.Collapsed;Listing.Focus();}
+        if(Filter.Visibility==Visibility.Visible){Filter.Clear();Filter.Visibility=Visibility.Collapsed;FocusListing();}
         else{Filter.Visibility=Visibility.Visible;Filter.Focus();Filter.SelectAll();}
     }
     internal void NewTab(FileLocation location)
@@ -152,7 +152,7 @@ internal partial class ManagerPanel:UserControl
         if(tab==current)return;
         current.Selected=(Listing.SelectedItem as FileRow)?.Name??"";
         current=tab;rows=[];Filter.Text=tab.Filter;Filter.Visibility=tab.Filter==""?Visibility.Collapsed:Visibility.Visible;
-        DrawHeader();DrawRows();manager.Remember();_=Reload();
+        DrawHeader();DrawRows();manager.Remember();_=Navigate(Folder,focus:tab.Selected);
     }
     void DrawHeader()
     {
@@ -254,7 +254,7 @@ internal partial class ManagerPanel:UserControl
                 tab.Folder=folder;Filter.Clear();Filter.Visibility=Visibility.Collapsed;
             }
             rows=files;DrawHeader();DrawRows(selected);manager.Remember();
-            if(manager.Active==this&&!Filter.IsKeyboardFocusWithin)Listing.Focus();
+            if(manager.Active==this&&!Filter.IsKeyboardFocusWithin&&!Address.IsKeyboardFocusWithin)FocusListing();
         }
         catch(OperationCanceledException){}
         catch(Exception ex)
@@ -273,12 +273,39 @@ internal partial class ManagerPanel:UserControl
         var sorted=desc?order.ThenByDescending(by):order.ThenBy(by);
         var list=sorted.ThenBy(f=>f.Name,StringComparer.CurrentCultureIgnoreCase).ToList();
         if(Folder.Parent is {} parent)list.Insert(0,new(parent,true,0,default,Up:true));
+        Listing.CurrentCell=default;
+        Listing.SelectedItem=null;
         Listing.ItemsSource=list;
         Empty.Text=list.Any(r=>!r.Up)?"":Filter.Text==""?"Папка пуста":"Нет совпадений";
         var first=list.FirstOrDefault(r=>r.Name==selected)??list.FirstOrDefault(r=>!r.Up)??list.FirstOrDefault();
-        if(first!=null){Listing.SelectedItem=first;Listing.ScrollIntoView(first);}
+        if(first!=null)
+        {
+            Listing.SelectedItem=first;
+            Listing.CurrentCell=new DataGridCellInfo(first,Listing.Columns[0]);
+            Listing.ScrollIntoView(first,Listing.Columns[0]);
+        }
         TotalsText();
     }
+    internal void FocusListing()
+    {
+        if(!IsVisible||!Listing.IsEnabled||manager.Active!=this)return;
+        if(Listing.SelectedItem is not FileRow selected){Listing.Focus();return;}
+        // Replacing ItemsSource destroys the focused cell. Wait for the selected
+        // row to be realised, then focus its name cell, not the DataGrid itself.
+        var items=Listing.ItemsSource;
+        var column=Listing.Columns[0];
+        Listing.ScrollIntoView(selected,column);
+        Dispatcher.InvokeAsync(()=>{
+            if(!IsVisible||!Listing.IsEnabled||manager.Active!=this||Listing.ItemsSource!=items||
+               !ReferenceEquals(Listing.SelectedItem,selected)||Filter.IsKeyboardFocusWithin||Address.IsKeyboardFocusWithin)return;
+            Listing.CurrentCell=new DataGridCellInfo(selected,column);
+            Listing.UpdateLayout();
+            DependencyObject? cell=column.GetCellContent(selected);
+            while(cell!=null&&cell is not DataGridCell)cell=VisualTreeHelper.GetParent(cell);
+            if(cell is DataGridCell target)target.Focus();else Listing.Focus();
+        },System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
     void TotalsText()
     {
         int count=Listing.Items.Cast<FileRow>().Count(f=>!f.Up);
