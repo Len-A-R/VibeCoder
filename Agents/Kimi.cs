@@ -65,8 +65,8 @@ public sealed class Kimi : IAgent
                 case "usage_update":d.Usage=u.Str("used")+" / "+u.Str("size")+" токенов";break;
             }
         };
-        var info=d.Session==""?await rpc.Call("session/new",new {cwd=d.Folder,mcpServers=Array.Empty<object>()}):
-            await rpc.Call("session/load",new {sessionId=d.Session,cwd=d.Folder,mcpServers=Array.Empty<object>()});
+        var info=d.Session==""?await rpc.Call("session/new",new {cwd=d.Folder,mcpServers=t.MapServer?.KimiServers??[]}):
+            await rpc.Call("session/load",new {sessionId=d.Session,cwd=d.Folder,mcpServers=t.MapServer?.KimiServers??[]});
         if(d.Session=="")t.SaveSession(info.Str("sessionId"));
         var mode=PermissionMode(d.Access);
         foreach(var (key,value) in new[]{("mode",mode),("model",d.Model),("thinking",d.Effort)})

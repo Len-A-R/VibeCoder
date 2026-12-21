@@ -93,7 +93,8 @@ public sealed partial class MapJobs
                 pending=command;
                 response=new(TaskCreationOptions.RunContinuationsAsynchronously);result=response.Task;
             }
-            return await result.WaitAsync(cancel);
+            try{return await result.WaitAsync(cancel);}
+            finally{lock(gate)if(response?.Task==result){pending=null;response=null;}}
         }
         async Task<MapBuildEvent> Run(Request request,Preferences prefs,IAgent? test,CancellationToken cancel)
         {
@@ -177,8 +178,15 @@ internal static partial class MapBuilder
         {
             var page=new PageState{Agent=req.Agent,Direct=req.Direct,Model=req.Model,Effort=req.Effort,Access=AgentAccess.ReadOnly,
                 Folder=sandbox?.FullName??settings.Folder};
-            var prompt=Prompt(spec,false);
+            bool native=spec.Native&&test==null;
+            var prompt=Prompt(spec,native);
             page.History.Add(new Entry("Вы",prompt,DateTime.Now));
+            if(native)
+            {
+                var bridge=new MapNative(spec,call);
+                var turnWithTools=new Turn(page,settings,prompt,cancel,_=>false,_=>{});
+                return page.Direct?await MapToolApi.Run(turnWithTools,bridge):await MapMcp.Start(turnWithTools,bridge);
+            }
             var lines=new MapLines();int count=0;string final="";
             void Feed(string chunk,bool end=false)
             {

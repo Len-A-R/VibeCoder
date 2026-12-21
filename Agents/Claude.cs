@@ -15,6 +15,8 @@ public sealed class Claude : IAgent
     {
         if(req.Str("subtype")=="can_use_tool")
         {
+            if(turn.MapServer!=null&&req.Str("tool_name").StartsWith("mcp__vibecoder__map_",StringComparison.Ordinal))
+                return new {behavior="allow",updatedInput=req?["input"]};
             if(req.Str("tool_name")=="AskUserQuestion")
             {
                 var response=await AgentQuestion.Answer(turn,req?["input"],true);
@@ -31,18 +33,23 @@ public sealed class Claude : IAgent
         return new {behavior="deny",message="Действие отклонено"};
     }
 
-    static AgentProcess Client(Preferences p,string folder,CancellationToken cancel,PageState? d=null)
+    internal static AgentProcess Client(Preferences p,string folder,CancellationToken cancel,PageState? d=null,Turn? turn=null)
     {
         var args=new List<string>{"-p","--verbose","--input-format","stream-json","--output-format","stream-json",
             "--include-partial-messages","--permission-prompts","host","--permission-mode",PermissionMode(d?.Access??AgentAccess.ReadOnly)};
-        if(d==null)args.Add("--no-session-persistence");
+        if(turn?.MapOutput!=null||turn?.MapServer!=null)
+        {
+            args.AddRange(["--no-session-persistence","--strict-mcp-config","--tools",""]);
+            if(turn.MapServer!=null)args.AddRange(["--mcp-config",turn.MapServer.ClaudeConfig,"--allowedTools","mcp__vibecoder"]);
+        }
+        else if(d==null)args.Add("--no-session-persistence");
         if(d?.Session.Length>0)args.AddRange(["--resume",d.Session]);
         if(d?.Model.Length>0 && d.Model!="default")args.AddRange(["--model",d.Model]);
         if(d?.Effort.Length>0)args.AddRange(["--effort",d.Effort]);
         return new AgentProcess("Claude",p,folder,cancel,args.ToArray());
     }
 
-    static async Task<JsonNode> Start(AgentProcess client)
+    internal static async Task<JsonNode> Start(AgentProcess client)
     {
         await client.Send(new {type="control_request",request_id="init",request=new {subtype="initialize"}});
         while(true)
@@ -67,7 +74,7 @@ public sealed class Claude : IAgent
     public async Task Run(Turn t)
     {
         var d=t.Doc;
-        using var client=Client(t.Settings,d.Folder,t.Cancel,d);
+        using var client=Client(t.Settings,d.Folder,t.Cancel,d,t);
         await Start(client);
         await client.Send(new {type="user",message=new {role="user",content=t.Image==null?(object)t.Prompt:t.Content()},parent_tool_use_id=(string?)null,session_id=d.Session});
         bool streamed=false;

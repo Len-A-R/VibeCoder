@@ -18,6 +18,11 @@ void Check(bool ok,string label)
 }
 
 // A named group runs alone while it is being developed. The full run always includes it.
+if(args.Length>0&&args[0] is "map-native" or "map-probe")
+{
+    await MapNativeChecks.Run(folder,Check,args[1],args[0]=="map-probe");
+    Console.WriteLine($"PASS {count} · {args[0]}");return;
+}
 if(args.Length==0||args[0]=="map-tools")
 {
     await MapCommandChecks.Run(root,Check);

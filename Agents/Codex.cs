@@ -133,7 +133,7 @@ public sealed class Codex : IAgent
     public async Task Run(Turn t)
     {
         var d=t.Doc;
-        using var rpc=new AgentProcess("Codex",t.Settings,d.Folder,t.Cancel,"app-server","--listen","stdio://");
+        using var rpc=new AgentProcess("Codex",t.Settings,d.Folder,t.Cancel,t.MapServer?.CodexArgs??["app-server","--listen","stdio://"]);
         await Start(rpc);
         bool done=false;
         var streamed=new HashSet<string>();

@@ -121,9 +121,19 @@ public sealed class AgentProcess : IDisposable
     }
 }
 
+internal sealed record MapServerLaunch(string File,string Session)
+{
+    internal string[] Args=>["--map-mcp",Session];
+    internal string[] CodexArgs=>["app-server","--listen","stdio://","-c","mcp_servers.vibecoder.command="+JsonSerializer.Serialize(File),
+        "-c","mcp_servers.vibecoder.args="+JsonSerializer.Serialize(Args),"-c","mcp_servers.vibecoder.required=true"];
+    internal string ClaudeConfig=>JsonSerializer.Serialize(new{mcpServers=new{vibecoder=new{command=File,args=Args}}});
+    internal object[] KimiServers=>[new{name="vibecoder",command=File,args=Args,env=Array.Empty<object>()}];
+}
+
 public record Turn(PageState Doc, Preferences Settings, string Prompt, CancellationToken Cancel,
     Func<string,bool> Approve, Action<string> SaveSession)
 {
+    internal MapServerLaunch? MapServer {get;init;}
     internal Action<string>? MapOutput {get;init;}
     public void Append(string text)
     {

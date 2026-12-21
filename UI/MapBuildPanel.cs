@@ -14,7 +14,7 @@ using Avalonia.Controls.Primitives;
 namespace VibeCoder;
 
 internal sealed record MapTask(MapEngine Engine,string Prompt,string Effort="",MapGrant Grants=MapGrant.Editor,
-    int Scope=0,string Context="",string Instructions="",bool Native=false,bool Follow=true,bool Activity=true,bool IncludeMap=true);
+    int Scope=0,string Context="",string Instructions="",bool Native=true,bool Follow=true,bool Activity=true,bool IncludeMap=true);
 
 internal sealed partial class AnswerMapPane
 {
@@ -56,6 +56,8 @@ internal sealed partial class AnswerMapPane
             Row(form,name,picker);return picker;
         }
         var target=Pick("Область",["Дополнить карту","Выбранная ветвь","Отдельная карта","Перестроить карту"],branch?1:0);
+        var transport=Pick("Подключение",["Инструменты · MCP / API","Текстовый поток · JSON Lines"]);
+        form.Children.Add(Label("MCP и API возвращают агенту результат каждого вызова. В JSON Lines команды поступают с текстом, без обратного канала."));
         var rights=Pick("Права",["Редактор","Только добавление","Наблюдатель"]);
         var layout=Pick("Структура",["По задаче",..Structures.Select(s=>s.Title)]);
         var detail=Pick("Детализация",["Краткая","Средняя","Подробная"],1);
@@ -104,7 +106,7 @@ internal sealed partial class AnswerMapPane
             string structure=layout.SelectedIndex>0?"\nИспользуй map_set_layout: "+Structures[layout.SelectedIndex-1].Key:"";
             var task=new MapTask(engine,prompt+"\nДетализация: "+detail.SelectedItem+structure,
                 efforts.SelectedIndex>0?efforts.SelectedItem?.ToString()??"":"",grants,mode==1?Scene.Selected:0,materials,
-                instructions.Text??"",Follow:follow.IsChecked==true,Activity:activity.IsChecked==true,IncludeMap:content.IsChecked==true);
+                instructions.Text??"",Native:transport.SelectedIndex==0,Follow:follow.IsChecked==true,Activity:activity.IsChecked==true,IncludeMap:content.IsChecked==true);
             SaveBuildInstructions(task.Instructions);
             LastBuild=prompt;CloseOverlay();
             if(mode==2){try{await Separate!(task);}catch(Exception ex){ShowBuildResult(ex.Message,true);}return;}

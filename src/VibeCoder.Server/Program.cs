@@ -15,6 +15,7 @@ string Option(string flag,string fallback)
 }
 try
 {
+    if(args is ["--map-mcp",var pipe])return await MapMcp.Relay(pipe);
     if(args[0]=="--desktop")
     {
         if(!Console.IsInputRedirected||!Console.IsOutputRedirected||args.Length!=3)return 2;

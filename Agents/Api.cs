@@ -8,7 +8,7 @@ namespace VibeCoder;
 // Direct API conversations never use a CLI token or execute model-suggested local actions.
 public sealed class Api : IAgent
 {
-    static readonly HttpClient Http=new(new HttpClientHandler{AllowAutoRedirect=false}) {Timeout=TimeSpan.FromMinutes(10)};
+    internal static readonly HttpClient Http=new(new HttpClientHandler{AllowAutoRedirect=false}) {Timeout=TimeSpan.FromMinutes(10)};
     public static string Key(string agent)=>"API/"+agent;
     public static string[] Suggestions(string agent)=>agent switch
     {
