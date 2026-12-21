@@ -214,15 +214,14 @@
    </Grid>
    <Border x:Name="DragArea" Grid.Column="2" Background="Transparent"/>
    <StackPanel x:Name="AgentTools" Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
-     <Button Style="{StaticResource Tool}" Click="Launch" Tag="Codex" ToolTip="Новый диалог Codex · Ctrl+1" AutomationProperties.Name="Codex"><StackPanel Orientation="Horizontal"><Image Source="Assets/codex.png" Width="21"/><TextBlock x:Name="CodexLabel" Margin="7,0,0,0" Text="Codex"/></StackPanel></Button>
-     <Button Style="{StaticResource Tool}" Click="Launch" Tag="Claude" ToolTip="Новый диалог Claude · Ctrl+2" AutomationProperties.Name="Claude"><StackPanel Orientation="Horizontal"><Image Source="Assets/claude.png" Width="21"/><TextBlock x:Name="ClaudeLabel" Margin="7,0,0,0" Text="Claude"/></StackPanel></Button>
-     <Button Style="{StaticResource Tool}" Click="Launch" Tag="Kimi" ToolTip="Новый диалог Kimi · Ctrl+3" AutomationProperties.Name="Kimi"><StackPanel Orientation="Horizontal"><Border Background="White" CornerRadius="5" Padding="2"><Image Source="Assets/kimi.png" Width="17"/></Border><TextBlock x:Name="KimiLabel" Margin="7,0,0,0" Text="Kimi"/></StackPanel></Button>
-     <Button Style="{StaticResource Tool}" Click="NewNote" ToolTip="Создать заметку · Ctrl+N" AutomationProperties.Name="Новая заметка">
-      <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons" FontSize="16" Text="&#xE70F;"/><TextBlock x:Name="NoteLabel" Text="  Заметка"/></StackPanel>
-     </Button>
+     <Button Style="{StaticResource Tool}" Click="Launch" Tag="Codex" ToolTip="Новый диалог Codex · Ctrl+1" AutomationProperties.Name="Codex"><Image Source="Assets/codex.png" Width="21"/></Button>
+     <Button Style="{StaticResource Tool}" Click="Launch" Tag="Claude" ToolTip="Новый диалог Claude · Ctrl+2" AutomationProperties.Name="Claude"><Image Source="Assets/claude.png" Width="21"/></Button>
+     <Button Style="{StaticResource Tool}" Click="Launch" Tag="Kimi" ToolTip="Новый диалог Kimi · Ctrl+3" AutomationProperties.Name="Kimi"><Border Background="White" CornerRadius="5" Padding="2"><Image Source="Assets/kimi.png" Width="17"/></Border></Button>
+     <Button Style="{StaticResource Tool}" Click="NewNote" ToolTip="Создать заметку · Ctrl+N" AutomationProperties.Name="Новая заметка" FontFamily="Segoe Fluent Icons" FontSize="16" Content="&#xE70F;"/>
+     <Button x:Name="FilesButton" Style="{StaticResource Tool}" Click="NewFileManager" ToolTip="Файловый менеджер · Ctrl+Shift+F" AutomationProperties.Name="Файловый менеджер" FontFamily="Segoe Fluent Icons" FontSize="18" Content="&#xE8B7;"/>
    </StackPanel>
    <StackPanel x:Name="WorkspaceTools" Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
-    <Button x:Name="LayoutsButton" Click="Layouts" ToolTip="Раскладки и управление вкладками"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE8A9;" FontSize="16"/><TextBlock x:Name="LayoutLabel" Text="  Раскладка"/></StackPanel></Button>
+    <Button x:Name="LayoutsButton" Click="Layouts" ToolTip="Раскладки и управление вкладками" AutomationProperties.Name="Раскладка" FontFamily="Segoe Fluent Icons" FontSize="16" Content="&#xE8A9;"/>
    </StackPanel>
    <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,8,0">
     <Border Width="1" Background="{DynamicResource Edge}" Margin="0,7,8,7"/>

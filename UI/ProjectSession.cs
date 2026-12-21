@@ -57,7 +57,7 @@ public partial class MainWindow
             if(Windows.Count==0)return;
             if(!page.Imported)page.Updated=DateTime.Now;
             page.Refresh();
-            if(page.Kind is Kind.Chat or Kind.Note or Kind.Issue or Kind.Library or Kind.Result or Kind.ProjectFile)
+            if(page.Kind is Kind.Chat or Kind.Note or Kind.Issue or Kind.Library or Kind.Result or Kind.ProjectFile or Kind.FileManager)
                 Dirty.Add(page.MainChat??page);
             foreach(var window in Windows)
             {

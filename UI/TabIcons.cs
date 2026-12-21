@@ -19,6 +19,7 @@ public partial class MainWindow
         Kind.GitGraph=>("branch","Граф коммитов"),
         Kind.ProjectMap=>("diagram","Карта проекта"),
         Kind.ProjectFile=>("code","Файл проекта"),
+        Kind.FileManager=>("directory","Файловый менеджер"),
         Kind.Monitor=>("monitor","Диспетчер агентов"),
         Kind.Result=>ResultType(page.Result),
         _=>("file","Документ")

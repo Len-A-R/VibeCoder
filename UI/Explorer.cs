@@ -272,7 +272,7 @@ public partial class MainWindow
         return src;
     }
 
-    FrameworkElement ProjectFileView(PageState page)
+    FrameworkElement ProjectFileView(PageState page,bool managerPreview=false)
     {
         var panel=new DockPanel{Background=Paint("Paper")};
         var bar=new WrapPanel{Margin=new Thickness(10,8,10,6)};
@@ -288,7 +288,7 @@ public partial class MainWindow
             int id=++sequence;
             try
             {
-                if(!Results.InDirectory(file,page.Folder))throw new IOException("Файл отсутствует в проекте.");
+                if(!managerPreview&&!Results.InDirectory(file,page.Folder))throw new IOException("Файл отсутствует в проекте.");
                 int codePage=encoding.ForFile(file);
                 var (text,actual)=await Task.Run(()=>Platform.ReadTextFile(file,codePage),lifetime.Token);
                 if(id!=sequence||!panel.IsLoaded)return;
@@ -299,7 +299,7 @@ public partial class MainWindow
                 {
                     var location=new SourceLink(file,range.First,range.Last);
                     var lines=new SourceLines(text,location);
-                    view.Children.Add(lines);MapMenu(lines.Editor,page.Folder,file);
+                    view.Children.Add(lines);if(!managerPreview)MapMenu(lines.Editor,page.Folder,file);
                     title.Text=Path.GetRelativePath(page.Folder,file)+(range.First>0?"   ·   "+location.Location:"")+"   ·   Только чтение";
                     if(location.Selection(lines.Editor.Text) is {} selection)
                     {
@@ -316,8 +316,8 @@ public partial class MainWindow
                 {
                     var preview=SourcePreview(file,text);
                     view.Children.Add(preview);
-                    if(preview is SourceLines source)MapMenu(source.Editor,page.Folder,file);
-                    else if(preview is TextBox plain)MapMenu(plain,page.Folder,file);
+                    if(!managerPreview&&preview is SourceLines source)MapMenu(source.Editor,page.Folder,file);
+                    else if(!managerPreview&&preview is TextBox plain)MapMenu(plain,page.Folder,file);
                 }
             }
             catch(Exception ex){if(id==sequence){view.Children.Clear();view.Children.Add(Text(ex.Message.Short(),13,"Muted"));}}
@@ -327,10 +327,10 @@ public partial class MainWindow
         bar.Children.Add(Btn("Строки",()=>{numbered=!numbered;if(!numbered)fileRanges.Remove(file);Refresh();},"",
             "Показать номера строк. В этом виде выделенные строки можно привязать к узлу карты из контекстного меню."));
         bar.Children.Add(encoding);
-        if(Results.Format(file) is "html" or "svg" or "javascript" or "css" or "mermaid" or "chart")
+        if(!managerPreview&&Results.Format(file) is "html" or "svg" or "javascript" or "css" or "mermaid" or "chart")
             bar.Children.Add(Btn("Просмотр",()=>{if(Results.Local(file,page.Folder) is {} result)ResultTab(result,page);},"Tile"));
         panel.Place(bar);panel.Place(title);panel.Children.Add(view);
-        panel.Loaded+=(_,_)=>{fileViews[file]=Refresh;Refresh();};
+        panel.Loaded+=(_,_)=>{if(!managerPreview)fileViews[file]=Refresh;Refresh();};
         panel.Unloaded+=(_,_)=>{sequence++;if(fileViews.GetValueOrDefault(file)==(Action)Refresh)fileViews.Remove(file);};
         return panel;
     }

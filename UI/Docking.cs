@@ -64,6 +64,7 @@ public partial class MainWindow
             Kind.Git=>GitView(),
             Kind.GitGraph=>GraphView(),
             Kind.ProjectFile=>ProjectFileView(page),
+            Kind.FileManager=>new FileManagerView(this,page),
             Kind.Result when page.Result!=null=>new ResultPane(this,page,page.Result,false),
             _=>Welcome()
         };

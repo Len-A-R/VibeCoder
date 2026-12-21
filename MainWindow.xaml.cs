@@ -72,9 +72,6 @@ public partial class MainWindow : Window
     void FitToolbar(double space)
     {
         BrandLabel.Visibility=space<1150?Visibility.Collapsed:Visibility.Visible;
-        CodexLabel.Visibility=ClaudeLabel.Visibility=KimiLabel.Visibility=NoteLabel.Visibility=
-            space<1130+Math.Min(projectHeaders.Count,5)*115?Visibility.Collapsed:Visibility.Visible;
-        LayoutLabel.Visibility=space<1150?Visibility.Collapsed:Visibility.Visible;
         RevealProject();
     }
 
@@ -232,6 +229,15 @@ public partial class MainWindow : Window
         {
             if(Keyboard.Modifiers==ModifierKeys.Control&&e.Key==Key.M){Monitor(s,e);e.Handled=true;}
             return;
+        }
+        if(Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Shift)&&e.Key==Key.F)
+        {
+            if(!e.IsRepeat)NewFileManager(s,e);
+            e.Handled=true;return;
+        }
+        if(Keyboard.Modifiers==ModifierKeys.Control&&Dock.ActiveContent is FileManagerView files&&(e.Key==Key.T||e.Key==Key.W&&files.Active.TabCount>1))
+        {
+            files.TabCommand(e.Key==Key.T);e.Handled=true;return;
         }
         if(Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Shift)&&e.Key is Key.E or Key.G)
         {

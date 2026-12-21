@@ -1,0 +1,257 @@
+using System.Text.Json;
+using System.Windows.Automation;
+using System.Windows.Input;
+
+namespace VibeCoder;
+
+public partial class MainWindow
+{
+    internal void NewFileManager(object sender,RoutedEventArgs args)
+    {
+        if(!HasProject)return;
+        Open(Add(new PageState{Kind=Kind.FileManager,Title="Файлы",Folder=Pref.Folder}));
+    }
+    internal FrameworkElement FileManagerPreview(string path)
+    {
+        var folder=Path.GetDirectoryName(path)!;
+        var file=Results.Local(path,folder,picked:true);
+        var page=new PageState{Kind=Kind.ProjectFile,Title=Path.GetFileName(path),FilePath=path,Folder=folder};
+        if(file is {Picture:true} or {Media:true} or {Format:"pdf"})
+            return new ResultPane(this,page,file,false);
+        return ProjectFileView(page,true);
+    }
+}
+
+internal sealed partial class FileManagerView:DockPanel
+{
+    sealed record Saved(string[] Left,int LeftIndex,string[] Right,int RightIndex);
+    readonly MainWindow host;
+    readonly PageState page;
+    readonly Grid panes=new();
+    readonly WrapPanel toolbar=new(){Margin=new Thickness(5,4,5,4)};
+    readonly TextBlock message=Text("",12,"Muted");
+    readonly Button cancel;
+    readonly ProgressBar progress=new(){IsIndeterminate=true,Height=3,Width=95,Margin=new Thickness(10,0,10,0)};
+    CancellationTokenSource? operation;
+    internal ManagerPanel Left {get;}=new();
+    internal ManagerPanel Right {get;}=new();
+    internal ManagerPanel Active {get;private set;}
+    internal ManagerPanel Other=>Active==Left?Right:Left;
+    internal FileLocation Home {get;}
+    internal bool Busy=>operation!=null;
+    Window Owner=>Window.GetWindow(this)??host;
+    FileRow? Current=>Active.Listing.SelectedItem as FileRow;
+    internal FileManagerView(MainWindow host,PageState page)
+    {
+        this.host=host;this.page=page;Home=FileLocation.Local(page.Folder);Active=Left;
+        SetResourceReference(BackgroundProperty,"Paper");
+        void Add(string glyph,string label,string key,Action action)
+        {
+            var button=ManagerPanel.Icon(glyph,label+(key==""?"":" · "+key),action);
+            button.Width=double.NaN;button.Height=32;button.Padding=new Thickness(7,3,7,3);
+            var line=new StackPanel{Orientation=Orientation.Horizontal};
+            var icon=Text(glyph,15,label=="Удалить"?"Error":"Ink");
+            icon.FontFamily=button.FontFamily;icon.VerticalAlignment=VerticalAlignment.Center;
+            line.Children.Add(icon);
+            var name=Text(label,12.5);name.FontFamily=host.FontFamily;name.Margin=new Thickness(6,0,0,0);
+            name.VerticalAlignment=VerticalAlignment.Center;line.Children.Add(name);
+            button.Content=line;toolbar.Children.Add(button);
+        }
+        void Separator()
+        {
+            var edge=new Border{Width=1,Margin=new Thickness(5,6,5,6)};
+            edge.SetResourceReference(BackgroundProperty,"Edge");toolbar.Children.Add(edge);
+        }
+        Add("\uE890","Просмотр","F3",()=>View(Current));
+        Add("\uE8C8","Копировать","F5",()=>Transfer(false));
+        Add("\uE8DE","Перенести","F6",()=>Transfer(true));
+        Add("\uE8AC","Переименовать","F2",Rename);
+        Separator();
+        Add("\uE8F4","Папка","F7",()=>Create(true));
+        Add("\uE7C3","Файл","Ctrl+Shift+N",()=>Create(false));
+        Add("\uE74D","Удалить","F8",Delete);
+        Separator();
+        Add("\uE968","Сеть","SMB, FTP, FTPS",()=>Connect(Active));
+        Add("\uE8A6","Дублировать путь","Ctrl+→ / Ctrl+←",()=>_=Other.Navigate(Active.Folder));
+        this.Place(toolbar);
+        var status=new DockPanel{Margin=new Thickness(9,1,7,4)};
+        cancel=Btn("Отменить",()=>operation?.Cancel(),"","Прервать операцию · Esc");
+        cancel.Padding=new Thickness(8,3,8,3);
+        cancel.Visibility=progress.Visibility=Visibility.Collapsed;
+        status.Place(cancel,Dock.Right);status.Place(progress,Dock.Right);
+        message.TextWrapping=TextWrapping.NoWrap;message.TextTrimming=TextTrimming.CharacterEllipsis;
+        message.VerticalAlignment=VerticalAlignment.Center;status.Children.Add(message);
+        this.Place(status,Dock.Bottom);
+        panes.Margin=new Thickness(6,0,6,5);
+        panes.ColumnDefinitions.Add(new ColumnDefinition{MinWidth=205});
+        panes.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(6)});
+        panes.ColumnDefinitions.Add(new ColumnDefinition{MinWidth=205});
+        var divider=new GridSplitter{HorizontalAlignment=HorizontalAlignment.Stretch,Background=Brushes.Transparent,
+            ResizeDirection=GridResizeDirection.Columns,ResizeBehavior=GridResizeBehavior.PreviousAndNext};
+        Grid.SetColumn(divider,1);Grid.SetColumn(Right,2);
+        panes.Children.Add(Left);panes.Children.Add(divider);panes.Children.Add(Right);
+        Children.Add(panes);
+        Saved? saved=null;
+        if(page.Body!="")try{saved=JsonSerializer.Deserialize<Saved>(page.Body);}catch(JsonException){}
+        Left.Setup(this,saved?.Left??[Home.Path],saved?.LeftIndex??0);
+        Right.Setup(this,saved?.Right??[Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)],saved?.RightIndex??0);
+        Activate(Left);
+        Message("Tab  Панели     F3  Просмотр     F5  Копировать     F6  Перенести     F7  Папка     F8  Удалить");
+        PreviewKeyDown+=Keys;
+    }
+    internal void Remember()
+    {
+        // Network sessions are never replayed from a saved layout.
+        page.Body=JsonSerializer.Serialize(new Saved(Left.LocalFolders,Left.LocalIndex,Right.LocalFolders,Right.LocalIndex));
+    }
+    internal void Activate(ManagerPanel panel)
+    {
+        Active=panel;Left.SetActive(panel==Left);Right.SetActive(panel==Right);
+    }
+    internal void Message(string value,bool error=false)
+    {
+        message.Text=value.ReplaceLineEndings(" ");message.ToolTip=value;
+        message.SetResourceReference(TextBlock.ForegroundProperty,error?"Error":"Muted");
+    }
+    internal void TabCommand(bool add)
+    {
+        if(Busy)return;
+        if(add)Active.NewTab(Active.Folder);else Active.CloseTab();
+    }
+
+    void Keys(object sender,KeyEventArgs e)
+    {
+        if(Busy){if(e.Key==Key.Escape){operation?.Cancel();e.Handled=true;}return;}
+        if(e.OriginalSource is TextBox)return;
+        var key=e.Key==Key.System?e.SystemKey:e.Key;
+        switch(Keyboard.Modifiers,key)
+        {
+            case (ModifierKeys.None,Key.Tab):Activate(Other);Active.Listing.Focus();break;
+            case (ModifierKeys.None,Key.Enter):if(Current is {} f)Active.Open(f);break;
+            case (ModifierKeys.None,Key.Back):Active.Up();break;
+            case (ModifierKeys.Alt,Key.Left):Active.History(-1);break;
+            case (ModifierKeys.Alt,Key.Right):Active.History(1);break;
+            case (ModifierKeys.Control,Key.L):Active.EditAddress();break;
+            case (ModifierKeys.Control,Key.R):_=Active.Reload();break;
+            case (ModifierKeys.Control,Key.F):Active.ToggleFilter();break;
+            case (ModifierKeys.Control,Key.Right):_=Right.Navigate(Left.Folder);break;
+            case (ModifierKeys.Control,Key.Left):_=Left.Navigate(Right.Folder);break;
+            case (ModifierKeys.Control|ModifierKeys.Shift,Key.N):Create(false);break;
+            case (ModifierKeys.None,Key.F2):Rename();break;
+            case (ModifierKeys.None,Key.F3):View(Current);break;
+            case (ModifierKeys.None,Key.F5):Transfer(false);break;
+            case (ModifierKeys.None,Key.F6):Transfer(true);break;
+            case (ModifierKeys.None,Key.F7):Create(true);break;
+            case (ModifierKeys.None,Key.F8 or Key.Delete):Delete();break;
+            default:return;
+        }
+        e.Handled=true;
+    }
+
+    internal void Menu(ManagerPanel panel,ContextMenu menu)
+    {
+        Activate(panel);
+        menu.Items.Clear();
+        void Item(string text,Action action,string key="",bool allow=true)
+        {
+            var option=new MenuItem{Header=text,HeaderTemplate=MenuLabel,InputGestureText=key,IsEnabled=allow};
+            option.Click+=(_,_)=>action();menu.Items.Add(option);
+        }
+        if(Current is {} f)
+        {
+            Item(f.Directory?"Открыть папку":"Просмотр",()=>panel.Open(f),f.Directory?"Enter":"F3");
+            if(f.Directory)Item("Открыть в новой вкладке",()=>panel.NewTab(f.Location));
+            Item("Копировать путь",()=>Clipboard.SetText(f.Address));
+            menu.Items.Add(new Separator());
+            Item("Копировать в соседнюю панель",()=>Transfer(false),"F5",f.CanChange);
+            Item("Перенести в соседнюю панель",()=>Transfer(true),"F6",f.CanChange);
+            Item("Переименовать",Rename,"F2",f.CanChange&&panel.Selection.Length==1);
+            Item("Удалить…",Delete,"F8",f.CanChange);
+            menu.Items.Add(new Separator());
+        }
+        Item("Новая папка",()=>Create(true),"F7",!panel.Folder.IsServer);
+        Item("Новый файл",()=>Create(false),"Ctrl+Shift+N",!panel.Folder.IsServer);
+        Item("Обновить",()=>_=panel.Reload(),"Ctrl+R");
+    }
+
+    internal async Task Execute(string task,Func<FileOperations,Task> work,bool refresh=true)
+    {
+        if(Busy)return;
+        using var cts=operation=new CancellationTokenSource();
+        var report=new Progress<string>(text=>{if(operation==cts)Message(text);});
+        cancel.Visibility=progress.Visibility=Visibility.Visible;
+        panes.IsEnabled=toolbar.IsEnabled=false;
+        Message(task+"…");
+        try
+        {
+            await Task.Run(async ()=>{
+                await using var io=new FileOperations(cts.Token,report);
+                await work(io);
+            },cts.Token);
+            Message(task+" · готово");
+        }
+        catch(OperationCanceledException){Message("Отменено. Завершённые операции сохранены.");}
+        catch(Exception ex){Message(ex.Message,true);}
+        finally
+        {
+            if(refresh&&IsLoaded)await Task.WhenAll(Left.Reload(),Right.Reload());
+            operation=null;cancel.Visibility=progress.Visibility=Visibility.Collapsed;
+            panes.IsEnabled=toolbar.IsEnabled=true;Active.Listing.Focus();
+        }
+    }
+
+    void Create(bool directory)
+    {
+        if(Active.Loading||Busy)return;
+        var action=directory?"Новая папка":"Новый файл";
+        var folder=Active.Folder;
+        if(Ask(Owner,action,directory?"Новая папка":"Новый файл.txt") is not {Length:>0} name)return;
+        _=Execute(action,io=>io.Create(folder.Child(name),directory));
+    }
+    void Rename()
+    {
+        if(Active.Loading||Busy)return;
+        if(Active.Selection is not [var file]||!file.CanChange){Message("Выберите один файл или папку.");return;}
+        if(Ask(Owner,"Переименовать",file.Name) is not {Length:>0} name||name==file.Name)return;
+        _=Execute("Переименование",io=>io.Rename(file,file.Location.Parent!.Child(name)));
+    }
+    void Transfer(bool move)
+    {
+        if(Active.Loading||Other.Loading||Busy)return;
+        var files=Active.Selection;
+        if(files.Length==0||files.Any(f=>!f.CanChange)){Message("Выберите файлы или папки без ссылок.");return;}
+        var dest=Other.Folder;
+        string title=move?"Перенести":"Копировать";
+        string? name=null;
+        if(files.Length==1)
+        {
+            var dialog=Dialog(Owner,title,550,246);
+            var stack=new StackPanel{Margin=new Thickness(20,14,20,14)};
+            var path=Text("В папку  "+dest.Address.Short(95),13,"Muted");path.ToolTip=dest.Address;stack.Children.Add(path);
+            var field=Box(files[0].Name);
+            Field(stack,"Имя в папке назначения",field);
+            var ok=Btn(title,()=>dialog.DialogResult=true,"Solid");
+            ok.IsDefault=true;ok.Margin=new Thickness(0,14,0,0);ok.HorizontalAlignment=HorizontalAlignment.Right;
+            stack.Children.Add(ok);dialog.Content=stack;dialog.Loaded+=(_,_)=>{field.Focus();field.SelectAll();};
+            if(dialog.ShowDialog()!=true||string.IsNullOrWhiteSpace(field.Text))return;
+            name=field.Text;
+        }
+        else if(MessageBox.Show(Owner,$"{title} объекты ({files.Length}) в папку\n{dest.Address}?","Файловый менеджер",
+            MessageBoxButton.OKCancel,MessageBoxImage.Question)!=MessageBoxResult.OK)return;
+        _=Execute(move?"Перемещение":"Копирование",async io=>{
+            foreach(var file in files)
+                if(await io.Exists(dest.Child(name??file.Name)))throw new IOException("Такое имя уже существует. Выберите другое имя для копии.");
+            foreach(var file in files)await io.Transfer(file,dest.Child(name??file.Name),move);
+        });
+    }
+    void Delete()
+    {
+        if(Active.Loading||Busy)return;
+        var files=Active.Selection;
+        if(files.Length==0||files.Any(f=>!f.CanChange)){Message("Выберите файлы или папки без ссылок.");return;}
+        var list=string.Join("\n",files.Take(5).Select(f=>f.Address))+(files.Length>5?"\n…":"");
+        if(MessageBox.Show(Owner,$"Удалить без возможности восстановления ({files.Length})?\n\n{list}\n\nСодержимое папок также будет удалено.",
+            "Удаление",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        _=Execute("Удаление",async io=>{foreach(var row in files)await io.Delete(row);});
+    }
+}
