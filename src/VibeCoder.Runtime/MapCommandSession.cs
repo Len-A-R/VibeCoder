@@ -25,6 +25,7 @@ public sealed partial class MapCommandSession
     public Func<MapBinding,CancellationToken,Task<MapBinding>>? Verify {get;init;}
     public Func<MapBinding,string>? Status {get;init;}
     public Func<CancellationToken,Task<JiraTree>>? JiraSource {get;init;}
+    public MapAuthor? Author {get;init;}
     public bool IncludeContent {get;init;}=true;
     public Action<bool>? Connection {get;init;}
     public MapCommand? FailedCommand {get;private set;}
@@ -337,7 +338,7 @@ public sealed partial class MapCommandSession
             if(read().Revision!=initial)throw new IOException("Карта изменилась.");
             var diff=MapPatch.Between(original,before,state);
             CheckChanges(original,before,state,diff,changed);
-            state=await save(new("restore",Snapshot:state,Expected:initial),cancel);
+            state=await save(new("restore",Snapshot:state,Expected:initial,Author:Author==null?null:Author with{Tool=tool,Session=SessionId}),cancel);
             if(state.Revision!=initial+1)throw new IOException("Сохранение не подтверждено.");
             observed=state;seen=state.Revision;
             foreach(var pair in pending)aliases.Add(pair.Key,pair.Value);

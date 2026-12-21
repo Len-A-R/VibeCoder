@@ -8,6 +8,7 @@ internal sealed partial class AnswerMapScene
     const float W=(float)AnswerMap.Width,H=(float)AnswerMap.Height;
     internal AnswerMap Map {get;private set;}
     readonly List<(MapState State,int Selected)> undo=[],redo=[];
+    string lastAgentTask="";
     internal bool CanUndo=>Writable&&undo.Count!=0&&!Saving;
     internal bool CanRedo=>Writable&&redo.Count!=0&&!Saving;
     internal bool Overview {get;private set;}
@@ -219,7 +220,11 @@ internal sealed partial class AnswerMapScene
                 }
                 else redo.Clear();
                 var stack=direction<0?redo:undo;
-                stack.Add(before);if(stack.Count>40)stack.RemoveAt(0);
+                if(edit.Author==null||edit.Author.TaskId!=lastAgentTask)
+                {
+                    stack.Add(before);if(stack.Count>40)stack.RemoveAt(0);
+                }
+                lastAgentTask=edit.Author?.TaskId??"";
             }
             if(direction!=0||edit.Action is "restore-version" or "delete" or "delete-set" or "create" or "child" or "sibling" or "fold" or "include")ResetSelection();
             if(edit.Action=="delete-set"){Selected=0;SelectionMode=fresh=false;}
@@ -755,7 +760,7 @@ internal sealed partial class AnswerMapScene
         if(Visible(Selected))Node(Selected);
         if(!silhouetteMode)DrawLinks(canvas,paper,ink,palette,true);
         DrawSummaries(canvas,ink);
-        PaintAgentChange(canvas,paper);PaintFlash(canvas,palette[0]);
+        PaintReview(canvas);PaintAgentChange(canvas,paper);PaintFlash(canvas,palette[0]);
         PaintDrag(canvas,palette[0],paper);
         PaintBranchDrop(canvas,Node,paper);
         canvas.Restore();

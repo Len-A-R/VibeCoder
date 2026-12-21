@@ -40,6 +40,7 @@ internal sealed partial class AnswerMapPane
         items.Add(new("Сохранить как…",()=>_=SaveAs()));
         if(Scene.Writable&&fileRename!=null)items.Add(new("Переименовать…",RenameBoard));
         items.Add(new("Экспорт…",ExportMenu));
+        if(Scene.Writable&&LoadOperations!=null)items.Add(new("История действий…",()=>_=ActivityHistory()));
         if(Scene.Writable&&versions!=null)items.Add(new("История версий…",()=>_=ShowVersions()));
         if(Scene.Writable&&fileDelete!=null)
         {

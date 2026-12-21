@@ -34,7 +34,7 @@ public sealed record MapSummary(int[] Members,string Title,int Topic=-1);
 public sealed record MapEdit(string Action,int Node=0,int Target=0,string Label="",double X=0,double Y=0,
     MapStyle? Style=null,MapState? Snapshot=null,int? Expected=null,int[]? Selection=null,MapRoute? Route=null,MapZone? Zone=null,int Item=0,
     MapDesign? Design=null,TopicDesign? Topic=null,LinkDesign? Link=null,MapFragment? Fragment=null,MapObjectEdit? Objects=null,
-    MapBinding? Binding=null,MapScenarios? Scenarios=null);
+    MapBinding? Binding=null,MapScenarios? Scenarios=null,MapAuthor? Author=null);
 
 public sealed partial class MapState
 {

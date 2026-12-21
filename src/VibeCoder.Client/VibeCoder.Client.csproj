@@ -63,6 +63,7 @@
     <Compile Include="../../UI/MapAgentMotion.cs" Link="MapAgentMotion.cs" />
     <Compile Include="../../UI/MapBuildActivity.cs" Link="MapBuildActivity.cs" />
     <Compile Include="../../UI/MapRun.cs" Link="MapRun.cs" />
+    <Compile Include="../../UI/MapWorkReview.cs" Link="MapWorkReview.cs" />
     <Compile Include="../../UI/MapPresentation.cs" Link="MapPresentation.cs" />
     <Compile Include="../../UI/AnswerMapScene.cs" Link="AnswerMapScene.cs" />
     <Compile Include="../../UI/AnswerMapCanvas.cs" Link="AnswerMapCanvas.cs" />

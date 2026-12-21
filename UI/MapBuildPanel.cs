@@ -14,7 +14,7 @@ using Avalonia.Controls.Primitives;
 namespace VibeCoder;
 
 internal sealed record MapTask(MapEngine Engine,string Prompt,string Effort="",MapGrant Grants=MapGrant.Editor,
-    int Scope=0,string Context="",string Instructions="",bool Native=true,bool Follow=true,bool Activity=true,bool IncludeMap=true,bool DirectTree=true);
+    int Scope=0,string Context="",string Instructions="",bool Native=true,bool Follow=true,bool Activity=true,bool IncludeMap=true,bool DirectTree=true,bool Propose=false);
 
 internal sealed partial class AnswerMapPane
 {
@@ -56,7 +56,7 @@ internal sealed partial class AnswerMapPane
         var target=Pick("Область",["Дополнить карту","Выбранная ветвь","Отдельная карта","Перестроить карту"],branch?1:0);
         var transport=Pick("Подключение",["MCP / API","JSON Lines"]);
         form.Children.Add(Label("MCP и API возвращают агенту результат каждого вызова. В JSON Lines команды поступают с текстом, без обратного канала."));
-        var rights=Pick("Права",["Редактор","Только добавление","Наблюдатель"]);
+        var rights=Pick("Права",["Редактор","Только добавление","Наблюдатель","Предложения"]);
         var layout=Pick("Структура",["По задаче",..Structures.Select(s=>s.Title)]);
         var detail=Pick("Детализация",["Краткая","Средняя","Подробная"],1);
         CheckBox Flag(string caption,bool initial=false)
@@ -115,7 +115,7 @@ internal sealed partial class AnswerMapPane
             string structure=layout.SelectedIndex>0?"\nИспользуй map_set_layout: "+Structures[layout.SelectedIndex-1].Key:"";
             var task=new MapTask(engine,prompt+"\nДетализация: "+detail.SelectedItem+structure,
                 efforts.SelectedIndex>0?efforts.SelectedItem?.ToString()??"":"",grants,mode==1?Scene.Selected:0,materials,
-                instructions.Text??"",Native:transport.SelectedIndex==0,Follow:follow.IsChecked==true,Activity:activity.IsChecked==true,IncludeMap:content.IsChecked==true,DirectTree:TreeRequest()&&directTree.IsChecked==true);
+                instructions.Text??"",Native:transport.SelectedIndex==0,Follow:follow.IsChecked==true,Activity:activity.IsChecked==true,IncludeMap:content.IsChecked==true,DirectTree:TreeRequest()&&directTree.IsChecked==true,Propose:rights.SelectedIndex==3);
             SaveBuildInstructions(task.Instructions);
             LastBuild=prompt;CloseOverlay();
             if(mode==2){try{await Separate(task);}catch(Exception ex){ShowBuildResult(ex.Message,true);}return;}
@@ -169,7 +169,7 @@ internal sealed partial class AnswerMapPane
         var activity=StartActivity(task,run);
         try
         {
-            MapState? provisional=null;
+            MapState? provisional=task.Propose?Scene.State:null;
             if(replace)
             {
                 var old=Scene.State;
@@ -179,28 +179,37 @@ internal sealed partial class AnswerMapPane
                 // Keep the original until the first valid mutation, including on auth errors and cancellation.
                 reset.Revision=old.Revision;provisional=reset;
             }
+            var author=new MapAuthor(run.TaskId.ToString("N"),"",task.Engine.Agent,task.Engine.Model,task.Prompt.ReplaceLineEndings(" ").Short(160),"");
             async Task<MapState> Commit(MapEdit edit,CancellationToken token)
             {
                 await commitGate.WaitAsync(token);
                 try
                 {
                     token.ThrowIfCancellationRequested();
-                    if(Scene.Saving||Scene.State.Revision!=edit.Expected||inlineName!=null||Scene.Linking||reviewing)
+                    var basis=task.Propose?provisional!:Scene.State;
+                    if(Scene.Saving||basis.Revision!=edit.Expected||inlineName!=null||Scene.Linking||reviewing)
                         throw new IOException("Карта редактируется. Обновите структуру.");
+                    if(task.Propose)
+                    {
+                        provisional=Scene.Map.Original.Apply(basis,edit);
+                        run.Plan.Add(MapAudit.Capture(Scene.Map,edit,basis,provisional));run.PendingReview=true;
+                        return provisional;
+                    }
                     Scene.RememberPositions();await Scene.Edit(edit);
                     if(Scene.Error!="")throw new IOException(Scene.Error);
+                    run.Plan.Add(MapAudit.Capture(Scene.Map,edit,basis,Scene.State));
                     provisional=null;run.LastRevision=Scene.State.Revision;
                     return Scene.State;
                 }
                 finally{commitGate.Release();}
             }
             var dispatcher=run.Dispatcher=new MapCommandSession(BuildKey,Scene.Map,()=>provisional??Scene.State,Commit,task.Grants,task.Scope,Scene.Selection)
-            {JiraSource=reference==null?null:Load,IncludeContent=task.IncludeMap,Paused=()=>run.Paused||Scene.Interacting,Connection=lost=>{run.Reconnecting=lost;run.Refresh?.Invoke();},
+            {Author=author,JiraSource=reference==null?null:Load,IncludeContent=task.IncludeMap,Paused=()=>run.Paused||Scene.Interacting,Connection=lost=>{run.Reconnecting=lost;run.Refresh?.Invoke();},
                 Guidance=()=>{string value=run.Guidance;run.Guidance="";run.Refresh?.Invoke();return value;},
                 Verify=Links==null?null:VerifyBuildBinding,Status=b=>Scene.LinkOf(b.Id)?.Tip??b.Caption};
             dispatcher.Applied+=effect=>{
                 if(run.Finished)return;
-                Scene.Observe(effect);
+                if(!task.Propose)Scene.Observe(effect);
                 if(effect.Tool!="map_progress")count++;
                 run.Operations=count;activity(effect);
             };

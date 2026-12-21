@@ -239,6 +239,7 @@ internal sealed class BoardPanel:Grid
             ()=>_=Run(()=>Change("board-pin",accept:!current.Info.Pinned)),Reload);
         Pane.FileCommands(createBoard,async ()=>(await Fetch(new("board-list"))).Boards??[],openBoard,()=>_=SaveBoard(),
             doc.Info.Title,title=>UpdateBoard("board-rename",title),()=>Change("board-delete",accept:true));
+        pane.LoadOperations=async ()=>(await Fetch(new("board-versions",BoardId:id,Accept:true))).Operations??[];
         Pane.DocumentCommands(ImportBoard,async ()=>(await Fetch(new("board-versions",BoardId:id))).Versions??[],RestoreBoard);
         string board=id;
         pane.ProjectLinks(new MapLinkHost{

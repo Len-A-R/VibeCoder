@@ -8,13 +8,22 @@ public sealed record MapVersionInfo(string Id,DateTime At,string Title,int Revis
 
 public sealed partial class Store
 {
-    internal void SaveMap(string key,string actual,MapVersionInfo? prior,string? snapshot)
+    internal void SaveMap(string key,string actual,MapVersionInfo? prior,Func<string>? snapshot,MapAudit? audit=null)
     {
         using var tx=db.BeginTransaction();
-        if(prior!=null&&snapshot!=null)
+        bool checkpoint=true;
+        if(audit!=null)
+        {
+            using var exists=Command("SELECT 1 FROM map_operations WHERE owner=$k AND task=$v LIMIT 1",key,audit.Author.TaskId);
+            exists.Transaction=tx;checkpoint=exists.ExecuteScalar()==null;
+            using var log=Command("INSERT INTO map_operations(owner,task,files,body) VALUES($k,$task,$files,$v)",key,JsonSerializer.Serialize(audit));
+            log.Transaction=tx;log.Parameters.AddWithValue("$task",audit.Author.TaskId);
+            log.Parameters.AddWithValue("$files",prior?.Files==true?1:0);log.ExecuteNonQuery();
+        }
+        if(checkpoint&&prior!=null&&snapshot!=null)
         {
             using var buffer=new MemoryStream();
-            using(var zip=new BrotliStream(buffer,CompressionLevel.Fastest,true))zip.Write(Encoding.UTF8.GetBytes(snapshot));
+            using(var zip=new BrotliStream(buffer,CompressionLevel.Fastest,true))zip.Write(Encoding.UTF8.GetBytes(snapshot()));
             using var insert=Command("INSERT INTO map_versions(owner,version,info,body) VALUES($k,$id,$v,$body)",key,JsonSerializer.Serialize(prior));
             insert.Transaction=tx;
             insert.Parameters.AddWithValue("$id",prior.Id);
@@ -56,7 +65,7 @@ public sealed partial class Store
     internal void RemoveMap(string key)
     {
         using var tx=db.BeginTransaction();
-        using var cmd=Command("DELETE FROM map_versions WHERE owner=$k; DELETE FROM prefs WHERE id=$k",key);
+        using var cmd=Command("DELETE FROM map_operations WHERE owner=$k; DELETE FROM map_versions WHERE owner=$k; DELETE FROM prefs WHERE id=$k",key);
         cmd.Transaction=tx;cmd.ExecuteNonQuery();tx.Commit();
     }
 }

@@ -75,6 +75,17 @@ internal static partial class SelfTest
         producer.Continue.TrySetResult();await work;
         Check(producer.Requests.SequenceEqual(new[]{"Построй","B"})&&!producer.DropReceipt,"reconnect and run queued request exactly once");
         Check((await w.BoardService(project).Call(new("board-open",BoardId:board.Id))).Map?.Links.Count==2,"project map persists all increments");
+        var log=await pane.LoadOperations!();
+        Check(log.Length==6&&log.GroupBy(op=>op.Author.TaskId).Count()==2,"one audit group per queued task");
+        Check((await w.BoardService(project).Call(new("board-versions",BoardId:board.Id))).Versions!.Length==2,"one full checkpoint per task");
+        await pane.ActivityHistory();await Capture(w,"stage7-history");pane.CloseOverlay();
+        await pane.Scene.Edit(new("create",0,Style:new("Ручная тема")));
+        pane.Dismiss(); // close the new topic’s inline editor
+        var group=log.GroupBy(op=>op.Author.TaskId).Last().ToArray();
+        await pane.ApplyChanges(group,true);
+        Check(pane.Scene.Map.Nodes.Any(n=>n.Title=="Ручная тема")&&pane.Scene.State.Parents.Count==5,"rollback one agent task leaves user and other group");
+        await pane.ApplyChanges(group,false);
+        Check(pane.Scene.State.Parents.Count==9,"repeat a group of edits");
         chat.AttachMap(null);
     }
     static async Task MapBuildChecks(MainWindow w,CancellationToken token)
@@ -124,6 +135,17 @@ internal static partial class SelfTest
             pane.StopBuild();await partial;
             await WaitForRepo(()=>stopped.Stopped,"stop cancels the real producer",token);
             Check(scene.State.Parents.Count==5&&pane.Building==null,"stop preserves only committed nodes");
+            await using var draft=new GateAgent();pane.BuildService=draft;
+            draft.Continue.TrySetResult();
+            var proposal=pane.RunBuild(task with{Propose=true});
+            await proposal.WaitAsync(TimeSpan.FromSeconds(8),token);
+            Check(state.Parents.Count==5&&pane.PendingPlan is {Steps.Count:3},"proposals run in a separate document");
+            var plan=pane.PendingPlan!;
+            plan.Include(0,false);
+            Check(plan.Included.Count==0,"reject dependent proposals");
+            plan.Include(2,true);
+            Check(plan.Included.Count==3,"select required parents when accepting dependent link");
+            await Capture(host,"stage7-review");pane.CloseOverlay();
             host.Close();
         }
         await CheckAttachedBoard(w,token);

@@ -29,6 +29,9 @@ internal sealed partial class AnswerMapPane
         if(BuildService!=null&&Scene.Writable)
         {
             if(Building!=null)return [new("Остановить построение",StopBuild)];
+            foreach(var run in runs.Where(r=>r.PendingReview))
+                list.Add(new("Предложения · "+run.TaskSpec.Engine.Agent+" · "+run.TaskSpec.Prompt.Short(30),()=>ReviewWork(run)));
+            list.Add(new("История действий…",()=>_=ActivityHistory()));
             if(Links!=null)list.Add(new("Дерево задач Jira…",JiraTreeDialog,available));
             list.Add(new("Построить карту по описанию…",()=>BuildSetup(),available));
             list.Add(new("Продолжить построение…",()=>BuildSetup("Продолжить построение",LastBuild),available));

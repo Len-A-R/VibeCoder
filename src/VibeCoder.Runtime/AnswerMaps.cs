@@ -37,10 +37,11 @@ public static class AnswerMaps
         }
         var next=map.Apply(current,edit);
         db.SaveMap(key,JsonSerializer.Serialize(next),new(Guid.NewGuid().ToString("N"),DateTime.UtcNow,
-            map.Nodes[0].Title.Short(100),current.Revision,action),JsonSerializer.Serialize(current));
+            map.Nodes[0].Title.Short(100),current.Revision,action),()=>JsonSerializer.Serialize(current),MapAudit.Capture(map,edit,current,next));
         return next;
     }
 
+    public static MapAudit[] Operations(Store db,string chat,AnswerMap map)=>db.Operations(Key(chat,map));
     public static MapVersionInfo[] Versions(Store db,string chat,AnswerMap map)=>db.Versions(Key(chat,map));
 
     public static MapSource[] NewAnswers(AnswerMap current,IEnumerable<MapSource> options)
@@ -116,7 +117,7 @@ public static class AnswerMaps
                     throw new IOException("Набор новых ответов изменился.");
                 return new(Map:Extend(db,chat,map,expected,additions));
             }
-            if(request.Action=="map-versions")return new(Versions:Versions(db,chat.Id,map));
+            if(request.Action=="map-versions")return request.Accept?new(Operations:Operations(db,chat.Id,map)):new(Versions:Versions(db,chat.Id,map));
             return new(Map:write?Save(db,chat.Id,map,request.Map!):Load(db,chat.Id,map));
         }
         catch(IOException ex){return new(Error:ex.Message);}

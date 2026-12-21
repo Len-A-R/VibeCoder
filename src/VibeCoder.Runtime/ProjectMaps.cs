@@ -209,7 +209,7 @@ public sealed class ProjectMaps
             grown.Revision=0;
             saved=saved with{Anchors=["root"],State=grown};
         }
-        if(action=="board-versions")return new(id,Versions:db.Versions(key,files));
+        if(action=="board-versions")return r.Accept?new(id,Operations:db.Operations(key,files)):new(id,Versions:db.Versions(key,files));
         if(action=="board-new-answers")
         {
             var fresh=new List<BoardOption>();
@@ -305,11 +305,13 @@ public sealed class ProjectMaps
             return jobs.Handle(db,provider,[],r with {Action=action.Replace("board-","map-"),Text=id+":"+r.Text},
                 prefs,observer,mobile,agent,map,state);
         }
+        MapAudit? audit=null;
         if(action=="board-edit")
         {
             if(r.Map==null)throw new IOException("Укажите действие на карте.");
             var before=state.Styles.GetValueOrDefault(0)?.Title??"";
-            state=map.Apply(state,r.Map);
+            var basis=state;state=map.Apply(state,r.Map);
+            audit=MapAudit.Capture(map,r.Map,basis,state);
             // The central topic of a project map is its name. Renaming the topic, or undoing that, renames the map.
             var topic=(state.Styles.GetValueOrDefault(0)?.Title??"").Trim();
             if(topic!=before.Trim()&&topic.Length is >0 and <=100&&!topic.Any(char.IsControl))info=info with{Title=topic};
@@ -326,7 +328,7 @@ public sealed class ProjectMaps
             var prior=create||action=="board-pin"?null:new MapVersionInfo(previous.Info.Version,previous.Info.Updated,
                 previous.Info.Title,previous.State.Revision,action=="board-edit"?r.Map!.Action:action,previous.Info.Files);
             db.SaveMap(key,JsonSerializer.Serialize(new Saved(info,selected.ToArray(),anchors,state)),prior,
-                prior==null?null:JsonSerializer.Serialize(previous));
+                prior==null?null:()=>JsonSerializer.Serialize(previous),audit);
             view=view with{Info=info};
         }
         return new(id,Map:state,Board:action=="board-edit"?view with{Parts=[]}:view);

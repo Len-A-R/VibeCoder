@@ -90,6 +90,7 @@ public sealed partial class WorkspaceView
             return reply.Boards??[];
         },board=>host.OpenDocument(Maps,board.Id),()=>host.StartBoard(new(chatItem?.Title.Short(90)??"Карта диалога","",
             scene.Map.Sources.Select(p=>new BoardRef("answer",chat,p.Key)).ToArray())));
+        view.LoadOperations=async ()=>(await target.Call(new("map-versions",Id:chat,Text:scene.Map.Key,MapKeys:scene.Map.Keys,Accept:true))).Operations??[];
         view.DocumentCommands(async document=>{
             var result=await target.Call(new("board-import",Title:document.Title,Map:new("import",Snapshot:document.State)));
             if(result.Board==null)throw new IOException(result.Error);

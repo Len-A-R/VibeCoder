@@ -38,15 +38,16 @@ internal sealed partial class AnswerMapPane
         if(BuildService==null||Building!=null||!Scene.Writable||Scene.Saving)return "Построение недоступно.";
         var run=new MapRun(task,Scene.State);
         runs.Add(run);
-        if(runs.Count>12)runs.RemoveAll(r=>r.Finished&&r.Queue.Items.Length==0&&r.Dispatcher?.FailedCommand==null);
+        if(runs.Count>12)runs.RemoveAll(r=>r.Finished&&!r.PendingReview&&r.Queue.Items.Length==0&&r.Dispatcher?.FailedCommand==null);
         try
         {
             do
             {
+                run.TaskId=Guid.NewGuid();
                 run.Before=Scene.State;run.LastRevision=Scene.State.Revision;
                 run.Operations=run.Nodes=run.Links=run.Bindings=0;
                 run.Report=await RunOne(run,run.TaskSpec,replace);
-                if(run.Stop.IsCancellationRequested||run.Failed||run.Queue.Take() is not {} next)break;
+                if(run.PendingReview||run.Stop.IsCancellationRequested||run.Failed||run.Queue.Take() is not {} next)break;
                 run.TaskSpec=run.TaskSpec with{Prompt=next,Context=(run.TaskSpec.Prompt.Short(4000)+"\n"+run.Report.Short(2000))};
                 replace=false;
             }while(true);
@@ -57,7 +58,13 @@ internal sealed partial class AnswerMapPane
             run.Stop.Dispose();run.Queue.Dispose();
             if(ActiveRun==null)Scene.EndAgent();
         }
-        if(run.Interrupted||run.Failed||run.Dispatcher?.FailedCommand!=null)
+        if(run.PendingReview)
+        {
+            ShowBuildResult("Предложения готовы. Карта не изменена.");
+            buildBar.Children.Add(Tool("Рассмотреть","Проверить изменения",()=>ReviewWork(run),true));
+            if(!Blocked)ReviewWork(run);
+        }
+        else if(run.Interrupted||run.Failed||run.Dispatcher?.FailedCommand!=null)
             buildBar.Children.Add(Tool("Действия с результатом…","Продолжить, отменить или сохранить копию",()=>ResultOptions(run)));
         return run.Report;
     }
@@ -124,9 +131,11 @@ internal sealed partial class AnswerMapPane
         }
         async Task RollBack()
         {
-            if(run.LastRevision!=Scene.State.Revision){error.Text="Карта уже изменилась. Восстановление проверяется в истории.";return;}
-            await Scene.Edit(new("restore",Snapshot:run.Before));
-            if(Scene.Error!="")error.Text=Scene.Error;else CloseOverlay();
+            try
+            {
+                await ApplyChanges(run.Plan.Steps.Where(op=>op.Author.TaskId==run.TaskId.ToString("N")),true);CloseOverlay();
+            }
+            catch(Exception e){error.Text=e.Message.Short(200);}
         }
         async Task Retry()
         {

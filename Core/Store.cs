@@ -18,6 +18,8 @@ public sealed partial class Store : IDisposable
             PRAGMA busy_timeout=5000;
             CREATE TABLE IF NOT EXISTS docs(id TEXT PRIMARY KEY, data TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS prefs(id TEXT PRIMARY KEY, data TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS map_operations(owner TEXT NOT NULL, task TEXT NOT NULL, files INTEGER NOT NULL, body TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS map_operations_task ON map_operations(owner,task);
             CREATE TABLE IF NOT EXISTS map_versions(
                 owner TEXT NOT NULL, version TEXT NOT NULL, info TEXT NOT NULL, body BLOB NOT NULL,
                 PRIMARY KEY(owner,version));
@@ -64,7 +66,7 @@ public sealed partial class Store : IDisposable
         foreach(var id in bookmarks)
         {
             Execute("DELETE FROM prefs WHERE id=$k","question-bookmarks/"+id);
-            Execute("DELETE FROM prefs WHERE instr(id,$k)=1; DELETE FROM map_versions WHERE instr(owner,$k)=1","answer-map/"+id+"/");
+            Execute("DELETE FROM prefs WHERE instr(id,$k)=1; DELETE FROM map_operations WHERE instr(owner,$k)=1; DELETE FROM map_versions WHERE instr(owner,$k)=1","answer-map/"+id+"/");
         }
         Execute("INSERT OR REPLACE INTO prefs VALUES ($k,$v)",catalogKey,catalog);
         tx.Commit();

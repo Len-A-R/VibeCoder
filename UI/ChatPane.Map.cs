@@ -148,6 +148,7 @@ internal sealed partial class SideWorkspace
                 view.FileCommands(()=>host.NewBoard(),()=>Task.FromResult(ProjectMaps.List(host.Db,chat.Folder,true)),
                     board=>host.Open(host.BoardPage(board)),()=>host.NewBoard(sources:map.Sources.Select(p=>new BoardRef("answer",chat.Id,p.Key)).ToArray(),
                     title:chat.Title.Short(90)));
+                view.LoadOperations=()=>Task.FromResult(AnswerMaps.Operations(host.Db,chat.Id,map));
                 view.DocumentCommands(document=>host.ImportBoardDocument(chat.Folder,document),
                     ()=>Task.FromResult(AnswerMaps.Versions(host.Db,chat.Id,map)));
                 panel.Child=view;
