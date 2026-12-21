@@ -199,7 +199,7 @@ internal sealed partial class AnswerMapScene
 
     internal bool Hover(double x,double y)
     {
-        if(pressed!=null)return false;
+        if(pressed!=null||OverComment(x,y))return false;
         int id=Hit(x,y);
         if(Linking)
         {

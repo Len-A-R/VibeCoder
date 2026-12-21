@@ -75,7 +75,7 @@ internal sealed partial class AnswerMapScene
     Flight? flight;
     internal bool Animating=>flight!=null;
     internal event Action? RequestFrame;
-    internal void StopMotion(){flight=null;flashNode=previewTopic=-1;}
+    internal void StopMotion(){flight=null;flashNode=previewTopic=-1;ClearComment();}
     void Place(MapViewport v)
     {
         Scale=v.Zoom;tx=width/2-v.X*Scale;ty=height/2-v.Y*Scale;

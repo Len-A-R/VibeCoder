@@ -39,6 +39,7 @@ internal sealed record PitchStep(int Node,PitchKind Kind,int Part=0,int Total=1,
 
 internal sealed partial class AnswerMapScene
 {
+    bool pitchHasHeading;
     internal PitchStep? Slide;
     internal int[] SlideItems=[];
     internal int SlideNumber;
@@ -65,6 +66,8 @@ internal sealed partial class AnswerMapScene
         Transient=true;SlideNumber=index+1;
         Slide=null;StopMotion();
         var id=step.Node;
+        pitchTopic=step.Kind==PitchKind.Topic?id:-1;
+        pitchHasHeading=step.Cue is {Title.Length:>0};
         bool title=step.Kind==PitchKind.Title;
         bool overall=step.Kind is PitchKind.Overview or PitchKind.End;
         var mode=step.Cue?.Mode??(MapDelivery)Options.Mode;

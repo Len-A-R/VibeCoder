@@ -88,6 +88,17 @@ internal sealed partial class MapPitch
     void ConnectSurface(Border surface)
     {
         bool pressed=false;
+#if WINDOWS
+        surface.MouseWheel+=(_,e)=>{
+            var p=e.GetPosition(surface);
+            if(display.ScrollComment(p.X,p.Y,e.Delta))e.Handled=true;
+        };
+#else
+        surface.PointerWheelChanged+=(_,e)=>{
+            var p=e.GetPosition(surface);
+            if(display.ScrollComment(p.X,p.Y,e.Delta.Y))e.Handled=true;
+        };
+#endif
         void Down(Point p)
         {
             Wake();Focus();pressed=true;

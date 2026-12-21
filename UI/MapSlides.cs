@@ -68,10 +68,23 @@ internal sealed partial class AnswerMapScene
         }
         Text(topic,title?48:36,3,ink,true,x);
         paint.Typeface=regular.Value;
-        if(!title&&style?.Comment is {Length:>0} comment)
+        if(!title&&CommentFor(step.Node) is {} comment)
         {
-            paint.TextSize=19;paint.Color=muted;
-            foreach(string line in WrapLabel(comment,span,paint).Take(3)){y+=27;canvas.DrawText(line,x,y,paint);}
+            paint.TextSize=19;
+            var lines=CommentLines(comment,span-32,paint);
+            if(previewNumber>0)
+            {
+                paint.Color=muted;
+                foreach(string line in lines.Take(3)){y+=27;canvas.DrawText(line,x,y,paint);}
+            }
+            else
+            {
+                int rows=Math.Clamp((int)((h-y-(items.Length==0?64:112))/27),1,lines.Length);
+                float bubbleWidth=Math.Min(span,Math.Max(110,lines.Max(line=>paint.MeasureText(line))+32));
+                var rect=SKRect.Create(x,y+24,bubbleWidth,rows*27+26);
+                DrawComment(canvas,paint,rect,BubbleSide.Below,x+32,y,lines,rows,16,27,paper,ink,accent,zoom);
+                y=rect.Bottom;
+            }
         }
         y+=26;
         if(!title)

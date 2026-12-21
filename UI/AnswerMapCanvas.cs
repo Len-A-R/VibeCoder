@@ -85,7 +85,7 @@ internal sealed partial class AnswerMapCanvas:FrameworkElement
         LostMouseCapture+=(_,_)=>{if(down){down=false;scene.CancelDrag();}};
         MouseWheel+=(_,e)=>{
             var p=e.GetPosition(this);
-            if(scene.MiniZoom(p.X,p.Y,e.Delta/120d)){e.Handled=true;return;}
+            if((Keyboard.Modifiers==ModifierKeys.None&&scene.ScrollComment(p.X,p.Y,e.Delta))||scene.MiniZoom(p.X,p.Y,e.Delta/120d)){e.Handled=true;return;}
             if(Keyboard.Modifiers.HasFlag(ModifierKeys.Control))scene.Zoom(Math.Pow(1.15,e.Delta/120d),p.X,p.Y);
             else if(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))scene.Pan(e.Delta*.48,0);
             else scene.Pan(0,e.Delta*.48);
@@ -124,7 +124,7 @@ internal sealed partial class AnswerMapCanvas:FrameworkElement
         PointerCaptureLost+=(_,_)=>{if(down){down=false;scene.CancelDrag();}};
         PointerWheelChanged+=(_,e)=>{
             var p=e.GetPosition(this);
-            if(scene.MiniZoom(p.X,p.Y,e.Delta.Y)){e.Handled=true;return;}
+            if((e.KeyModifiers==KeyModifiers.None&&scene.ScrollComment(p.X,p.Y,e.Delta.Y))||scene.MiniZoom(p.X,p.Y,e.Delta.Y)){e.Handled=true;return;}
             if((e.KeyModifiers&(KeyModifiers.Control|KeyModifiers.Meta))!=0)scene.Zoom(Math.Pow(1.15,e.Delta.Y),p.X,p.Y);
             else scene.Pan(e.Delta.X*46,e.Delta.Y*46);
             e.Handled=true;

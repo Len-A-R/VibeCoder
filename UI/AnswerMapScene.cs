@@ -563,6 +563,7 @@ internal sealed partial class AnswerMapScene
     }
     void PaintFrame(SKCanvas canvas,float density,bool dark)
     {
+        CommentBox=default;
         densityFactor=Math.Clamp(MathF.Sqrt(density),1,1.15f);
         bool silhouetteMode=!exporting&&Options.SemanticZoom&&Scale*densityFactor<.15f&&
             pressed is null or -5 or -2&&!Linking&&EditingNode<0&&EdgeSelection==null&&preview==null&&(FocusRoot==0||!Dim);
@@ -764,8 +765,9 @@ internal sealed partial class AnswerMapScene
         PaintDrag(canvas,palette[0],paper);
         PaintBranchDrop(canvas,Node,paper);
         canvas.Restore();
-        OtherPointers(canvas,density);PaintAgent(canvas,density);PaintPreview(canvas,density,paper,ink,palette[0]);
+        OtherPointers(canvas,density);PaintAgent(canvas,density);
         if(Overview&&!exporting)DrawOverview(canvas,density,ink,paper,palette[1]);
+        PaintPreview(canvas,density,paper,ink,palette[0]);
         if(boxMode&&dragged)DrawSelection(canvas,density,palette[0]);
     }
 }

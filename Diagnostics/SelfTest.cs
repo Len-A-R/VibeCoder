@@ -112,6 +112,7 @@ internal static partial class SelfTest
         using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(195));
         var cancel=timeout.Token;
         if(Environment.GetCommandLineArgs().Contains("--variants-only")){await ResultChecks(w);return;}
+        if(Environment.GetCommandLineArgs().Contains("--comments-only")){await CheckMapComments(cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--summary-only")){CheckSummaryLayouts();return;}
         if(Environment.GetCommandLineArgs().Contains("--sheets-only")){await MapSheetChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--build-map-only")){await MapBuildChecks(w,cancel);return;}

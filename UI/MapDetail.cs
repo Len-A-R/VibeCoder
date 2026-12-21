@@ -27,9 +27,10 @@ internal sealed partial class AnswerMapScene
     internal int PreviewTopic=>previewTopic;
     void PreviewHover(int id)
     {
-        if(id<0||Transient||EditingNode>=0||Linking||Animating||Detail(id)==MapDetail.Full||HotChip!=null)id=-1;
+        if(id<0||Transient||EditingNode>=0||Linking||Animating||HotChip!=null||
+            (Detail(id)==MapDetail.Full&&CommentFor(id)==null))id=-1;
         if(previewTopic==id)return;
-        previewTopic=id;Redraw?.Invoke();
+        ClearComment();previewTopic=id;Redraw?.Invoke();
     }
     // A picture contains world-space geometry only. Selection, tags and hover stay live.
     SKPicture? silhouette;
@@ -105,12 +106,18 @@ internal sealed partial class AnswerMapScene
     }
     void PaintPreview(SKCanvas canvas,float density,SKColor paper,SKColor ink,SKColor accent)
     {
-        int id=previewTopic;
-        if(id<0||!Visible(id)||!Valid(id)||pressed!=null||Animating||Transient||exporting||Detail(id)==MapDetail.Full||width<130||height<100)return;
+        int id=Transient?pitchTopic:previewTopic;
+        if(id<0||!Visible(id)||!Valid(id)||pressed!=null||Animating||exporting||EditingNode>=0||Linking||width<130||height<100)return;
+        if(CommentFor(id) is {} comment)
+        {
+            PaintComment(canvas,density,id,comment,paper,ink,accent);
+            return;
+        }
+        if(Transient||Detail(id)==MapDetail.Full)return;
         var style=State.Styles.GetValueOrDefault(id);
         var details=style?.Details;
         using var paint=new SKPaint{IsAntialias=true,Typeface=bold.Value,TextSize=14};
-        float desired=details==null&&string.IsNullOrEmpty(style?.Comment)?
+        float desired=details==null?
             Math.Clamp(paint.MeasureText(Map.Nodes[id].Title)+30,145,350):350;
         float w=Math.Min(width-18,desired);
         var title=WrapLabel(Map.Nodes[id].Title.Short(320),w-26,paint).Take(4).ToArray();
@@ -122,7 +129,7 @@ internal sealed partial class AnswerMapScene
             foreach(string part in text.Short(440).ReplaceLineEndings("\n").Split('\n'))
                 lines.AddRange(WrapLabel(part,w-26,paint).Take(Math.Max(0,7-lines.Count)));
         }
-        Add(style?.Comment);Add(details?.Checklist);Add(Badge(details));Add(details?.Url);
+        Add(details?.Checklist);Add(Badge(details));Add(details?.Url);
         foreach(var b in details?.Bindings??[])Add(b.KindName+" · "+ChipCaption(b));
         var art=Card(id).Items.FirstOrDefault();
         float media=art!=null&&height>290?80:0;
