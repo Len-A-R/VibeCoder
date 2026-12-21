@@ -363,11 +363,11 @@ public sealed partial class MapCommandSession
         {
             cancel.ThrowIfCancellationRequested();
             if(read().Revision!=initial)throw new IOException("Карта изменилась.");
-            var diff=MapPatch.Between(original,before,state);
+            var diff=before.Protection.Count!=0||changed.Count!=0?MapPatch.Between(original,before,state):null;
             if(!Grants.HasFlag(MapGrant.Edit)&&tool.StartsWith("map_add_")&&a["nodeId"]!=null&&
                 !aliases.ContainsValue(Key(target)))
                 throw new MapConflict("DENIED","Редактирование существующих узлов не разрешено.");
-            try{CheckChanges(original,before,state,diff,changed);}
+            try{if(diff!=null)CheckChanges(original,before,state,diff,changed);}
             catch(MapConflict e) when(e.Code=="NODE_CHANGED"&&tool=="map_update_node")
             {
                 Conflict=new(initial,before.Identity(target),nodes[target].Title,style.Comment,

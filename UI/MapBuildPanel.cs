@@ -201,7 +201,7 @@ internal sealed partial class AnswerMapPane
                     if(task.Propose)
                     {
                         provisional=Scene.Map.Original.Apply(basis,edit);
-                        run.Plan.Add(MapAudit.Capture(Scene.Map,edit,replace&&run.Plan.Steps.Count==0?run.Before:basis,provisional));run.PendingReview=true;
+                        run.Plan.Add(MapAudit.Capture(Scene.Map,edit,replace&&run.Plan.Steps.Count==0?run.Before!:basis,provisional));run.PendingReview=true;
                         return provisional;
                     }
                     Scene.RememberPositions();await Scene.Edit(edit);

@@ -175,7 +175,11 @@ internal static partial class SelfTest
             Check(plan.Included.Count==0,"reject dependent proposals");
             plan.Include(2,true);
             Check(plan.Included.Count==3,"select required parents when accepting dependent link");
-            await Capture(host,"stage7-review");pane.CloseOverlay();
+            await Capture(host,"stage7-review");
+            var accept=Descendants<Button>(pane).Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Сохранить одной правкой");
+            accept.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await WaitForRepo(()=>pane.PendingPlan==null&&state.Parents.Count==9,"accept dependency chain in a single edit",token);
+            await scene.Undo();Check(state.Parents.Count==5,"one undo restores the state before accepting proposals");
             host.Close();
         }
         await CheckParallelMaps(w,token);

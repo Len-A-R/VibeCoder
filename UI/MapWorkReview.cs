@@ -179,7 +179,11 @@ internal sealed partial class AnswerMapPane
                 var op=plan.Steps[i];
                 var pick=Tool((plan.Included.Contains(i)?"✓  ":"○  ")+(i+1)+"  "+ActionCaption(op.Author.Tool),
                     op.Author.Tool,()=>{plan.Include(index,!plan.Included.Contains(index));Draw();},plan.Included.Contains(i));
-                list.Children.Add(Columns((pick,1),(Label(Stats([op])),1)));
+                var titles=op.Patch.Changes.Where(c=>c.Key.StartsWith("c:")).Select(c=>
+                    System.Text.Json.Nodes.JsonNode.Parse(c.After??c.Before!)?["Title"]?.ToString())
+                    .Where(x=>!string.IsNullOrWhiteSpace(x)).Take(3);
+                string subjects=string.Join(", ",titles);
+                list.Children.Add(Columns((pick,1),(Label((subjects==""?"":subjects.Short(60)+"\n")+Stats([op])),1)));
             }
             if(page+20<plan.Steps.Count)list.Children.Add(Tool("Далее ›","Следующие предложения",()=>{page+=20;Draw();}));
         }

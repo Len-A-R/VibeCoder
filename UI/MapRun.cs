@@ -14,7 +14,7 @@ internal sealed partial class MapRun(MapTask task,MapState initial)
     internal readonly CancellationTokenSource Stop=new();
     internal readonly MapRunQueue Queue=new();
     internal MapTask TaskSpec=task;
-    internal MapState Before=initial;
+    internal MapState? Before=initial;
     internal int LastRevision=initial.Revision;
     internal bool Paused,Reconnecting,Interrupted,Failed,Finished;
     internal string Guidance="",Status="Ожидание первой команды",Report="";
@@ -41,7 +41,8 @@ internal sealed partial class AnswerMapPane
         var run=new MapRun(task,Scene.State);
         run.Slot=Enumerable.Range(0,4).First(i=>!runs.Any(r=>!r.Finished&&r.Slot==i));run.Exclusive=replace;
         runs.Add(run);Publish();
-        if(runs.Count>12)runs.RemoveAll(r=>r.Finished&&!r.PendingReview&&r.Queue.Items.Length==0&&r.Dispatcher?.FailedCommand==null);
+        string? scopeKey=task.Scope==0?null:Scene.State.Identity(task.Scope);
+        foreach(var old in runs.Where(r=>r.Finished&&!r.PendingReview).Reverse().Skip(8).ToArray())runs.Remove(old);
         try
         {
             do
@@ -51,7 +52,12 @@ internal sealed partial class AnswerMapPane
                 run.Operations=run.Nodes=run.Links=run.Bindings=0;
                 run.Report=await RunOne(run,run.TaskSpec,replace);
                 if(run.PendingReview||run.Stop.IsCancellationRequested||run.Failed||run.Queue.Take() is not {} next)break;
-                run.TaskSpec=run.TaskSpec with{Prompt=next,Context=(run.TaskSpec.Prompt.Short(4000)+"\n"+run.Report.Short(2000))};
+                int scope=scopeKey==null?0:Scene.Map.Nodes.FindIndex(n=>!n.Omitted&&Scene.State.Identity(n.Id)==scopeKey);
+                if(scope<0)
+                {
+                    run.Failed=true;run.Report="Область задачи удалена. Выберите ветвь заново.";ShowBuildResult(run.Report,true);break;
+                }
+                run.TaskSpec=run.TaskSpec with{Prompt=next,Scope=scope,Context=(run.TaskSpec.Prompt.Short(4000)+"\n"+run.Report.Short(2000))};
                 replace=false;
             }while(true);
         }
@@ -61,7 +67,7 @@ internal sealed partial class AnswerMapPane
             run.Dispatcher?.ReleaseBuffers();
             if(run.Dispatcher?.FailedCommand==null)run.Dispatcher=null;
             run.TaskSpec=run.TaskSpec with{Materials=null,Context=""};
-            run.Before=Scene.State;
+            run.Before=null;
             run.Stop.Dispose();run.Queue.Dispose();
             Scene.RemovePointer(run.Id);run.Panel=null;
             if(ActiveRun is {} remaining)

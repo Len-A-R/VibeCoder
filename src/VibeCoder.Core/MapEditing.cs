@@ -18,8 +18,9 @@ public sealed partial class MapState
         }
         foreach(var (id,protection) in source.Protection)
             if(ids.TryGetValue(id,out var locked))Protection[locked]=protection;
+        var assigned=AgentKeys.Values.ToHashSet();
         foreach(var (id,key) in source.AgentKeys)
-            if(ids.TryGetValue(id,out var mapped)&&!AgentKeys.ContainsValue(key))AgentKeys[mapped]=key;
+            if(ids.TryGetValue(id,out var mapped)&&assigned.Add(key))AgentKeys[mapped]=key;
         ImportHierarchy(source,ids);
         Scenarios=Scenarios.Import(source.Scenarios,ids);
         foreach(var (id,point) in source.Floating)if(ids.TryGetValue(id,out var floating))Floating[floating]=point;
