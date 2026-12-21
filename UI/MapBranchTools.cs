@@ -80,7 +80,7 @@ internal sealed partial class AnswerMapScene
         bool horizontal=parent>=0&&(State.BranchStructure(parent,Map.Nodes) is 3 or 4||
             State.BranchStructure(parent,Map.Nodes)==0&&State.Arrangement=="vertical");
         float pos=horizontal?(cursor.X-box.Left)/box.Width:(cursor.Y-box.Top)/box.Height;
-        string mode=hit==0||State.Floating.ContainsKey(hit)||State.Summaries.Any(s=>s.Topic==hit)?"inside":
+        string mode=hit==VisibleRoot||!Visible(parent)||State.Floating.ContainsKey(hit)||State.Summaries.Any(s=>s.Topic==hit)?"inside":
             pos<.23f?"before":pos>.77f?"after":"inside";
         if(mode=="inside")parent=hit;
         for(int p=parent;p>=0;p=Map.Nodes[p].Parent)
@@ -134,7 +134,7 @@ internal sealed partial class AnswerMapScene
         int layout=State.BranchStructure(drop.Parent,Map.Nodes);
         bool vertical=layout is 3 or 4||layout==0&&State.Arrangement=="vertical";
         bool reverse=layout==2||layout==4||layout is 0 or 6&&
-            (drop.Mode=="inside"?parent.MidX<Box(0).MidX:b.MidX<parent.MidX)&&!vertical;
+            (drop.Mode=="inside"?parent.MidX<Box(VisibleRoot).MidX:b.MidX<parent.MidX)&&!vertical;
         float dir=reverse?-1:1;
         var from=vertical?new SKPoint(parent.MidX,reverse?parent.Top:parent.Bottom):
             new SKPoint(reverse?parent.Left:parent.Right,parent.MidY);

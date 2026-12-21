@@ -142,7 +142,7 @@ public sealed partial class AnswerMap
     {
         var parents=summary.Members.Where(points.ContainsKey).ToArray();
         if(parents.Length==0)return null;
-        int side=parents.Average(id=>points[id].X)<points[0].X?-1:1;
+        int side=parents.Average(id=>points[id].X)<points.GetValueOrDefault(0).X?-1:1;
         // The bracket encloses all visible descendants. A collapsed subtree contributes only its root.
         var ids=new HashSet<int>();
         void Visit(int id)

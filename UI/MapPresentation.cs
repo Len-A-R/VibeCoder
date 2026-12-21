@@ -143,7 +143,7 @@ internal sealed partial class AnswerMapScene
         var box=new SKRect(width-Math.Min(width*.36f,184)-10,height-Math.Min(height*.32f,122)-64,width-10,height-64);
         float x0=centers.Keys.Min(id=>Box(id).Left),x1=centers.Keys.Max(id=>Box(id).Right);
         float y0=centers.Keys.Min(id=>Box(id).Top),y1=centers.Keys.Max(id=>Box(id).Bottom);
-        foreach(var z in State.Zones)
+        foreach(var z in VisibleZones)
         {
             var r=ZoneRect(z);x0=Math.Min(x0,r.Left);x1=Math.Max(x1,r.Right);
             y0=Math.Min(y0,r.Top);y1=Math.Max(y1,r.Bottom);

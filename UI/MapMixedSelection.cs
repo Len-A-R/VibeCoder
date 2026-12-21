@@ -47,7 +47,7 @@ internal sealed partial class AnswerMapScene
                 if(ids.All(topics.Contains))topics.ExceptWith(ids);else topics.UnionWith(ids);
                 SetPicks(topics,zones,links,art);return true;
             }
-            var zone=State.Zones.LastOrDefault(a=>ZoneCaption(a).Contains(point.X,point.Y)||ZoneRect(a).Contains(point.X,point.Y));
+            var zone=VisibleZones.LastOrDefault(a=>ZoneCaption(a).Contains(point.X,point.Y)||ZoneRect(a).Contains(point.X,point.Y));
             if(zone==null)return false;
             Flip(zones,zone.Id);
         }
@@ -80,7 +80,7 @@ internal sealed partial class AnswerMapScene
             var a=Screen(new(b.Left,b.Top));var c=Screen(new(b.Right,b.Bottom));
             return bounds.Contains(a.X,a.Y)&&bounds.Contains(c.X,c.Y);
         }
-        foreach(var z in State.Zones)if(Inside(ZoneRect(z)))zones.Add(z.Id);
+        foreach(var z in VisibleZones)if(Inside(ZoneRect(z)))zones.Add(z.Id);
         if(!State.HideLinks)
             foreach(var link in State.Links)
             {
@@ -96,7 +96,7 @@ internal sealed partial class AnswerMapScene
     {
         if(!Mixed||AlignCount==0||!Writable||Saving||Linking||preview!=null)return false;
         var p=World(x,y);
-        if(id>=0?!Selection.Contains(id):!State.Zones.Any(z=>pickedZones.Contains(z.Id)&&
+        if(id>=0?!Selection.Contains(id):!VisibleZones.Any(z=>pickedZones.Contains(z.Id)&&
             (ZoneRect(z).Contains(p.X,p.Y)||ZoneCaption(z).Contains(p.X,p.Y))))return false;
         moving=Selection.ToDictionary(i=>i,i=>centers[i]);
         pickedDelta=default;pressed=-7;
@@ -124,7 +124,7 @@ internal sealed partial class AnswerMapScene
     {
         if(!Writable||Saving||AlignCount<2)return Task.CompletedTask;
         var items=Selection.Select(id=>(Id:id,Zone:"",Rect:Box(id))).ToList();
-        items.AddRange(State.Zones.Where(z=>pickedZones.Contains(z.Id)).Select(z=>(-1,z.Id,ZoneRect(z))));
+        items.AddRange(VisibleZones.Where(z=>pickedZones.Contains(z.Id)).Select(z=>(-1,z.Id,ZoneRect(z))));
         bool horizontal=mode is "left" or "center" or "right" or "horizontal";
         bool distribute=mode is "horizontal" or "vertical";
         if(distribute&&items.Count<3)return Task.CompletedTask;

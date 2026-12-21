@@ -41,7 +41,7 @@ internal sealed partial class AnswerMapScene
         {
             ClearSelection(false);EdgeSelection=link;SelectionVersion++;Notify();
         }
-        else if(State.Zones.LastOrDefault(z=>ZoneCaption(z).Contains(point.X,point.Y)||
+        else if(VisibleZones.LastOrDefault(z=>ZoneCaption(z).Contains(point.X,point.Y)||
             ZoneRect(z).Contains(point.X,point.Y)) is {} zone)
         {
             ClearSelection(false);ZoneSelection=zone.Id;SelectionVersion++;Notify();
@@ -60,7 +60,7 @@ internal sealed partial class AnswerMapPane
         int id=Scene.Selected;
         if(Links!=null&&!Scene.Mixed&&Scene.ContextBinding is {} chip&&Scene.SelectionCount==1&&BindingsOf(id).Any(b=>b.Id==chip.Id))
             return ChipActions(id,chip);
-        if(!Scene.Writable)return [new("Подробности",Properties),..LinkActions(id,Scene.SelectionCount==1&&!Scene.Mixed&&Scene.HasTopic)];
+        if(!Scene.Writable)return [ViewActions(id),new("Подробности",Properties),..LinkActions(id,Scene.SelectionCount==1&&!Scene.Mixed&&Scene.HasTopic)];
         if(Scene.Mixed)
         {
             var selected=new List<MapAction>();
@@ -78,6 +78,7 @@ internal sealed partial class AnswerMapPane
         if(ids.Length==0)return [];
         bool one=ids.Length==1;
         var list=new List<MapAction>();
+        if(one)list.Add(ViewActions(id));
         var art=Scene.SelectedArt;
         if(art!=null)
         {

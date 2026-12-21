@@ -115,6 +115,7 @@ internal sealed partial class AnswerMapScene
     }
     internal void FitMap()
     {
+        if(FocusRoot!=0||Restricted){ExitFocus();if(FocusRoot!=0||Restricted)return;}
         var before=Viewport;
         Frame(true,false);
         var after=Viewport;Place(before);Travel(after);
@@ -162,6 +163,7 @@ internal sealed partial class AnswerMapPane
         if(Blocked)return;
         ShowActions([..new[]{25,50,75,100,125,150,200}.Select(percent=>new MapAction(percent+" %",()=>Scene.SetZoom(percent/100d),
             Checked:Math.Abs(Scene.Scale*100-percent)<.5)),SeparatorAction,
+            ViewActions(Scene.Selected),DepthMenu(0,"Уровни всей карты"),
             new("Показать всю карту  ·  Ctrl+0",Scene.FitMap),
             new("Показать выделение  ·  Ctrl+2",Scene.FitSelection,Scene.HasTopic),
             new("Показать текущую ветвь",Scene.FitBranch,Scene.HasTopic),
@@ -208,5 +210,11 @@ internal sealed partial class AnswerMapPane
         Flag("Подсвечивать цель",options.Highlight,x=>options.Highlight=x);
         Values("Скорость, %",options.Speed,[50,75,100,150,200],x=>options.Speed=x);
         Values("Подсветка, мс",options.Pulse,[500,1000,1600,2500],x=>options.Pulse=x);
+        form.Children.Add(Label("Фокусировка","Ink",true));
+        Flag("Подсветка вместо изоляции",options.Dim,x=>options.Dim=x);
+        Flag("Показывать путь",options.Breadcrumbs,x=>{options.Breadcrumbs=x;RefreshPath();});
+        Flag("Внешние связи",options.Outside,x=>{options.Outside=x;RefreshPath();});
+        Flag("Сворачивать предыдущую ветвь",options.AutoCollapse,x=>options.AutoCollapse=x);
+        Values("Непрозрачность фона, %",options.Opacity,[10,15,20,30],x=>options.Opacity=x);
     }
 }

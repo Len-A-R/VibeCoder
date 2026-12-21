@@ -34,7 +34,7 @@ internal sealed partial class AnswerMapPane
             bar.Children.Add(redoButton=IconButton("M16 3L22 9L16 15 M21 9H10Q3 9 3 16V20","Повторить действие · Ctrl+Y",()=>History(true)));
         }
         SelectionToolbar();
-        BuildToolbar();
+        BuildToolbar();top.Children.Add(paths);
         KeyDown+=(_,e)=>{
             if(e.Handled)return;
             if(e.Key==Key.Escape&&Dismiss()){e.Handled=true;return;}
@@ -55,6 +55,8 @@ internal sealed partial class AnswerMapPane
                 case Key.S when ctrl&&shift:_=SaveAs();break;
                 case Key.S when ctrl&&!shift&&Scene.Writable&&fileSave!=null:fileSave();break;
                 case Key.F10 when shift:ObjectMenu();break;
+                case Key.F when ctrl&&shift&&Scene.HasTopic:Scene.FocusBranch(Scene.Selected);break;
+                case Key.Escape when Scene.EscapeView():break;
                 case Key.F when ctrl:Find();break;
                 case Key.Z when ctrl:History(shift);break;
                 case Key.Y when ctrl:History(true);break;
@@ -90,7 +92,7 @@ internal sealed partial class AnswerMapPane
         if(inlineName!=null){EndInline();return true;}
         if(overlay!=null){CloseOverlay();return true;}
         if(findBar==null&&inspector!=null){HideView();return true;}
-        if(findBar==null)return false;
+        if(findBar==null)return Scene.EscapeView();
         ToggleSearchOff();CanvasView.Focus();return true;
     }
 

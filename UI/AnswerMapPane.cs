@@ -165,7 +165,7 @@ internal sealed partial class AnswerMapPane:Grid
     internal void Refresh()
     {
         zoom.Content=Scene.Scale<.01?"<1%":Math.Round(Scene.Scale*100)+"%";
-        ToolbarState();
+        RefreshPath();ToolbarState();
         links.Foreground=color(Scene.State.HideLinks?"Muted":"Brand");
         links.Background=Scene.State.HideLinks?Brushes.Transparent:color("Tint");
         if(undoButton!=null)undoButton.IsEnabled=Scene.CanUndo&&!reviewing;

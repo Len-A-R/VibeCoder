@@ -28,7 +28,7 @@ internal sealed partial class AnswerMapScene
         {
             var members=summary.Members.Where(centers.ContainsKey).Select(Box).ToArray();
             if(members.Length<2)continue;
-            bool left=members.Average(b=>b.MidX)<centers[0].X;
+            bool left=members.Average(b=>b.MidX)<centers[VisibleRoot].X;
             float edge=left?members.Min(b=>b.Left):members.Max(b=>b.Right);
             float top=members.Min(b=>b.Top),bottom=members.Max(b=>b.Bottom);
             float pad=70+Math.Min(260,summary.Title.Length*8);
@@ -41,7 +41,7 @@ internal sealed partial class AnswerMapScene
             if(x<2||y<2||x>maxX||y>maxY)continue;
             var l=World(x-2,y-2);var r=World(x+w+2,y+h+2);
             var area=new SKRect(l.X,l.Y,r.X,r.Y);
-            if(!centers.Keys.Any(id=>Box(id).IntersectsWith(area))&&!State.Zones.Any(z=>ZoneCaption(z).IntersectsWith(area))&&
+            if(!centers.Keys.Any(id=>Box(id).IntersectsWith(area))&&!VisibleZones.Any(z=>ZoneCaption(z).IntersectsWith(area))&&
                !avoid.Any(r=>r.IntersectsWith(area)))
                 return new(x,y);
         }
@@ -56,7 +56,7 @@ internal sealed partial class AnswerMapScene
     internal event Action<MapZone>? ZoneName;
     internal bool ZoneMode {get;private set;}
     internal string? ZoneSelection {get;private set;}
-    internal MapZone? ChosenZone=>State.Zones.FirstOrDefault(z=>z.Id==ZoneSelection);
+    internal MapZone? ChosenZone=>VisibleZones.FirstOrDefault(z=>z.Id==ZoneSelection);
     internal int ArtIndex {get;private set;}=-1;
     internal CardItem? SelectedArt=>Card(Selected).Items.FirstOrDefault(i=>i.Index==ArtIndex);
     MapZone? zoneBefore,zoneDraft;
@@ -124,7 +124,7 @@ internal sealed partial class AnswerMapScene
         var p=World(x,y);
         if(ChosenZone is {} chosen&&Grip(ZoneRect(chosen),p)>=0)return true;
         if(SelectedArt is {} art&&Grip(InsideBox(Selected,art.Box),p)>=0)return true;
-        return State.Zones.Any(z=>ZoneCaption(z).Contains(p.X,p.Y));
+        return VisibleZones.Any(z=>ZoneCaption(z).Contains(p.X,p.Y));
     }
     bool ObjectPress(double x,double y,int id)
     {
@@ -160,7 +160,7 @@ internal sealed partial class AnswerMapScene
             SelectionVersion++;Notify();return true;
         }
         if(!Writable||LinkAt(x,y)!=null)return false;
-        foreach(var z in State.Zones.AsEnumerable().Reverse())
+        foreach(var z in VisibleZones.AsEnumerable().Reverse())
         {
             var r=ZoneRect(z);
             int corner=ZoneSelection==z.Id?Grip(r,p):-1;

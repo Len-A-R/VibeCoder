@@ -86,7 +86,7 @@ internal static partial class SelfTest
         await scene.Edit(new("fold",Id("Риски")));await Layout();
         Check(scene.State.Folded.Contains(Id("Риски"))&&scene.State.Links.Count==2,"fold preserves connections");
         await scene.Reveal(risk);
-        Check(scene.Selected==risk&&scene.State.Folded.Count==0,"follow a link into a collapsed branch");
+        Check(scene.Selected==risk&&!scene.Folds.Contains(Id("Риски"))&&scene.State.Folded.Contains(Id("Риски")),"follow a link into a collapsed branch");
         scene.Zoom(1.2);double scale=scene.Scale;scene.Press(0,0,pan:true);scene.Move(24,22);scene.Release(24,22);
         Check(scale>1,"zoom and pan");
         scene.Frame();Select(fix);await Layout();

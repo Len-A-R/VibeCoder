@@ -47,6 +47,24 @@ internal static partial class SelfTest
         Check(scene.Selection.All(id=>scene.Position(id).X>0&&scene.Position(id).X<scene.ViewWidth),"fit selection");
         scene.Frame();pane.ScaleInput();await Capture(host,"stage6a");pane.CloseOverlay();
         Check(state.Revision==0&&!scene.CanUndo,"camera leaves document intact");
+        scene.Options.Motion=false;
+        int apps=Id("Приложения"),desktop=Id("Рабочая станция"),phone=Id("Телефон"),linux=Id("Linux");
+        scene.Select(apps);var home=scene.Viewport;
+        scene.FocusBranch(apps);scene.FocusBranch(desktop);
+        Check(scene.Visible(linux)&&!scene.Visible(phone)&&!scene.Visible(0),"isolation and nested focus");
+        scene.FocusBranch(apps,true);Check(scene.Visible(0)&&scene.Dim,"spotlight keeps the map");
+        scene.FocusBranch(apps,false);await Capture(host,"stage6b");
+        scene.ExitFocus();
+        Check(scene.Selected==apps&&scene.Visible(0)&&Math.Abs(scene.Viewport.X-home.X)<.001,"restore before focus");
+        scene.Depth(0,1);Check(!scene.Visible(linux),"temporary depth limit");
+        scene.StartStudy(apps);scene.StudyStep(2);scene.StopStudy();
+        Check(!scene.Visible(linux)&&state.Revision==0,"study restores folds without saving");
+        await scene.Reveal(linux);Check(scene.Visible(linux)&&state.Revision==0,"reveal hidden destination without edit");
+        scene.Depth(0,99);scene.FocusBranch(desktop);
+        await scene.Edit(new("link",linux,phone,"клиент"));
+        Check(scene.ExternalTargets.Contains(phone),"external link in focus");
+        scene.ExitFocus();Check(state.Links.Count==1,"focus edits land in document");
+        scene.Options.Motion=true;
         scene.Travel(end);host.Close();await Layout();
         Check(!scene.Animating,"closing map cancels frames");
     }

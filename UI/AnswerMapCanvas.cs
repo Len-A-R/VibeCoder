@@ -139,6 +139,9 @@ internal sealed partial class AnswerMapCanvas:FrameworkElement
 #endif
             switch(key)
             {
+                case Key.Escape when !down&&!scene.Linking&&scene.EscapeView():break;
+                case Key.Right or Key.Down or Key.Space when scene.Studying:scene.StudyStep(1);break;
+                case Key.Left or Key.Up when scene.Studying:scene.StudyStep(-1);break;
                 case Key.Escape when down:down=false;scene.CancelDrag();break;
                 case Key.Up when alt:_=scene.Reorder(-1);break;
                 case Key.Down when alt:_=scene.Reorder(1);break;
@@ -154,7 +157,7 @@ internal sealed partial class AnswerMapCanvas:FrameworkElement
                 case Key.Escape when !scene.Empty||scene.SelectionMode:scene.ClearSelection();break;
                 case Key.A when ctrl:scene.SelectAll();break;
                 case Key.Enter when ctrl||!scene.Writable:if(scene.HasTopic)scene.ShowSource();break;
-                case Key.Space when scene.HasTopic&&scene.Current.Children.Count>0:_=scene.Edit(new("fold",scene.Selected));break;
+                case Key.Space when scene.HasTopic&&scene.Current.Children.Count>0:scene.LocalFold(scene.Selected);break;
                 case Key.Down:case Key.Right:scene.Step(1,shift);break;
                 case Key.Up:case Key.Left:scene.Step(-1,shift);break;
                 default:return;

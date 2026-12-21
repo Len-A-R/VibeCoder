@@ -36,7 +36,7 @@ internal sealed partial class AnswerMapScene
             TextPaint(paint,text,title,12,3,Contrast(color));
             LabelLine(canvas,paint,text,TrimLine(paint,title,caption.Width-11),caption.Left+6,caption.Right-5,caption.MidY+paint.TextSize*.35f);
         }
-        foreach(var z in State.Zones)
+        foreach(var z in VisibleZones)
             if(z.Id!=zoneDraft?.Id)
             {
                 bool picked=pickedZones.Contains(z.Id);

@@ -11,7 +11,7 @@ internal sealed partial class AnswerMapScene
         {
             var b=Box(id);left=Math.Min(left,b.Left);right=Math.Max(right,b.Right);top=Math.Min(top,b.Top);bottom=Math.Max(bottom,b.Bottom);
         }
-        foreach(var z in State.Zones)
+        foreach(var z in VisibleZones)
         {
             var t=ZoneCaption(z);left=Math.Min(left,z.X-6);right=Math.Max(right,Math.Max(z.X+z.Width+6,t.Right));
             top=Math.Min(top,t.Top-6);bottom=Math.Max(bottom,z.Y+z.Height+6);
@@ -112,7 +112,7 @@ internal sealed partial class AnswerMapScene
         bool side=Math.Abs(from.X-to.X)>(Card(link.From).Width+Card(link.To).Width)/2+4;
         int common=2;
         if(!side&&State.Summaries.Any(s=>s.Members.Contains(link.From)||s.Members.Contains(link.To)))
-            common=(from.X+to.X)/2>=centers[0].X?4:2;
+            common=(from.X+to.X)/2>=centers[VisibleRoot].X?4:2;
         if(a==0)a=side?from.X<to.X?2:4:common;
         if(b==0)b=side?from.X<to.X?4:2:common;
         var start=Port(link.From,a);var end=Port(link.To,b);
