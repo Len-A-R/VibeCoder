@@ -77,7 +77,41 @@ internal static partial class SelfTest
         Check(left.Filter.IsKeyboardFocusWithin,"filter retains input focus while typing");
         Press(Key.Enter);await Layout();Check(Focused(left,"Init.sql"),"enter in the filter returns to visible result");
         left.ToggleFilter();await Layout();
+        async Task FocusName(ManagerPanel panel,string name)
+        {
+            manager.Activate(panel);
+            panel.Listing.SelectedItem=panel.Listing.Items.Cast<FileRow>().Single(r=>r.Name==name);
+            panel.FocusListing();await Layout();
+        }
+        await FocusName(left,"Core");
+        Press(Key.Space);await Layout();
+        Check(left.Selection is [{Name:"Core",Directory:true}]&&Focused(left,"Documentation"),"space marks a directory and advances");
+        await FocusName(left,"Init.sql");Press(Key.Space);await Layout();
+        Check(left.Selection.Length==2&&left.Selection.Any(f=>f.Name=="Init.sql"),"file and folder marks survive cursor movement");
         await Capture(w,"files-manager");
+        await FocusName(left,"Core");Press(Key.Space);await Layout();
+        Check(left.Selection is [{Name:"Init.sql"}],"space toggles one mark off");
+        await FocusName(left,"MainWindow.xaml.cs");Press(Key.Space);await Layout();
+        Check(manager.Pair() is {} pair&&pair.Left.Name=="Init.sql"&&pair.Right.Name=="MainWindow.xaml.cs","compare two marks on one side");
+        Press(Key.Escape);await Layout();
+        await FocusName(left,"Init.sql");await FocusName(right,"Версии.md");
+        Check(manager.Pair() is {} across&&across.Left.Name=="Init.sql"&&across.Right.Name=="Версии.md","one file on each side");
+        var selected=manager.Pair()!.Value;
+        var compare=manager.ComparisonViewer(new FileComparison(selected.Left.Address,selected.Right.Address),selected.Left,selected.Right,cancel);
+        var comparisonWindow=Dialog(w,"Сравнение",950,480);
+        comparisonWindow.Content=compare;comparisonWindow.Show();
+        await WaitForRepo(()=>compare.Comparison is {Added:1,Deleted:1},"standard diff viewer compares unrelated disk files",cancel);
+        await Capture(comparisonWindow,"manager-compare");comparisonWindow.Close();await Layout();
+        var options=Dialog(w,"Вид списка и цвета",545,580);options.Content=manager.ViewOptions(options);
+        options.Show();await Layout();await Capture(options,"manager-view");options.Close();
+        var settings=manager.Options;
+        manager.ApplyOptions(settings with{Mode=2,Colors=false});await Layout();
+        Check(left.Listing.Columns.Skip(1).All(c=>c.Visibility==Visibility.Collapsed)&&manager.Tone("A.SQL")==-1&&
+            FileListOptions.Load().Mode==2,"name-only view and disabled colors persist");
+        manager.ApplyOptions(settings with{Mode=1,Masks=["*.demo;README.md",..settings.Masks.Skip(1)]});
+        Check(manager.Tone("a.DEMO")==0&&manager.Tone("readme.md")==0&&right.Listing.RowHeight==22,"custom masks, first match and compact mode");
+        manager.ApplyOptions(settings);await Layout();
+        manager.Activate(left);left.FocusListing();await Layout();
         var many=Directory.CreateDirectory(Path.Combine(root,"Many")).FullName;
         for(int i=0;i<120;i++)Directory.CreateDirectory(Path.Combine(many,"Row"+i.ToString("000")));
         await left.Navigate(FileLocation.Local(Path.Combine(many,"Row119")));await Layout();

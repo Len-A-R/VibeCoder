@@ -90,9 +90,24 @@ internal sealed record FileLocation(string Path,FtpSite? Site=null)
     }
 }
 
+internal sealed class FileMark:INotifyPropertyChanged
+{
+    public bool Marked {get;private set;}
+    public string Symbol=>Marked?"✓  ":"";
+    public event PropertyChangedEventHandler? PropertyChanged;
+    internal void Set(bool value)
+    {
+        if(value==Marked)return;
+        Marked=value;
+        PropertyChanged?.Invoke(this,new(nameof(Marked)));
+        PropertyChanged?.Invoke(this,new(nameof(Symbol)));
+    }
+}
+
 internal sealed record FileRow(FileLocation Location,bool Directory,long Size,DateTime Modified,bool Link=false,bool Up=false)
 {
     public string Name=>Up?"..":Location.Name;
+    public FileMark Mark {get;}=new();
     public string Extension=>Directory?"":Path.GetExtension(Name).TrimStart('.');
     public string Length=>Directory?"":Size<0?"—":Size.ToString("N0");
     public string Date=>Modified==DateTime.MinValue?"":Modified.ToString("dd.MM.yyyy HH:mm");

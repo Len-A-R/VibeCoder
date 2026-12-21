@@ -22,7 +22,53 @@ internal partial class ManagerPanel:UserControl
     bool desc;
     internal FileLocation Folder=>current.Folder;
     internal bool Loading=>loading!=null;
-    internal FileRow[] Selection=>Listing.SelectedItems.Cast<FileRow>().Where(f=>!f.Up).ToArray();
+    internal FileRow[] Selection
+    {
+        get
+        {
+            var marks=Listing.Items.Cast<FileRow>().Where(f=>f.Mark.Marked).ToArray();
+            return marks.Length>0?marks:Listing.SelectedItems.Cast<FileRow>().Where(f=>!f.Up).ToArray();
+        }
+    }
+    internal void ToggleMark()
+    {
+        if(Loading||Listing.CurrentItem is not FileRow file)return;
+        if(!file.Up)file.Mark.Set(!file.Mark.Marked);
+        int nextIndex=Listing.Items.IndexOf(file)+1;
+        if(nextIndex<Listing.Items.Count)
+        {
+            Listing.SelectedIndex=nextIndex;
+            Listing.CurrentCell=new DataGridCellInfo(Listing.SelectedItem,Listing.Columns[0]);
+            FocusListing();
+        }
+        TotalsText();
+    }
+    internal void ClearMarks()
+    {
+        foreach(var row in rows)row.Mark.Set(false);
+        TotalsText();
+    }
+    void ColorRow(DataGridRow row)
+    {
+        int tone=row.Item is FileRow {Directory:false} f?manager.Tone(f.Name):-1;
+        if(tone<0)row.SetResourceReference(ForegroundProperty,"Ink");
+        else row.Foreground=manager.Palette[tone];
+    }
+    internal void ApplyView()
+    {
+        Listing.RowHeight=manager.Options.Mode==1?22:28;
+        ApplyColumns();
+        void UpdateRows(DependencyObject parent)
+        {
+            for(int i=0;i<VisualTreeHelper.GetChildrenCount(parent);i++)
+            {
+                var child=VisualTreeHelper.GetChild(parent,i);
+                if(child is DataGridRow row)ColorRow(row);
+                else UpdateRows(child);
+            }
+        }
+        UpdateRows(Listing);
+    }
     internal int TabCount=>tabs.Count;
     internal string[] LocalFolders=>tabs.Where(t=>!t.Folder.Network).Select(t=>t.Folder.Path).ToArray();
     internal int LocalIndex=>Math.Max(0,tabs.Where(t=>!t.Folder.Network).ToList().IndexOf(current));
@@ -88,30 +134,35 @@ internal partial class ManagerPanel:UserControl
         Listing.ContextMenu=new ContextMenu();
         Listing.ContextMenuOpening+=(_,_)=>manager.Menu(this,Listing.ContextMenu);
         Trail.SizeChanged+=(_,_)=>DrawTrail();
-        SizeChanged+=(_,_)=>{
-            // The grid shrinks its columns to their minimum before SizeChanged.
-            // Recompute actual widths after hiding the optional columns.
-            double available=Math.Max(0,ActualWidth-6-SystemParameters.VerticalScrollBarWidth);
-            void Column(int i,double width,bool visible)
-            {
-                var column=Listing.Columns[i];
-                column.Visibility=visible?Visibility.Visible:Visibility.Collapsed;
-                if(!visible)return;
-                column.MinWidth=width;column.Width=new DataGridLength(width);
-                available-=width;
-            }
-            Column(1,60,ActualWidth>450);
-            Column(3,134,ActualWidth>367);
-            Column(2,ActualWidth<368?76:97,ActualWidth>226);
-            Listing.Columns[0].MinWidth=Math.Max(105,available);
-            Listing.Columns[0].Width=new DataGridLength(1,DataGridLengthUnitType.Star);
-            previous.Visibility=next.Visibility=ActualWidth>350?Visibility.Visible:Visibility.Collapsed;
-        };
+        Listing.LoadingRow+=(_,e)=>ColorRow(e.Row);
+        SizeChanged+=(_,_)=>ApplyColumns();
+        ApplyView();
         TabScroll.PreviewMouseWheel+=(_,e)=>{TabScroll.ScrollToHorizontalOffset(TabScroll.HorizontalOffset-e.Delta);e.Handled=true;};
         Trail.PreviewMouseWheel+=(_,e)=>{Trail.ScrollToHorizontalOffset(Trail.HorizontalOffset-e.Delta);e.Handled=true;};
         DrawHeader();
     }
 
+    void ApplyColumns()
+    {
+        var options=manager.Options;
+        // The grid shrinks its columns to their minimum before SizeChanged.
+        // Recompute actual widths after hiding the optional columns.
+        double available=Math.Max(0,ActualWidth-6-SystemParameters.VerticalScrollBarWidth);
+        void Column(int i,double width,bool visible)
+        {
+            var column=Listing.Columns[i];
+            column.Visibility=visible?Visibility.Visible:Visibility.Collapsed;
+            if(!visible)return;
+            column.MinWidth=width;column.Width=new DataGridLength(width);
+            available-=width;
+        }
+        Column(1,60,options.Mode!=2&&options.Extension&&ActualWidth>450);
+        Column(3,134,options.Mode!=2&&options.Modified&&ActualWidth>367);
+        Column(2,ActualWidth<368?76:97,options.Mode!=2&&options.Size&&ActualWidth>226);
+        Listing.Columns[0].MinWidth=Math.Max(105,available);
+        Listing.Columns[0].Width=new DataGridLength(1,DataGridLengthUnitType.Star);
+        previous.Visibility=next.Visibility=ActualWidth>350?Visibility.Visible:Visibility.Collapsed;
+    }
     IEnumerable<(string,Action)> Locations()
     {
         yield return ("Папка проекта",()=>_=Navigate(manager.Home));
@@ -310,6 +361,7 @@ internal partial class ManagerPanel:UserControl
     {
         int count=Listing.Items.Cast<FileRow>().Count(f=>!f.Up);
         var selected=Selection;
-        Totals.Text=$"Объектов {count:N0}    ·    Выбрано {selected.Length:N0}    ·    {selected.Sum(f=>Math.Max(0,f.Size)):N0} Б";
+        string label=selected.Any(f=>f.Mark.Marked)?"Отмечено":"Выбрано";
+        Totals.Text=$"Объектов {count:N0}    ·    {label} {selected.Length:N0}    ·    {selected.Sum(f=>Math.Max(0,f.Size)):N0} Б";
     }
 }

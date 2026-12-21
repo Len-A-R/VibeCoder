@@ -49,6 +49,7 @@ internal sealed partial class FileManagerView:DockPanel
     internal FileManagerView(MainWindow host,PageState page)
     {
         this.host=host;this.page=page;Home=FileLocation.Local(page.Folder);Active=Left;
+        ReadPalette();
         SetResourceReference(BackgroundProperty,"Paper");
         void Add(string glyph,string label,string key,Action action)
         {
@@ -78,6 +79,22 @@ internal sealed partial class FileManagerView:DockPanel
         Separator();
         Add("\uE968","Сеть","SMB, FTP, FTPS",()=>Connect(Active));
         Add("\uE8A6","Дублировать путь","Ctrl+→ / Ctrl+←",()=>_=Other.Navigate(Active.Folder));
+        Separator();
+        Add("\uE7B8","Упаковать","Alt+F5",()=>Archive(false));
+        Add("\uE896","Распаковать","Alt+F9",()=>Archive(true));
+        Add("\uE8B1","Сравнить","Ctrl+D",()=>_=Compare());
+        Add("\uE8FD","Вид","Вид списка и цвета",ChangeView);
+        toolbar.SizeChanged+=(_,_)=>{
+            foreach(var button in toolbar.Children.OfType<Button>())
+                if(button.Content is StackPanel line&&line.Children[1] is TextBlock label)
+                {
+                    int minWidth=label.Text switch{
+                        "Вид" or "Сравнить" or "Упаковать" or "Распаковать"=>690,
+                        "Дублировать путь" or "Переименовать" or "Просмотр"=>1190,
+                        _=>970};
+                    label.Visibility=toolbar.ActualWidth<minWidth?Visibility.Collapsed:Visibility.Visible;
+                }
+        };
         this.Place(toolbar);
         var status=new DockPanel{Margin=new Thickness(9,1,7,4)};
         cancel=Btn("Отменить",()=>operation?.Cancel(),"","Прервать операцию · Esc");
@@ -102,7 +119,7 @@ internal sealed partial class FileManagerView:DockPanel
         Right.Setup(this,saved?.Right??[Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)],saved?.RightIndex??0);
         WireTransfer(Left,Right);WireTransfer(Right,Left);
         Activate(Left);
-        Message("Tab  Панели     F3  Просмотр     F5  Копировать     F6  Перенести     F7  Папка     F8  Удалить");
+        Message("Пробел  Отметить     Tab  Панели     F3  Просмотр     F5  Копировать     F6  Перенести     F7  Папка     F8  Удалить");
         PreviewKeyDown+=Keys;
     }
     internal void Remember()
@@ -132,6 +149,12 @@ internal sealed partial class FileManagerView:DockPanel
         var key=e.Key==Key.System?e.SystemKey:e.Key;
         switch(Keyboard.Modifiers,key)
         {
+            case (ModifierKeys.None,Key.Space) when Active.Listing.IsKeyboardFocusWithin:if(!e.IsRepeat)Active.ToggleMark();break;
+            case (ModifierKeys.None,Key.Escape):Active.ClearMarks();break;
+            case (ModifierKeys.Control,Key.A):Active.ClearMarks();return;
+            case (ModifierKeys.Control,Key.D):_=Compare();break;
+            case (ModifierKeys.Alt,Key.F5):Archive(false);break;
+            case (ModifierKeys.Alt,Key.F9):Archive(true);break;
             case (ModifierKeys.None,Key.Tab):Activate(Other);Active.FocusListing();break;
             case (ModifierKeys.None,Key.Enter):if(Current is {} f)Active.Open(f);break;
             case (ModifierKeys.None,Key.Back):Active.Up();break;
@@ -171,6 +194,9 @@ internal sealed partial class FileManagerView:DockPanel
             menu.Items.Add(new Separator());
             Item("Копировать в соседнюю панель",()=>Transfer(false),"F5",f.CanChange);
             Item("Перенести в соседнюю панель",()=>Transfer(true),"F6",f.CanChange);
+            Item("Упаковать в ZIP…",()=>Archive(false),"Alt+F5",panel.Selection.Length!=0);
+            Item("Распаковать ZIP…",()=>Archive(true),"Alt+F9",panel.Selection is [var archive]&&FileOperations.IsZip(archive));
+            Item("Сравнить содержимое",()=>_=Compare(),"Ctrl+D",Pair()!=null);
             Item("Переименовать",Rename,"F2",f.CanChange&&panel.Selection.Length==1);
             Item("Удалить…",Delete,"F8",f.CanChange);
             menu.Items.Add(new Separator());
@@ -178,6 +204,7 @@ internal sealed partial class FileManagerView:DockPanel
         Item("Новая папка",()=>Create(true),"F7",!panel.Folder.IsServer);
         Item("Новый файл",()=>Create(false),"Ctrl+Shift+N",!panel.Folder.IsServer);
         Item("Обновить",()=>_=panel.Reload(),"Ctrl+R");
+        Item("Вид списка и цвета…",ChangeView);
     }
 
     internal async Task Execute(string task,Func<FileOperations,Task> work,bool refresh=true)

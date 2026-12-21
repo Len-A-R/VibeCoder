@@ -31,6 +31,10 @@
    <Style.Triggers>
     <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Rail}"/></Trigger>
     <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{DynamicResource Tint}"/></Trigger>
+    <DataTrigger Binding="{Binding Mark.Marked}" Value="True">
+     <Setter Property="FontWeight" Value="SemiBold"/>
+     <Setter Property="Background" Value="{DynamicResource Tint}"/>
+    </DataTrigger>
    </Style.Triggers>
   </Style>
   <Style TargetType="TextBlock" x:Key="Detail">
@@ -82,7 +86,9 @@
            </Style.Triggers>
           </Style></TextBlock.Style>
          </TextBlock>
-         <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+         <TextBlock Text="{Binding Mark.Symbol}" Foreground="{DynamicResource Brand}" VerticalAlignment="Center"/>
+         <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                    Foreground="{Binding RelativeSource={RelativeSource AncestorType=DataGridRow}, Path=Foreground}"/>
         </DockPanel>
        </DataTemplate></DataGridTemplateColumn.CellTemplate>
       </DataGridTemplateColumn>

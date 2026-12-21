@@ -94,7 +94,10 @@ public partial class MainWindow : Window
         tabIcons.Clear();
         Dock.Theme=Pref.Dark?new Vs2013DarkTheme():new Vs2013LightTheme();
         foreach(var (id,tab) in open)
+        {
             if(Lookup(id) is {} page)RefreshHeader(tab,page);
+            if(tab.Content is FileManagerView files)files.RefreshAppearance();
+        }
     }
     internal PageState Add(PageState page)
     {
