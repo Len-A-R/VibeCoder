@@ -1,4 +1,4 @@
-# VibeCoder 0.38.0 · Построение карт, 7A–7D
+# VibeCoder 0.38.1 · Построение карт, 7A–7D
 
 ## Как устроен сеанс
 
@@ -59,6 +59,10 @@ MapJobs · build-start / build-next / build-stop
 - В JSON Lines нет интерактивного ответа на вызов инструмента. Строки с Markdown, обычный чат или неполный JSON не исполняются. На ошибке поток прекращается.
 
 ## Проверки
+
+Для Codex CLI список разрешённых команд текущего сеанса передаётся через `mcp_servers.vibecoder.enabled_tools`. Только эти команды получают поимённую настройку `approval_mode` в аргументах процесса. Проверки диспетчера применяются к каждому вызову. [Параметры MCP в Codex](https://developers.openai.com/codex/mcp/).
+
+`dotnet run --project src/VibeCoder.Tests -c Release -- codex-map <путь к Codex CLI> <путь к VibeCoder.Server>` запускает установленный app-server с временным профилем и локальным имитатором Responses. Тест проверяет чтение структуры, возможностей и привязок, запись узла в SQLite и недоступность удаления без отдельного разрешения.
 
 `dotnet run --project src/VibeCoder.Tests -c Release -- map-catalog` выводит схемы параметров, `map-tools` проверяет диспетчер, `map-native <путь к VibeCoder.Server>` проверяет IPC и тестовые потоки API. Отдельная команда `map-probe <путь к VibeCoder.Server>` запускает установленные CLI для обнаружения инструментов без отправки промпта.
 
