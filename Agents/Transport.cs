@@ -152,6 +152,7 @@ public record Turn(PageState Doc, Preferences Settings, string Prompt, Cancellat
     Func<string,bool> Approve, Action<string> SaveSession)
 {
     internal MapServerLaunch? MapServer {get;init;}
+    public Action<long>? MapUsage {get;init;}
     internal Action<string>? MapOutput {get;init;}
     public void Append(string text)
     {

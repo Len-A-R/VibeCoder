@@ -28,15 +28,18 @@ internal sealed partial class MapRun(MapTask task,MapState initial)
 internal sealed partial class AnswerMapPane
 {
     readonly List<MapRun> runs=[];
-    internal MapRun? ActiveRun=>runs.LastOrDefault(r=>!r.Finished);
+    internal MapRun? ActiveRun=>tracking is {Finished:false}?tracking:runs.LastOrDefault(r=>!r.Finished);
     internal CancellationTokenSource? Building=>ActiveRun?.Stop;
     internal void StopBuild()=>ActiveRun?.Cancel();
     internal void PauseBuild()=>ActiveRun?.Pause();
     readonly SemaphoreSlim commitGate=new(1,1);
     internal async Task<string> RunBuild(MapTask task,bool replace=false)
     {
-        if(BuildService==null||Building!=null||!Scene.Writable||Scene.Saving)return "Построение недоступно.";
+        if(BuildService==null||!Scene.Writable||Scene.Saving)return "Построение недоступно.";
+        if(ActiveCount>=4||replace&&ActiveCount>0||runs.Any(r=>!r.Finished&&r.Exclusive))
+            return "До четырёх агентов на карте. Перестроение запускается отдельно.";
         var run=new MapRun(task,Scene.State);
+        run.Slot=Enumerable.Range(0,4).First(i=>!runs.Any(r=>!r.Finished&&r.Slot==i));run.Exclusive=replace;
         runs.Add(run);
         if(runs.Count>12)runs.RemoveAll(r=>r.Finished&&!r.PendingReview&&r.Queue.Items.Length==0&&r.Dispatcher?.FailedCommand==null);
         try
@@ -56,8 +59,15 @@ internal sealed partial class AnswerMapPane
         {
             run.Finished=true;run.Refresh=null;
             run.Stop.Dispose();run.Queue.Dispose();
-            if(ActiveRun==null)Scene.EndAgent();
+            Scene.RemovePointer(run.Id);run.Panel=null;
+            if(ActiveRun is {} remaining)
+            {
+                if(tracking==run)WatchRun(remaining,remaining.TaskSpec.Follow);
+                else ShowRuns();
+            }
+            else{tracking=null;Scene.EndAgent();}
         }
+        if(ActiveCount>0)return run.Report;
         if(run.PendingReview)
         {
             ShowBuildResult("Предложения готовы. Карта не изменена.");

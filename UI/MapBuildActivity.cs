@@ -24,7 +24,7 @@ internal sealed partial class AnswerMapPane
     Action<MapEffect> StartActivity(MapTask task,MapRun run)
     {
         run.Paused=false;run.Guidance="";
-        Show(activityBox,true);buildBar.Children.Clear();
+        Show(activityBox,true);
         bool collapsed=!task.Activity;
         string message="Ожидание первой команды";
         var header=new WrapPanel();
@@ -50,17 +50,18 @@ internal sealed partial class AnswerMapPane
         buttons.Children.Add(pause);
         buttons.Children.Add(Tool("Дополнить · очередь","Уточнение и очередь",()=>RunInputs(run)));
         details.Children.Add(hint);details.Children.Add(counts);details.Children.Add(buttons);
-        buildBar.Children.Add(header);buildBar.Children.Add(details);
+        run.Panel=new StackPanel();run.Panel.Children.Add(header);run.Panel.Children.Add(details);
         run.Refresh=()=>{
             caption.Text=task.Engine.Agent+(run.Paused?" · Пауза":collapsed?$" · +{run.Nodes}":" · Построение");
             hint.Text=run.Status=run.Reconnecting?"Связь прервана. Переподключение…":run.Paused?"Пауза между командами. Запрос к модели может продолжаться.":message;
             counts.Text=$"Узлы +{run.Nodes}    Связи +{run.Links}    Привязки +{run.Bindings}"+(run.Guidance!=""?"   ·   Есть уточнение":"");
+            if(run.Usage>0)counts.Text+="  ·  "+run.Usage+" ток.";
             if(run.Queue.Items.Length>0)counts.Text+="  ·  Очередь: "+run.Queue.Items.Length;
             pause.Content=run.Paused?"Продолжить":"Пауза";
             collapse.Content=collapsed?"⌄":"⌃";
             Show(details,!collapsed);Show(back,Scene.FollowingHeld||Scene.Watch==WatchMode.Free);
         };
-        run.Refresh();
+        ShowRuns();run.Refresh();
         return effect=>{
             run.Nodes+=effect.Added;run.Links+=effect.Links;run.Bindings+=effect.Bindings;
             if(effect.Message!="")message=effect.Message;

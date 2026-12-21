@@ -28,6 +28,7 @@ public sealed partial class MapCommandSession
     public MapAuthor? Author {get;init;}
     public MapMaterial[] Materials {get;init;}=[];
     public bool IncludeContent {get;init;}=true;
+    public Action<long>? Usage {get;init;}
     public Action<bool>? Connection {get;init;}
     public MapCommand? FailedCommand {get;private set;}
     public Task<MapReceipt> Retry(CancellationToken cancel)

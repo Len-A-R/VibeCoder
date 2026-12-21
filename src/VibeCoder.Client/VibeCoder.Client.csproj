@@ -65,6 +65,7 @@
     <Compile Include="../../UI/MapRun.cs" Link="MapRun.cs" />
     <Compile Include="../../UI/MapWorkReview.cs" Link="MapWorkReview.cs" />
     <Compile Include="../../UI/MapSourcePicker.cs" Link="MapSourcePicker.cs" />
+    <Compile Include="../../UI/MapParallel.cs" Link="MapParallel.cs" />
     <Compile Include="../../UI/MapPresentation.cs" Link="MapPresentation.cs" />
     <Compile Include="../../UI/AnswerMapScene.cs" Link="AnswerMapScene.cs" />
     <Compile Include="../../UI/AnswerMapCanvas.cs" Link="AnswerMapCanvas.cs" />

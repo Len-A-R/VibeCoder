@@ -238,6 +238,11 @@ internal sealed partial class AnswerMapScene
             paint.Color=customLight[Math.Clamp(mark.Color,0,5)];
             canvas.DrawCircle(cx+(float)pt.X*k,cy+(float)pt.Y*k-3,3.8f,paint);
         }
+        foreach(var marker in pointers.Values)
+            if(centers.TryGetValue(marker.Node,out var pt))
+            {
+                paint.Color=MarkerTone(marker.Slot);canvas.DrawCircle(cx+(float)pt.X*k,cy+(float)pt.Y*k,4,paint);
+            }
         if(AgentNode>=0&&centers.TryGetValue(AgentNode,out var target))
         {
             paint.Color=AgentTone;canvas.DrawCircle(cx+(float)target.X*k,cy+(float)target.Y*k,5,paint);

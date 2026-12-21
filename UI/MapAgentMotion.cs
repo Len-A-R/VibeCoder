@@ -23,7 +23,7 @@ internal sealed partial class AnswerMapScene
     string deletedName="";
     float Phase=>!Options.Animate?1:Math.Clamp((Environment.TickCount64-motionAt)/300f,0,1);
     bool AgentAnimating=>AgentNode>=0&&Options.Animate&&Environment.TickCount64-motionAt<1500;
-    SKColor AgentTone=>agentName switch{"Claude"=>new(195,83,45),"Kimi"=>new(44,91,208),_=>new(13,127,111)};
+    SKColor AgentTone=>MarkerTone(slot);
     internal void RememberPositions()
     {
         previousPositions=centers;previousMap=Map;

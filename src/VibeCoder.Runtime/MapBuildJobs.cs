@@ -3,8 +3,8 @@ using System.Text.Json.Nodes;
 
 namespace VibeCoder.Runtime;
 
-public sealed record MapBuildSpec(string Session,string MapId,string Prompt,string Context,string[] Tools,string Instructions="",bool Native=false);
-public sealed record MapBuildEvent(MapCommand? Command=null,bool Done=false,string Report="",string Error="");
+public sealed record MapBuildSpec(string Session,string MapId,string Prompt,string Context,string[] Tools,string Instructions="",bool Native=false,int Budget=0);
+public sealed record MapBuildEvent(MapCommand? Command=null,bool Done=false,string Report="",string Error="",long Tokens=0);
 
 // Exactly one unacknowledged operation. Re-polling after a network error returns the same
 // frame until the owner reports its durable result. Never hold the desktop relay waiting for a model.
@@ -44,7 +44,7 @@ public sealed partial class MapJobs
         readonly Task<MapBuildEvent> task;
         TaskCompletionSource<MapReceipt>? response;
         MapCommand? pending;
-        long seen=Environment.TickCount64;
+        long seen=Environment.TickCount64,tokens;
         public string Folder {get;}
         public string Session=>spec.Session;
         public bool Expired=>Environment.TickCount64-seen>90000||lifetime.IsCancellationRequested;
@@ -78,8 +78,9 @@ public sealed partial class MapJobs
                 {
                     pending=null;response!.TrySetResult(receipt);response=null;
                 }
-                if(task.IsCompletedSuccessfully)return task.Result;
-                return new(pending);
+                long used=Interlocked.Read(ref tokens);
+                if(task.IsCompletedSuccessfully)return task.Result with{Tokens=used};
+                return new(pending,Tokens:used);
             }
         }
         async Task<MapReceipt> Execute(MapCommand command,CancellationToken cancel)
@@ -100,7 +101,10 @@ public sealed partial class MapJobs
         {
             try
             {
-                var report=await MapBuilder.Run(request,prefs,Execute,test,cancel);
+                var report=await MapBuilder.Run(request,prefs,Execute,test,cancel,n=>{
+                    Interlocked.Exchange(ref tokens,n);
+                    if(spec.Budget>0&&n>=spec.Budget)throw new IOException("Достигнут заданный лимит токенов. Выполненные изменения сохранены.");
+                });
                 return new(Done:true,Report:report.Short(2400));
             }
             catch(OperationCanceledException){return new(Done:true,Error:"Построение остановлено.");}
@@ -134,6 +138,7 @@ public sealed partial class MapJobs
                 if(reply.Error!="")throw new IOException(reply.Error);
                 if(reply.BuildEvent is not {} item)throw new IOException("Нет подтверждения от службы.");
                 ack=null;
+                if(item.Tokens>0)dispatcher.Usage?.Invoke(item.Tokens);
                 if(item.Done)
                 {
                     if(item.Error!="")throw new IOException(item.Error);
@@ -178,7 +183,7 @@ internal static partial class MapBuilder
             """+"\n"+format+"\nИнструкции проекта: "+spec.Instructions+"\nДанные карты: "+spec.Context+"\nЗадача: "+spec.Prompt;
     }
     internal static async Task<string> Run(Request req,Preferences settings,
-        Func<MapCommand,CancellationToken,Task<MapReceipt>> call,IAgent? test,CancellationToken cancel)
+        Func<MapCommand,CancellationToken,Task<MapReceipt>> call,IAgent? test,CancellationToken cancel,Action<long>? usage=null)
     {
         var spec=req.Build!;
         var sandbox=req.Direct?null:Directory.CreateTempSubdirectory("vc-map-");
@@ -192,7 +197,7 @@ internal static partial class MapBuilder
             if(native)
             {
                 var bridge=new MapNative(spec,call);
-                var turnWithTools=new Turn(page,settings,prompt,cancel,_=>false,_=>{});
+                var turnWithTools=new Turn(page,settings,prompt,cancel,_=>false,_=>{}){MapUsage=usage};
                 return page.Direct?await MapToolApi.Run(turnWithTools,bridge):await MapMcp.Start(turnWithTools,bridge);
             }
             var lines=new MapLines();int count=0;string final="";
@@ -207,7 +212,7 @@ internal static partial class MapBuilder
                     count++;
                 }
             }
-            var turn=new Turn(page,settings,prompt,cancel,_=>false,_=>{}){MapOutput=chunk=>Feed(chunk)};
+            var turn=new Turn(page,settings,prompt,cancel,_=>false,_=>{}){MapUsage=usage,MapOutput=chunk=>Feed(chunk)};
             await (test??AgentExecution.Create(page)).Run(turn).ConfigureAwait(false);
             Feed("",true);
             if(count==0)throw new IOException("Агент не передал команд карты.");

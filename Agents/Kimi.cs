@@ -62,7 +62,7 @@ public sealed class Kimi : IAgent
                     t.Tool(u.Str("title"));
                     if(u.Str("kind")=="edit")files[u.Str("toolCallId")]=u.Items("locations").Select(x=>x.Str("path")).ToArray();
                     break;
-                case "usage_update":d.Usage=u.Str("used")+" / "+u.Str("size")+" токенов";break;
+                case "usage_update":if(long.TryParse(u.Str("used"),out var used))t.MapUsage?.Invoke(used);d.Usage=u.Str("used")+" / "+u.Str("size")+" токенов";break;
             }
         };
         var info=d.Session==""?await rpc.Call("session/new",new {cwd=d.Folder,mcpServers=t.MapServer?.KimiServers??[]}):

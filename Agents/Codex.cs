@@ -177,7 +177,9 @@ public sealed class Codex : IAgent
                     if(item.Str("type")=="commandExecution")d.Add("Команда",item.Str("command")+"\nКод завершения "+item.Str("exitCode"));
                     break;
                 case "thread/tokenUsage/updated":
-                    var u=p?["tokenUsage"];d.Usage=u?["last"].Str("totalTokens")+" / "+u.Str("modelContextWindow")+" токенов";break;
+                    var u=p?["tokenUsage"];
+                    if(long.TryParse(u?["total"].Str("totalTokens")??"",out var tokens))t.MapUsage?.Invoke(tokens);
+                    d.Usage=u?["last"].Str("totalTokens")+" / "+u.Str("modelContextWindow")+" токенов";break;
                 case "turn/completed":
                     done=true;
                     if(p?["turn"].Str("status")!="completed")problem=p?["turn"]?["error"].Str("message") is {Length:>0} msg?msg:"Выполнение прервано.";

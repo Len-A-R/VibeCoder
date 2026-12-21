@@ -28,7 +28,16 @@ internal sealed partial class AnswerMapPane
         var list=new List<MapAction>();
         if(BuildService!=null&&Scene.Writable)
         {
-            if(Building!=null)return [new("Остановить построение",StopBuild)];
+            if(Building!=null)
+            {
+                list.Add(new("Подключить ещё агента…",()=>BuildSetup("Дополнительный агент"),ActiveCount<4));
+                foreach(var work in runs.Where(r=>!r.Finished))
+                    list.Add(new(work.Caption+" · "+work.TaskSpec.Prompt.Short(34),Children:[
+                        new("Следовать",()=>FollowRun(work)),new("Уточнить или добавить в очередь",()=>RunInputs(work)),
+                        new(work.Paused?"Продолжить":"Пауза",work.Pause),new("Остановить",work.Cancel)]));
+                list.Add(new("Остановить всех",()=>{foreach(var r in runs.Where(r=>!r.Finished).ToArray())r.Cancel();}));
+                return list.ToArray();
+            }
             foreach(var run in runs.Where(r=>r.PendingReview))
                 list.Add(new("Предложения · "+run.TaskSpec.Engine.Agent+" · "+run.TaskSpec.Prompt.Short(30),()=>ReviewWork(run)));
             list.Add(new("История действий…",()=>_=ActivityHistory()));

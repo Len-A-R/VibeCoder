@@ -122,6 +122,7 @@ public sealed class Claude : IAgent
                 case "result":
                     if(m.Str("is_error")=="true"||m.Str("subtype")!="success")throw new InvalidOperationException(m.Str("result")+" "+m.Str("errors"));
                     if(d.Live=="")t.Append(m.Str("result"));
+                    if(m["usage"] is {} counts)t.MapUsage?.Invoke((counts["input_tokens"]?.GetValue<long>()??0)+(counts["output_tokens"]?.GetValue<long>()??0));
                     if(m["usage"] is {} usage)d.Usage=$"Вход {usage.Str("input_tokens")}  ·  Выход {usage.Str("output_tokens")} ток.";
                     return;
             }

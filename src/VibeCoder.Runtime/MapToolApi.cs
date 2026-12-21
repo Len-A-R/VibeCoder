@@ -27,6 +27,7 @@ internal static class MapToolApi
         }
         body["tools"]=tools;
         if(open){body["parallel_tool_calls"]=false;body["include"]=new JsonArray("reasoning.encrypted_content");}
+        long previous=0;
         for(int round=0;round<64;round++)
         {
             cancel.ThrowIfCancellationRequested();
@@ -38,7 +39,7 @@ internal static class MapToolApi
             var text=new StringBuilder();var reasoning=new StringBuilder();
             var blocks=new JsonArray();var results=new JsonArray();
             var chunks=new SortedDictionary<int,JsonObject>();var inputs=new Dictionary<int,StringBuilder>();
-            bool completed=false;
+            bool completed=false;long incoming=0,outgoing=0;
             async Task Invoke(string id,string name,string json)
             {
                 if(string.IsNullOrEmpty(id)||id.Length>120||json.Length>MapTools.Limit||JsonNode.Parse(json) is not JsonObject args)
@@ -57,6 +58,16 @@ internal static class MapToolApi
                 if(payload.Length==0)continue;
                 var e=JsonNode.Parse(payload)!.AsObject();
                 string type=e.Str("type");
+                if((e["usage"]??e["response"]?["usage"]??e["message"]?["usage"]) is {} usage)
+                {
+                    if(usage["total_tokens"] is {} total){incoming=total.GetValue<long>();outgoing=0;}
+                    else
+                    {
+                        incoming=usage["input_tokens"]?.GetValue<long>()??incoming;
+                        outgoing=usage["output_tokens"]?.GetValue<long>()??outgoing;
+                    }
+                    turn.MapUsage?.Invoke(previous+incoming+outgoing);
+                }
                 if(e["error"]!=null||type is "response.failed" or "response.incomplete")throw new IOException("Прерван поток "+agent+".");
                 if(open)
                 {
@@ -131,6 +142,7 @@ internal static class MapToolApi
                 }
             }
             if(!completed)throw new IOException("Соединение с API оборвалось.");
+            previous+=incoming+outgoing;
             if(results.Count==0)return text.ToString();
             if(open)
             {

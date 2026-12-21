@@ -26,6 +26,7 @@ internal static partial class SelfTest
         public ValueTask DisposeAsync(){jobs.Dispose();return ValueTask.CompletedTask;}
         public async Task Run(Turn t)
         {
+            t.MapUsage?.Invoke(100);
             int seq=0;
             void Emit(string tool,object arguments)
             {
@@ -88,6 +89,34 @@ internal static partial class SelfTest
         Check(pane.Scene.State.Parents.Count==9,"repeat a group of edits");
         chat.AttachMap(null);
     }
+    static async Task CheckParallelMaps(MainWindow w,CancellationToken token)
+    {
+        var map=new AnswerMap("# Платформа\n## Клиент\n## Сервер",DateTime.UnixEpoch,"Codex");
+        MapState state=new();
+        var scene=new AnswerMapScene(map,state,true,edit=>Task.FromResult(state=map.Apply(state,edit)));
+        var pane=new AnswerMapPane(scene,()=>false,key=>(Brush)w.FindResource(key),_=>new TextBlock(),_=>{},null){BuildKey="parallel"};
+        var host=new Window{Owner=w,Width=1100,Height=760,Content=new Border{Child=pane},ShowInTaskbar=false};
+        host.Show();host.UpdateLayout();
+        await using var a=new GateAgent();await using var b=new GateAgent();
+        pane.BuildService=a;
+        var first=pane.RunBuild(new(new("Codex","",false),"Клиент",Scope:1));
+        await a.Paused.Task.WaitAsync(TimeSpan.FromSeconds(10),token);
+        var client=pane.ActiveRun!;client.Pause();
+        pane.BuildService=b;
+        var second=pane.RunBuild(new(new("Claude","",false),"Сервер",Scope:2));
+        await b.Paused.Task.WaitAsync(TimeSpan.FromSeconds(10),token);
+        Check(pane.ActiveCount==2&&scene.PointerCount==2&&state.Parents.SequenceEqual([1,2]),"two agents, separate sessions, scopes and pointers");
+        pane.FollowRun(client);Check(scene.AgentNode==3&&client.Usage==100,"switch camera and show reported usage");
+        await Capture(host,"stage7-parallel");
+        b.Continue.TrySetResult();await second.WaitAsync(TimeSpan.FromSeconds(12),token);
+        Check(state.Parents.Count==5&&!first.IsCompleted,"one agent continues while another is paused");
+        client.Pause();a.Continue.TrySetResult();await first.WaitAsync(TimeSpan.FromSeconds(12),token);
+        Check(state.Parents.Count==8&&state.Links.Count==2&&scene.PointerCount==0,"parallel edits merge and resources released");
+        await using var limited=new GateAgent();pane.BuildService=limited;
+        var report=await pane.RunBuild(new(new("Kimi","",false),"Лимит",Budget:50));
+        Check(report.Contains("лимит")&&state.Parents.Count==8,"token budget stops the next operation");
+        host.Close();
+    }
     static async Task MapBuildChecks(MainWindow w,CancellationToken token)
     {
         var path=Directory.CreateDirectory(Path.Combine(App.DataDir,"StreamTest")).FullName;
@@ -148,6 +177,7 @@ internal static partial class SelfTest
             await Capture(host,"stage7-review");pane.CloseOverlay();
             host.Close();
         }
+        await CheckParallelMaps(w,token);
         await CheckAttachedBoard(w,token);
         using var reopened=new Store(path);
         var persisted=AnswerMaps.Load(reopened,"stream",map);

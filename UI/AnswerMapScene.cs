@@ -764,7 +764,7 @@ internal sealed partial class AnswerMapScene
         PaintDrag(canvas,palette[0],paper);
         PaintBranchDrop(canvas,Node,paper);
         canvas.Restore();
-        PaintAgent(canvas,density);PaintPreview(canvas,density,paper,ink,palette[0]);
+        OtherPointers(canvas,density);PaintAgent(canvas,density);PaintPreview(canvas,density,paper,ink,palette[0]);
         if(Overview&&!exporting)DrawOverview(canvas,density,ink,paper,palette[1]);
         if(boxMode&&dragged)DrawSelection(canvas,density,palette[0]);
     }
