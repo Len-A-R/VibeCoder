@@ -18,6 +18,11 @@ void Check(bool ok,string label)
 }
 
 // A named group runs alone while it is being developed. The full run always includes it.
+if(args is ["codex-map",var codexCli,var mapServer])
+{
+    await CodexMapChecks.Run(folder,codexCli,mapServer,Check);
+    Console.WriteLine($"PASS {count} · codex-map");return;
+}
 if(args is ["map-catalog"])
 {
     Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(MapTools.All.Values,new System.Text.Json.JsonSerializerOptions(MapTools.Json){WriteIndented=true}));

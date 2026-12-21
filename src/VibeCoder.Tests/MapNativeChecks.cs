@@ -20,7 +20,7 @@ internal static class MapNativeChecks
             });
             var token=Guid.NewGuid().ToString("N");
             var server=MapMcp.Serve(token,bridge,ct);
-            var connection=new MapServerLaunch(exe,token);
+            var connection=bridge.Launch(exe,token);
             try
             {
                 if(probe)

@@ -121,11 +121,29 @@ public sealed class AgentProcess : IDisposable
     }
 }
 
-internal sealed record MapServerLaunch(string File,string Session)
+internal sealed record MapServerLaunch(string File,string Session,string[] Tools)
 {
     internal string[] Args=>["--map-mcp",Session];
-    internal string[] CodexArgs=>["app-server","--listen","stdio://","-c","mcp_servers.vibecoder.command="+JsonSerializer.Serialize(File),
-        "-c","mcp_servers.vibecoder.args="+JsonSerializer.Serialize(Args),"-c","mcp_servers.vibecoder.required=true"];
+    internal string[] CodexArgs
+    {
+        get
+        {
+            // Map sessions run read-only with interactive approvals disabled. Authorize only
+            // this turn's dispatcher tools on the private server, never shell or other MCPs.
+            const string server="mcp_servers.vibecoder.";
+            var args=new List<string>{"app-server","--listen","stdio://",
+                "-c",server+"command="+JsonSerializer.Serialize(File),
+                "-c",server+"args="+JsonSerializer.Serialize(Args),
+                "-c",server+"required=true","-c",server+"enabled_tools="+JsonSerializer.Serialize(Tools)};
+            foreach(string tool in Tools)
+            {
+                if(!tool.StartsWith("map_",StringComparison.Ordinal)||tool.Any(c=>!char.IsAsciiLetterOrDigit(c)&&c!='_'))
+                    throw new InvalidOperationException("Некорректное имя инструмента карты.");
+                args.Add("-c");args.Add(server+"tools."+tool+".approval_mode=\"approve\"");
+            }
+            return args.ToArray();
+        }
+    }
     internal string ClaudeConfig=>JsonSerializer.Serialize(new{mcpServers=new{vibecoder=new{command=File,args=Args}}});
     internal object[] KimiServers=>[new{name="vibecoder",command=File,args=Args,env=Array.Empty<object>()}];
 }

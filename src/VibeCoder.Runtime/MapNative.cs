@@ -9,6 +9,7 @@ internal sealed class MapNative(MapBuildSpec spec,Func<MapCommand,CancellationTo
 {
     readonly SemaphoreSlim gate=new(1,1);
     public readonly MapTool[] Tools=spec.Tools.Distinct().Select(k=>MapTools.All[k]).ToArray();
+    internal MapServerLaunch Launch(string file,string token)=>new(file,token,Tools.Select(t=>t.Name).ToArray());
     public int Count {get;private set;}
     internal TaskCompletionSource Listed {get;}=new(TaskCreationOptions.RunContinuationsAsynchronously);
     public async Task<MapReceipt> Invoke(string id,string name,JsonObject args,CancellationToken cancel)
@@ -52,7 +53,7 @@ public static class MapMcp
         var agent=AgentExecution.Create(turn.Doc);
         try
         {
-            await agent.Run(turn with{MapServer=new(Executable,name)});
+            await agent.Run(turn with{MapServer=bridge.Launch(Executable,name)});
             if(bridge.Count==0)throw new IOException("CLI не вызвал инструменты карты. Попробуйте режим JSON Lines.");
             return turn.Doc.Live;
         }
