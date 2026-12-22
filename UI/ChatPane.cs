@@ -204,22 +204,28 @@ internal sealed partial class ChatPane : Grid
             if(!started&&!browsing){started=true;await Populate();}
         }
     }
+    // Recovered actions are display-only. Original indexes remain valid for maps and bookmarks.
+    Dictionary<int,List<Entry>> snapshots=[];
     bool checkedLog;
     internal Task AnswerRecovery {get;private set;}=Task.CompletedTask;
     async Task RestoreAnswerBoundaries()
     {
         if(checkedLog||d.Agent!="Codex"||d.Direct||!Guid.TryParseExact(d.Session,"D",out _))return;
         var merged=d.History.Where(e=>e.Role=="Codex"&&!e.Commentary&&ChatText.Offset(e)==0&&e.Text.Contains("\n\n")).ToArray();
-        if(merged.Length==0)return;
+        if(d.History.Count==0)return;
         checkedLog=true;
         var session=d.Session;
-        var root=Environment.GetEnvironmentVariable("CODEX_HOME");
-        if(string.IsNullOrEmpty(root))root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex");
-        if(await Task.Run(()=>LocalHistory.RecoverAnswers(root,session,merged,CancellationToken.None))&&IsLoaded&&d.Session==session)
+        var root=Codex.HistoryRoot;
+        var entries=d.History.ToArray();
+        var (changed,actions)=await Task.Run(()=>
         {
-            double? keep=scroll.ScrollableHeight-scroll.VerticalOffset<30?null:scroll.VerticalOffset;
-            Render(keep);
-        }
+            bool split=LocalHistory.RecoverAnswers(root,session,merged,CancellationToken.None);
+            return (split,Codex.RecoverImages(root,session,entries,CancellationToken.None));
+        });
+        if(d.Session!=session||d.History.Count<entries.Length||!ReferenceEquals(entries[0],d.History[0]))return;
+        if(!changed&&actions.Count==0)return;
+        snapshots=actions;
+        if(IsLoaded)Render(scroll.ScrollableHeight-scroll.VerticalOffset<30&&!thread.Children.OfType<Expander>().Any(x=>x.IsExpanded)?null:scroll.VerticalOffset);
     }
 
     void OnUnloaded(object s,RoutedEventArgs e)
@@ -244,7 +250,7 @@ internal sealed partial class ChatPane : Grid
         Questions.Rebuild();
         if(args.Action==NotifyCollectionChangedAction.Reset)
         {
-            selected=-1;fromEnd=0;startIndex=-1;expandedSteps.Clear();expandedActions.Clear();
+            selected=-1;fromEnd=0;startIndex=-1;snapshots=[];expandedSteps.Clear();expandedActions.Clear();
         }
         else if(own)
         {
@@ -410,7 +416,7 @@ internal sealed partial class ChatPane : Grid
             {
                 var icon=Logo(d.Agent,18);icon.Margin=new Thickness(0,0,7,0);line.Place(icon,System.Windows.Controls.Dock.Left);
             }
-            line.Children.Add(caption);group.Children.Add(line);
+            line.Children.Add(caption);if(!IsAction(entry))group.Children.Add(line);
             var block=Box(entry.Text,true);block.IsReadOnly=true;block.BorderThickness=new Thickness(0);
             block.Padding=new Thickness(0,7,0,6);block.FontSize=14;block.Background=Brushes.Transparent;
             block.VerticalScrollBarVisibility=ScrollBarVisibility.Disabled;
@@ -487,7 +493,7 @@ internal sealed partial class ChatPane : Grid
                 actionCount=imageCount=0;
                 time=entry.At.ToString("HH:mm");
             }
-            var list=Detail(entry,"");
+            var list=Detail(d.History[index],"");
             actionCount++;
             var pictures=entry.ImportedPictures?.Length??0;
             imageCount+=pictures;
@@ -495,18 +501,29 @@ internal sealed partial class ChatPane : Grid
             var summary=$"Действия агента  ·  {actionCount}"+(imageCount>0?$"    Изображения · {imageCount}":"");
             details!.Header=summary+"     "+time+(at==time?"":"–"+at);
             string title=ChatText.ActionTitle(entry.Text);
-            if(d.Busy&&index==end-1&&fromEnd==0)
+            if(d.Busy&&index==end-1&&fromEnd==0&&IsAction(d.History[index]))
             {
                 liveActions=details;
                 if(entry.RunningTool)details.Header=ActionLabel(summary+"    ›    "+title,true);
             }
+            bool frames=pictures>0&&(entry.Text=="Просмотр снимков"||entry.Text.StartsWith("Просмотр изображения · "));
+            string name=frames?entry.Text+(pictures>1?$" · {pictures}":""):
+                (pictures>0?$"Изображения · {pictures}   ":entry.Role+"   ")+title;
+            AddRow(list,entry,index,at+"   "+name,()=>{
+                if(!frames)return Message(entry,index);
+                var images=new WrapPanel{Margin=new Thickness(18,6,0,3)};
+                foreach(var file in entry.ImportedPictures!)images.Children.Add(new ChatThumbnail(new(index,file),OpenImage));
+                return images;
+            });
+        }
+        void AddRow(StackPanel list,Entry entry,int index,string name,Func<FrameworkElement?> build)
+        {
             var row=new Expander{Margin=new Thickness(0,2,0,3),Tag=index,FontSize=12,
-                Header=ActionLabel(at+"   "+(pictures>0?$"Изображения · {pictures}   ":entry.Role+"   ")+title,entry.RunningTool),
-                IsExpanded=false};
+                Header=ActionLabel(name,entry.RunningTool),IsExpanded=false};
             row.Expanded+=(sender,e)=>{
                 if(sender!=e.OriginalSource)return;
                 expandedActions.Add(entry);
-                row.Content??=Message(entry,index);
+                row.Content??=build();
             };
             row.Collapsed+=(sender,e)=>{if(sender==e.OriginalSource)expandedActions.Remove(entry);};
             if(expandedActions.Contains(entry))row.IsExpanded=true;
@@ -522,6 +539,8 @@ internal sealed partial class ChatPane : Grid
         for(int index=start;index<end;index++)
         {
             var entry=d.History[index];
+            if(snapshots.TryGetValue(index,out var recovered))
+                foreach(var image in recovered)ActionItem(image,index);
             var progress=ChatText.Progress(entry);
             if(progress!=""&&(!entry.Commentary||d.History.Skip(index+1).TakeWhile(e=>e.Role!="Вы").Any(e=>e.Role==d.Agent&&!e.Commentary)))
             {
@@ -529,7 +548,10 @@ internal sealed partial class ChatPane : Grid
                 var elapsed=entry.At-(previous?.At??entry.At);
                 var label=elapsed.TotalSeconds<1?"Ход работы":elapsed.TotalMinutes>=1?
                     $"Время работы · {(int)elapsed.TotalMinutes} мин {elapsed.Seconds} с":$"Время работы · {elapsed.Seconds} с";
-                Detail(entry,label).Children.Add(new MarkdownView(progress,true,OpenSource){Margin=new Thickness(0,7,0,4)});
+                var list=Detail(entry,label);
+                MarkdownView ProgressText()=>new(progress,true,OpenSource){Margin=new Thickness(0,7,0,4)};
+                if(actionCount>0||entry.Commentary)AddRow(list,entry,index,"Ход работы   "+ChatText.ActionTitle(progress),ProgressText);
+                else list.Children.Add(ProgressText());
                 details!.Header=label+(actionCount>0?$"    Действия · {actionCount}":"")+(imageCount>0?$"    Изображения · {imageCount}":"");
                 if(entry.Commentary)continue;
             }
@@ -627,7 +649,7 @@ internal sealed partial class ChatPane : Grid
         if(layer==null)return;
         Gallery=new ChatGallery(host,d,layer);
         Gallery.Closed+=()=>Gallery=null;
-        Gallery.Show(picture);
+        Gallery.Show(picture,snapshots);
     }
 
     void AddResult(Panel parent,ResultFile file,int index,ref WrapPanel? strip)

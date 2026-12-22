@@ -68,6 +68,8 @@ public sealed class Codex : IAgent
             }
             if(item.Str("type")=="agentMessage"&&item.Str("phase")!="analysis")
                 d.History.Add(new Entry(d.Agent,item.Str("text"),DateTime.Now){Commentary=item.Str("phase")=="commentary"});
+            if(item.Str("type")=="imageView"&&Results.BlockFile(d,item) is {} picture)
+                d.History.Add(new Entry("Команда","Просмотр изображения · "+picture.Name,DateTime.Now,true){ImportedPictures=[picture]});
             if(item.Str("type")=="imageGeneration")Results.Block(d,item);
             if(item.Str("type")=="mcpToolCall")foreach(var block in item?["result"].Items("content")??[])Results.Block(d,block);
         }
@@ -130,9 +132,40 @@ public sealed class Codex : IAgent
         return null;
     }
 
+    internal static string HistoryRoot=>Environment.GetEnvironmentVariable("CODEX_HOME") is {Length:>0} root?root:
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex");
+
+    internal static Dictionary<int,List<Entry>> RecoverImages(string root,string session,Entry[] history,CancellationToken cancel,DateTime? through=null)
+    {
+        Dictionary<int,List<Entry>> result=[];
+        if(history.Length==0)return result;
+        var known=history.Where(e=>e.Role is "Команда" or "Файлы"&&e.ImportedPictures!=null).ToArray();
+        int slot=0;
+        foreach(var action in LocalHistory.ActionImages(root,session,history[0].At,through??history[^1].At,cancel))
+        {
+            // A native imageView and a tool output can contain the very same frame.
+            var files=action.ImportedPictures!.Where(file=>!known.Any(e=>
+                Math.Abs((e.At-action.At).TotalSeconds)<5&&e.ImportedPictures!.Any(x=>x.Location==file.Location))).ToArray();
+            if(files.Length==0)continue;
+            while(slot<history.Length&&history[slot].At<action.At)slot++;
+            if(slot==0||slot==history.Length&&through==null||slot<history.Length&&history[slot].Role=="Вы")continue;
+            if(!result.TryGetValue(slot,out var group))result[slot]=group=[];
+            group.Add(action with{ImportedPictures=files});
+        }
+        return result;
+    }
+
+    internal static void ImageViewed(Turn t,JsonNode item)
+    {
+        var file=Results.BlockFile(t.Doc,item);
+        t.ToolDone(item.Str("id"),"Просмотр изображения · "+(file?.Name??item.Str("path")),
+            file==null?"Файл недоступен.":"",pictures:file==null?null:[file]);
+    }
+
     public async Task Run(Turn t)
     {
         var d=t.Doc;
+        int firstEntry=Math.Max(0,d.History.Count-1);
         using var rpc=new AgentProcess("Codex",t.Settings,d.Folder,t.Cancel,t.MapServer?.CodexArgs??["app-server","--listen","stdio://"]);
         await Start(rpc);
         bool done=false;
@@ -151,6 +184,8 @@ public sealed class Codex : IAgent
                 case "item/agentMessage/delta":
                     streamed.Add(p.Str("itemId")); t.Append(p.Str("delta"));break;
                 case "item/started":
+                    if(item.Str("type")=="imageView")t.Tool("Просмотр изображения · "+item.Str("path"),item.Str("id"));
+                    if(item.Str("type")=="dynamicToolCall")t.Tool(item.Str("tool"),item.Str("id"));
                     if(item.Str("type")=="commandExecution")t.Tool(item.Str("command"),item.Str("id"));
                     if(item.Str("type")=="mcpToolCall")t.Tool(item.Str("server")+" · "+item.Str("tool"),item.Str("id"));
                     if(item.Str("type")=="webSearch")t.Tool("Поиск · "+item.Str("query"),item.Str("id"));
@@ -168,13 +203,16 @@ public sealed class Codex : IAgent
                         var text=item.Str("text");
                         if(text.Length>0&&d.Live.EndsWith(text,StringComparison.Ordinal))t.AnswerStart=d.Live.Length-text.Length;
                     }
+                    if(item.Str("type")=="imageView")ImageViewed(t,item!);
+                    if(item.Str("type")=="dynamicToolCall")
+                        t.ToolDone(item.Str("id"),item.Str("tool"),item.Str("status"),pictures:t.ToolFiles(item.Items("contentItems")));
                     if(item.Str("type")=="mcpToolCall")
-                        t.ToolDone(item.Str("id"),item.Str("server")+" · "+item.Str("tool"),item.Str("status")+" "+item?["error"].Str("message"));
+                        t.ToolDone(item.Str("id"),item.Str("server")+" · "+item.Str("tool"),item.Str("status")+" "+item?["error"].Str("message"),
+                            pictures:t.ToolFiles(item?["result"].Items("content")??[]));
                     if(item.Str("type")=="webSearch")t.ToolDone(item.Str("id"),"Поиск · "+item.Str("query"));
                     if(item.Str("type")=="imageGeneration")Results.Block(d,item);
                     if(item.Str("type")=="mcpToolCall"&&item?["result"]!=null)
                     {
-                        foreach(var block in item["result"].Items("content"))Results.Block(d,block);
                         if(item["mcpAppUi"]!=null||item.Str("mcpAppResourceUri")!="")apps.Add(item);
                     }
                     if(item.Str("type")=="fileChange")
@@ -215,6 +253,15 @@ public sealed class Codex : IAgent
         var started=await rpc.Call("turn/start",request);
         turnId=started["turn"].Str("id");
         await AsyncQuestions.Pump(t,threadId,turnId,()=>done,rpc.Read,rpc.Send,rpc.Dispatch);
+        if(d.Busy&&t.MapContext==null&&t.MapServer==null&&t.MapOutput==null)
+        {
+            // Custom tools can return screenshots without emitting an imageView notification.
+            var history=d.History.Skip(firstEntry).ToArray();
+            var until=DateTime.Now;
+            var recovered=await Task.Run(()=>RecoverImages(HistoryRoot,threadId,history,t.Cancel,until),t.Cancel);
+            foreach(var group in recovered.Values)
+                foreach(var action in group)d.History.Add(action);
+        }
         if(problem!=null)throw new InvalidOperationException(problem);
         foreach(var app in apps.ToArray())
         {

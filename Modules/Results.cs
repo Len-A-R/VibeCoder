@@ -206,7 +206,15 @@ internal static partial class Results
         if(ext==null||data.Length is 0 or >90_000_000)return null;
         try
         {
-            var bytes=Convert.FromBase64String(data);
+            return StoreBinary(ext,Convert.FromBase64String(data));
+        }
+        catch(FormatException){return null;}
+    }
+
+    static ResultFile? StoreBinary(string ext,byte[] bytes)
+    {
+        try
+        {
             var name=Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant()+"."+ext;
             var location=Path.Combine(Platform.DataDirectory,"Media",name);
             Directory.CreateDirectory(Path.GetDirectoryName(location)!);
@@ -222,23 +230,47 @@ internal static partial class Results
         if(d.History.Reverse().TakeWhile(e=>e.Role!="Вы").Any(x=>x.File==file))return;
         d.History.Add(new Entry("Результат",file.Name,DateTime.Now,true,file));
     }
-    internal static void Block(PageState d,JsonNode? item)
+    internal static void Block(PageState d,JsonNode? item)=>Record(d,BlockFile(d,item));
+
+    internal static ResultFile? BlockFile(PageState d,JsonNode? item)
     {
-        if(item is not JsonObject)return;
+        if(item is not JsonObject)return null;
         var type=item.Str("type");
+        if(type=="imageView")
+        {
+            var raw=item.Str("path");
+            if(raw.StartsWith("file:",StringComparison.OrdinalIgnoreCase))
+            {
+                if(!Uri.TryCreate(raw,UriKind.Absolute,out var uri)||!uri.IsFile||uri.IsUnc||uri.Host!="")return null;
+                raw=uri.LocalPath;
+            }
+            if(Local(raw,d.Folder) is not {Picture:true} image)return null;
+            // Keep the frame the agent saw even if the next run overwrites the source.
+            try
+            {
+                if(!image.CanAttach)return image;
+                using var input=File.OpenRead(image.Location);
+                if(input.Length>20*1024*1024)return image;
+                var bytes=new byte[input.Length];input.ReadExactly(bytes);
+                return StoreBinary(image.Format,bytes) is {} saved?saved with{Name=image.Name}:image;
+            }
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){return null;}
+        }
+        if(type=="inputImage"&&item.Str("imageUrl") is {} url&&url.StartsWith("data:image/"))return FromDataUri(url);
         if(type=="imageGeneration")
         {
-            Record(d,Local(item.Str("savedPath"),d.Folder));return;
+            return Local(item.Str("savedPath"),d.Folder);
         }
         if(type is "image" or "audio" or "document" or "video" or "resource" or "resource_link")
         {
             var src=item["source"]??item["resource"]??item;
-            if(src is not JsonObject)return;
+            if(src is not JsonObject)return null;
             var mime=src.Str("mimeType") is {Length:>0} m?m:src.Str("media_type");
             var data=src.Str("data") is {Length:>0} b?b:src.Str("blob");
-            if(mime.StartsWith("text/html")&&src.Str("text") is {Length:>0} html)Record(d,new("Результат HTML","html",Source:html));
-            else if(data!="")Record(d,Binary(mime,data));
-            else Record(d,Local(src.Str("path") is {Length:>0} p?p:src.Str("uri"),d.Folder));
+            if(mime.StartsWith("text/html")&&src.Str("text") is {Length:>0} html)return new("Результат HTML","html",Source:html);
+            if(data!="")return Binary(mime,data);
+            return Local(src.Str("path") is {Length:>0} p?p:src.Str("uri"),d.Folder);
         }
+        return null;
     }
 }

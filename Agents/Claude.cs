@@ -116,8 +116,8 @@ public sealed class Claude : IAgent
                             if(item.Str("type")!="tool_result")continue;
                             var output=item["content"] is JsonArray content?
                                 string.Join("\n",content.Where(x=>x.Str("type")=="text").Select(x=>x.Str("text"))):item.Str("content");
-                            t.ToolDone(item.Str("tool_use_id"),output:output);
-                            if(item["content"] is JsonArray parts)foreach(var part in parts)Results.Block(d,part);
+                            var pictures=item["content"] is JsonArray parts?t.ToolFiles(parts):null;
+                            t.ToolDone(item.Str("tool_use_id"),output:output,pictures:pictures);
                             if(item.Str("is_error")!="true"&&files.Remove(item.Str("tool_use_id"),out var path))
                                 Results.Record(d,Results.Local(path,d.Folder));
                         }

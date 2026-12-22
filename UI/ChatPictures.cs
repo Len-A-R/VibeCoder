@@ -24,7 +24,7 @@ internal sealed record ChatPicture(int Index,ResultFile File)
         return (text,files);
     }
 
-    internal static List<ChatPicture> Collect(Entry[] history,string agent,string folder,CancellationToken cancel)
+    internal static List<ChatPicture> Collect(Entry[] history,string agent,string folder,CancellationToken cancel,IReadOnlyDictionary<int,List<Entry>>? snapshots=null)
     {
         var images=new List<ChatPicture>();
         var displayed=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -33,6 +33,10 @@ internal sealed record ChatPicture(int Index,ResultFile File)
             cancel.ThrowIfCancellationRequested();
             var entry=history[i];
             if(entry.Role=="Вы")displayed.Clear();
+            if(snapshots!=null&&snapshots.TryGetValue(i,out var actions))
+                foreach(var action in actions)
+                    foreach(var picture in action.ImportedPictures??[])
+                        if(displayed.Add(picture.Location))images.Add(new(i,picture));
             if(entry.File==null&&entry.ImportedPictures==null&&!entry.Text.Contains('.')&&!entry.Text.Contains("data:image/"))continue;
             foreach(var file in Parts(entry,agent,folder).Files)
                 if(file.Picture&&displayed.Add(file.Location))images.Add(new(i,file));

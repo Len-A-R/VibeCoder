@@ -121,6 +121,18 @@ public static class LocalHistory
     // are inspected for envelope types. Actual message types are checked again after parsing.
     static bool Relevant(string agent,ReadOnlySpan<byte> prefix)
     {
+        if(agent=="CodexActions")
+        {
+            if(prefix.IndexOf("\"session_meta\""u8)>=0)return true;
+            if(prefix.IndexOf("\"response_item\""u8)<0||
+                prefix.IndexOf("\"custom_tool_call_output\""u8)<0&&prefix.IndexOf("\"function_call_output\""u8)<0)return false;
+            int output=prefix.IndexOf("\"output\""u8);
+            if(output<0)return false;
+            // Console output is a string. Only arrays can contain structured image blocks.
+            foreach(byte c in prefix[(output+8)..])
+                if(c is not (32 or 9 or 13 or 10 or 58))return c=='[';
+            return true;
+        }
         if(agent=="Codex")return prefix.IndexOf("\"session_meta\""u8)>=0||
             (prefix.IndexOf("\"event_msg\""u8)>=0&&(prefix.IndexOf("\"UserMessage\""u8)>=0||prefix.IndexOf("\"AgentMessage\""u8)>=0||
               prefix.IndexOf("\"user_message\""u8)>=0||prefix.IndexOf("\"agent_message\""u8)>=0||prefix.IndexOf("\"thread_rolled_back\""u8)>=0));
@@ -179,6 +191,41 @@ public static class LocalHistory
             }
         }
         if(!skipping&&pending.Length>0)Process(pending.GetBuffer().AsMemory(0,(int)pending.Length));
+    }
+
+    // Only actual tool outputs qualify. Never interpret a path in console text or an
+    // image sent by the user as a screenshot produced by an action.
+    internal static List<Entry> ActionImages(string root,string session,DateTime from,DateTime until,CancellationToken cancel)
+    {
+        List<Entry> actions=[];
+        if(!Guid.TryParseExact(session,"D",out _))return actions;
+        try
+        {
+            foreach(var dir in new[]{"sessions","archived_sessions"})
+            foreach(var file in Paths(Path.Combine(root,dir),"rollout-*-"+session+".jsonl*",true))
+            {
+                if(!file.EndsWith(".jsonl")&&!file.EndsWith(".jsonl.zst"))continue;
+                bool verified=false;
+                Lines(file,"CodexActions",new Transcript(),r=>{
+                    var p=r.Child("payload");
+                    if(r.Field("type")=="session_meta")return verified=p.Field("id")==session;
+                    if(!verified||r.Field("type")!="response_item"||
+                        p.Field("type") is not ("function_call_output" or "custom_tool_call_output")||
+                        p.Child("output").ValueKind!=JsonValueKind.Array)return true;
+                    var at=Time(r.Child("timestamp"),DateTime.MinValue);
+                    if(at<from||at>until||at==DateTime.MinValue)return true;
+                    List<ResultFile> pictures=[];
+                    foreach(var part in p.Child("output").EnumerateArray())
+                        if(part.Field("type")=="input_image"&&part.Field("image_url").StartsWith("data:image/"))
+                            ImagePart(part,"",pictures);
+                    if(pictures.Count>0)actions.Add(new Entry("Команда","Просмотр снимков",at,true){ImportedPictures=pictures.ToArray()});
+                    return true;
+                },cancel);
+                if(verified)return actions;
+            }
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidDataException or ZstdException){}
+        return actions;
     }
 
     internal static bool RecoverAnswers(string codex,string session,Entry[] messages,CancellationToken cancel)

@@ -96,7 +96,7 @@ public sealed partial class WorkspaceView
                     for(int n=from;n<=to;n++)
                     {
                         var message=entries[n];
-                        if(message.Role=="Ход работы"){steps.Children.Add(ChatEntry(message,id,view,files));continue;}
+                        if(message.Role=="Ход работы"&&from==to){steps.Children.Add(ChatEntry(message,id,view,files));continue;}
                         var toolKey=(id,message.At,n);
                         string title=message.At.ToLocalTime().ToString("HH:mm")+"   "+message.Role+"   "+ChatText.ActionTitle(message.Text);
                         if(message.Files is {Length:>0} pictures)title=$"Изображения · {pictures.Length}    "+title;

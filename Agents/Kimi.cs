@@ -55,8 +55,11 @@ public sealed class Kimi : IAgent
                     Results.Block(d,u?["content"]);t.Append(u?["content"].Str("text")??"");break;
                 case "tool_call_update":
                     if(u.Str("status") is "completed" or "failed")
-                        t.ToolDone(u.Str("toolCallId"),output:string.Join("\n",u.Items("content").Select(p=>p?["content"].Str("text"))));
-                    foreach(var part in u.Items("content").OfType<JsonObject>())Results.Block(d,part["content"]);
+                    {
+                        var pictures=t.ToolFiles(u.Items("content").OfType<JsonObject>().Select(p=>p["content"]));
+                        t.ToolDone(u.Str("toolCallId"),output:string.Join("\n",u.Items("content").Select(p=>p?["content"].Str("text"))),pictures:pictures);
+                    }
+                    else foreach(var part in u.Items("content").OfType<JsonObject>())Results.Block(d,part["content"]);
                     if(u.Str("status")=="completed"&&files.Remove(u.Str("toolCallId"),out var paths))
                         foreach(var path in paths)Results.Record(d,Results.Local(path,d.Folder));
                     break;

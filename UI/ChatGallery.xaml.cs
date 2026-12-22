@@ -40,7 +40,7 @@ internal partial class ChatGallery : UserControl
         Unloaded+=(_,_)=>Close();
     }
 
-    internal async void Show(ChatPicture selected)
+    internal async void Show(ChatPicture selected,IReadOnlyDictionary<int,List<Entry>>? snapshots=null)
     {
         pictures=selected.Index<0?chat.DraftImages.Select((file,i)=>new ChatPicture(-1-i,file)).ToList():[selected];
         if(pictures.Count==0)pictures.Add(selected);
@@ -53,7 +53,7 @@ internal partial class ChatGallery : UserControl
         var token=lifetime.Token;
         try
         {
-            var photos=await Task.Run(()=>ChatPicture.Collect(entries,agent,folder,token),token);
+            var photos=await Task.Run(()=>ChatPicture.Collect(entries,agent,folder,token,snapshots),token);
             if(token.IsCancellationRequested)return;
             int index=photos.FindIndex(p=>p.Index==selected.Index&&p.File.Location.Equals(selected.File.Location,StringComparison.OrdinalIgnoreCase));
             if(index<0)

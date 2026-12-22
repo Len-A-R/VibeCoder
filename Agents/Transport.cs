@@ -179,11 +179,24 @@ public record Turn(PageState Doc, Preferences Settings, string Prompt, Cancellat
         foreach(var file in ExtraImages??[])content.Add(file.ImageInput(Doc.Agent,false));
         return content.ToArray();
     }
+    bool RecordTools=>Doc.Busy&&MapContext==null&&MapServer==null&&MapOutput==null;
+    internal ResultFile[] ToolFiles(IEnumerable<JsonNode?> blocks)
+    {
+        List<ResultFile> pictures=[];
+        foreach(var block in blocks)
+        {
+            var file=Results.BlockFile(Doc,block);
+            if(file?.Picture==true&&RecordTools)pictures.Add(file);
+            else Results.Record(Doc,file);
+        }
+        return pictures.DistinctBy(f=>f.Location).ToArray();
+    }
+
     readonly Dictionary<string,Entry> activeTools=[];
     public void Tool(string text,string id="",string role="Команда")
     {
         if(string.IsNullOrWhiteSpace(text))text=role;
-        if(Doc.Busy&&MapContext==null&&MapServer==null&&MapOutput==null)
+        if(RecordTools)
         {
             var entry=new Entry(role,text,DateTime.Now,ExcludeFromApi:true){RunningTool=true};
             activeTools[id]=entry;
@@ -191,15 +204,16 @@ public record Turn(PageState Doc, Preferences Settings, string Prompt, Cancellat
         }
         Doc.Activity=text.Short(180);
     }
-    internal void ToolDone(string id,string caption="",string output="",string role="Команда")
+    internal void ToolDone(string id,string caption="",string output="",string role="Команда",ResultFile[]? pictures=null)
     {
-        if(!Doc.Busy||MapContext!=null||MapServer!=null||MapOutput!=null)return;
+        if(!RecordTools)return;
         activeTools.Remove(id,out var active);
         var text=string.IsNullOrWhiteSpace(caption)?active?.Text??"":caption;
         if(text=="")return;
         if(!string.IsNullOrWhiteSpace(output))
             text+="\n\n"+output.Short(65536)+(output.Length>65536?"\n[Вывод сокращён]":"");
-        var done=new Entry(active?.Role??role,text,active?.At??DateTime.Now,ExcludeFromApi:true);
+        var done=new Entry(active?.Role??role,text,active?.At??DateTime.Now,ExcludeFromApi:true)
+            {ImportedPictures=pictures is {Length:>0}?pictures:null};
         int index=active==null?-1:Doc.History.IndexOf(active);
         if(index<0)Doc.History.Add(done);else Doc.History[index]=done;
         Doc.Activity=activeTools.Values.LastOrDefault()?.Text.Short(180)??"";
