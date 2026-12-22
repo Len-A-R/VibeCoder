@@ -44,6 +44,16 @@ public static partial class ChatText
         int cut=Offset(entry);
         return cut>0?Clean(entry.Text[..cut].Trim()):"";
     }
+    public static string ActionTitle(string text)
+    {
+        var line=text.AsSpan(0,Math.Min(text.Length,1024)).Trim();
+        int shell=line.IndexOf(" -Command ",StringComparison.OrdinalIgnoreCase);
+        if(shell>=0)line=line[(shell+10)..].TrimStart().TrimStart('"');
+        int end=line.IndexOfAny('\r','\n');
+        if(end>=0)line=line[..end];
+        return line.ToString().Short(160);
+    }
+
     public static double? TokenFraction(string usage)
     {
         var match=Regex.Match(usage,@"^\s*(\d+)\s*/\s*(\d+)\b");

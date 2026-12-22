@@ -67,6 +67,7 @@ public sealed partial class WorkspaceView
         return Columns("Auto,Auto,*,Auto",mark,mode,new Border(),actions);
     }
     readonly HashSet<(string Chat,DateTime At,string Role)> expandedSteps=[];
+    readonly HashSet<(string Chat,DateTime At,int Index)> expandedTools=[];
     void RenderChatEntries(StackPanel panel,Message[] entries,string id,int view,Material[] files)
     {
         entries=entries.SelectMany(m=>m.Progress is {Length:>0} progress?
@@ -92,7 +93,23 @@ public sealed partial class WorkspaceView
             changes.Expanding+=(_,_)=>{
                 expandedSteps.Add(key);
                 if(steps.Children.Count==0)
-                    for(int n=from;n<=to;n++)steps.Children.Add(ChatEntry(entries[n],id,view,files));
+                    for(int n=from;n<=to;n++)
+                    {
+                        var message=entries[n];
+                        if(message.Role=="Ход работы"){steps.Children.Add(ChatEntry(message,id,view,files));continue;}
+                        var toolKey=(id,message.At,n);
+                        string title=message.At.ToLocalTime().ToString("HH:mm")+"   "+message.Role+"   "+ChatText.ActionTitle(message.Text);
+                        if(message.Files is {Length:>0} pictures)title=$"Изображения · {pictures.Length}    "+title;
+                        var item=new Expander{Header=Single(title,12,Ink),HorizontalAlignment=HorizontalAlignment.Stretch,
+                            HorizontalContentAlignment=HorizontalAlignment.Stretch};
+                        item.Expanding+=(_,_)=>{
+                            expandedTools.Add(toolKey);
+                            item.Content??=ChatEntry(message,id,view,files);
+                        };
+                        item.Collapsing+=(_,_)=>expandedTools.Remove(toolKey);
+                        item.IsExpanded=expandedTools.Contains(toolKey);
+                        steps.Children.Add(item);
+                    }
             };
             changes.Collapsing+=(_,_)=>expandedSteps.Remove(key);
             changes.IsExpanded=expandedSteps.Contains(key);

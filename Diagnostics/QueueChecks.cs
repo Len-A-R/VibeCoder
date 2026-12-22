@@ -32,9 +32,21 @@ internal static partial class SelfTest
         await Layout();
         var action=Descendants<Expander>(pane.ConversationScroll).Single(x=>x.Tag is Entry {RunningTool:true});
         action.IsExpanded=true;await Layout();
+        var command=Descendants<Expander>(action).Single(x=>x.Tag is int);
+        Check(!command.IsExpanded&&command.Content==null,"tool output is lazy and individually collapsed");
+        command.IsExpanded=true;await Layout();
         Check(Descendants<TextBox>(action).Any(b=>b.Text.Length>180&&b.Text.EndsWith("-p:WarningLevel=4")),"running tool expands with full command in the conversation");
         await Capture(w,"chat-action");
+        for(int i=1;i<=41;i++)chat.Add("Команда","Проверка "+i);
+        await Layout();
+        action=Descendants<Expander>(pane.ConversationScroll).Single(x=>x.Tag is Entry {RunningTool:true});
+        command=Descendants<Expander>(action).Single(x=>x.Tag is int&&x.IsExpanded);
+        Check(action.IsExpanded&&Descendants<Expander>(action).Count(x=>x.Tag is int)==42&&
+            Descendants<TextBox>(command).Any(b=>b.Text.EndsWith("-p:WarningLevel=4")),"open action survives more than 40 tool events");
+        command.IsExpanded=false;await Layout();
+        Check(action.IsExpanded,"collapsing a tool leaves its group open");
         action.IsExpanded=false;
+        await Layout();
         Check(!Descendants<Button>(pane).Any(b=>b.Content as string is "В очередь" or "Скорректировать"),"no standalone follow-up buttons");
         foreach(var prompt in new[]{"Проверить сборку","Проверить изменения","Лишнее"})
         {
@@ -71,7 +83,7 @@ internal static partial class SelfTest
         release.SetResult();await running.WaitAsync(TimeSpan.FromSeconds(5),cancel);
         Check(order.SequenceEqual(["Первая задача","Проверить изменения","Проверить сборку"])&&chat.Draft=="Будущий черновик"&&
             !chat.Busy&&chat.FollowUps==null,"queue runs serially without overwriting a new draft");
-        Check(chat.History.Count(e=>e.Role=="Команда")==1&&chat.History.Any(e=>!e.RunningTool&&e.Text.Contains("Успешно проверено")),
+        Check(chat.History.Count(e=>e.Role=="Команда")==42&&chat.History.Any(e=>!e.RunningTool&&e.Text.Contains("Успешно проверено")),
             "completed tool replaces pending action and retains output");
         Check(!Descendants<Button>(pane).Any(b=>b.Content as string is "Скорректировать" or "В очередь"),"idle composer has no queue actions");
         chat.Draft="Вопрос";

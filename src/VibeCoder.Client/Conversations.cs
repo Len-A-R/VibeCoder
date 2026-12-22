@@ -204,7 +204,7 @@ public sealed partial class WorkspaceView
         var panel=chatPanel;
         var reply=await Call(new("chat",Id:current.Id));
         if(reply==null||view!=revision||panel!=chatPanel)return;
-        bool end=scroll.Extent.Height-scroll.Viewport.Height-scroll.Offset.Y<64;
+        bool end=scroll.Extent.Height-scroll.Viewport.Height-scroll.Offset.Y<64&&!panel.Children.OfType<Expander>().Any(e=>e.IsExpanded);
         panel.Children.Clear();turns.Clear();mapBodies.Clear();
         var all=galleryItems=(reply.Messages??[]).SelectMany(m=>m.Files??[]).ToArray();
         RenderChatEntries(panel,reply.Messages??[],current.Id,view,all);
