@@ -98,7 +98,7 @@ public partial class MainWindow
                         Credentials.Read(Api.Key(name))!="")).ToArray();
                     var conversations=chats.OrderByDescending(c=>c.Updated).Select(c=>new Conversation(c.Id,c.Agent,c.Model,c.Title,
                         c.Status,c.Activity,c.Busy,c.Direct,c.Access==AgentAccess.Ask,c.Updated,
-                        observer||!Permitted(c)?null:Prompts.GetValueOrDefault(c.Id).Request??Prompt.From(c),window.Catalog.Describe(c))).ToArray();
+                        observer||!Permitted(c)?null:Prompts.GetValueOrDefault(c.Id).Request??Prompt.From(c),window.Catalog.Describe(c),c.BackgroundWork)).ToArray();
                     var notes=pages.Where(p=>p.Kind==Kind.Note).OrderByDescending(p=>p.Updated)
                         .Select(p=>new Runtime.Note(p.Id,p.Title,p.Body,p.Updated.Ticks.ToString())).ToArray();
                     return new(State:new Snapshot(Path.GetFileName(folder),version,tools,conversations,notes,

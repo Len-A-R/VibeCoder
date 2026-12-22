@@ -77,58 +77,108 @@ public sealed class Claude : IAgent
         using var client=Client(t.Settings,d.Folder,t.Cancel,d,t);
         await Start(client);
         await client.Send(new {type="user",message=new {role="user",content=t.Image==null?(object)t.Prompt:t.Content()},parent_tool_use_id=(string?)null,session_id=d.Session});
-        bool streamed=false;
+        await ReadResponse(t,client.Read,client.Send);
+    }
+
+    internal static async Task ReadResponse(Turn t,Func<Task<JsonNode>> read,Func<object,Task> send)
+    {
+        var d=t.Doc;
+        var tasks=new ClaudeBackground();
+        bool streamed=false,newMessage=false,intermediate=false;
+        int resultStart=d.Live.Length;
         var files=new Dictionary<string,string>();
-        while(true)
+
+        void Text(string value)
         {
-            var m=await client.Read();
-            if(m.Str("session_id") is {Length:>0} session && d.Session=="")t.SaveSession(session);
-            switch(m.Str("type"))
+            if(value.Length==0)return;
+            if(newMessage&&d.Live.Length>0&&t.MapOutput==null)
             {
-                case "control_request":
-                    var req=m["request"];
-                    object answer=await Respond(t,req);
-                    await client.Send(new {type="control_response",response=new {subtype="success",request_id=m.Str("request_id"),response=answer}});
-                    break;
-                case "stream_event":
-                    var ev=m["event"];
-                    if(ev.Str("type")=="message_start")streamed=false;
-                    var text=ev?["delta"].Str("text");
-                    if(!string.IsNullOrEmpty(text)){streamed=true;t.Append(text);}
-                    break;
-                case "assistant":
-                    foreach(var block in m["message"].Items("content"))
-                    {
-                        Results.Block(d,block);
-                        if(block.Str("type")=="text"&&!streamed)t.Append(block.Str("text"));
-                        if(block.Str("type")=="tool_use")
+                if(!d.Live.EndsWith("\n\n",StringComparison.Ordinal))t.Append(d.Live.EndsWith('\n')?"\n":"\n\n");
+                if(intermediate)t.AnswerStart=d.Live.Length;
+            }
+            newMessage=intermediate=false;
+            t.Append(value);
+        }
+
+        try
+        {
+            while(true)
+            {
+                t.Cancel.ThrowIfCancellationRequested();
+                JsonNode m;
+                try
+                {
+                    // No time limit on the actual task. Only guard the handoff back to Claude.
+                    m=tasks.AwaitingNext?await read().WaitAsync(TimeSpan.FromSeconds(30),t.Cancel):await read();
+                }
+                catch(TimeoutException) when(tasks.AwaitingNext)
+                {
+                    throw new IOException("Фоновая работа завершилась, но Claude не прислал итоговый ответ. Продолжите в этом диалоге.");
+                }
+                catch(IOException ex) when((tasks.Count!=0||tasks.AwaitingNext)&&!t.Cancel.IsCancellationRequested)
+                {
+                    throw new IOException("Связь с Claude прервалась до завершения фоновой работы. Проверьте результат в этом диалоге.",ex);
+                }
+                if(tasks.Observe(m))
+                {
+                    string outcome=m.Str("status") switch{"completed"=>"Завершена","failed"=>"Ошибка","stopped"=>"Остановлена",_=>"Изменена"};
+                    t.ToolDone("background/"+m.Str("task_id"),"Фоновая задача "+m.Str("task_id")+" · "+outcome,m.Str("summary"));
+                }
+                d.BackgroundWork=tasks.Label;
+                if(m.Str("session_id") is {Length:>0} session && d.Session=="")t.SaveSession(session);
+                switch(m.Str("type"))
+                {
+                    case "control_request":
+                        var req=m["request"];
+                        object answer=await Respond(t,req);
+                        await send(new {type="control_response",response=new {subtype="success",request_id=m.Str("request_id"),response=answer}});
+                        break;
+                    case "stream_event":
+                        var ev=m["event"];
+                        if(ev.Str("type")=="message_start"){streamed=false;newMessage=true;}
+                        var text=ev?["delta"].Str("text");
+                        if(!string.IsNullOrEmpty(text)){streamed=true;Text(text);}
+                        break;
+                    case "assistant":
+                        if(!streamed)newMessage=true;
+                        foreach(var block in m["message"].Items("content"))
                         {
-                            t.Tool(block.Str("name")+" "+block.Str("input"),block.Str("id"));
-                            if(block.Str("name") is "Write" or "Edit"&&block?["input"] is JsonObject input)
-                                files[block.Str("id")]=input.Str("file_path");
+                            Results.Block(d,block);
+                            if(block.Str("type")=="text"&&!streamed)Text(block.Str("text"));
+                            if(block.Str("type")=="tool_use")
+                            {
+                                t.Tool(block.Str("name")+" "+block.Str("input"),block.Str("id"));
+                                if(block.Str("name") is "Write" or "Edit"&&block?["input"] is JsonObject input)
+                                    files[block.Str("id")]=input.Str("file_path");
+                            }
                         }
-                    }
-                    break;
-                case "user":
-                    if(m["message"]?["content"] is JsonArray returned)
-                        foreach(var item in returned.OfType<JsonObject>())
-                        {
-                            if(item.Str("type")!="tool_result")continue;
-                            var output=item["content"] is JsonArray content?
-                                string.Join("\n",content.Where(x=>x.Str("type")=="text").Select(x=>x.Str("text"))):item.Str("content");
-                            var pictures=item["content"] is JsonArray parts?t.ToolFiles(parts):null;
-                            t.ToolDone(item.Str("tool_use_id"),output:output,pictures:pictures);
-                            if(item.Str("is_error")!="true"&&files.Remove(item.Str("tool_use_id"),out var path))
-                                Results.Record(d,Results.Local(path,d.Folder));
-                        }
-                    break;
-                case "result":
-                    if(m.Str("is_error")=="true"||m.Str("subtype")!="success")throw new InvalidOperationException(m.Str("result")+" "+m.Str("errors"));
-                    if(d.Live=="")t.Append(m.Str("result"));
-                    if(m["usage"] is {} counts)t.MapUsage?.Invoke((counts["input_tokens"]?.GetValue<long>()??0)+(counts["output_tokens"]?.GetValue<long>()??0));
-                    if(m["usage"] is {} usage)d.Usage=$"Вход {usage.Str("input_tokens")}  ·  Выход {usage.Str("output_tokens")} ток.";
-                    return;
+                        break;
+                    case "user":
+                        if(m["message"]?["content"] is JsonArray returned)
+                            foreach(var item in returned.OfType<JsonObject>())
+                            {
+                                if(item.Str("type")!="tool_result")continue;
+                                var output=item["content"] is JsonArray content?
+                                    string.Join("\n",content.Where(x=>x.Str("type")=="text").Select(x=>x.Str("text"))):item.Str("content");
+                                var pictures=item["content"] is JsonArray parts?t.ToolFiles(parts):null;
+                                t.ToolDone(item.Str("tool_use_id"),output:output,pictures:pictures);
+                                if(item.Str("is_error")!="true"&&files.Remove(item.Str("tool_use_id"),out var path))
+                                    Results.Record(d,Results.Local(path,d.Folder));
+                            }
+                        break;
+                    case "result":
+                        if(m.Str("is_error")=="true"||m.Str("subtype")!="success")throw new InvalidOperationException(m.Str("result")+" "+m.Str("errors"));
+                        if(d.Live.Length==resultStart)Text(m.Str("result"));
+                        if(m["usage"] is {} counts)t.MapUsage?.Invoke((counts["input_tokens"]?.GetValue<long>()??0)+(counts["output_tokens"]?.GetValue<long>()??0));
+                        if(m["usage"] is {} usage)d.Usage=$"Вход {usage.Str("input_tokens")}  ·  Выход {usage.Str("output_tokens")} ток.";
+                        if(!tasks.MoreAfterResult())return;
+                        d.BackgroundWork=tasks.Label;
+                        resultStart=d.Live.Length;
+                        streamed=false;newMessage=intermediate=true;
+                        break;
+                }
             }
         }
+        finally{d.BackgroundWork="";}
     }
 }

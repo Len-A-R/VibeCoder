@@ -34,7 +34,7 @@ public static partial class ChatText
     }
     internal static string Answer(Entry entry)
     {
-        if(entry.Role!="Codex")return AsyncQuestions.Display(entry);
+        if(entry.Role!="Codex"&&entry.AnswerStart==0)return AsyncQuestions.Display(entry);
         int cut=Offset(entry);
         return Clean(AsyncQuestions.Display(cut==0?entry:entry with {Text=entry.Text[cut..]}));
     }

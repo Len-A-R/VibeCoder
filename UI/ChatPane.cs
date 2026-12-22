@@ -354,7 +354,7 @@ internal sealed partial class ChatPane : Grid
         if(e.PropertyName==nameof(PageState.SideOpen)&&d.MainChat==null)UpdateSide(true);
         if(e.PropertyName==nameof(PageState.ActiveSide)&&d.MainChat==null&&d.SideOpen)Workspace?.RestoreSelection();
         if(e.PropertyName is "FollowUps" or "Busy" or "Waiting" or "ActiveSurvey" or "PendingSurveys")UpdateFollowUps();
-        if(e.PropertyName is "Busy" or "Activity" or "Usage" or "Status" or "Waiting" or "ActiveSurvey" or "PendingSurveys" or "Attachment" or "ExtraAttachments")State();
+        if(e.PropertyName is "Busy" or "Activity" or "BackgroundWork" or "Usage" or "Status" or "Waiting" or "ActiveSurvey" or "PendingSurveys" or "Attachment" or "ExtraAttachments")State();
         if(e.PropertyName is "Access" or "Direct")access.Update(loading);
         if(e.PropertyName is "Busy" or "PendingSurveys")Render(fromEnd>0||scroll.ScrollableHeight-scroll.VerticalOffset>70||thread.Children.OfType<Expander>().Any(x=>x.IsExpanded)?scroll.VerticalOffset:null);
         if(e.PropertyName is "Live"&&d.Busy&&!renderTimer.IsEnabled)renderTimer.Start();

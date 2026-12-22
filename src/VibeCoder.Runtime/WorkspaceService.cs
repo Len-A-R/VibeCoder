@@ -28,7 +28,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         public required CancellationTokenSource Stop;
         public Pending? Waiting;
         public Task Task=Task.CompletedTask;
-        public string Live="",Activity="";
+        public string Live="",Activity="",BackgroundWork="";
         public Entry[] Entries=[];
     }
 
@@ -252,7 +252,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         var chats=documents.Values.Where(p=>p.Kind==Kind.Chat&&!catalog.Trash.Contains(p.Id)).OrderByDescending(p=>p.Updated).Select(p=>{
             var job=jobs.GetValueOrDefault(p.Id);
             return new Conversation(p.Id,p.Agent,p.Model,p.Title,job==null?p.Status:job.Waiting!=null?"Нужен ответ":"Работает",
-                job?.Activity??"",job!=null,p.Direct,p.Access==AgentAccess.Ask,p.Updated,observer||rights is {Edit:false}&&p.Access!=AgentAccess.ReadOnly?null:job?.Waiting?.Prompt??Prompt.From(p),catalog.Describe(p));
+                job?.Activity??"",job!=null,p.Direct,p.Access==AgentAccess.Ask,p.Updated,observer||rights is {Edit:false}&&p.Access!=AgentAccess.ReadOnly?null:job?.Waiting?.Prompt??Prompt.From(p),catalog.Describe(p),job?.BackgroundWork??"");
         }).ToArray();
         var notes=documents.Values.Where(p=>p.Kind==Kind.Note).OrderByDescending(p=>p.Updated)
             .Select(p=>new Note(p.Id,p.Title,p.Body,Stamp(p))).ToArray();
@@ -380,11 +380,11 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
             },Persist,question=>events.Publish(doc,question),_=>{},()=>{});
         void OnChange(object? sender,System.ComponentModel.PropertyChangedEventArgs args)
         {
-            if(args.PropertyName is not ("Live" or "Activity" or "PendingSurveys" or "FollowUps"))return;
+            if(args.PropertyName is not ("Live" or "Activity" or "BackgroundWork" or "PendingSurveys" or "FollowUps"))return;
             lock(gate)
             {
                 if(args.PropertyName=="Activity")job.Entries=Entries(doc);
-                job.Live=doc.Live;job.Activity=doc.Activity;Changed();
+                job.Live=doc.Live;job.Activity=doc.Activity;job.BackgroundWork=doc.BackgroundWork;Changed();
             }
         }
         doc.PropertyChanged+=OnChange;

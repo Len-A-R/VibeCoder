@@ -117,6 +117,7 @@ public sealed partial class PageState : ObservableObject
     [ObservableProperty] JiraMetadata? jiraInfo;
     [ObservableProperty] [property: JsonIgnore] string live = "";
     [ObservableProperty] [property: JsonIgnore] string activity = "";
+    [ObservableProperty] [property: JsonIgnore] string backgroundWork = "";
     [ObservableProperty] [property: JsonIgnore] bool busy;
     [ObservableProperty] [property: JsonIgnore] bool waiting;
     AgentSurvey[]? pendingSurveys;

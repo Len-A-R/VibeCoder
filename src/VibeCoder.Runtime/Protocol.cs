@@ -39,7 +39,7 @@ public sealed record Prompt(string Id,string Details,Question[] Questions)
         new(poll.Id,"",poll.Questions.Select(Question.From).ToArray()):null;
 }
 public sealed record Conversation(string Id,string Agent,string Model,string Title,string Status,string Activity,bool Busy,
-    bool Direct,bool Edit,DateTime Updated,Prompt? Prompt,ChatInfo? Info=null);
+    bool Direct,bool Edit,DateTime Updated,Prompt? Prompt,ChatInfo? Info=null,string BackgroundWork="");
 public sealed record Note(string Id,string Title,string Body,string Version);
 public sealed record Issue(string Key,string Title,string Status,string Body,JiraMetadata? Meta=null,string Id="")
 {

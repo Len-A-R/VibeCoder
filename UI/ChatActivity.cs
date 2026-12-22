@@ -33,7 +33,7 @@ internal sealed class ChatActivity : StackPanel
         Visibility=page.Busy&&page.ActiveSurvey==null?Visibility.Visible:Visibility.Collapsed;
         dots.Visibility=waiting?Visibility.Collapsed:Visibility.Visible;
         prompt.Visibility=waiting?Visibility.Visible:Visibility.Collapsed;
-        label.Text=waiting?"Нужен ваш ответ":page.Agent+" работает";
+        label.Text=waiting?"Нужен ваш ответ":page.BackgroundWork!=""?page.BackgroundWork:page.Agent+" работает";
         AutomationProperties.SetName(this,label.Text);
         Animate();
     }

@@ -220,7 +220,7 @@ public sealed partial class WorkspaceView
         if(reply.Live!="")panel.Children.Add(Formatted(ChatText.Clean(reply.Live),ShowReference));
         SetTokenUsage(reply.Usage);
         if(current.Busy&&current.Prompt==null)panel.Children.Add(Row(
-            new ProgressBar{IsIndeterminate=true,Width=44,Height=3,Foreground=Accent},Text(current.Agent+" работает…",13,Muted)));
+            new ProgressBar{IsIndeterminate=true,Width=44,Height=3,Foreground=Accent},Text(string.IsNullOrEmpty(current.BackgroundWork)?current.Agent+" работает…":current.BackgroundWork,13,Muted)));
         if(pendingBoardJump!=null)ShowBoardFragment();
         else if(end)Dispatcher.UIThread.Post(()=>scroll?.ScrollToEnd(),DispatcherPriority.Background);
         wasBusy=current.Busy;
