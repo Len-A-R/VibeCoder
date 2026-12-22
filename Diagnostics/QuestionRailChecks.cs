@@ -33,8 +33,14 @@ internal static partial class SelfTest
         var pane=(ChatPane)w.Dock.ActiveContent;
         var rail=pane.Questions;
         ScrollViewer Viewer()=>pane.ConversationScroll;
-        void KeyPress(Key key)=>rail.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(w),0,key)
-            {RoutedEvent=Keyboard.KeyDownEvent});
+        async Task KeyPress(Key key)
+        {
+            // The hidden test window shares the desktop's physical modifier keys.
+            for(int i=0;i<100&&Keyboard.Modifiers!=ModifierKeys.None;i++)await Task.Delay(50);
+            Check(Keyboard.Modifiers==ModifierKeys.None,"unmodified navigation key "+key);
+            rail.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(w),0,key)
+                {RoutedEvent=Keyboard.KeyDownEvent});
+        }
         bool HasQuestion(string text)=>Descendants<MarkdownView>(pane).Any(v=>
             new System.Windows.Documents.TextRange(v.Document.ContentStart,v.Document.ContentEnd).Text.Trim()==text);
         Check(rail.Count==65&&rail.ActiveEntry==129,"one navigation mark per user prompt across all pages");
@@ -58,7 +64,7 @@ internal static partial class SelfTest
         var viewer=Viewer();
         var point=rail.TranslatePoint(new Point(rail.ActualWidth*.5,rail.ActualHeight*.5),pane);
         Check(pane.InputHitTest(point)!=rail,"rail does not intercept chat selection");
-        KeyPress(Key.Home);KeyPress(Key.Enter);
+        await KeyPress(Key.Home);await KeyPress(Key.Enter);
         await Layout();
         Check(rail.ActiveEntry==0&&HasQuestion("Вопрос 0")&&!HasQuestion("Вопрос 61")&&viewer.VerticalOffset<100,
             $"first question opens the oldest page ({rail.ActiveEntry}, {HasQuestion("Вопрос 0")}, {HasQuestion("Вопрос 61")}, {viewer.VerticalOffset})");
@@ -95,7 +101,7 @@ internal static partial class SelfTest
         Check(rail.Count==66&&rail.PreviewText==chat.Live,"preview includes current streaming answer");
         chat.Live="";chat.Add("Codex","Готово");chat.Busy=false;await Layout();
         Check(!pane.Working.IsVisible&&!pane.Working.Animating,"activity animation disposed at end of turn");
-        KeyPress(Key.End);KeyPress(Key.Enter);await Layout();
+        await KeyPress(Key.End);await KeyPress(Key.Enter);await Layout();
         Check(rail.ActiveEntry==132&&HasQuestion("Проверка нового сообщения"),"End reaches latest question");
         viewer.ScrollToTop();await Layout();
         Check(rail.ActiveEntry!=132,"manual scroll updates active tick");
@@ -105,9 +111,9 @@ internal static partial class SelfTest
         Check(rail.IsMarked(124)&&rail.Count==66,"bookmark survives tab recreation");
         rail.Preview(62);await Layout();
         await Capture(w,"questions-light");
-        KeyPress(Key.Space);
+        rail.Preview(62);await KeyPress(Key.Space);
         Check(!rail.IsMarked(124),"keyboard bookmark toggle");
-        KeyPress(Key.Escape);
+        await KeyPress(Key.Escape);
         Check(!rail.Card.IsVisible,"escape closes preview");
         var history=w.Add(new PageState{Agent="Claude",Title="Архив",Kind=Kind.Chat,Imported=true,Archived=true});
         history.Add("Вы","Тот же вопрос");history.Add("Система","Ошибка");
