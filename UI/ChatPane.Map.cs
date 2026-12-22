@@ -28,8 +28,7 @@ internal sealed partial class ChatPane
         selected=-1;
         if(!answerViews.TryGetValue(index,out var view)||view.Visibility!=Visibility.Visible)
         {
-            fromEnd=Math.Max(0,d.History.Count-index-PageSize);
-            Render();
+            selected=-1;ShowRange(index);
             if(!answerViews.TryGetValue(index,out view)){host.Info("Исходный ответ недоступен.");return;}
         }
         Dispatcher.InvokeAsync(()=>{

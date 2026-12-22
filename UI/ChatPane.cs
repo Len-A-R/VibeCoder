@@ -22,7 +22,8 @@ internal sealed partial class ChatPane : Grid
     internal ScrollViewer ConversationScroll=>scroll;
     internal readonly ChatActivity Working=new();
     readonly Dictionary<int,Border> prompts=[];
-    int startIndex,endIndex,selected=-1;
+    int startIndex=-1,endIndex,selected=-1;
+    bool loadingHistory;
     readonly LiveMarkdownBox draft=new();
     readonly Border surveyHost=new(){Visibility=Visibility.Collapsed};
     internal SurveyCard? SurveyView=>surveyHost.Child as SurveyCard;
@@ -165,6 +166,9 @@ internal sealed partial class ChatPane : Grid
         conversation.Children.Add(scroll);conversation.Children.Add(Questions);
         main.Children.Add(conversation);
         scroll.ScrollChanged+=TrackQuestion;
+        scroll.PreviewMouseWheel+=(_,e)=>{
+            if(scroll.ScrollableHeight<1&&e.Delta!=0)RequestHistory(e.Delta>0);
+        };
         Questions.MouseWheel+=(_,e)=>{
             if(!e.Handled){scroll.ScrollToVerticalOffset(scroll.VerticalOffset-e.Delta);e.Handled=true;}
         };
@@ -189,7 +193,7 @@ internal sealed partial class ChatPane : Grid
         d.PropertyChanged-=Changed;d.PropertyChanged+=Changed;ReloadDraft();
         d.History.CollectionChanged-=Append;d.History.CollectionChanged+=Append;
         Questions.Rebuild();
-        if(selected>=0)fromEnd=Math.Max(0,d.History.Count-selected-PageSize);
+        if(fromEnd>0)fromEnd=Math.Max(0,d.History.Count-endIndex);
         Render();State();UpdateFollowUps();
         if(!checkedLog)AnswerRecovery=RestoreAnswerBoundaries();
         if(d.MainChat==null)
@@ -232,16 +236,51 @@ internal sealed partial class ChatPane : Grid
             expandedSteps.Remove(prior)&&args.NewItems?[0] is Entry updated)expandedSteps.Add(updated);
         bool follow=scroll.ScrollableHeight-scroll.VerticalOffset<70&&!thread.Children.OfType<Expander>().Any(x=>x.IsExpanded);
         bool own=args.Action==NotifyCollectionChangedAction.Add&&args.NewItems!.OfType<Entry>().Any(x=>x.Role=="Вы");
-        if(own||args.Action==NotifyCollectionChangedAction.Reset){selected=-1;fromEnd=0;}
-        else if(fromEnd>0&&args.Action==NotifyCollectionChangedAction.Add)fromEnd+=args.NewItems!.Count;
-        else if(selected>=0)fromEnd=Math.Max(0,d.History.Count-selected-PageSize);
         Questions.Rebuild();
+        if(args.Action==NotifyCollectionChangedAction.Reset)
+        {
+            selected=-1;fromEnd=0;startIndex=-1;expandedSteps.Clear();
+        }
+        else if(own)
+        {
+            selected=-1;
+            if(fromEnd>0)startIndex=-1;
+            fromEnd=0;
+        }
+        else if(fromEnd>0&&args.Action==NotifyCollectionChangedAction.Add&&args.NewStartingIndex>=endIndex)
+        {
+            fromEnd=d.History.Count-endIndex;
+            return;
+        }
         Render(!own&&(fromEnd>0||!follow)?scroll.VerticalOffset:null);
     }
 
-    void Page(int offset)
+    void ShowRange(int index)
     {
-        selected=-1;fromEnd=offset;Render();
+        startIndex=Math.Max(0,Math.Min(index,d.History.Count-PageSize));
+        fromEnd=Math.Max(0,d.History.Count-startIndex-PageSize);
+        Render();
+    }
+
+    void RequestHistory(bool older)
+    {
+        if(loadingHistory||(older?startIndex<=0:fromEnd==0))return;
+        loadingHistory=true;
+        Dispatcher.InvokeAsync(()=>{
+            try
+            {
+                if(!IsLoaded||(older?startIndex<=0:fromEnd==0))return;
+                if(older?scroll.VerticalOffset>100:scroll.ScrollableHeight-scroll.VerticalOffset>100)return;
+                double offset=scroll.VerticalOffset,height=scroll.ExtentHeight;
+                if(older)startIndex=Math.Max(0,startIndex-PageSize);
+                else fromEnd=Math.Max(0,fromEnd-PageSize);
+                Render(offset);
+                scroll.UpdateLayout();
+                // Prepending content must not move the message under the pointer.
+                if(older)scroll.ScrollToVerticalOffset(Math.Max(0,offset+scroll.ExtentHeight-height));
+            }
+            finally{loadingHistory=false;}
+        },System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     void JumpToQuestion(int index)
@@ -252,8 +291,7 @@ internal sealed partial class ChatPane : Grid
         if(!prompts.ContainsKey(index)||endIndex<d.History.Count&&prompts.Keys.Last()==index&&d.History[endIndex].Role!="Вы")
         {
             // Start the window at this question so its reply follows even across a page boundary.
-            fromEnd=Math.Max(0,d.History.Count-index-PageSize);
-            Render();
+            ShowRange(index);
         }
         else AlignQuestion();
     }
@@ -271,6 +309,11 @@ internal sealed partial class ChatPane : Grid
     void TrackQuestion(object sender,ScrollChangedEventArgs e)
     {
         if(e.OriginalSource!=scroll||!IsLoaded)return;
+        if(!loadingHistory&&e.ExtentHeightChange==0&&e.ViewportHeightChange==0)
+        {
+            if(e.VerticalChange<0&&scroll.VerticalOffset<96)RequestHistory(true);
+            if(e.VerticalChange>0&&scroll.ScrollableHeight-scroll.VerticalOffset<96)RequestHistory(false);
+        }
         if(prompts.TryGetValue(selected,out var chosen))
         {
             if(e.ExtentHeightChange!=0||e.ViewportHeightChange!=0||Math.Abs(scroll.VerticalOffset-Offset(chosen))<1.5)return;
@@ -302,9 +345,10 @@ internal sealed partial class ChatPane : Grid
         if(e.PropertyName is "FollowUps" or "Busy" or "Waiting" or "ActiveSurvey" or "PendingSurveys")UpdateFollowUps();
         if(e.PropertyName is "Busy" or "Activity" or "Usage" or "Status" or "Waiting" or "ActiveSurvey" or "PendingSurveys" or "Attachment" or "ExtraAttachments")State();
         if(e.PropertyName is "Access" or "Direct")access.Update(loading);
-        if(e.PropertyName is "Busy" or "PendingSurveys")Render(fromEnd>0?scroll.VerticalOffset:null);
+        if(e.PropertyName is "Busy" or "PendingSurveys")Render(fromEnd>0||scroll.ScrollableHeight-scroll.VerticalOffset>70||thread.Children.OfType<Expander>().Any(x=>x.IsExpanded)?scroll.VerticalOffset:null);
         if(e.PropertyName is "Live"&&d.Busy&&!renderTimer.IsEnabled)renderTimer.Start();
     }
+    static bool IsAction(Entry entry)=>entry.Role is "Команда" or "Файлы";
     void Render(double? keepOffset=null)
     {
         thread.Children.Clear();
@@ -332,19 +376,12 @@ internal sealed partial class ChatPane : Grid
             empty.Children.Add(hints);thread.Children.Add(empty);
         }
         var displayed=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        int end=Math.Max(0,d.History.Count-fromEnd),start=Math.Max(0,end-PageSize);
-        startIndex=start;endIndex=end;
-        if(d.History.Count>PageSize)
-        {
-            var pages=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,0,0,12)};
-            var prior=Btn("‹ Ранее",()=>Page(fromEnd+PageSize));
-            prior.IsEnabled=start>0;pages.Children.Add(prior);
-            pages.Children.Add(Text($"{start+1}–{end} из {d.History.Count}",12,"Muted"));
-            var next=Btn("Позже ›",()=>Page(Math.Max(0,fromEnd-PageSize)));
-            next.IsEnabled=fromEnd>0;pages.Children.Add(next);
-            if(fromEnd>0)pages.Children.Add(Btn("К концу",()=>Page(0)));
-            thread.Children.Add(pages);
-        }
+        int end=Math.Max(0,d.History.Count-fromEnd);
+        int start=startIndex<0||startIndex>=end?Math.Max(0,end-PageSize):startIndex;
+        // Never split an action group. Its first entry identifies the same spoiler as new tools arrive.
+        while(start>0&&start<end&&IsAction(d.History[start])&&IsAction(d.History[start-1]))start--;
+        while(end>0&&end<d.History.Count&&IsAction(d.History[end-1])&&IsAction(d.History[end]))end++;
+        startIndex=start;endIndex=end;fromEnd=d.History.Count-end;
         WrapPanel? resultRow=null;
         StackPanel? steps=null;
         Expander? details=null,liveActions=null;

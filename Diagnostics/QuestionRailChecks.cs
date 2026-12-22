@@ -39,6 +39,10 @@ internal static partial class SelfTest
             new System.Windows.Documents.TextRange(v.Document.ContentStart,v.Document.ContentEnd).Text.Trim()==text);
         Check(rail.Count==65&&rail.ActiveEntry==129,"one navigation mark per user prompt across all pages");
         Check(rail.InputHitTest(new Point(14,rail.ActualHeight/2))==rail,"ruler hit area includes gaps between ticks");
+        Check(!Descendants<Button>(pane).Any(b=>b.Content as string is "‹ Ранее" or "Позже ›")&&!HasQuestion("Вопрос 0"),"history starts at the latest batch without page buttons");
+        Viewer().ScrollToTop();await Layout();
+        Check(HasQuestion("Вопрос 30")&&Viewer().VerticalOffset>100&&HasQuestion("Вопрос 61"),"scrolling up prepends history and preserves the viewport");
+        Viewer().ScrollToEnd();await Layout();
         rail.Preview(62);
         await Layout();
         Check(rail.Card.IsVisible&&rail.PreviewEntry==124&&rail.PreviewText.StartsWith("Закоммитил")&&!rail.PreviewText.Contains("Служебное"),
@@ -58,6 +62,9 @@ internal static partial class SelfTest
         await Layout();
         Check(rail.ActiveEntry==0&&HasQuestion("Вопрос 0")&&!HasQuestion("Вопрос 61")&&viewer.VerticalOffset<100,
             $"first question opens the oldest page ({rail.ActiveEntry}, {HasQuestion("Вопрос 0")}, {HasQuestion("Вопрос 61")}, {viewer.VerticalOffset})");
+        Viewer().ScrollToEnd();await Layout();
+        Check(HasQuestion("Вопрос 30")&&HasQuestion("Вопрос 0")&&Viewer().VerticalOffset<Viewer().ScrollableHeight-100,
+            "scrolling down after a jump appends the next batch without skipping it");
         rail.Preview(19);rail.Go();await Layout();
         Check(rail.ActiveEntry==38&&HasQuestion("Ответ 19"),"navigate to the end of an old page");
         rail.Preview(28);rail.Go();await Layout();
