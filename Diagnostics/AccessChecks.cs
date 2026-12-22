@@ -75,7 +75,7 @@ internal static partial class SelfTest
         await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
         var view=Descendants<AccessPicker>(w).First(x=>x.DataContext==fresh&&x.IsVisible);
         for(int i=0;i<200&&!view.IsEnabled;i++)await Task.Delay(100,cancel);
-        Check(view.IsEnabled&&fresh.Access==AgentAccess.ReadOnly&&view.Parent is WrapPanel bar&&bar.Children.OfType<ComboBox>().Count()==2,
+        Check(view.IsEnabled&&fresh.Access==AgentAccess.ReadOnly&&view.Parent is StackPanel {Orientation:Orientation.Horizontal} bar&&bar.Children.OfType<ComboBox>().Count()==2,
             "access picker next to the model and reasoning controls");
         var menu=view.CreateMenu();
         var panel=(FrameworkElement)menu.Child;
