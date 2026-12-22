@@ -520,9 +520,12 @@ internal sealed partial class AnswerMapScene
             if(!set.Add(id)&&set.Count>1)set.Remove(id);
             Choose(set,id);return;
         }
-        if(!Linking&&!Simplified(id)&&RichTitle(id,null,default,default,World(x,y)) is {} url&&
-            Uri.TryCreate(url,UriKind.Absolute,out var uri)&&uri.Scheme is "http" or "https")
-        {OpenMarkdownLink?.Invoke(url);return;}
+        if(!Linking&&!Simplified(id)&&RichTitle(id,null,default,default,World(x,y)) is {} run)
+        {
+            if(run.ProjectLink is {} file&&OpenProjectLink!=null){OpenProjectLink(file);return;}
+            if(run.Url is {} url&&Uri.TryCreate(url,UriKind.Absolute,out var uri)&&uri.Scheme is "http" or "https")
+            {OpenMarkdownLink?.Invoke(url);return;}
+        }
         if(!Linking&&!Simplified(id)&&Map.Nodes[id].Children.Count>0&&Distance(World(x,y),new(TitleBox(id).Right-17,TitleBox(id).MidY))<=14)
         {
             ResetTarget(true);Selected=id;ResetSelection();LocalFold(id);return;

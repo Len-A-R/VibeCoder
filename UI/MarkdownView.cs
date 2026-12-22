@@ -63,7 +63,7 @@ internal sealed partial class MarkdownView : RichTextBox
         visibleImages.Clear();
         anchors.Clear();
         pending.Clear();
-        citedPaths.Clear();linkDepth=0;
+        citations=new();linkDepth=0;
         var offset=VerticalOffset;
         var document=new FlowDocument {FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI"),
             FontSize=15.5,PagePadding=new Thickness(0),LineHeight=23,TextAlignment=TextAlignment.Left,
@@ -95,6 +95,7 @@ internal sealed partial class MarkdownView : RichTextBox
             switch(b)
             {
                 case HeadingBlock h:
+                    citations.NextSection();
                     double size=h.Level switch {1=>26,2=>21,3=>18,_=>16};
                     var heading=new Paragraph{FontSize=size,LineHeight=size*1.35,FontWeight=FontWeights.SemiBold,
                         Margin=new Thickness(0,output.Count==0?0:12,0,9),Tag=h.Level};
@@ -227,14 +228,14 @@ internal sealed partial class MarkdownView : RichTextBox
                     foreach(var (index,length,found) in SourceLink.InText(value))
                     {
                         if(index>from)result.Add(new Run(value[from..index]));
-                        result.Add(SourceHyperlink(Cited(found),new Run(value.Substring(index,length))));
+                        result.Add(SourceHyperlink(citations.Resolve(found),new Run(value.Substring(index,length))));
                         from=index+length;
                     }
                     if(from<value.Length)inline=new Run(value[from..]);
                     break;
                 case LiteralInline literal:inline=new Run(literal.Content.ToString());break;
                 case CodeInline code when Citing&&SourceLink.FromText(code.Content) is {} cited:
-                    inline=SourceHyperlink(Cited(cited),new Run(code.Content){FontFamily=Mono,FontSize=14,Background=Paint("Code")});break;
+                    inline=SourceHyperlink(citations.Resolve(cited),new Run(code.Content){FontFamily=Mono,FontSize=14,Background=Paint("Code")});break;
                 case LineBreakInline:inline=new LineBreak();break;
                 case HtmlEntityInline entity:inline=new Run(entity.Transcoded.ToString());break;
                 case TaskList task:inline=new Run(task.Checked?"☑ ":"☐ "){Foreground=Paint("Brand"),FontFamily=new FontFamily("Segoe UI Symbol")};break;
@@ -260,10 +261,10 @@ internal sealed partial class MarkdownView : RichTextBox
                     var caption=new TextRange(name.ContentStart,name.ContentEnd).Text;
                     if(!link.IsImage&&OpenSource!=null&&SourceLink.Parse(link.Url,caption) is {} target)
                     {
-                        Cited(target);
+                        target=citations.Resolve(target);
                         var local=new Hyperlink{ToolTip=target.Path+(target.First>0?"\n"+target.Location:""),
                             TextDecorations=null,Foreground=Paint("Brand"),FontWeight=FontWeights.SemiBold,Tag=target};
-                        local.Inlines.Add(new Run("\uE8A5 "){FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),FontSize=13});
+                        local.Inlines.Add(new Run(target.IsFolder?"\uE8B7 ":"\uE8A5 "){FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),FontSize=13});
                         local.Inlines.Add(name);
                         var full=target.Caption(caption);
                         if(full.Length>caption.Length)local.Inlines.Add(new Run(full[caption.Length..]));
@@ -281,21 +282,14 @@ internal sealed partial class MarkdownView : RichTextBox
         }
     }
     int linkDepth;
-    // Full paths cited earlier in this text. A later short `Unit.pas:42` means the same file.
-    readonly Dictionary<string,string> citedPaths=new(StringComparer.OrdinalIgnoreCase);
+    SourceLinkContext citations=new();
     bool Citing=>OpenSource!=null&&!VisualEditing&&linkDepth==0;
-    SourceLink Cited(SourceLink target)
-    {
-        if(!target.Bare)citedPaths[Path.GetFileName(target.Path)]=target.Path;
-        else if(citedPaths.TryGetValue(target.Path,out var path))return target with {Path=path};
-        return target;
-    }
     Hyperlink SourceHyperlink(SourceLink target,Run text)
     {
         var link=new Hyperlink{ToolTip=target.Path+(target.First>0?"\n"+target.Location:"")+(target.Bare?"\nФайл будет найден в проекте по имени":""),
             TextDecorations=null,Foreground=Paint("Brand"),Tag=target};
         // The icon tells a citation from an ordinary code span such as `OrderId`.
-        link.Inlines.Add(new Run("\uE8A5 "){FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),FontSize=12});
+        link.Inlines.Add(new Run(target.IsFolder?"\uE8B7 ":"\uE8A5 "){FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),FontSize=12});
         link.Inlines.Add(text);
         link.MouseEnter+=(_,_)=>link.TextDecorations=TextDecorations.Underline;
         link.MouseLeave+=(_,_)=>link.TextDecorations=null;

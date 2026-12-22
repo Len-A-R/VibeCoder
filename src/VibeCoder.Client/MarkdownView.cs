@@ -13,8 +13,9 @@ namespace VibeCoder.Client;
 public sealed partial class WorkspaceView
 {
     static readonly MarkdownPipeline markdown=new MarkdownPipelineBuilder().UsePreciseSourceLocation().DisableHtml().Build();
-    static Control RichText(LeafBlock block,double size=14,bool heading=false,Action<SourceLink>? jump=null)
+    static Control RichText(LeafBlock block,double size=14,bool heading=false,Action<SourceLink>? jump=null,SourceLinkContext? citations=null)
     {
+        if(heading)citations?.NextSection();
         var label=new SelectableTextBlock{Foreground=Ink,FontSize=size,LineHeight=size*1.52,TextWrapping=TextWrapping.Wrap};
         void Add(Markdig.Syntax.Inlines.Inline node,bool bold=false,bool italic=false,bool link=false)
         {
@@ -23,6 +24,7 @@ public sealed partial class WorkspaceView
                 var name=string.Concat(reference.Descendants().Select(x=>x switch{LiteralInline l=>l.Content.ToString(),CodeInline c=>c.Content,_=>""}));
                 if(SourceLink.Parse(reference.Url,name) is {} target)
                 {
+                    target=citations?.Resolve(target)??target;
                     var button=ToolButton(Text("↗ "+target.Caption(name),size,Accent,true),target.Path,()=>jump(target));
                     button.MinHeight=0;button.Padding=new Thickness(0);button.MaxWidth=460;
                     label.Inlines!.Add(new InlineUIContainer{Child=button});return;
@@ -31,6 +33,7 @@ public sealed partial class WorkspaceView
             // Some agents cite `Source/Unit.pas:42` as code instead of a Markdown link.
             if(jump!=null&&!link&&node is CodeInline code&&SourceLink.FromText(code.Content) is {} cited)
             {
+                cited=citations?.Resolve(cited)??cited;
                 var button=ToolButton(Text("↗ "+code.Content,size,Accent,true),cited.Path,()=>jump(cited));
                 button.MinHeight=0;button.Padding=new Thickness(0);button.MaxWidth=460;
                 label.Inlines!.Add(new InlineUIContainer{Child=button});return;
@@ -98,6 +101,7 @@ public sealed partial class WorkspaceView
         if(source.Length>120_000)return Fallback();
         try
         {
+            var citations=new SourceLinkContext();
             Control? anchor=null;
             Control Render(Block block)
             {
@@ -107,9 +111,9 @@ public sealed partial class WorkspaceView
                 return content;
             }
             Control Make(Block block)=>block switch {
-                HeadingBlock h=>RichText(h,Math.Max(15,24-2*h.Level),true,jump),
+                HeadingBlock h=>RichText(h,Math.Max(15,24-2*h.Level),true,jump,citations),
                 CodeBlock b=>Snippet(b.Lines.ToString(),(b as FencedCodeBlock)?.Info),
-                LeafBlock b when b.Inline!=null=>RichText(b,jump:jump),
+                LeafBlock b when b.Inline!=null=>RichText(b,jump:jump,citations:citations),
                 ThematicBreakBlock=>new Border{Height=1,Background=Divider},
                 QuoteBlock q=>Box(Stack(q.Select(Render).ToArray()),Raised),
                 ListBlock list=>Stack(list.Select((item,index)=>Columns("Auto,*",

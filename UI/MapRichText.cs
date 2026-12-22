@@ -7,6 +7,7 @@ internal sealed partial class AnswerMapScene
 {
     internal sealed record Piece(TopicRun Run,float Width);
     internal event Action<string>? OpenMarkdownLink;
+    internal Action<SourceLink>? OpenProjectLink {get;set;}
     static bool Marked(TopicRun run,TopicMark mark)=>(run.Mark&mark)!=0;
     void RunFont(SKPaint paint,MapNode node,TopicRun run)
     {
@@ -64,7 +65,7 @@ internal sealed partial class AnswerMapScene
     }
 
     // Painting and link hit testing use the same positions, including after zoom.
-    string? RichTitle(int id,SKCanvas? canvas,SKColor ink,SKColor paper,SKPoint? hit=null)
+    TopicRun? RichTitle(int id,SKCanvas? canvas,SKColor ink,SKColor paper,SKPoint? hit=null)
     {
         if(Caption(id) is not {Rich:{} rows} label)return null;
         var box=TitleBox(id);var node=Map.Nodes[id];
@@ -81,7 +82,7 @@ internal sealed partial class AnswerMapScene
             {
                 var run=part.Run;
                 var area=SKRect.Create(x,y-label.Pitch/2,part.Width,label.Pitch);
-                if(hit is {} point&&area.Contains(point.X,point.Y))return run.Url;
+                if(hit is {} point&&area.Contains(point.X,point.Y))return run;
                 if(canvas!=null)
                 {
                     RunFont(paint,node,run);
@@ -97,7 +98,7 @@ internal sealed partial class AnswerMapScene
                     canvas.DrawText(run.Text,x+(code&&!string.IsNullOrWhiteSpace(run.Text)?2:0),baseline,paint);
                     paint.StrokeWidth=Math.Max(1,paint.TextSize/16);
                     if(style.Strike||Marked(run,TopicMark.Strike))canvas.DrawLine(x,y,x+part.Width,y,paint);
-                    if(style.Underline||Marked(run,TopicMark.Underline))canvas.DrawLine(x,baseline+2,x+part.Width,baseline+2,paint);
+                    if(style.Underline||Marked(run,TopicMark.Underline)||run.ProjectLink!=null&&OpenProjectLink!=null)canvas.DrawLine(x,baseline+2,x+part.Width,baseline+2,paint);
                 }
                 x+=part.Width;
             }

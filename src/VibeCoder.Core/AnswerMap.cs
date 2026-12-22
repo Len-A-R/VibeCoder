@@ -141,6 +141,7 @@ public sealed partial class AnswerMap
         if(Nodes.Count==1&&!rootHeading)Add(0,doc,source);
     }
 
+    readonly SourceLinkContext references=new();
     int Add(int parent,Block block,string text,string? label=null,int? legacyParent=null)
     {
         if(Nodes.Count>=Limit)throw new IOException($"В ответе больше {Limit} узлов. Построение карты остановлено.");
@@ -152,6 +153,17 @@ public sealed partial class AnswerMap
         var title=Regex.Replace((label??text).Trim(),@"\s+"," ");
         if(title=="")title="Фрагмент";
         var rich=label==null?CaptionForBlock(Source,block):null;
+        if(block is HeadingBlock)references.NextSection();
+        if(rich!=null)
+        {
+            for(int i=0;i<rich.Runs.Length;i++)
+            {
+                var run=rich.Runs[i];
+                var link=run.Url!=null?SourceLink.Parse(run.Url,run.Text):
+                    run.Mark.HasFlag(TopicMark.Code)?SourceLink.FromText(run.Text):null;
+                if(link!=null)rich.Runs[i]=run with{ProjectLink=references.Resolve(link)};
+            }
+        }
         Nodes.Add(new(id,parent,(p?.Depth??-1)+1,parent==0?p!.Children.Count:p?.Group??-1,
             start,end-start,rich?.Text??title,text.Trim()){LegacyParent=legacyParent,Markup=rich});
         p?.Children.Add(id);

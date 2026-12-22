@@ -53,6 +53,7 @@ public sealed partial class WorkspaceView
             message.CaretIndex=message.Text.Length;message.Focus();
         }
         mapExpanded=false;
+        scene.OpenProjectLink=ShowReference;
         var view=new AnswerMapPane(scene,()=>dark,BrushFor,
             n=>Formatted(scene.Map.Excerpt(n),ShowReference),
             Jump,state?.Observer==false?Question:null,CloseReference,

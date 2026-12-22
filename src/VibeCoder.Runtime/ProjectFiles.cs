@@ -20,12 +20,15 @@ public static class ProjectFiles
         try
         {
             string relative=command.Text;
+            bool folderLink=command.Action=="read-reference"&&relative.EndsWith('/');
+            if(folderLink)relative=Path.TrimEndingDirectorySeparator(relative);
             if(command.Action=="read-reference"&&Path.IsPathFullyQualified(relative))
             {
                 if(relative.StartsWith("//")||relative.StartsWith(@"\\")||!Results.InDirectory(relative,root))
                     return new(Error:"Ссылка за пределами проекта.");
                 relative=Path.GetRelativePath(root,relative).Replace(Path.DirectorySeparatorChar,'/');
             }
+            if(folderLink)command=command with{Action="folder",Title=""};
             if(relative.Length>2048||relative!=""&&!relative.Split('/').All(Segment))
                 return new(Error:"Недопустимый путь к файлу.");
             if(Path.IsPathRooted(relative))return new(Error:"Недопустимый путь.");

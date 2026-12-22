@@ -8,6 +8,7 @@ public sealed partial record SourceLink(string Path,int First=0,int Last=0)
     private static partial Regex Anchor();
     [GeneratedRegex(@"(?:строк[аиуе]?|lines?|#L)\s*(?<first>[0-9]+)(?:\s*[-–—]\s*L?(?<last>[0-9]+))?",RegexOptions.IgnoreCase)]
     private static partial Regex RangeInTitle();
+    public bool IsFolder=>Path.EndsWith('/');
     public static SourceLink? Parse(string? address,string label)
     {
         if(string.IsNullOrWhiteSpace(address)||address.Length>8192)return null;
@@ -27,7 +28,8 @@ public sealed partial record SourceLink(string Path,int First=0,int Last=0)
         path=Uri.UnescapeDataString(path).Replace('\\','/');
         if(path.Length>3&&path[0]=='/'&&path[2]==':')path=path[1..];
         bool drive=path.Length>2&&char.IsAsciiLetter(path[0])&&path[1]==':'&&path[2]=='/';
-        if(path.StartsWith("//")||path.Any(char.IsControl)||path.AsSpan(drive?2:0).Contains(':')||path.EndsWith('/'))return null;
+        if(path.StartsWith("//")||path.Any(char.IsControl)||path.AsSpan(drive?2:0).Contains(':')||path.IndexOfAny(['*','"','<','>','|'])>=0)return null;
+        if(path.EndsWith('/'))return first==0&&path.TrimEnd('/').Length>(drive?2:0)?new(path):null;
         var caption=RangeInTitle().Match(label);
         if(caption.Success&&int.TryParse(caption.Groups["first"].Value,out int start)&&start>0&&(first==0||first==start))
         {
@@ -48,6 +50,7 @@ public sealed partial record SourceLink(string Path,int First=0,int Last=0)
     private static partial Regex FileName();
     // Without a line `Unit.pas` looks like `TRZPVar.Execute`. Only usual file types count as a file name.
     static readonly HashSet<string> FileTypes=new(StringComparer.OrdinalIgnoreCase){
+        "png","jpg","jpeg","webp","gif","bmp","tif","tiff","pdf","mp4","webm","mov","mp3","wav","ogg",
         "pas","dpr","dpk","dproj","dfm","fmx","inc","lpr","lfm","cs","csproj","sln","slnx","props","targets","xaml","axaml","vb","vbproj",
         "fs","fsproj","razor","cshtml","resx","sql","md","txt","log","csv","json","jsonc","xml","xsd","xsl","yaml","yml","ini","cfg","conf","config",
         "toml","env","js","mjs","cjs","ts","tsx","jsx","vue","svelte","css","scss","less","html","htm","py","ipynb","ps1","psm1","psd1","sh","bash",
@@ -58,6 +61,7 @@ public sealed partial record SourceLink(string Path,int First=0,int Last=0)
     {
         text=text.Trim();
         if(text.Length>1024)return null;
+        if(text.EndsWith('/')||text.EndsWith('\\'))return Parse(text,"") is {IsFolder:true} folder?folder:null;
         if(Cited().IsMatch(text))return Parse(text,"") is {First:>0} line?line:null;
         return FileName().Match(text) is {Success:true} name&&FileTypes.Contains(name.Groups["extension"].Value)&&
             Parse(text,"") is {First:0} file?file:null;
@@ -120,5 +124,23 @@ public sealed partial record SourceLink(string Path,int First=0,int Last=0)
         }
         if(end>start&&text[end-1]=='\r')end--;
         return (start,end-start);
+    }
+}
+
+// Limited to one Markdown document. A folder introducing a table or list scopes
+// the short file names below it, even in directories excluded from project search.
+public sealed class SourceLinkContext
+{
+    readonly Dictionary<string,string> paths=new(StringComparer.OrdinalIgnoreCase);
+    string folder="";
+
+    public void NextSection()=>folder="";
+    public SourceLink Resolve(SourceLink target)
+    {
+        if(target.IsFolder)folder=target.Path;
+        else if(!target.Bare)paths[target.Path[(target.Path.LastIndexOf('/')+1)..]]=target.Path;
+        else if(folder.Length>0)return target with {Path=folder+target.Path};
+        else if(paths.TryGetValue(target.Path,out var path))return target with {Path=path};
+        return target;
     }
 }

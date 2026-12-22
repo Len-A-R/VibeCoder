@@ -110,6 +110,7 @@ internal sealed partial class SideWorkspace
                     host.MapUpdated();
                     return Task.FromResult(state);
                 });
+                scene.OpenProjectLink=OpenSource;
                 panel.Padding=new Thickness(0);
                 var view=new AnswerMapPane(scene,()=>host.Pref.Dark,Paint,
                     n=>new MarkdownView(map.Excerpt(n),true,OpenSource),

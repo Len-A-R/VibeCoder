@@ -8,13 +8,22 @@ namespace VibeCoder;
 
 [Flags]
 public enum TopicMark { None=0,Bold=1,Italic=2,Code=4,Strike=8,Underline=16,Highlight=32 }
-public sealed record TopicRun(string Text,TopicMark Mark=0,string? Url=null);
+public sealed record TopicRun(string Text,TopicMark Mark=0,string? Url=null)
+{
+    [System.Text.Json.Serialization.JsonIgnore] public SourceLink? ProjectLink {get;init;}
+}
 public sealed record TopicMarkdown(string Source,string Text,TopicRun[] Runs);
 
 public sealed partial class AnswerMap
 {
     static TopicMarkdown? CaptionForBlock(string source,Block block)
     {
+        if(block is Markdig.Extensions.Tables.TableRow row)
+        {
+            var cells=row.OfType<Markdig.Extensions.Tables.TableCell>().Select(cell=>
+                string.Join(" ",cell.OfType<LeafBlock>().Select(leaf=>CaptionForBlock(source,leaf)?.Source??Plain(leaf))));
+            return ParseTitle(string.Join(" · ",cells));
+        }
         if(block is not LeafBlock {Inline:{FirstChild:{} first,LastChild:{} last}})return null;
         int from=first.Span.Start,to=last.Span.End;
         if(from<0||to<from||to>=source.Length)return null;

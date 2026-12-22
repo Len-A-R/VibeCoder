@@ -82,7 +82,7 @@ public sealed partial class WorkspaceView
         int request=++fileRequest;
         var panel=new Border{Child=Text("Загрузка…",13,Muted)};
         var close=ToolButton(Glyph(15),"Вернуться к диалогу",CloseReference);
-        var title=Single(Path.GetFileName(target.Path)+(target.First==0?"":" · "+target.Location),13,Ink,true);
+        var title=Single(Path.GetFileName(target.Path.TrimEnd('/'))+(target.First==0?"":" · "+target.Location),13,Ink,true);
         ToolTip.SetTip(title,target.Path);
         filePane.Child=Rows("Auto,*",Columns("*,Auto",title,close),panel);
         filePane.IsVisible=true;ArrangeReading();
@@ -90,7 +90,18 @@ public sealed partial class WorkspaceView
         if(disposed||request!=fileRequest)return;
         if(reply==null){panel.Child=Text(host.notice.Text??"Файл недоступен.",14,Warn);return;}
         var ext=Path.GetExtension(target.Path).TrimStart('.').ToLowerInvariant();
-        if(reply.Data!=null)
+        if(reply.Entries is {} items)
+        {
+            var list=Stack();
+            if(items.Length==0)list.Children.Add(Text("Папка пуста",13,Muted));
+            foreach(var item in items)
+            {
+                string name=Path.GetFileName(item.Path)+(item.Directory?"/":"");
+                list.Children.Add(ToolButton(Single(name,13,Ink),item.Path,()=>ShowReference(new(item.Path+(item.Directory?"/":"")))));
+            }
+            panel.Child=Scroll(list);
+        }
+        else if(reply.Data!=null)
         {
             using var input=new MemoryStream(reply.Data);
             panel.Child=new Image{Source=new Avalonia.Media.Imaging.Bitmap(input),Stretch=Stretch.Uniform};

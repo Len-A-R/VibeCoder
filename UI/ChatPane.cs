@@ -613,9 +613,10 @@ internal sealed partial class ChatPane : Grid
         try
         {
             var file=Path.GetFullPath(target.Path,d.Folder);
-            if(Results.InDirectory(file,d.Folder)&&File.Exists(file)){ShowProjectSource(target,file);return;}
+            if(Results.InDirectory(file,d.Folder)&&(target.IsFolder?Directory.Exists(file):File.Exists(file)))
+            {ShowProjectSource(target,Path.TrimEndingDirectorySeparator(file));return;}
             if(target.Bare){FindSource(target);return;}
-            host.Info("Файл недоступен в этом проекте.");
+            host.Info(target.IsFolder?"Папка недоступна в этом проекте.":"Файл недоступен в этом проекте.");
         }
         catch(Exception ex) when(ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
         {host.Info("Не удалось открыть файл проекта. "+ex.Message.Short());}
