@@ -35,8 +35,8 @@ internal sealed partial class FileManagerView
         var date=Flag("Изменён",Options.Modified);
         var columns=new WrapPanel();
         columns.Children.Add(ext);columns.Children.Add(size);columns.Children.Add(date);
-        columns.IsEnabled=mode.SelectedIndex!=2;
-        mode.SelectionChanged+=(_,_)=>columns.IsEnabled=mode.SelectedIndex!=2;
+        columns.IsEnabled=mode.SelectedIndex<2;
+        mode.SelectionChanged+=(_,_)=>columns.IsEnabled=mode.SelectedIndex<2;
         form.Children.Add(columns);
         var colors=Flag("Подсвечивать имена файлов",Options.Colors);form.Children.Add(colors);
         form.Children.Add(Text("Укажите имена или маски через точку с запятой. Первое совпадение задаёт цвет.",12,"Muted"));

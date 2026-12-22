@@ -109,6 +109,7 @@ internal sealed record FileRow(FileLocation Location,bool Directory,long Size,Da
     public string Name=>Up?"..":Location.Name;
     public FileMark Mark {get;}=new();
     public string Extension=>Directory?"":Path.GetExtension(Name).TrimStart('.');
+    public string BriefName=>Directory?"["+Name+"]":Extension==""?Name:Path.GetFileNameWithoutExtension(Name);
     public string Length=>Directory?"":Size<0?"—":Size.ToString("N0");
     public string Date=>Modified==DateTime.MinValue?"":Modified.ToString("dd.MM.yyyy HH:mm");
 #if WINDOWS

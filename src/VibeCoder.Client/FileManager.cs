@@ -7,6 +7,8 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.Styling;
+using Avalonia.Controls.Primitives;
 
 namespace VibeCoder.Client;
 
@@ -335,22 +337,37 @@ public sealed partial class WorkspaceView
             public void Appearance()
             {
                 var options=manager.options;
+                bool brief=options.Mode==3;
+                ScrollViewer.SetVerticalScrollBarVisibility(Files,brief?ScrollBarVisibility.Disabled:ScrollBarVisibility.Auto);
+                ScrollViewer.SetHorizontalScrollBarVisibility(Files,brief?ScrollBarVisibility.Auto:ScrollBarVisibility.Disabled);
+                Files.ItemsPanel=brief?new FuncTemplate<Avalonia.Controls.Panel?>(()=>new WrapPanel{
+                    Orientation=Orientation.Vertical,ItemWidth=204,ItemHeight=23
+                }):new FuncTemplate<Avalonia.Controls.Panel?>(()=>new VirtualizingStackPanel());
+                Files.Styles.Clear();
+                if(brief)
+                {
+                    Files.Styles.Add(new Style(s=>s.OfType<ListBoxItem>()){
+                        Setters={new Setter(TemplatedControl.PaddingProperty,new Thickness(1,0)),
+                            new Setter(Layoutable.MinHeightProperty,0d),new Setter(ContentControl.HorizontalContentAlignmentProperty,HorizontalAlignment.Stretch)}
+                    });
+                }
                 Files.ItemTemplate=new FuncDataTemplate<FileRow>((row,_)=>{
                     if(row==null)return null;
                     int color=row.Directory?-1:manager.tone(row.Name);
-                    var label=Single(row.Name,options.Mode==1?12:13,color<0?Ink:Color((dark?FileListOptions.Dark:FileListOptions.Light)[color]));
+                    var label=Single(brief?row.BriefName:row.Name,brief||options.Mode==1?12:13,color<0?Ink:Color((dark?FileListOptions.Dark:FileListOptions.Light)[color]));
                     ToolTip.SetTip(label,row.Address);
                     var mark=Single("",14,Warn,true);
                     mark.Bind(TextBlock.TextProperty,new Avalonia.Data.Binding("Mark.Symbol"));
                     var detail=Row();detail.Spacing=8;
-                    if(options.Mode!=2&&!row.Up)
+                    if(brief)detail.Children.Add(Single(row.Extension,11,Muted));
+                    else if(options.Mode!=2&&!row.Up)
                     {
                         if(options.Extension&&Files.Bounds.Width>400)detail.Children.Add(Single(row.Extension,11,Muted));
                         if(options.Size)detail.Children.Add(Single(row.Length,12,Muted));
                         if(options.Modified&&Files.Bounds.Width>450)detail.Children.Add(Single(row.Date,11,Muted));
                     }
                     var line=Columns("Auto,*,Auto",Row(row.Up?Single("↑"):Glyph(row.Directory?19:1,row.Directory?Warn:Muted,15),mark),label,detail);
-                    line.Margin=new Thickness(4,options.Mode==1?1:3);
+                    line.Margin=new Thickness(4,brief||options.Mode==1?1:3);
                     var marked=new Border{Background=FileMarkFill,CornerRadius=new CornerRadius(3),IsHitTestVisible=false};
                     marked.Bind(IsVisibleProperty,new Avalonia.Data.Binding("Mark.Marked"));
                     var cursor=new Border{BorderBrush=Accent,BorderThickness=new Thickness(1),

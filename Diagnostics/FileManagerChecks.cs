@@ -154,6 +154,25 @@ internal static partial class SelfTest
         Press(Key.Back);await WaitForRepo(()=>!left.Loading,"up into long listing",cancel);await Layout();
         Check(Focused(left,"Row119"),"virtualized entry scrolled into view and focused");
         Press(Key.Up);await Layout();Check(Focused(left,"Row118"),"keyboard navigation continues in long listing");
+        foreach(var i in Enumerable.Range(1,80))File.WriteAllText(Path.Combine(many,"Example"+i.ToString("000")+".pas"),"test");
+        await left.Reload();await Layout();
+        manager.ApplyOptions(settings with{Mode=3});await Layout();
+        Check(left.IsBrief&&left.Current?.Name=="Row118"&&left.Brief.IsKeyboardFocusWithin,"brief view retains selection and focus");
+        ListBoxItem Cell(int i)=>(ListBoxItem)left.Brief.ItemContainerGenerator.ContainerFromIndex(i);
+        var start=Cell(0).TranslatePoint(new Point(),left.Brief);
+        var firstBelow=Cell(1).TranslatePoint(new Point(),left.Brief);
+        var end=Cell(200).TranslatePoint(new Point(),left.Brief);
+        Check(firstBelow.Y>start.Y&&Math.Abs(firstBelow.X-start.X)<1&&end.X>start.X+400,"brief list flows down then across");
+        Check(((FileRow)Cell(1).Content).BriefName=="[Row000]"&&((FileRow)Cell(121).Content).BriefName=="Example001"&&
+            ((FileRow)Cell(121).Content).Extension=="pas","bracketed folders and separate extensions");
+        Press(Key.Space);await Layout();
+        Check(left.Selection is [{Name:"Row118"}]&&left.Current?.Name=="Row119","mark and advance in brief view");
+        Press(Key.Right);await Layout();
+        Check(left.Brief.SelectedIndex>120&&left.Brief.IsKeyboardFocusWithin,"right arrow moves to next column");
+        await Capture(w,"manager-brief");
+        Press(Key.Left);await Layout();
+        Check(left.Current?.Name=="Row119","left arrow restores column and row");
+        manager.ApplyOptions(settings);await Layout();
         await left.Navigate(FileLocation.Local(folder));await Layout();
         Check(w.FileManagerPreview(Path.Combine(folder,"Init.sql")) is DockPanel,"shared project viewer");
         var binaryPath=Path.Combine(root,"Test.bin");

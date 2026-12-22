@@ -67,7 +67,7 @@ internal sealed partial class FileManagerView:DockPanel
     internal bool Busy=>operation!=null;
     internal void Stop()=>operation?.Cancel();
     Window Owner=>Window.GetWindow(this)??host;
-    FileRow? Current=>Active.Listing.SelectedItem as FileRow;
+    FileRow? Current=>Active.Current;
     internal FileManagerView(MainWindow host,PageState page)
     {
         this.host=host;this.page=page;Home=FileLocation.Local(page.Folder);Active=Left;
@@ -174,7 +174,7 @@ internal sealed partial class FileManagerView:DockPanel
         var key=e.Key==Key.System?e.SystemKey:e.Key;
         switch(Keyboard.Modifiers,key)
         {
-            case (ModifierKeys.None,Key.Space) when Active.Listing.IsKeyboardFocusWithin:if(!e.IsRepeat)Active.ToggleMark();break;
+            case (ModifierKeys.None,Key.Space) when Active.CurrentList.IsKeyboardFocusWithin:if(!e.IsRepeat)Active.ToggleMark();break;
             case (ModifierKeys.None,Key.Escape):Active.ClearMarks();break;
             case (ModifierKeys.Control,Key.A):Active.ClearMarks();return;
             case (ModifierKeys.Control,Key.D):_=Compare();break;
@@ -282,22 +282,22 @@ internal sealed partial class FileManagerView:DockPanel
         var token=Guid.NewGuid().ToString("N");
         Point? start=null;
         FileRow[]? dragged=null;
-        source.Listing.PreviewMouseLeftButtonDown+=(_,e)=>{
-            start=e.OriginalSource is DependencyObject d&&ItemsControl.ContainerFromElement(source.Listing,d) is DataGridRow {Item:FileRow {CanChange:true}}
-                ?e.GetPosition(source.Listing):null;
+        source.PreviewMouseLeftButtonDown+=(_,e)=>{
+            start=e.OriginalSource is DependencyObject d&&ItemsControl.ContainerFromElement(source.CurrentList,d) is FrameworkElement {DataContext:FileRow {CanChange:true}}
+                ?e.GetPosition(source):null;
         };
-        source.Listing.PreviewMouseLeftButtonUp+=(_,_)=>start=null;
-        source.Listing.PreviewMouseMove+=(_,e)=>{
+        source.PreviewMouseLeftButtonUp+=(_,_)=>start=null;
+        source.PreviewMouseMove+=(_,e)=>{
             if(start is not {} p||e.LeftButton!=MouseButtonState.Pressed||Busy||source.Loading)return;
-            var delta=e.GetPosition(source.Listing)-p;
+            var delta=e.GetPosition(source)-p;
             if(Math.Abs(delta.X)<SystemParameters.MinimumHorizontalDragDistance&&
                 Math.Abs(delta.Y)<SystemParameters.MinimumVerticalDragDistance)return;
             start=null;dragged=source.Selection;
             if(dragged.Length==0)return;
-            try{DragDrop.DoDragDrop(source.Listing,new DataObject(format,token),DragDropEffects.Copy|DragDropEffects.Move);}
+            try{DragDrop.DoDragDrop(source.CurrentList,new DataObject(format,token),DragDropEffects.Copy|DragDropEffects.Move);}
             finally{dragged=null;}
         };
-        target.Listing.AllowDrop=true;
+        target.AllowDrop=true;
         void OnDrag(DragEventArgs e,bool drop)
         {
             e.Handled=true;e.Effects=DragDropEffects.None;
@@ -310,8 +310,8 @@ internal sealed partial class FileManagerView:DockPanel
                 Dispatcher.InvokeAsync(()=>Transfer(files,destination,move));
             }
         }
-        target.Listing.PreviewDragOver+=(_,e)=>OnDrag(e,false);
-        target.Listing.PreviewDrop+=(_,e)=>OnDrag(e,true);
+        target.PreviewDragOver+=(_,e)=>OnDrag(e,false);
+        target.PreviewDrop+=(_,e)=>OnDrag(e,true);
     }
     void Transfer(bool move)
     {

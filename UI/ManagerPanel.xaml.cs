@@ -21,24 +21,27 @@ internal partial class ManagerPanel:UserControl
     string sort="Name";
     bool desc;
     internal FileLocation Folder=>current.Folder;
+    internal bool IsBrief=>BriefFrame.Visibility==Visibility.Visible;
+    internal System.Windows.Controls.Primitives.Selector CurrentList=>IsBrief?Brief:Listing;
+    internal FileRow? Current=>CurrentList.SelectedItem as FileRow;
     internal bool Loading=>loading!=null;
     internal FileRow[] Selection
     {
         get
         {
             var marks=Listing.Items.Cast<FileRow>().Where(f=>f.Mark.Marked).ToArray();
-            return marks.Length>0?marks:Listing.SelectedItems.Cast<FileRow>().Where(f=>!f.Up).ToArray();
+            return marks.Length>0?marks:(IsBrief?Brief.SelectedItems:Listing.SelectedItems).Cast<FileRow>().Where(f=>!f.Up).ToArray();
         }
     }
     internal void ToggleMark()
     {
-        if(Loading||Listing.CurrentItem is not FileRow file)return;
+        if(Loading||(IsBrief?Brief.SelectedItem:Listing.CurrentItem) is not FileRow file)return;
         if(!file.Up)file.Mark.Set(!file.Mark.Marked);
         int nextIndex=Listing.Items.IndexOf(file)+1;
         if(nextIndex<Listing.Items.Count)
         {
-            Listing.SelectedIndex=nextIndex;
-            Listing.CurrentCell=new DataGridCellInfo(Listing.SelectedItem,Listing.Columns[0]);
+            CurrentList.SelectedIndex=nextIndex;
+            if(!IsBrief)Listing.CurrentCell=new DataGridCellInfo(Listing.SelectedItem,Listing.Columns[0]);
             FocusListing();
         }
         TotalsText();
@@ -54,8 +57,22 @@ internal partial class ManagerPanel:UserControl
         if(tone<0)row.SetResourceReference(ForegroundProperty,"Ink");
         else row.Foreground=manager.Palette[tone];
     }
+    void BriefLabel(object sender,RoutedEventArgs e)
+    {
+        if(sender is not TextBlock {DataContext:FileRow file} label)return;
+        int tone=file.Directory?-1:manager.Tone(file.Name);
+        if(tone<0)label.SetResourceReference(ForegroundProperty,"Ink");
+        else label.Foreground=manager.Palette[tone];
+    }
     internal void ApplyView()
     {
+        var selected=Current;
+        bool brief=manager.Options.Mode==3;
+        Listing.Visibility=brief?Visibility.Collapsed:Visibility.Visible;
+        BriefFrame.Visibility=brief?Visibility.Visible:Visibility.Collapsed;
+        Brief.ItemsSource=brief?Listing.ItemsSource:null;
+        if(selected!=null)CurrentList.SelectedItem=selected;
+        if(brief)Brief.Items.Refresh();
         Listing.RowHeight=manager.Options.Mode==1?22:28;
         ApplyColumns();
         void UpdateRows(DependencyObject parent)
@@ -113,16 +130,57 @@ internal partial class ManagerPanel:UserControl
         };
         Filter.TextChanged+=(_,_)=>{current.Filter=Filter.Text;DrawRows();};
         Filter.KeyDown+=(_,e)=>{if(e.Key==Key.Escape){ToggleFilter();e.Handled=true;}
-            if(e.Key==Key.Enter){Listing.Focus();FocusListing();e.Handled=true;}};
+            if(e.Key==Key.Enter){CurrentList.Focus();FocusListing();e.Handled=true;}};
         Listing.SelectionChanged+=(_,_)=>TotalsText();
-        Listing.Sorting+=(_,e)=>{
-            e.Handled=true;
-            desc=sort==e.Column.SortMemberPath&&!desc;sort=e.Column.SortMemberPath;
-            foreach(var column in Listing.Columns)column.SortDirection=column==e.Column?
-                desc?ListSortDirection.Descending:ListSortDirection.Ascending:null;
-            DrawRows();
+        Brief.SelectionChanged+=(_,_)=>TotalsText();
+        void Header()
+        {
+            foreach(var column in Listing.Columns)
+            {
+                bool active=column.SortMemberPath==sort;
+                column.SortDirection=active?desc?ListSortDirection.Descending:ListSortDirection.Ascending:null;
+                if(BriefSort.Children[Listing.Columns.IndexOf(column)] is Button button)
+                    button.Content=(active?(desc?"↓  ":"↑  "):"")+column.Header;
+            }
+        }
+        void Sort(DataGridColumn column)
+        {
+            desc=sort==column.SortMemberPath&&!desc;sort=column.SortMemberPath;
+            Header();DrawRows(Current?.Name);FocusListing();
+        }
+        foreach(var col in Listing.Columns)
+        {
+            var b=Btn("",()=>Sort(col),"","Сортировка · "+col.Header);
+            b.Padding=new Thickness(5,3,5,3);b.FontSize=12;b.HorizontalContentAlignment=HorizontalAlignment.Left;
+            BriefSort.Children.Add(b);
+        }
+        Header();
+        Listing.Sorting+=(_,e)=>{e.Handled=true;Sort(e.Column);};
+        Brief.MouseDoubleClick+=(_,e)=>{
+            if(e.OriginalSource is DependencyObject d&&ItemsControl.ContainerFromElement(Brief,d) is ListBoxItem {Content:FileRow file})
+            {e.Handled=true;Open(file);}
         };
-        Listing.Columns[0].SortDirection=ListSortDirection.Ascending;
+        Brief.PreviewMouseRightButtonDown+=(_,e)=>{
+            if(e.OriginalSource is DependencyObject d&&ItemsControl.ContainerFromElement(Brief,d) is ListBoxItem row&&!row.IsSelected)
+                Brief.SelectedItem=row.Content;
+        };
+        Brief.ContextMenu=new ContextMenu();
+        Brief.ContextMenuOpening+=(_,_)=>manager.Menu(this,Brief.ContextMenu);
+        Brief.SizeChanged+=(_,_)=>{
+            double width=Math.Max(1,Brief.ActualWidth-2);
+            Brief.Tag=Math.Floor(width/Math.Max(1,Math.Floor(width/185)));
+        };
+        Brief.PreviewMouseWheel+=(_,e)=>{
+            if(GitDiffViewer.Scroller(Brief) is not {} scroll)return;
+            scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset-Math.Sign(e.Delta)*(Brief.Tag is double step?step:204));e.Handled=true;
+        };
+        Brief.PreviewKeyDown+=(_,e)=>{
+            if(Keyboard.Modifiers!=ModifierKeys.None||Brief.SelectedIndex<0||Brief.Items.Count==0)return;
+            int step=Math.Max(1,(int)((GitDiffViewer.Scroller(Brief)?.ViewportHeight??Brief.ActualHeight)/21));
+            int delta=e.Key switch{Key.Up=>-1,Key.Down=>1,Key.Left=>-step,Key.Right=>step,_=>0};
+            if(delta==0)return;
+            e.Handled=true;Brief.SelectedIndex=Math.Clamp(Brief.SelectedIndex+delta,0,Brief.Items.Count-1);FocusListing();
+        };
         Listing.MouseDoubleClick+=(_,e)=>{
             if(e.OriginalSource is DependencyObject d&&ItemsControl.ContainerFromElement(Listing,d) is DataGridRow {Item:FileRow file})
             {e.Handled=true;Open(file);}
@@ -201,7 +259,7 @@ internal partial class ManagerPanel:UserControl
     void SelectTab(FolderTab tab)
     {
         if(tab==current)return;
-        current.Selected=(Listing.SelectedItem as FileRow)?.Name??"";
+        current.Selected=Current?.Name??"";
         current=tab;rows=[];Filter.Text=tab.Filter;Filter.Visibility=tab.Filter==""?Visibility.Collapsed:Visibility.Visible;
         DrawHeader();DrawRows();manager.Remember();_=Navigate(Folder,focus:tab.Selected);
     }
@@ -288,7 +346,7 @@ internal partial class ManagerPanel:UserControl
         loading?.Cancel();
         using var request=loading=new CancellationTokenSource();
         var old=tab.Folder;
-        var selected=focus??(old==folder?(Listing.SelectedItem as FileRow)?.Name??tab.Selected:
+        var selected=focus??(old==folder?Current?.Name??tab.Selected:
             old.Parent==folder?old.Name:"");
         Totals.Text="Чтение каталога…";
         try
@@ -327,27 +385,43 @@ internal partial class ManagerPanel:UserControl
         Listing.CurrentCell=default;
         Listing.SelectedItem=null;
         Listing.ItemsSource=list;
+        if(IsBrief)Brief.ItemsSource=list;
         Empty.Text=list.Any(r=>!r.Up)?"":Filter.Text==""?"Папка пуста":"Нет совпадений";
         var first=list.FirstOrDefault(r=>r.Name==selected)??list.FirstOrDefault(r=>!r.Up)??list.FirstOrDefault();
         if(first!=null)
         {
-            Listing.SelectedItem=first;
-            Listing.CurrentCell=new DataGridCellInfo(first,Listing.Columns[0]);
-            Listing.ScrollIntoView(first,Listing.Columns[0]);
+            CurrentList.SelectedItem=first;
+            if(IsBrief)Brief.ScrollIntoView(first);
+            else
+            {
+                Listing.CurrentCell=new DataGridCellInfo(first,Listing.Columns[0]);
+                Listing.ScrollIntoView(first,Listing.Columns[0]);
+            }
         }
         TotalsText();
     }
     internal void FocusListing()
     {
         if(!IsVisible||!Listing.IsEnabled||manager.Active!=this)return;
-        if(Listing.SelectedItem is not FileRow selected){Listing.Focus();return;}
+        if(Current is not {} selected){CurrentList.Focus();return;}
+        if(IsBrief)
+        {
+            Brief.ScrollIntoView(selected);
+            Dispatcher.InvokeAsync(()=>{
+                if(!IsBrief||!IsVisible||manager.Active!=this||!ReferenceEquals(Current,selected)||
+                    Filter.IsKeyboardFocusWithin||Address.IsKeyboardFocusWithin)return;
+                Brief.UpdateLayout();
+                if(Brief.ItemContainerGenerator.ContainerFromItem(selected) is ListBoxItem item)item.Focus();
+            },System.Windows.Threading.DispatcherPriority.Loaded);
+            return;
+        }
         // Replacing ItemsSource destroys the focused cell. Wait for the selected
         // row to be realised, then focus its name cell, not the DataGrid itself.
         var items=Listing.ItemsSource;
         var column=Listing.Columns[0];
         Listing.ScrollIntoView(selected,column);
         Dispatcher.InvokeAsync(()=>{
-            if(!IsVisible||!Listing.IsEnabled||manager.Active!=this||Listing.ItemsSource!=items||
+            if(IsBrief||!IsVisible||!Listing.IsEnabled||manager.Active!=this||Listing.ItemsSource!=items||
                !ReferenceEquals(Listing.SelectedItem,selected)||Filter.IsKeyboardFocusWithin||Address.IsKeyboardFocusWithin)return;
             Listing.CurrentCell=new DataGridCellInfo(selected,column);
             Listing.UpdateLayout();

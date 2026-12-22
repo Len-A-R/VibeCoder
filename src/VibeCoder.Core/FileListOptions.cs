@@ -5,7 +5,7 @@ namespace VibeCoder;
 
 public sealed record FileListOptions
 {
-    public static readonly string[] Modes=["Подробный","Компактный","Только имена"];
+    public static readonly string[] Modes=["Подробный","Компактный","Только имена","Краткий · по колонкам"];
     public static readonly string[] Light=["#155EB0","#8446BA","#A45206","#157449","#B42D52","#0A7383"];
     public static readonly string[] Dark=["#82BBFF","#CEA3FF","#F9BC72","#82DDA8","#FF93AC","#7FDDEB"];
     public int Mode {get;init;}
@@ -26,7 +26,7 @@ public sealed record FileListOptions
         try
         {
             if(File.Exists(SettingsFile)&&JsonSerializer.Deserialize<FileListOptions>(File.ReadAllText(SettingsFile)) is
-                {Mode:>=0 and <=2,Masks:{} masks} settings&&masks.Length==Light.Length&&masks.All(m=>m is {Length:<=1024}))
+                {Mode:>=0 and <=3,Masks:{} masks} settings&&masks.Length==Light.Length&&masks.All(m=>m is {Length:<=1024}))
                 return settings;
         }
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or JsonException){}

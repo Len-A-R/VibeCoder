@@ -112,6 +112,53 @@
       <DataGridTextColumn Header="Изменён" Binding="{Binding Date}" SortMemberPath="Modified" Width="134" ElementStyle="{StaticResource Detail}"/>
      </DataGrid.Columns>
     </DataGrid>
+    <DockPanel x:Name="BriefFrame" Visibility="Collapsed">
+     <UniformGrid x:Name="BriefSort" Columns="4" DockPanel.Dock="Top" Background="{DynamicResource Rail}"/>
+     <ListBox x:Name="Brief" Background="Transparent" BorderThickness="0" Padding="0" SelectionMode="Extended"
+              ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+              ScrollViewer.CanContentScroll="False" AutomationProperties.Name="Файлы и папки по колонкам">
+      <ListBox.ItemsPanel>
+       <ItemsPanelTemplate><WrapPanel Orientation="Vertical" ItemHeight="21" ItemWidth="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox},FallbackValue=204}"/></ItemsPanelTemplate>
+      </ListBox.ItemsPanel>
+      <ListBox.ItemContainerStyle>
+       <Style TargetType="ListBoxItem">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="ToolTip" Value="{Binding Address}"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+         <Setter.Value><ControlTemplate TargetType="ListBoxItem">
+          <Border BorderBrush="{DynamicResource Edge}" BorderThickness="0,0,1,0">
+           <Border BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}" Background="{TemplateBinding Background}">
+            <ContentPresenter VerticalAlignment="Center" Margin="4,0,5,0"/>
+           </Border>
+          </Border>
+         </ControlTemplate></Setter.Value>
+        </Setter>
+        <Style.Triggers>
+         <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Rail}"/></Trigger>
+         <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{DynamicResource Tint}"/></Trigger>
+         <DataTrigger Binding="{Binding Mark.Marked}" Value="True">
+          <Setter Property="Background" Value="{DynamicResource FileMarkFill}"/>
+          <Setter Property="FontWeight" Value="SemiBold"/>
+         </DataTrigger>
+         <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource Brand}"/></Trigger>
+        </Style.Triggers>
+       </Style>
+      </ListBox.ItemContainerStyle>
+      <ListBox.ItemTemplate>
+       <DataTemplate>
+        <DockPanel>
+         <ContentControl Width="20" VerticalAlignment="Center" Loaded="BriefIcon" Focusable="False" IsHitTestVisible="False"/>
+         <TextBlock Text="{Binding Mark.Symbol}" Foreground="{DynamicResource Warning}" VerticalAlignment="Center"/>
+         <TextBlock DockPanel.Dock="Right" Text="{Binding Extension}" Margin="5,0,0,0" MaxWidth="56" FontSize="12"
+                    Foreground="{DynamicResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+         <TextBlock Text="{Binding BriefName}" FontSize="12" Loaded="BriefLabel" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+       </DataTemplate>
+      </ListBox.ItemTemplate>
+     </ListBox>
+    </DockPanel>
     <TextBlock x:Name="Empty" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" HorizontalAlignment="Center" TextWrapping="Wrap" Margin="18,30,18,8" IsHitTestVisible="False"/>
    </Grid>
   </DockPanel>
