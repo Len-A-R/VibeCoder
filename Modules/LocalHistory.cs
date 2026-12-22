@@ -142,11 +142,23 @@ public static class LocalHistory
             prefix.IndexOf("\"custom-title\""u8)>=0;
     }
 
-    static void Lines(string path,string agent,Transcript output,Func<JsonElement,bool> accept,CancellationToken cancel)
+    // Between public updates only consume complete records added to this verified session.
+    internal sealed class ActionCursor
+    {
+        internal string? File;
+        internal long Offset;
+    }
+
+    static void Lines(string path,string agent,Transcript output,Func<JsonElement,bool> accept,CancellationToken cancel,ActionCursor? cursor=null)
     {
         using var file=ReadFile(path);
         using var decoder=path.EndsWith(".zst",StringComparison.OrdinalIgnoreCase)?new DecompressionStream(file):null;
         Stream input=decoder is null?file:decoder;
+        if(cursor!=null&&decoder==null)
+        {
+            if(cursor.Offset>file.Length)cursor.Offset=0;
+            file.Position=cursor.Offset;
+        }
         using var pending=new MemoryStream();
         var bytes=new byte[128*1024];
         bool skipping=false;
@@ -188,24 +200,27 @@ public static class LocalHistory
                 if(end<0)break;
                 if(pending.Length!=0)pending.SetLength(0);
                 skipping=false;start=end+1;
+                if(cursor!=null&&decoder==null)cursor.Offset=file.Position-n+start;
             }
         }
-        if(!skipping&&pending.Length>0)Process(pending.GetBuffer().AsMemory(0,(int)pending.Length));
+        if((cursor==null||decoder!=null)&&!skipping&&pending.Length>0)Process(pending.GetBuffer().AsMemory(0,(int)pending.Length));
     }
 
     // Only actual tool outputs qualify. Never interpret a path in console text or an
     // image sent by the user as a screenshot produced by an action.
-    internal static List<Entry> ActionImages(string root,string session,DateTime from,DateTime until,CancellationToken cancel)
+    internal static List<Entry> ActionImages(string root,string session,DateTime from,DateTime until,CancellationToken cancel,ActionCursor? cursor=null)
     {
         List<Entry> actions=[];
         if(!Guid.TryParseExact(session,"D",out _))return actions;
         try
         {
-            foreach(var dir in new[]{"sessions","archived_sessions"})
-            foreach(var file in Paths(Path.Combine(root,dir),"rollout-*-"+session+".jsonl*",true))
+            var files=cursor?.File is {} current?new[]{current}:new[]{"sessions","archived_sessions"}
+                .SelectMany(dir=>Paths(Path.Combine(root,dir),"rollout-*-"+session+".jsonl*",true));
+            foreach(var file in files)
             {
                 if(!file.EndsWith(".jsonl")&&!file.EndsWith(".jsonl.zst"))continue;
-                bool verified=false;
+                bool verified=cursor?.File==file&&cursor.Offset>0&&new FileInfo(file).Length>=cursor.Offset;
+                if(!verified&&cursor!=null)cursor.Offset=0;
                 Lines(file,"CodexActions",new Transcript(),r=>{
                     var p=r.Child("payload");
                     if(r.Field("type")=="session_meta")return verified=p.Field("id")==session;
@@ -220,8 +235,12 @@ public static class LocalHistory
                             ImagePart(part,"",pictures);
                     if(pictures.Count>0)actions.Add(new Entry("Команда","Просмотр снимков",at,true){ImportedPictures=pictures.ToArray()});
                     return true;
-                },cancel);
-                if(verified)return actions;
+                },cancel,cursor);
+                if(verified)
+                {
+                    if(cursor!=null)cursor.File=file;
+                    return actions;
+                }
             }
         }
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidDataException or ZstdException){}

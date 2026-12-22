@@ -35,6 +35,15 @@ internal static partial class SelfTest
         File.WriteAllLines(Path.Combine(log,"rollout-test-"+session+".jsonl"),
             [JsonSerializer.Serialize(new{type="session_meta",payload=new{id=session}}),
                 Result("message",now.AddSeconds(-20)),Result("custom_tool_call_output",now.AddSeconds(-10))]);
+        var cursor=new LocalHistory.ActionCursor();
+        List<Entry> ReadNext()=>LocalHistory.ActionImages(App.DataDir,session,now.AddMinutes(-1),now,cancel,cursor);
+        Check(ReadNext().Count==1&&ReadNext().Count==0,"live tool journal does not replay frames");
+        var other=Path.Combine(log,"rollout-test-"+session+".jsonl");
+        string partial=Result("function_call_output",now.AddSeconds(-1));
+        File.AppendAllText(other,partial[..250]);
+        Check(ReadNext().Count==0,"incomplete image record waits for the next update");
+        File.AppendAllText(other,partial[250..]+Environment.NewLine);
+        Check(ReadNext().Count==1&&ReadNext().Count==0,"completed image record appears exactly once");
         var chat=new PageState{Agent="Codex",Title="Проверка интерфейса",Kind=Kind.Chat,Folder=folder,Session=session};
         chat.History.Add(new Entry("Вы","Проверь светлую и тёмную темы.",now.AddSeconds(-30)));
         chat.History.Add(new Entry("Команда","dotnet build -c Release",now.AddSeconds(-25)));
@@ -50,7 +59,7 @@ internal static partial class SelfTest
             var group=Descendants<Expander>(pane.ConversationScroll).Single(x=>x.Tag is Entry);
             group.IsExpanded=true;await Layout();
             var rows=Descendants<Expander>(group).Where(x=>x.Tag is int).ToArray();
-            Check(rows.Length==3&&rows.All(r=>!r.IsExpanded)&&chat.History.Count==4,"only tool output is recovered without shifting history indexes");
+            Check(rows.Length==4&&rows.All(r=>!r.IsExpanded)&&chat.History.Count==4,"only tool output is recovered without shifting history indexes");
             rows.Last().IsExpanded=true;
             ChatThumbnail[] Photos()=>Descendants<ChatThumbnail>(pane.ConversationScroll).ToArray();
             await WaitForRepo(()=>Photos().Count(p=>p.Decoded)==2,"both recovered frames decode inside their action",cancel);

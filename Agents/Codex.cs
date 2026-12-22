@@ -135,13 +135,13 @@ public sealed class Codex : IAgent
     internal static string HistoryRoot=>Environment.GetEnvironmentVariable("CODEX_HOME") is {Length:>0} root?root:
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex");
 
-    internal static Dictionary<int,List<Entry>> RecoverImages(string root,string session,Entry[] history,CancellationToken cancel,DateTime? through=null)
+    internal static Dictionary<int,List<Entry>> RecoverImages(string root,string session,Entry[] history,CancellationToken cancel,DateTime? through=null,LocalHistory.ActionCursor? cursor=null)
     {
         Dictionary<int,List<Entry>> result=[];
         if(history.Length==0)return result;
         var known=history.Where(e=>e.Role is "Команда" or "Файлы"&&e.ImportedPictures!=null).ToArray();
         int slot=0;
-        foreach(var action in LocalHistory.ActionImages(root,session,history[0].At,through??history[^1].At,cancel))
+        foreach(var action in LocalHistory.ActionImages(root,session,history[0].At,through??history[^1].At,cancel,cursor))
         {
             // A native imageView and a tool output can contain the very same frame.
             var files=action.ImportedPictures!.Where(file=>!known.Any(e=>
@@ -252,16 +252,25 @@ public sealed class Codex : IAgent
         if(d.Effort.Length>0)request["effort"]=d.Effort;
         var started=await rpc.Call("turn/start",request);
         turnId=started["turn"].Str("id");
-        await AsyncQuestions.Pump(t,threadId,turnId,()=>done,rpc.Read,rpc.Send,rpc.Dispatch);
-        if(d.Busy&&t.MapContext==null&&t.MapServer==null&&t.MapOutput==null)
+        var cursor=new LocalHistory.ActionCursor();
+        async Task ReadPictures()
         {
+            if(!d.Busy||t.MapContext!=null||t.MapServer!=null||t.MapOutput!=null)return;
             // Custom tools can return screenshots without emitting an imageView notification.
             var history=d.History.Skip(firstEntry).ToArray();
             var until=DateTime.Now;
-            var recovered=await Task.Run(()=>RecoverImages(HistoryRoot,threadId,history,t.Cancel,until),t.Cancel);
+            var recovered=await Task.Run(()=>RecoverImages(HistoryRoot,threadId,history,t.Cancel,until,cursor),t.Cancel);
             foreach(var group in recovered.Values)
                 foreach(var action in group)d.History.Add(action);
         }
+        async Task Dispatch(JsonNode message)
+        {
+            if(message.Str("method")=="item/started"&&message["params"]?["item"].Str("type")=="agentMessage")
+                await ReadPictures();
+            await rpc.Dispatch(message);
+        }
+        await AsyncQuestions.Pump(t,threadId,turnId,()=>done,rpc.Read,rpc.Send,Dispatch);
+        await ReadPictures();
         if(problem!=null)throw new InvalidOperationException(problem);
         foreach(var app in apps.ToArray())
         {
