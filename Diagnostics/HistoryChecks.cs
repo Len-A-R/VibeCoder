@@ -130,13 +130,15 @@ internal static partial class SelfTest
         Check(Visible().Contains(same)&&!Visible().Contains(extra)&&Headers().Count==0,"project-only mode shares the same path rules");
         var added=w.Chat("Codex",direct:true);await Layout();
         Check(Visible().Contains(added),"new chat reveals its collapsed project");
+        for(int i=0;i<80;i++)imported.History.Add(new Entry("Codex","Сообщение "+i,DateTime.Now));
         w.Open(imported);await Layout();
         Check(Descendants<Button>(w).Any(b=>b.IsVisible&&b.Content as string=="Продолжить"),"imported chat does not start agent until requested");
-        for(int i=0;i<80;i++)imported.History.Add(new Entry("Codex","Сообщение "+i,DateTime.Now));
-        await Layout();
-        var earlier=Descendants<Button>(w).First(x=>x.IsVisible&&x.Content as string=="‹ Ранее");
-        earlier.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Layout();
-        Check(Descendants<TextBlock>(w).Any(x=>x.IsVisible&&x.Text=="4–43 из 83"),"long conversation paging");
+        var history=((ChatPane)w.Dock.ActiveContent).ConversationScroll;
+        bool LoadedMessage(int number)=>Descendants<MarkdownView>(history).Any(view=>
+            new System.Windows.Documents.TextRange(view.Document.ContentStart,view.Document.ContentEnd).Text.Trim()=="Сообщение "+number);
+        Check(LoadedMessage(79)&&!LoadedMessage(0),"imported conversation opens at its newest messages");
+        history.ScrollToTop();await Layout();
+        Check(LoadedMessage(0)&&LoadedMessage(79)&&history.VerticalOffset>100,"older imported messages load by scrolling without a jump");
         var archive=report.Chats.Single(x=>x.Archived);
         w.Open(archive);await Layout();
         var reader=w.OwnedWindows.Cast<Window>().Single(x=>x.Content is ChatPane pane&&pane.DataContext==archive);
