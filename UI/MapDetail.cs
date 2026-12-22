@@ -16,6 +16,9 @@ internal sealed partial class AnswerMapScene
     {
         if(exporting||!Options.SemanticZoom||id==EditingNode||id==Selected&&ArtIndex>=0)return MapDetail.Full;
         float z=Scale*densityFactor*Math.Clamp(State.FontSize(Map.Nodes[id])/13f,.85f,1.3f);
+        // Linked titles and visible thumbnails must keep their actual hit areas at fit-to-window zoom.
+        if(z>=.25f&&z<.7f&&(State.Styles.GetValueOrDefault(id)?.Details?.Media?.Any(m=>m.Kind=="image")==true||
+            OpenProjectLink!=null&&Map.Nodes[id].Markup?.Runs.Any(r=>r.ProjectLink!=null)==true))return MapDetail.Compact;
         // Preserve the status, progress and link captions at common epic fit scales.
         if(z>=.45f&&z<.7f&&State.Styles.GetValueOrDefault(id)?.Details?.Issue!=null)return MapDetail.Compact;
         return Level(z);

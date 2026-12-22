@@ -13,6 +13,11 @@ public partial class MainWindow
             cancel.ThrowIfCancellationRequested();
             if(host.stopping||!SameFolder(folder,host.Pref.Folder)&&host.session.OwnerOf(folder)!=host)return Task.FromResult(new Reply(Error:"Проект изменился."));
             if(MapJobs.BuildAction(command.Action))return Task.FromResult(host.boardJobs.Build(command,host.Pref.ForFolder(folder),false,store:host.Db));
+            if(command.Action=="material")
+            {
+                var chat=host.Conversations.FirstOrDefault(c=>c.Id==command.Id&&SameFolder(c.Folder,folder));
+                return Task.FromResult(chat==null?new Reply(Error:"Диалог недоступен."):Materials.Read(chat.History.ToArray(),folder,command.Text));
+            }
             if(command.Action is "map-files" or "folder" or "read-file")return ProjectFiles.Read(folder,command,true,cancel);
             if(command.Action=="models")return WorkspaceService.Models(command,host.Pref.ForFolder(folder),cancel);
             if(ProjectLinks.Handles(command.Action))return host.Links(folder).Execute(command,false,true,cancel);

@@ -8,7 +8,7 @@ namespace VibeCoder.Runtime;
 public sealed record BoardRef(string Kind,string Id,string Key="");
 public sealed record BoardInfo(string Id,string Title,string Group,bool Pinned,int Count,string Version,DateTime Updated,bool Files,string Parent="",SheetBook? Book=null);
 public sealed record BoardOption(BoardRef Ref,string Title,string Detail,string[] Groups);
-public sealed record BoardPart(BoardRef Ref,string Title,string Text,DateTime At,bool Available=true);
+public sealed record BoardPart(BoardRef Ref,string Title,string Text,DateTime At,bool Available=true,Material[]? Pictures=null);
 public sealed record BoardAgent(string Id,MapEngine Engine);
 public sealed record BoardView(BoardInfo Info,BoardPart[] Parts,string Stamp,MapEngine? Engine,string AgentChat,BoardAgent[]? Agents=null,BoardInfo? Document=null)
 {
@@ -92,7 +92,7 @@ public sealed partial class ProjectMaps
         return answers[page.Id]=messages.Where(m=>!string.IsNullOrWhiteSpace(m.Text)).Select(m=>{
             var source=new MapSource(m.Text,m.At);
             string title=m.Text.TrimStart(' ','#','\r','\n').Split('\n',2)[0].Trim().Short(68);
-            return new BoardPart(new("answer",page.Id,source.Key),page.Agent+" · "+title,m.Text,m.At);
+            return new BoardPart(new("answer",page.Id,source.Key),page.Agent+" · "+title,m.Text,m.At,Pictures:m.Files?.Where(f=>f.Offset>=0).ToArray());
         }).DistinctBy(x=>x.Ref).ToArray();
     }
 

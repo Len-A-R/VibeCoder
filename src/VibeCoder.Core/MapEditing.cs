@@ -6,6 +6,7 @@ public sealed partial class MapState
     // Copy every reference through the same translation when that prefix changes.
     internal void Import(MapState source,int oldBase,int newBase,Func<int,int?> resolve,HashSet<int>? remove=null)
     {
+        if(source.ImportedImages!=null)(ImportedImages??=[]).UnionWith(source.ImportedImages);
         var ids=new Dictionary<int,int>();
         var detached=source.Summaries.Select(s=>s.Topic).Concat(source.Floating.Keys).ToHashSet();
         for(int i=0;i<oldBase;i++)if(resolve(i) is int target)ids[i]=target;

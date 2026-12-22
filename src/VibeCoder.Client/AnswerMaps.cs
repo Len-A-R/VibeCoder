@@ -8,6 +8,7 @@ namespace VibeCoder.Client;
 
 public sealed partial class WorkspaceView
 {
+    readonly Dictionary<(DateTime At,string Text),Material[]> answerPictures=[];
     bool mapExpanded;
     readonly Dictionary<(DateTime At,string Text),Border> mapBodies=[];
     Task OpenAnswerMap(string chat,Message answer)=>OpenMap(chat,[new(answer.Text,answer.At)]);
@@ -28,7 +29,13 @@ public sealed partial class WorkspaceView
             var result=await Call(new("map-edit",Id:chat,Text:map.Key,Map:edit,MapKeys:map.Keys));
             return result?.Map??throw new IOException("Изменения карты не сохранены. Проверьте подключение и права.");
         }
-        DisplayMap(chat,target,new AnswerMapScene(map,response.Map,!state.Observer,Save),session);
+        var initial=response.Map;
+        var pictures=sources.Select(s=>new MapMedia.Source(chat,answerPictures.GetValueOrDefault((s.At,s.Text)))).ToArray();
+        var illustrated=await MapMedia.Prepare(map,initial,pictures,target==local&&!device?project:"",target,state.Browse);
+        if(generation!=fileRequest||disposed||target!=service||selected!=chat)return;
+        if(illustrated!=null)initial=state.Observer?illustrated:await Save(new("restore",Snapshot:illustrated,Expected:initial.Revision));
+        if(generation==fileRequest&&!disposed&&target==service&&selected==chat)
+            DisplayMap(chat,target,new AnswerMapScene(map,initial,!state.Observer,Save),session);
     }
 
     void DisplayMap(string chat,IWorkspace target,AnswerMapScene scene,AnswerMapPane.AssistantSession? session=null)

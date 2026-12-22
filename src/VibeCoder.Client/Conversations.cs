@@ -207,6 +207,9 @@ public sealed partial class WorkspaceView
         bool end=scroll.Extent.Height-scroll.Viewport.Height-scroll.Offset.Y<64&&!panel.Children.OfType<Expander>().Any(e=>e.IsExpanded);
         panel.Children.Clear();turns.Clear();mapBodies.Clear();
         var all=galleryItems=(reply.Messages??[]).SelectMany(m=>m.Files??[]).ToArray();
+        answerPictures.Clear();
+        foreach(var answer in reply.Messages??[])
+            if(answer.Role==current.Agent&&answer.Files!=null)answerPictures[(answer.At,answer.Text)]=answer.Files;
         RenderChatEntries(panel,reply.Messages??[],current.Id,view,all);
         if(filePane?.Child is AnswerMapPane mapPane&&filePane.IsVisible)
         {

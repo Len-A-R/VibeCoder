@@ -65,6 +65,7 @@ internal sealed partial class AnswerMapCanvas:FrameworkElement
             right=false;
             var p=e.GetPosition(this);Focus();e.Handled=true;
             var mods=Keyboard.Modifiers;
+            if(e.ClickCount==2&&mods==ModifierKeys.None&&scene.PreviewImage(p.X,p.Y))return;
             if(e.ClickCount==2&&mods==ModifierKeys.None&&scene.Hit(p.X,p.Y)<0&&!scene.Interactive(p.X,p.Y)&&scene.LinkAt(p.X,p.Y)==null)
             {scene.AddFloating(p.X,p.Y);return;}
             if(e.ClickCount==2&&mods==ModifierKeys.None&&!scene.SelectionMode&&scene.Hit(p.X,p.Y) is int target&&scene.CanRename(target,p.X,p.Y))
@@ -104,6 +105,7 @@ internal sealed partial class AnswerMapCanvas:FrameworkElement
             var props=e.GetCurrentPoint(this).Properties;
             if(props.IsXButton1Pressed||props.IsXButton2Pressed){scene.Browse(props.IsXButton1Pressed?-1:1);return;}
             right=props.IsRightButtonPressed;
+            if(!right&&e.ClickCount==2&&e.KeyModifiers==KeyModifiers.None&&scene.PreviewImage(p.X,p.Y))return;
             if(!right&&e.ClickCount==2&&e.KeyModifiers==KeyModifiers.None&&scene.Hit(p.X,p.Y)<0&&!scene.Interactive(p.X,p.Y)&&scene.LinkAt(p.X,p.Y)==null)
             {scene.AddFloating(p.X,p.Y);return;}
             if(!right&&e.ClickCount==2&&e.KeyModifiers==KeyModifiers.None&&!scene.SelectionMode&&scene.Hit(p.X,p.Y) is int target&&scene.CanRename(target,p.X,p.Y))

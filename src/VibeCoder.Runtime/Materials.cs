@@ -9,6 +9,19 @@ public static class Materials
     public const int Limit=8*1024*1024;
     static readonly ConditionalWeakTable<Entry,Catalog> cache=new();
     sealed record Catalog(string Root,Message Message,Dictionary<string,ResultFile> Files);
+    public static ResultFile? ProjectImage(string folder,string path,string[]? roots=null)
+    {
+        if(Results.Local(path,folder) is {Picture:true} direct)
+        {
+            if(roots==null)return direct;
+            return Results.InDirectory(direct.Location,folder)&&(roots.Length==0||
+                roots.Any(root=>Results.InDirectory(direct.Location,Path.GetFullPath(root,folder))))?direct:null;
+        }
+        if(roots is {Length:>0}||!new SourceLink(path).Bare)return null;
+        var found=SourceLink.Find(folder,path);
+        return found.Count==1&&Results.Local(found[0],folder) is {Picture:true} single?single:null;
+    }
+
     public static string? ImageFormat(ReadOnlySpan<byte> b)
     {
         if(b.Length<12)return null;
@@ -43,6 +56,7 @@ public static class Materials
     static Catalog Build(Entry entry,string folder)
     {
         var files=new Dictionary<string,ResultFile>();
+        var offsets=new Dictionary<string,int>();
         void Add(ResultFile file,bool attached)
         {
             if(files.Count>=20||!Allowed(file,folder,attached))return;
@@ -56,11 +70,11 @@ public static class Materials
         var text=entry.Commentary?"":ChatText.Answer(entry);
         if(entry.Role is not ("Вы" or "Система" or "Команда" or "Файлы")&&entry.Text.Length>0)
         {
-            var extracted=Results.Extract(text,folder);
+            var extracted=Results.Extract(text,folder,imageOffsets:offsets);
             foreach(var file in extracted.Files)Add(file,false);
             if(extracted.Files.All(f=>files.ContainsValue(f)))text=extracted.Text;
         }
-        var descriptions=files.Select(pair=>new Material(pair.Key,Path.GetFileName(pair.Value.Name),pair.Value.Format)).ToArray();
+        var descriptions=files.Select(pair=>new Material(pair.Key,Path.GetFileName(pair.Value.Name),pair.Value.Format,offsets.GetValueOrDefault(pair.Value.Location,-1))).ToArray();
         var progress=ChatText.Progress(entry);
         return new(folder,new(entry.Role,text,entry.At,descriptions.Length>0?descriptions:null,progress==""?null:progress),files);
     }

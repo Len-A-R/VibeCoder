@@ -1,4 +1,6 @@
 using System.Text.RegularExpressions;
+using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
 
 namespace VibeCoder;
 
@@ -8,6 +10,8 @@ public sealed partial record SourceLink(string Path,int First=0,int Last=0)
     private static partial Regex Anchor();
     [GeneratedRegex(@"(?:строк[аиуе]?|lines?|#L)\s*(?<first>[0-9]+)(?:\s*[-–—]\s*L?(?<last>[0-9]+))?",RegexOptions.IgnoreCase)]
     private static partial Regex RangeInTitle();
+    public bool IsPicture=>System.IO.Path.GetExtension(Path).ToLowerInvariant() is
+        ".png" or ".jpg" or ".jpeg" or ".gif" or ".webp" or ".bmp" or ".tif" or ".tiff";
     public bool IsFolder=>Path.EndsWith('/');
     public static SourceLink? Parse(string? address,string label)
     {
@@ -132,7 +136,15 @@ public sealed partial record SourceLink(string Path,int First=0,int Last=0)
 public sealed class SourceLinkContext
 {
     readonly Dictionary<string,string> paths=new(StringComparer.OrdinalIgnoreCase);
-    string folder="";
+    string folder="",pictureFolder="";
+
+    // In some replies the only directory is given after the list of screenshots.
+    public void Scan(MarkdownDocument document)
+    {
+        var folders=document.Descendants<CodeInline>().Select(c=>SourceLink.FromText(c.Content))
+            .Where(s=>s?.IsFolder==true).Select(s=>s!.Path).Distinct(StringComparer.Ordinal).Take(2).ToArray();
+        pictureFolder=folders.Length==1?folders[0]:"";
+    }
 
     public void NextSection()=>folder="";
     public SourceLink Resolve(SourceLink target)
@@ -141,6 +153,7 @@ public sealed class SourceLinkContext
         else if(!target.Bare)paths[target.Path[(target.Path.LastIndexOf('/')+1)..]]=target.Path;
         else if(folder.Length>0)return target with {Path=folder+target.Path};
         else if(paths.TryGetValue(target.Path,out var path))return target with {Path=path};
+        else if(pictureFolder!=""&&target.IsPicture)return target with{Path=pictureFolder+target.Path};
         return target;
     }
 }

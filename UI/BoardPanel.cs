@@ -277,6 +277,17 @@ internal sealed partial class BoardPanel:Grid
         scene.Changed+=()=>{if(editor==pane&&Root.ActiveSheet==this)links.Touch(Root);};
         content.Child=editor;
         pane.InstallSheets(this);
+        if(writable&&current.Parts.Any(p=>p.Ref.Kind=="answer"))_=AttachPictures();
+        async Task AttachPictures()
+        {
+            var state=scene.State;
+            var pictures=current.Parts.Select(p=>p.Ref.Kind=="answer"&&p.Available?new MapMedia.Source(p.Ref.Id,p.Pictures):null).ToArray();
+            MapState? illustrated;
+            try{illustrated=await MapMedia.Prepare(map,state,pictures,presentationFolder,service,files);}
+            catch(Exception ex) when(ex is IOException or OperationCanceledException or InvalidOperationException){return;}
+            if(illustrated!=null&&version==generation&&editor==pane&&scene.State.Revision==state.Revision)
+                await scene.Edit(new("restore",Snapshot:illustrated));
+        }
         if(parent==null&&current.Info.Book is {} opened)
         {
             if(opened.Tabs.Any(t=>t.Id==id&&t.Deleted))_=GoSheet(opened.Tabs.First(t=>!t.Deleted).Id);

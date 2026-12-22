@@ -51,7 +51,7 @@ internal sealed partial class AnswerMapScene
     internal AnswerMapScene(AnswerMap map,MapState state,bool writable,Func<MapEdit,Task<MapState>> save)
     {
         Map=map.Edited(state);State=state;Writable=writable;this.save=save;
-        fitAll=MapStructures.Special(state.Arrangement)||state.Summaries.Count>0;
+        fitAll=MapStructures.Special(state.Arrangement)||state.Summaries.Count>0||state.ImportedImages is {Count:>0}&&Map.Nodes.Count<=24;
         centers=Layout();
         Selected=0;
     }

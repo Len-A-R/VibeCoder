@@ -105,7 +105,22 @@ internal sealed partial class SideWorkspace
                 if(!views.ContainsKey(tab))return;
                 if(!IsLoaded){panel.Loaded+=OnLoaded;return;}
                 if(map.Key!=tab.MapKey)throw new IOException("Ответ изменился. Откройте карту из сообщения заново.");
-                var scene=new AnswerMapScene(map,AnswerMaps.Load(host.Db,chat.Id,map),true,edit=>{
+                var initial=AnswerMaps.Load(host.Db,chat.Id,map);
+                var pictures=sources.Select(s=>new MapMedia.Source(chat.Id,
+                    Materials.Messages([chat.History[s.Index]],chat.Folder).Single().Files)).ToArray();
+                var illustrated=await MapMedia.Prepare(map,initial,pictures,chat.Folder,host.BoardService(chat.Folder),true);
+                if(!views.ContainsKey(tab))return;
+                if(!IsLoaded){panel.Loaded+=OnLoaded;return;}
+                if(illustrated!=null)
+                {
+                    if(chat.ReadOnlyHistory)initial=illustrated;
+                    else
+                    {
+                        try{initial=AnswerMaps.Save(host.Db,chat.Id,map,new("restore",Snapshot:illustrated,Expected:initial.Revision));}
+                        catch(IOException){initial=AnswerMaps.Load(host.Db,chat.Id,map);}
+                    }
+                }
+                var scene=new AnswerMapScene(map,initial,true,edit=>{
                     var state=AnswerMaps.Save(host.Db,chat.Id,map,edit);
                     host.MapUpdated();
                     return Task.FromResult(state);

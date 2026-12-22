@@ -71,7 +71,12 @@ internal sealed partial class MarkdownView : RichTextBox
         try
         {
             if(text.Length>350000&&!VisualEditing)document.Blocks.Add(new Paragraph(new Run(text)));
-            else AddBlocks(document.Blocks,Markdown.Parse(text,Pipeline));
+            else
+            {
+                var parsed=Markdown.Parse(text,Pipeline);
+                if(Citing)citations.Scan(parsed);
+                AddBlocks(document.Blocks,parsed);
+            }
         }
         catch(Exception ex) when(ex is ArgumentException or InvalidOperationException or FormatException or IndexOutOfRangeException)
         {

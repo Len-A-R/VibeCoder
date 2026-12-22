@@ -11,7 +11,7 @@ public sealed record Request(string Action,string Id="",string Text="",string Ti
 public sealed record PitchCommand(string Action,Guid Session=default,int Step=0);
 public sealed record PitchStatus(Guid Session,int Step,int Count,bool Paused,string[]? Titles=null);
 
-public sealed record Material(string Key,string Name,string Format);
+public sealed record Material(string Key,string Name,string Format,int Offset=-1);
 public sealed record InputEdit(string Action,string Id="");
 public sealed record PendingInput(string Id,string Text,int Images);
 public sealed record InputList(PendingInput[] Items,bool Sending)

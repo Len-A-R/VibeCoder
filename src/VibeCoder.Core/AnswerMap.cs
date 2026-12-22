@@ -39,6 +39,9 @@ public sealed record MapEdit(string Action,int Node=0,int Target=0,string Label=
 public sealed partial class MapState
 {
     public int Revision {get;set;}
+    // Remember imported references even when the user moves or deletes their pictures.
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public HashSet<string>? ImportedImages {get;set;}
     public Dictionary<int,string> AgentKeys {get;set;}=[];
     public HashSet<int> Folded {get;set;}=[];
     public HashSet<int> Excluded {get;set;}=[];
@@ -55,7 +58,7 @@ public sealed partial class MapState
     public MapDesign Design {get;set;}=new();
     public Dictionary<string,TopicDesign> Regions {get;set;}=[];
     public Dictionary<int,MapPoint> Floating {get;set;}=[];
-    public MapState Copy()=>new(){Revision=Revision,Protection=new(Protection),Scenarios=Scenarios,AgentKeys=new(AgentKeys),Folded=[..Folded],Excluded=[..Excluded],Offsets=new(Offsets),Links=[..Links],HideLinks=HideLinks,
+    public MapState Copy()=>new(){Revision=Revision,ImportedImages=ImportedImages==null?null:new(ImportedImages),Protection=new(Protection),Scenarios=Scenarios,AgentKeys=new(AgentKeys),Folded=[..Folded],Excluded=[..Excluded],Offsets=new(Offsets),Links=[..Links],HideLinks=HideLinks,
         Adjustments=new(Adjustments),ParentOverrides=new(ParentOverrides),ChildOrder=new(ChildOrder),Origins=new(Origins),
         Parents=[..Parents],Styles=new(Styles),Arrangement=Arrangement,Design=Design,Floating=new(Floating),Regions=new(Regions),Serial=Serial,After=new(After),Summaries=[..Summaries],Zones=[..Zones]};
 }
@@ -133,6 +136,7 @@ public sealed partial class AnswerMap
         if(source.Length>1_000_000)throw new IOException("Ответ слишком большой для карты. Выберите более короткий ответ.");
         Source=source;Key=input.Key;
         var doc=Markdown.Parse(source,Pipeline);
+        references.Scan(doc);
         var first=doc.FirstOrDefault();
         bool rootHeading=first is HeadingBlock h&&doc.OfType<HeadingBlock>().Skip(1).All(x=>x.Level>h.Level);
         if(rootHeading)Add(-1,first!,Plain((LeafBlock)first!));

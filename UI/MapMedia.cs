@@ -13,7 +13,7 @@ using Avalonia.Media.Imaging;
 
 namespace VibeCoder;
 
-internal static class MapMedia
+internal static partial class MapMedia
 {
     internal static string Folder=>Path.Combine(Platform.DataDirectory,"Media","MindMap");
     internal static string FilePath(MapAsset asset)
@@ -23,9 +23,9 @@ internal static class MapMedia
         if(asset.Kind!="audio"||ext is not (".mp3" or ".wav" or ".aac" or ".ogg" or ".m4a" or ".flac"))ext=".bin";
         return Path.Combine(Folder,asset.Id+ext);
     }
-    internal static async Task<MapAsset> Store(Stream input,string name,string kind)
+    internal static async Task<MapAsset> Store(Stream input,string name,string kind,string? id=null)
     {
-        var file=new MapAsset(Guid.NewGuid().ToString("N"),Path.GetFileName(name),kind);
+        var file=new MapAsset(id??Guid.NewGuid().ToString("N"),Path.GetFileName(name),kind);
         if(file.Name.Length>160)throw new IOException("Имя файла длиннее 160 символов.");
         if(kind=="audio"&&FilePath(file).EndsWith(".bin"))throw new IOException("Выберите аудиофайл WAV, MP3, AAC, M4A, FLAC или OGG.");
         using var buffer=new MemoryStream();
@@ -47,7 +47,7 @@ internal static class MapMedia
             file=file with{Aspect=(double)original.Width/original.Height};
             float scale=Math.Min(1,Math.Min(640f/original.Width,640f/original.Height));
             using var thumbnail=original.Resize(new SKImageInfo(Math.Max(1,(int)(original.Width*scale)),Math.Max(1,(int)(original.Height*scale))),SKFilterQuality.Medium);
-            using var png=thumbnail.Encode(SKEncodedImageFormat.Png,90);
+            using var png=thumbnail?.Encode(SKEncodedImageFormat.Png,90)??throw new IOException("Не удалось создать миниатюру.");
             Directory.CreateDirectory(Folder);
             await File.WriteAllBytesAsync(FilePath(file)+".png",png.ToArray());
         }

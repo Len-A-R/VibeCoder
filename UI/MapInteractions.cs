@@ -112,6 +112,16 @@ internal sealed partial class AnswerMapScene
         if(ChosenZone is {} z)_=Edit(new("drop-zone",Zone:z));
         else if(SelectedArt!=null)_=Edit(new("remove-art",Selected,Item:ArtIndex));
     }
+    internal bool PreviewImage(double x,double y)
+    {
+        int id=Hit(x,y);
+        if(id<0||Linking||ZoneMode||Simplified(id))return false;
+        var point=World(x,y);
+        var image=Card(id).Items.FirstOrDefault(item=>item.Art.Kind=="image"&&InsideBox(id,item.Box).Contains(point.X,point.Y));
+        if(image==null)return false;
+        ActivatePart?.Invoke(id,"image",image.Index);
+        return true;
+    }
     internal bool CanRename(int id,double x,double y)
     {
         if(id<0||!centers.ContainsKey(id)||ZoneMode||Linking||EdgeSelection!=null)return false;

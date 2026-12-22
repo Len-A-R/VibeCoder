@@ -109,7 +109,7 @@ internal static partial class Results
     private static partial Regex Visualize();
 
     // Replace only recognised output spans. Copy and source actions always keep the original message.
-    internal static (string Text,List<ResultFile> Files) Extract(string message,string folder,bool picturesOnly=false)
+    internal static (string Text,List<ResultFile> Files) Extract(string message,string folder,bool picturesOnly=false,Dictionary<string,int>? imageOffsets=null)
     {
         List<ResultFile> files=[];
         if(message.Length==0||message.Length>1_000_000)return (message,files);
@@ -119,6 +119,7 @@ internal static partial class Results
         {
             if(file==null||picturesOnly&&!file.Picture)return;
             if(file.Location==""||!files.Any(f=>f.Location.Equals(file.Location,StringComparison.OrdinalIgnoreCase)))files.Add(file);
+            if(file.Picture)imageOffsets?.TryAdd(file.Location,span.Start);
             remove.Add(span);
         }
         var fenced=doc.Descendants<FencedCodeBlock>().ToArray();
@@ -186,7 +187,14 @@ internal static partial class Results
             if(r.Start<0||r.End>=right||r.End<r.Start)continue;
             text.Remove(r.Start,r.Length);right=r.Start;
         }
-        return (text.ToString().Trim(),files);
+        var rendered=text.ToString();
+        if(imageOffsets is {Count:>0})
+        {
+            int leading=rendered.Length-rendered.TrimStart().Length;
+            foreach(var (path,at) in imageOffsets.ToArray())
+                imageOffsets[path]=Math.Max(0,at-leading-remove.Where(r=>r.End<at).Sum(r=>r.Length));
+        }
+        return (rendered.Trim(),files);
     }
 
     internal static ResultFile? FromDataUri(string uri)

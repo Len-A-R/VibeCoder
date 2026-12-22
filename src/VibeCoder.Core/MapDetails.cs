@@ -79,6 +79,8 @@ public sealed partial class AnswerMap
 
     void ValidateExtras(MapState state)
     {
+        if(state.ImportedImages is {} imported&&(imported.Count>Limit*12||imported.Any(key=>!Guid.TryParseExact(key,"N",out _))))
+            throw new IOException("Некорректный список изображений ответа.");
         int count=Nodes.Count+state.Parents.Count;
         if(state.Zones==null||state.Zones.Count>256||state.Zones.Any(z=>z==null||!ValidZone(z))||
             state.Zones.Select(z=>z.Id).Distinct().Count()!=state.Zones.Count)

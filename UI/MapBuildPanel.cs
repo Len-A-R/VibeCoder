@@ -257,6 +257,13 @@ internal sealed partial class AnswerMapPane
                     var basis=task.Propose?provisional!:Scene.State;
                     if(Scene.Saving||basis.Revision!=edit.Expected||inlineName!=null||Scene.Linking||reviewing)
                         throw new IOException("Карта редактируется. Обновите структуру.");
+                    if(task.Native&&!task.MaterialsOnly&&Links?.Files==true&&edit.Snapshot is {} updated)
+                    {
+                        var illustrated=await MapMedia.PrepareTask(Scene.Map.Original,basis,updated,PresentationFolder,task.ProjectFolders??[],service);
+                        token.ThrowIfCancellationRequested();
+                        if(!task.Propose&&Scene.State.Revision!=basis.Revision)throw new IOException("Карта изменилась во время загрузки изображений.");
+                        edit=edit with{Snapshot=illustrated};
+                    }
                     if(task.Propose)
                     {
                         provisional=Scene.Map.Original.Apply(basis,edit);

@@ -123,6 +123,7 @@ public sealed partial class WorkspaceView
             };
             var doc=Markdown.Parse(source,markdown);
             if(doc.Count>400)return Fallback();
+            if(jump!=null)citations.Scan(doc);
             var view=Render(doc);
             if(highlight!=null)
             {
