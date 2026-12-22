@@ -2,6 +2,11 @@ namespace VibeCoder;
 
 internal static partial class SelfTest
 {
+    sealed class OperationTrace:IProgress<FileProgress>
+    {
+        public readonly List<FileProgress> Events=[];
+        public void Report(FileProgress sample)=>Events.Add(sample);
+    }
     static async Task CheckFileOperations(CancellationToken cancel)
     {
         var root=FileLocation.Local(Directory.CreateDirectory(Path.Combine(App.DataDir,"FileTests")).FullName);
@@ -13,6 +18,35 @@ internal static partial class SelfTest
         var file=source.Child("пример 1.txt");
         File.WriteAllText(file.Path,"Тестовая строка");
         var data=await Item(root,source.Name);
+        var trace=new OperationTrace();
+        await using(var measured=new FileOperations(cancel,measured:trace))
+        {
+            var batch=root.Child("Batch");
+            await io.Create(batch,true);
+            File.WriteAllBytes(root.Child("A.bin").Path,new byte[1024*1024]);
+            File.WriteAllBytes(root.Child("B.bin").Path,new byte[2*1024*1024]);
+            await measured.TransferMany([await Item(root,"A.bin"),await Item(root,"B.bin")],batch,false);
+            var events=trace.Events;
+            Check(events[0].Percent==0&&events[^1].Percent==100&&events[^1].CurrentPercent==100&&
+                events.Select(p=>p.Completed).SequenceEqual(events.Select(p=>p.Completed).Order()),"monotonic aggregate transfer progress");
+            Check(events.Any(p=>p.Multiple&&p.Index==2&&p.Name=="B.bin"&&p.CurrentPercent==0&&p.Percent is >32 and <34&&p.Remaining!=null),
+                "second file starts at zero while total shows one third and ETA");
+            events.Clear();
+            await measured.DeleteMany([await Item(root,batch.Name)],true);
+            Check(events.First().Total==3&&events.Last().Percent==100,"recursive deletion counts children and parent");
+            events.Clear();
+            await io.Create(batch,true);
+            await measured.TransferMany([await Item(root,"A.bin"),await Item(root,"B.bin")],batch,true);
+            Check(events.First().Total==2&&events.Last().Percent==100,"same-volume move counts completed renames");
+            Check(!RecycleFiles.Supported(new(FileLocation.Local(@"\\localhost\share\a"),false,0,default)),"ordinary delete refuses network paths");
+            if(Environment.GetEnvironmentVariable("VC_TEST_RECYCLE")=="1")
+            {
+                var recycle=root.Child("vc-recycle-"+Guid.NewGuid().ToString("N")+".txt");
+                File.WriteAllText(recycle.Path,"VibeCoder recycle check");
+                await measured.DeleteMany([await Item(root,recycle.Name)],false);
+                Check(!File.Exists(recycle.Path),"recycled temporary file "+recycle.Path);
+            }
+        }
         var second=root.Child("Копия");
         await io.Transfer(data,second,false);
         Check(File.ReadAllText(second.Child(file.Name).Path)=="Тестовая строка"&&Directory.Exists(second.Child("Empty").Path),"recursive copy includes empty directories");

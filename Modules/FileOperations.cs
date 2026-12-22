@@ -3,7 +3,7 @@ using FluentFTP;
 namespace VibeCoder;
 
 // One worker per action. Never share an FTP command channel across two panels.
-internal sealed partial class FileOperations(CancellationToken cancel,IProgress<string>? progress=null):IAsyncDisposable
+internal sealed partial class FileOperations(CancellationToken cancel,IProgress<string>? progress=null,IProgress<FileProgress>? measured=null):IAsyncDisposable
 {
     readonly Dictionary<FtpSite,AsyncFtpClient> clients=[];
     async Task<AsyncFtpClient> Client(FtpSite site)
@@ -124,31 +124,66 @@ internal sealed partial class FileOperations(CancellationToken cancel,IProgress<
         }
         return plan;
     }
-    internal async Task Delete(FileRow row)
+    internal Task Delete(FileRow row)=>DeleteMany([row],permanent:true);
+    internal async Task DeleteMany(FileRow[] items,bool permanent)
     {
-        var plan=await Plan(row,null);
-        for(int i=plan.Count-1;i>=0;i--)
+        if(items.Length==0)return;
+        foreach(var file in items)Check(file);
+        if(!permanent)
         {
-            progress?.Report("Удаление · "+plan[i].Row.Name);
-            await Remove(plan[i].Row);
+            var meter=new FileMeter(measured,items.Length);
+            meter.Update(items[0].Name);
+            await RecycleFiles.Send(items,cancel,row=>meter.Finish(row.Name,1));
+            return;
+        }
+        var entries=new List<FileRow>();
+        foreach(var file in items)
+            entries.AddRange((await Plan(file,null)).Select(p=>p.Row));
+        var deletion=new FileMeter(measured,entries.Count);
+        deletion.Update(entries[^1].Name);
+        for(int i=entries.Count-1;i>=0;i--)
+        {
+            await Remove(entries[i]);
+            deletion.Finish(entries[i].Name,1);
         }
     }
-    internal async Task Transfer(FileRow source,FileLocation target,bool move)
+
+    internal Task Transfer(FileRow source,FileLocation target,bool move)=>TransferMany([source],target.Parent!,move,target.Name);
+    internal async Task TransferMany(FileRow[] items,FileLocation folder,bool move,string? name=null)
     {
-        Check(source);
-        if(source.Location.Contains(target))throw new IOException("Нельзя перенести или скопировать папку в саму себя.");
-        if(move&&source.Location.SameDrive(target)){await Rename(source,target);return;}
-        await Vacant(target);
-        var plan=await Plan(source,target);
-        int i=0;
-        foreach(var (row,dest) in plan)
+        if(items.Length==0)return;
+        var jobs=new List<(FileRow Row,FileLocation Target,bool Rename)>();
+        long total=0;
+        foreach(var source in items)
+        {
+            var target=folder.Child(name??source.Name);
+            Check(source);
+            if(source.Location.Contains(target))throw new IOException("Нельзя перенести или скопировать папку в саму себя.");
+            await Vacant(target);
+            if(move&&source.Location.SameDrive(target))
+            {
+                jobs.Add((source,target,true));total++;
+                continue;
+            }
+            foreach(var (row,dest) in await Plan(source,target))
+            {
+                jobs.Add((row,dest!,false));
+                total=checked(total+FileMeter.Weight(row,dest!)+(move?1:0));
+            }
+        }
+        var meter=new FileMeter(measured,total,jobs.Count(j=>!j.Row.Directory));
+        meter.Update(items[0].Name);
+        foreach(var (row,dest,rename) in jobs)
         {
             cancel.ThrowIfCancellationRequested();
-            progress?.Report($"{++i} / {plan.Count} · {row.Name}");
-            if(row.Directory)await Create(dest!,true);
-            else await CopyFile(row,dest!);
+            if(!row.Directory)meter.BeginFile(row.Name,rename?1:FileMeter.Weight(row,dest));
+            if(rename)await Rename(row,dest);
+            else if(row.Directory)await Create(dest,true);
+            else await CopyFile(row,dest,meter);
+            meter.Finish(row.Name,rename?1:FileMeter.Weight(row,dest));
         }
         if(!move)return;
+        var plan=jobs.Where(j=>!j.Rename).Select(j=>(j.Row,j.Target)).ToList();
         // Never delete a source that changed while the transfer was in flight.
         foreach(var (row,_) in plan)
         {
@@ -167,23 +202,37 @@ internal sealed partial class FileOperations(CancellationToken cancel,IProgress<
                     throw new IOException("Исходный файл изменился. Оригиналы оставлены на месте.");
             }
         }
-        for(i=plan.Count-1;i>=0;i--)await Remove(plan[i].Row);
+        for(int i=plan.Count-1;i>=0;i--)
+        {
+            await Remove(plan[i].Row);
+            meter.Finish(plan[i].Row.Name,1);
+        }
     }
 
-    async Task TransferBytes(FileRow row,FileLocation target)
+    async Task TransferBytes(FileRow row,FileLocation target,FileMeter? meter=null,long offset=0)
     {
         var source=row.Location;
         if(source.Site==null&&target.Site==null)
         {
             await using var input=new FileStream(source.Path,FileMode.Open,FileAccess.Read,FileShare.Read,131072,true);
             await using var output=new FileStream(target.Path,FileMode.CreateNew,FileAccess.Write,FileShare.None,131072,true);
-            await input.CopyToAsync(output,131072,cancel);
+            var buffer=System.Buffers.ArrayPool<byte>.Shared.Rent(131072);
+            try
+            {
+                int n;
+                while((n=await input.ReadAsync(buffer.AsMemory(0,131072),cancel))!=0)
+                {
+                    await output.WriteAsync(buffer.AsMemory(0,n),cancel);
+                    meter?.Update(row.Name,Math.Min(output.Position,Math.Max(0,row.Size)));
+                }
+            }
+            finally{System.Buffers.ArrayPool<byte>.Shared.Return(buffer);}
             return;
         }
         if(target.Site==null)
         {
             var client=await Client(source.Site!);
-            var status=await client.DownloadFile(target.Path,source.Path,FtpLocalExists.Skip,FtpVerify.None,null,cancel);
+            var status=await client.DownloadFile(target.Path,source.Path,FtpLocalExists.Skip,FtpVerify.None,meter==null?null:new FileMeter.FtpBytes(meter,row,offset),cancel);
             if(status!=FtpStatus.Success)throw new IOException("Ошибка загрузки с FTP.");
             return;
         }
@@ -192,24 +241,24 @@ internal sealed partial class FileOperations(CancellationToken cancel,IProgress<
             var temp=new FileLocation(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")));
             try
             {
-                await TransferBytes(row,temp);
-                await TransferBytes(row with{Location=temp},target);
+                await TransferBytes(row,temp,meter);
+                await TransferBytes(row with{Location=temp},target,meter,Math.Max(0,row.Size));
             }
             finally{File.Delete(temp.Path);}
             return;
         }
         var ftp=await Client(target.Site);
-        if(await ftp.UploadFile(source.Path,target.Path,FtpRemoteExists.Skip,false,FtpVerify.None,null,cancel)!=FtpStatus.Success)
+        if(await ftp.UploadFile(source.Path,target.Path,FtpRemoteExists.Skip,false,FtpVerify.None,meter==null?null:new FileMeter.FtpBytes(meter,row,offset),cancel)!=FtpStatus.Success)
             throw new IOException("Ошибка передачи на FTP.");
     }
-    async Task CopyFile(FileRow row,FileLocation target)
+    async Task CopyFile(FileRow row,FileLocation target,FileMeter? meter=null)
     {
         Check(row);await Vacant(target);
         var part=target.Parent!.Child("vc-"+Guid.NewGuid().ToString("N")+".part");
         bool complete=false;
         try
         {
-            await TransferBytes(row,part);
+            await TransferBytes(row,part,meter);
             long size=part.Site==null?new FileInfo(part.Path).Length:await (await Client(part.Site)).GetFileSize(part.Path,-1,cancel);
             if(row.Size>=0&&size!=row.Size)throw new IOException("Размер копии не совпадает. Источник сохранён.");
             if(part.Site==null&&row.Modified!=DateTime.MinValue)File.SetLastWriteTime(part.Path,row.Modified);

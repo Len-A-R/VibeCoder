@@ -35,7 +35,29 @@ internal sealed partial class FileManagerView:DockPanel
     readonly WrapPanel toolbar=new(){Margin=new Thickness(5,4,5,4)};
     readonly TextBlock message=Text("",12,"Muted");
     readonly Button cancel;
-    readonly ProgressBar progress=new(){IsIndeterminate=true,Height=3,Width=95,Margin=new Thickness(10,0,10,0)};
+    readonly StackPanel meters=new(){Visibility=Visibility.Collapsed,Margin=new Thickness(0,3,14,4)};
+    readonly TextBlock fileStatus=Text("",12,"Muted"),totalStatus=Text("",12,"Ink",true);
+    readonly ProgressBar fileBar=new(),totalBar=new();
+    static void AddMeter(Panel panel,TextBlock text,ProgressBar bar,string name)
+    {
+        text.TextWrapping=TextWrapping.NoWrap;text.TextTrimming=TextTrimming.CharacterEllipsis;
+        text.Margin=new Thickness(0,2,0,4);
+        bar.Maximum=100;bar.Height=6;bar.BorderThickness=new Thickness(0);bar.Margin=new Thickness(0,0,0,3);
+        bar.SetResourceReference(Control.ForegroundProperty,"Brand");bar.SetResourceReference(Control.BackgroundProperty,"Edge");
+        AutomationProperties.SetName(bar,name);panel.Children.Add(text);panel.Children.Add(bar);
+    }
+    internal void ShowProgress(FileProgress sample)
+    {
+        message.Visibility=Visibility.Collapsed;meters.Visibility=Visibility.Visible;
+        fileStatus.Visibility=fileBar.Visibility=sample.Multiple?Visibility.Visible:Visibility.Collapsed;
+        fileStatus.Text=sample.FileCaption;fileStatus.ToolTip=sample.Name;fileBar.Value=sample.CurrentPercent;
+        totalStatus.Text=sample.Multiple?"Всего   ·   "+sample.Caption:sample.Caption+"   ·   "+sample.Name;
+        totalBar.Value=sample.Percent;
+    }
+    internal void HideProgress()
+    {
+        meters.Visibility=Visibility.Collapsed;message.Visibility=Visibility.Visible;
+    }
     CancellationTokenSource? operation;
     internal ManagerPanel Left {get;}=new();
     internal ManagerPanel Right {get;}=new();
@@ -75,7 +97,7 @@ internal sealed partial class FileManagerView:DockPanel
         Separator();
         Add("\uE8F4","Папка","F7",()=>Create(true));
         Add("\uE7C3","Файл","Ctrl+Shift+N",()=>Create(false));
-        Add("\uE74D","Удалить","F8",Delete);
+        Add("\uE74D","Удалить","В корзину · Delete / F8",()=>Delete());
         Separator();
         Add("\uE968","Сеть","SMB, FTP, FTPS",()=>Connect(Active));
         Add("\uE8A6","Дублировать путь","Ctrl+→ / Ctrl+←",()=>_=Other.Navigate(Active.Folder));
@@ -99,8 +121,11 @@ internal sealed partial class FileManagerView:DockPanel
         var status=new DockPanel{Margin=new Thickness(9,1,7,4)};
         cancel=Btn("Отменить",()=>operation?.Cancel(),"","Прервать операцию · Esc");
         cancel.Padding=new Thickness(8,3,8,3);
-        cancel.Visibility=progress.Visibility=Visibility.Collapsed;
-        status.Place(cancel,Dock.Right);status.Place(progress,Dock.Right);
+        cancel.Visibility=Visibility.Collapsed;
+        AddMeter(meters,fileStatus,fileBar,"Текущий файл");
+        AddMeter(meters,totalStatus,totalBar,"Общий прогресс");
+        status.Place(cancel,Dock.Right);
+        status.Place(meters);
         message.TextWrapping=TextWrapping.NoWrap;message.TextTrimming=TextTrimming.CharacterEllipsis;
         message.VerticalAlignment=VerticalAlignment.Center;status.Children.Add(message);
         this.Place(status,Dock.Bottom);
@@ -119,7 +144,7 @@ internal sealed partial class FileManagerView:DockPanel
         Right.Setup(this,saved?.Right??[Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)],saved?.RightIndex??0);
         WireTransfer(Left,Right);WireTransfer(Right,Left);
         Activate(Left);
-        Message("Пробел  Отметить     Tab  Панели     F3  Просмотр     F5  Копировать     F6  Перенести     F7  Папка     F8  Удалить");
+        Message("Пробел  Отметить     Tab  Панели     F3  Просмотр     F5  Копировать     F6  Перенести     F7  Папка     Del  В корзину");
         PreviewKeyDown+=Keys;
     }
     internal void Remember()
@@ -171,7 +196,8 @@ internal sealed partial class FileManagerView:DockPanel
             case (ModifierKeys.None,Key.F5):Transfer(false);break;
             case (ModifierKeys.None,Key.F6):Transfer(true);break;
             case (ModifierKeys.None,Key.F7):Create(true);break;
-            case (ModifierKeys.None,Key.F8 or Key.Delete):Delete();break;
+            case (ModifierKeys.None,Key.F8 or Key.Delete):if(!e.IsRepeat)Delete();break;
+            case (ModifierKeys.Shift,Key.Delete):if(!e.IsRepeat)Delete(true);break;
             default:return;
         }
         e.Handled=true;
@@ -198,7 +224,8 @@ internal sealed partial class FileManagerView:DockPanel
             Item("Распаковать ZIP…",()=>Archive(true),"Alt+F9",panel.Selection is [var archive]&&FileOperations.IsZip(archive));
             Item("Сравнить содержимое",()=>_=Compare(),"Ctrl+D",Pair()!=null);
             Item("Переименовать",Rename,"F2",f.CanChange&&panel.Selection.Length==1);
-            Item("Удалить…",Delete,"F8",f.CanChange);
+            Item("Переместить в корзину…",()=>Delete(),"Del",f.CanChange);
+            Item("Удалить безвозвратно…",()=>Delete(true),"Shift+Del",f.CanChange);
             menu.Items.Add(new Separator());
         }
         Item("Новая папка",()=>Create(true),"F7",!panel.Folder.IsServer);
@@ -212,13 +239,14 @@ internal sealed partial class FileManagerView:DockPanel
         if(Busy)return;
         using var cts=operation=CancellationTokenSource.CreateLinkedTokenSource(host.FileManagerLifetime);
         var report=new Progress<string>(text=>{if(operation==cts)Message(text);});
-        cancel.Visibility=progress.Visibility=Visibility.Visible;
+        var updates=new Progress<FileProgress>(sample=>{if(operation==cts)ShowProgress(sample);});
+        cancel.Visibility=Visibility.Visible;
         panes.IsEnabled=toolbar.IsEnabled=false;
         Message(task+"…");
         try
         {
             await Task.Run(async ()=>{
-                await using var io=new FileOperations(cts.Token,report);
+                await using var io=new FileOperations(cts.Token,report,updates);
                 await work(io);
             },cts.Token);
             Message(task+" · готово");
@@ -228,7 +256,7 @@ internal sealed partial class FileManagerView:DockPanel
         finally
         {
             if(refresh&&IsLoaded)await Task.WhenAll(Left.Reload(),Right.Reload());
-            operation=null;cancel.Visibility=progress.Visibility=Visibility.Collapsed;
+            operation=null;cancel.Visibility=Visibility.Collapsed;HideProgress();
             panes.IsEnabled=toolbar.IsEnabled=true;Active.FocusListing();
         }
     }
@@ -311,20 +339,19 @@ internal sealed partial class FileManagerView:DockPanel
         }
         else if(MessageBox.Show(Owner,$"{title} объекты ({files.Length}) в папку\n{dest.Address}?","Файловый менеджер",
             MessageBoxButton.OKCancel,MessageBoxImage.Question)!=MessageBoxResult.OK)return;
-        _=Execute(move?"Перемещение":"Копирование",async io=>{
-            foreach(var file in files)
-                if(await io.Exists(dest.Child(name??file.Name)))throw new IOException("Такое имя уже существует. Выберите другое имя для копии.");
-            foreach(var file in files)await io.Transfer(file,dest.Child(name??file.Name),move);
-        });
+        _=Execute(move?"Перемещение":"Копирование",io=>io.TransferMany(files,dest,move,name));
     }
-    void Delete()
+    void Delete(bool permanent=false)
     {
         if(Active.Loading||Busy)return;
         var files=Active.Selection;
         if(files.Length==0||files.Any(f=>!f.CanChange)){Message("Выберите файлы или папки без ссылок.");return;}
+        if(!permanent&&files.Any(f=>!RecycleFiles.Supported(f))){Message(RecycleFiles.Unavailable,true);return;}
         var list=string.Join("\n",files.Take(5).Select(f=>f.Address))+(files.Length>5?"\n…":"");
-        if(MessageBox.Show(Owner,$"Удалить без возможности восстановления ({files.Length})?\n\n{list}\n\nСодержимое папок также будет удалено.",
-            "Удаление",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-        _=Execute("Удаление",async io=>{foreach(var row in files)await io.Delete(row);});
+        var question=permanent?"Удалить без возможности восстановления":"Переместить в корзину";
+        if(MessageBox.Show(Owner,$"{question} ({files.Length})?\n\n{list}\n\nВключая содержимое папок.",
+            permanent?"Безвозвратное удаление":"Корзина",MessageBoxButton.YesNo,
+            permanent?MessageBoxImage.Warning:MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        _=Execute(permanent?"Удаление":"В корзину",io=>io.DeleteMany(files,permanent));
     }
 }

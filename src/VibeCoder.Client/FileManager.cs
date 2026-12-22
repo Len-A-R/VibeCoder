@@ -23,8 +23,11 @@ public sealed partial class WorkspaceView
     {
         readonly WorkspaceView owner;
         readonly FileLocation home;
-        readonly TextBlock status=Single("Tab  Панели     F3  Просмотр     F5  Копировать     F6  Перенести     F7  Папка     F8  Удалить",12,Muted);
+        readonly TextBlock status=Single("Tab  Панели     F3  Просмотр     F5  Копировать     F6  Перенести     F7  Папка     Del  В корзину",12,Muted);
         readonly CancellationTokenSource life=new();
+        readonly ProgressBar currentBar=new(){Maximum=100,Height=6},overallBar=new(){Maximum=100,Height=6};
+        readonly TextBlock currentText=Single("",12,Muted),overallText=Single("",12,Ink);
+        readonly StackPanel meters;
         readonly Side left,right;
         Side active;
         CancellationTokenSource? op;
@@ -39,12 +42,13 @@ public sealed partial class WorkspaceView
             var bar=new WrapPanel();
             Add(bar,"Просмотр",View);Add(bar,"Копировать",()=>Transfer(false));Add(bar,"Перенести",()=>Transfer(true));
             Add(bar,"Переименовать",()=>New("rename"));Add(bar,"Папка",()=>New("folder"));Add(bar,"Файл",()=>New("file"));
-            Add(bar,"Удалить",Delete);Add(bar,"Сеть",Connect);
+            Add(bar,"В корзину",()=>Delete());Add(bar,"Сеть",Connect);
             Add(bar,"Упаковать",()=>Archive(false));Add(bar,"Распаковать",()=>Archive(true));
             Add(bar,"Сравнить",()=>_=Compare());Add(bar,"Вид",ListSettings);
             var pair=Columns("*,5,*",left.Frame,new GridSplitter{ResizeDirection=GridResizeDirection.Columns,Background=Divider},right.Frame);
             pair.ColumnSpacing=3;
-            var footer=Columns("*,Auto",status,ToolButton("×","Отменить операцию",()=>op?.Cancel()));
+            meters=Stack(currentText,currentBar,overallText,overallBar);meters.Spacing=3;meters.IsVisible=false;
+            var footer=Columns("*,Auto",Stack(status,meters),ToolButton("×","Отменить операцию",()=>op?.Cancel()));
             Content=Box(Rows("Auto,*,Auto",bar,pair,footer),Paper,7,0);
             SetActive(left);
             AttachedToVisualTree+=(_,_)=>{_=left.Navigate(left.Folder);_=right.Navigate(right.Folder);};
@@ -61,7 +65,7 @@ public sealed partial class WorkspaceView
                     case Key.F5:Transfer(false);break;
                     case Key.F6:Transfer(true);break;
                     case Key.F7:New("folder");break;
-                    case Key.F8:case Key.Delete:Delete();break;
+                    case Key.F8:case Key.Delete:Delete(e.Key==Key.Delete&&e.KeyModifiers.HasFlag(KeyModifiers.Shift));break;
                     case Key.Escape:op?.Cancel();break;
                     default:return;
                 }
@@ -108,10 +112,18 @@ public sealed partial class WorkspaceView
             if(op!=null||closed)return;
             using var source=op=CancellationTokenSource.CreateLinkedTokenSource(life.Token);
             status.Text=label+"…";status.Foreground=Ink;
+            var updates=new Progress<FileProgress>(sample=>{
+                if(closed||op!=source)return;
+                status.IsVisible=false;meters.IsVisible=true;
+                currentText.IsVisible=currentBar.IsVisible=sample.Multiple;
+                currentText.Text=sample.FileCaption;currentBar.Value=sample.CurrentPercent;
+                overallText.Text=sample.Multiple?"Всего · "+sample.Caption:sample.Caption+" · "+sample.Name;
+                overallBar.Value=sample.Percent;
+            });
             try
             {
                 await Task.Run(async ()=>{
-                    await using var io=new FileOperations(source.Token);
+                    await using var io=new FileOperations(source.Token,measured:updates);
                     await action(io);
                 },source.Token);
                 status.Text=label+" · готово";
@@ -121,7 +133,7 @@ public sealed partial class WorkspaceView
             finally
             {
                 if(reload&&!closed)await Task.WhenAll(left.Navigate(left.Folder),right.Navigate(right.Folder));
-                op=null;
+                op=null;meters.IsVisible=false;status.IsVisible=true;
             }
         }
         void Prompt(string title,string description,string? value,string submit,Func<FileOperations,string,Task> work)
@@ -158,16 +170,16 @@ public sealed partial class WorkspaceView
             if(items.Length==0||items.Any(i=>!i.CanChange)){Error("Выберите файлы или папки.");return;}
             var to=(active==left?right:left).Folder;
             string action=move?"Перенести":"Копировать";
-            Prompt(action,$"Объектов {items.Length} · в {to.Address}",items.Length==1?items[0].Name:null,action,async (io,name)=>{
-                foreach(var file in items)await io.Transfer(file,to.Child(items.Length==1?name:file.Name),move);
-            });
+            Prompt(action,$"Объектов {items.Length} · в {to.Address}",items.Length==1?items[0].Name:null,action,
+                (io,name)=>io.TransferMany(items,to,move,items.Length==1?name:null));
         }
-        void Delete()
+        void Delete(bool permanent=false)
         {
             var items=active.Selection;
             if(items.Length==0||items.Any(i=>!i.CanChange)){Error("Выберите файлы или папки.");return;}
-            Prompt("Удалить без восстановления?",string.Join("\n",items.Take(6).Select(i=>i.Address))+$"\nОбъектов {items.Length}, включая содержимое папок.",
-                null,"Удалить",async (io,_)=>{foreach(var file in items)await io.Delete(file);});
+            if(!permanent&&items.Any(f=>!RecycleFiles.Supported(f))){Error(RecycleFiles.Unavailable);return;}
+            Prompt(permanent?"Удалить без восстановления?":"Переместить в корзину?",string.Join("\n",items.Take(6).Select(i=>i.Address))+$"\nОбъектов {items.Length}, включая содержимое папок.",
+                null,permanent?"Удалить":"В корзину",(io,_)=>io.DeleteMany(items,permanent));
         }
         void PathInput(Side side)
         {

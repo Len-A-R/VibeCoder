@@ -117,6 +117,14 @@ internal static partial class SelfTest
         await FocusName(left,"Init.sql");Press(Key.Space);await Layout();
         Check(left.Selection.Length==2&&left.Selection.Any(f=>f.Name=="Init.sql"),"file and folder marks survive cursor movement");
         await Capture(w,"files-manager");
+        manager.ShowProgress(new FileProgress(73,200,"Архив заказов.zip",TimeSpan.FromSeconds(31),23,100,2,4));
+        await Layout();
+        var meters=Descendants<ProgressBar>(manager).Where(b=>b.IsVisible&&!b.IsIndeterminate).ToArray();
+        Check(meters.Length==2&&Math.Abs(meters[0].Value-23)<.01&&Math.Abs(meters[1].Value-36.5)<.01&&
+              Descendants<TextBlock>(manager).Any(t=>t.Text.Contains("Архив заказов.zip"))&&
+              Descendants<TextBlock>(manager).Any(t=>t.Text.Contains("осталось 31 с")),"separate current-file and overall progress with filename and ETA");
+        await Capture(w,"manager-progress");
+        manager.HideProgress();await Layout();
         await FocusName(left,"Core");Press(Key.Space);await Layout();
         Check(left.Selection is [{Name:"Init.sql"}],"space toggles one mark off");
         await FocusName(left,"MainWindow.xaml.cs");Press(Key.Space);await Layout();
