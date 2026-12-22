@@ -69,6 +69,13 @@ internal static partial class SelfTest
         Check(!markdown.IsVisible&&Descendants<TextBox>(pane).Any(b=>b.IsVisible&&b.Text==answer)&&chat.History.Last().Text==answer,
             "original reply stays intact in source mode");
         var message=Materials.Messages([chat.History.Last()],root).Single();
+        var leading=new Entry("Codex","![Начало](<"+Path.Combine(folder,names[0]).Replace('\\','/')+">)\n\nПодпись к изображению.",DateTime.Now);
+        var previews=new ReplyPictures(0,_=>{});
+        var (display,files)=ChatPicture.Parts(leading,"Codex",root,previews.Offsets,previews.References);
+        previews.Files=files;
+        var sample=new MarkdownView(display,true,_=>{},previews);
+        Check(sample.Document.Blocks.FirstBlock is BlockUIContainer{Child:ChatThumbnail}&&sample.Document.Blocks.LastBlock is Paragraph,
+            "a leading Markdown image stays above its caption");
         Check(message.Files?.Count(f=>f.PreviewOffset>=0&&f.Offset<0)==3,"linked clients receive inline positions without changing map attachments");
     }
 }

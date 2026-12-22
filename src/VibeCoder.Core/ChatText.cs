@@ -46,11 +46,11 @@ public static partial class ChatText
     }
     // Attach a preview to the leaf that mentions it. Extracted Markdown images
     // sit between blocks and belong after the preceding paragraph or heading.
-    public static Dictionary<LeafBlock,List<T>> PictureBlocks<T>(MarkdownDocument document,
+    public static Dictionary<Block,List<T>> PictureBlocks<T>(MarkdownDocument document,
         IEnumerable<(T File,int Reference,int Removed)> pictures,int length)
     {
-        Dictionary<LeafBlock,List<T>> result=[];
-        var ordered=pictures.Where(p=>p.Reference>=0||p.Removed>0)
+        Dictionary<Block,List<T>> result=[];
+        var ordered=pictures.Where(p=>p.Reference>=0||p.Removed>=0)
             .OrderBy(p=>p.Reference>=0?p.Reference:p.Removed).ToArray();
         if(ordered.Length==0)return result;
         var leaves=document.Descendants<LeafBlock>().Where(b=>b.Inline!=null).ToArray();
@@ -62,8 +62,9 @@ public static partial class ChatText
             // Keep a trailing group of attachments together as a thumbnail strip.
             if(reference<0&&removed>=length&&strip)continue;
             while(i+1<leaves.Length&&leaves[i+1].Span.Start<=at)i++;
-            if(i<0||reference>=0&&at>leaves[i].Span.End)continue;
-            if(!result.TryGetValue(leaves[i],out var list))result[leaves[i]]=list=[];
+            if(reference>=0&&(i<0||at>leaves[i].Span.End))continue;
+            Block anchor=i<0?document:leaves[i];
+            if(!result.TryGetValue(anchor,out var list))result[anchor]=list=[];
             list.Add(file);
         }
         return result;

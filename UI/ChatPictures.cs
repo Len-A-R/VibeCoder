@@ -97,7 +97,7 @@ internal sealed class ReplyPictures(int index,Action<ChatPicture> open)
     internal readonly Dictionary<string,int> References=new(StringComparer.OrdinalIgnoreCase);
     internal readonly HashSet<string> Placed=new(StringComparer.OrdinalIgnoreCase);
     internal List<ResultFile> Files=[];
-    Dictionary<Markdig.Syntax.LeafBlock,List<ResultFile>> blocks=[];
+    Dictionary<Markdig.Syntax.Block,List<ResultFile>> blocks=[];
 
     internal void Prepare(Markdig.Syntax.MarkdownDocument document,int length)
     {
@@ -105,7 +105,7 @@ internal sealed class ReplyPictures(int index,Action<ChatPicture> open)
             .Select(f=>(f,References.GetValueOrDefault(f.Location,-1),Offsets.GetValueOrDefault(f.Location,-1))),length);
     }
 
-    internal void Insert(System.Windows.Documents.BlockCollection target,Markdig.Syntax.LeafBlock leaf,bool tight)
+    internal void Insert(System.Windows.Documents.BlockCollection target,Markdig.Syntax.Block leaf,bool tight)
     {
         if(!blocks.TryGetValue(leaf,out var files))return;
         foreach(var file in files)

@@ -113,8 +113,8 @@ public sealed partial class WorkspaceView
             Control Render(Block block)
             {
                 var content=Make(block);
-                if(preview!=null&&block is LeafBlock leaf&&positions?.TryGetValue(leaf,out var items)==true)
-                    content=Stack([content,..items.Select(preview)]);
+                if(preview!=null&&positions?.TryGetValue(block,out var items)==true)
+                    content=block==doc?Stack([..items.Select(preview),content]):Stack([content,..items.Select(preview)]);
                 if(anchor==null&&highlight!=null&&block is LeafBlock&&block.Span.Start>=highlight.Start&&
                     block.Span.Start<highlight.Start+highlight.Length)return anchor=Box(content,Tint,6);
                 return content;

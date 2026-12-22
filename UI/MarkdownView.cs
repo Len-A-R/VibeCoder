@@ -77,6 +77,7 @@ internal sealed partial class MarkdownView : RichTextBox
                 var parsed=Markdown.Parse(text,Pipeline);
                 if(Citing)citations.Scan(parsed);
                 previews?.Prepare(parsed,text.Length);
+                previews?.Insert(document.Blocks,parsed,false);
                 AddBlocks(document.Blocks,parsed);
             }
         }
