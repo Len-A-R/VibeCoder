@@ -7,8 +7,8 @@
     <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion>
     <ApplicationId>app.vibecoder.mobile</ApplicationId>
     <ApplicationTitle>VibeCoder</ApplicationTitle>
-    <ApplicationDisplayVersion>0.46.1</ApplicationDisplayVersion>
-    <ApplicationVersion>74</ApplicationVersion>
+    <ApplicationDisplayVersion>0.46.2</ApplicationDisplayVersion>
+    <ApplicationVersion>75</ApplicationVersion>
     <RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
     <AndroidPackageFormats>apk</AndroidPackageFormats>
     <AndroidEnableMarshalMethods>false</AndroidEnableMarshalMethods>
