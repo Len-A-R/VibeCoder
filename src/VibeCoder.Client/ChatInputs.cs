@@ -83,7 +83,8 @@ public sealed partial class WorkspaceView
                 var row=Columns("*,Auto",label,tools);
                 if(chat.Busy&&chat.Prompt==null)
                 {
-                    var correct=Mini("Скорректировать",()=>_=Run(()=>EditInput("steer-queued",input.Id)));
+                    var correct=compact||phone?Command("↗","Скорректировать","steer-queued"):
+                        Mini("Скорректировать",()=>_=Run(()=>EditInput("steer-queued",input.Id)));
                     correct.IsEnabled=!inputs.Sending;correct.IsVisible=compact||phone;
                     tools.Children.Insert(0,correct);
                     row.Background=Brushes.Transparent;

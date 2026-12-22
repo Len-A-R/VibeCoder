@@ -16,7 +16,9 @@ internal static partial class SelfTest
             order.Add(t.Prompt);
             if(t.Prompt=="Первая задача")
             {
-                t.Tool("Проверка зависимостей "+new string('x',230)+" конец команды","first");
+                t.Tool("dotnet build VibeCoder.slnx -c Release --no-restore --verbosity minimal "+
+                    "-p:ContinuousIntegrationBuild=true -p:Deterministic=true -p:RunAnalyzers=true "+
+                    "-p:GenerateDocumentationFile=true -p:WarningLevel=4","first");
                 await release.Task.WaitAsync(t.Cancel);
                 t.ToolDone("first",output:"Успешно проверено");
             }
@@ -30,7 +32,7 @@ internal static partial class SelfTest
         await Layout();
         var action=Descendants<Expander>(pane.ConversationScroll).Single(x=>x.Tag is Entry {RunningTool:true});
         action.IsExpanded=true;await Layout();
-        Check(Descendants<TextBox>(action).Any(b=>b.Text.EndsWith("конец команды")),"running tool expands with full command in the conversation");
+        Check(Descendants<TextBox>(action).Any(b=>b.Text.Length>180&&b.Text.EndsWith("-p:WarningLevel=4")),"running tool expands with full command in the conversation");
         await Capture(w,"chat-action");
         action.IsExpanded=false;
         Check(!Descendants<Button>(pane).Any(b=>b.Content as string is "В очередь" or "Скорректировать"),"no standalone follow-up buttons");
@@ -55,7 +57,17 @@ internal static partial class SelfTest
             Descendants<Button>(pane).Where(b=>b.Content as string=="Aa"&&b.IsVisible).Single().ActualHeight<38,
             "narrow composer moves selectors to one menu");
         await Capture(w,"chat-narrow");
+        var options=Descendants<Button>(pane).Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Параметры запроса");
+        var model=Descendants<ComboBox>(pane).FirstOrDefault(b=>b.ToolTip as string=="Модель");
+        Check(model==null,"model no longer consumes space on the compact toolbar");
+        Click(options);await Layout();
+        var menu=System.Windows.PresentationSource.CurrentSources.OfType<System.Windows.PresentationSource>()
+            .Select(s=>s.RootVisual).OfType<FrameworkElement>().FirstOrDefault(v=>Descendants<ComboBox>(v).Any(c=>c.ToolTip as string=="Модель"));
+        Check(menu!=null&&Descendants<AccessPicker>(menu).Any(a=>a.IsVisible)&&
+            Descendants<ComboBox>(menu).Count(c=>c.IsVisible)>=2,"narrow popup shows all three selectors");
+        Click(options);await Layout();
         pane.ClearValue(FrameworkElement.WidthProperty);await Layout();
+        Check(Descendants<ComboBox>(pane).Any(b=>b.IsVisible&&b.ToolTip as string=="Модель"),"selectors return after expanding window");
         release.SetResult();await running.WaitAsync(TimeSpan.FromSeconds(5),cancel);
         Check(order.SequenceEqual(["Первая задача","Проверить изменения","Проверить сборку"])&&chat.Draft=="Будущий черновик"&&
             !chat.Busy&&chat.FollowUps==null,"queue runs serially without overwriting a new draft");

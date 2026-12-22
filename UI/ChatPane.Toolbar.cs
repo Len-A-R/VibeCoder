@@ -10,19 +10,20 @@ internal sealed partial class ChatPane
     {
         var settings=new StackPanel{Orientation=Orientation.Horizontal};
         settings.Children.Add(model);settings.Children.Add(effort);settings.Children.Add(access);
+        var container=PanelBox(settings,"Paper",7);
+        container.Child=null;
         controls.Children.Add(settings);
         var popup=new Popup{Placement=PlacementMode.Top,StaysOpen=false,AllowsTransparency=true,VerticalOffset=-4};
         var trigger=Btn("⋯",()=>popup.IsOpen=!popup.IsOpen,"Tile","Модель, рассуждение и доступ");
         AutomationProperties.SetName(trigger,"Параметры запроса");
         trigger.Visibility=Visibility.Collapsed;trigger.Padding=new Thickness(5,2,5,2);
-        var container=PanelBox(new Grid(),"Paper",7);container.Child=null;
         popup.Child=container;popup.PlacementTarget=trigger;
         settings.PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape&&popup.IsOpen){popup.IsOpen=false;e.Handled=true;trigger.Focus();}};
         Unloaded+=(_,_)=>popup.IsOpen=false;
         controls.Children.Add(trigger);
         controls.SizeChanged+=(_,_)=>{
             double available=controls.ActualWidth;
-            bool small=available<(d.MainChat==null?530:325);
+            bool small=available<(d.MainChat==null?550:325);
             bool overflow=trigger.Visibility==Visibility.Visible;
             if(small!=overflow)
             {

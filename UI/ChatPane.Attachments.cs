@@ -36,7 +36,7 @@ internal sealed partial class ChatPane
         {
             var b=Btn(glyph,()=>draft.Format(id),"",tip);
             b.FontSize=14;b.Foreground=Paint("Muted");b.Focusable=false;
-            b.FontFamily=new FontFamily("Segoe UI");b.Padding=new Thickness(6,3,6,3);b.MinWidth=28;
+            b.FontFamily=new FontFamily("Segoe UI");b.Padding=new Thickness(6,3,6,3);b.Width=id switch{"code"=>32,"codeblock"=>40,"list"=>36,_=>28};
             if(id=="bold")b.FontWeight=FontWeights.Bold;
             if(id=="italic")b.FontStyle=FontStyles.Italic;
             if(id=="strike")b.Content=new TextBlock{Text="S",TextDecorations=TextDecorations.Strikethrough};
@@ -54,12 +54,12 @@ internal sealed partial class ChatPane
         overflow.Padding=new Thickness(4,1,4,1);overflow.Width=28;overflow.ToolTip="Ещё форматы";
         formatBar.Children.Add(overflow);
         formatBar.SizeChanged+=(_,_)=>{
-            double total=buttons.Sum(b=>Math.Max(b.MinWidth,b.DesiredSize.Width));
+            double total=buttons.Sum(b=>b.Width);
             bool more=formatBar.ActualWidth<total;
             double remaining=formatBar.ActualWidth-(more?30:0);
             foreach(var button in buttons)
             {
-                remaining-=Math.Max(button.MinWidth,button.DesiredSize.Width);
+                remaining-=button.Width;
                 button.Visibility=remaining>=0?Visibility.Visible:Visibility.Collapsed;
             }
             overflow.Visibility=more?Visibility.Visible:Visibility.Collapsed;

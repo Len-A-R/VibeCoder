@@ -129,12 +129,7 @@ public sealed partial class WorkspaceView
             box.MinHeight=67;box.MaxHeight=144;
             box.TextChanged+=(_,_)=>{
                 drafts[key]=box.Text??"";
-                if(wasBusy&&submit!=null&&message==box)
-                {
-                    bool queued=!string.IsNullOrWhiteSpace(box.Text)||pictures.Count!=0;
-                    submit.Content=Glyph(queued?22:23,Brushes.White,17);
-                    ToolTip.SetTip(submit,queued?"Добавить в очередь":"Остановить");
-                }
+                if(wasBusy&&message==box)UpdateSendButton(pictures.Count!=0);
             };
             var status=activity=Single("",12,Muted);
             async Task Send()
@@ -194,6 +189,13 @@ public sealed partial class WorkspaceView
             submit!.IsEnabled=direct?state.Tools.First(t=>t.Agent==agent).Api:state.Tools.First(t=>t.Agent==agent).Cli;
         }
     }
+    void UpdateSendButton(bool hasImages)
+    {
+        if(submit==null)return;
+        bool queued=wasBusy&&(!string.IsNullOrWhiteSpace(message?.Text)||hasImages);
+        submit.Content=Glyph(wasBusy&&!queued?23:22,Brushes.White,17);
+        ToolTip.SetTip(submit,wasBusy?queued?"Добавить в очередь":"Остановить":"Отправить");
+    }
     async Task UpdateChat()
     {
         var current=state?.Chats.FirstOrDefault(c=>c.Id==selected);
@@ -219,12 +221,7 @@ public sealed partial class WorkspaceView
         if(pendingBoardJump!=null)ShowBoardFragment();
         else if(end)Dispatcher.UIThread.Post(()=>scroll?.ScrollToEnd(),DispatcherPriority.Background);
         wasBusy=current.Busy;
-        if(submit!=null)
-        {
-            bool queued=current.Busy&&!string.IsNullOrWhiteSpace(message?.Text);
-            submit.Content=Glyph(current.Busy&&!queued?23:22,Brushes.White,17);
-            ToolTip.SetTip(submit,current.Busy?queued?"Добавить в очередь":"Остановить":"Отправить");
-        }
+        UpdateSendButton(service!=null&&attachments.GetValueOrDefault((service,current.Id)) is {Count:>0});
         if(activity!=null)
         {
             activity.Text=current.Prompt!=null?"Ожидание ответа":current.Busy?"":current.Status==""?current.Agent:current.Agent+" · "+current.Status;

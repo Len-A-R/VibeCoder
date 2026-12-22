@@ -230,7 +230,7 @@ internal sealed partial class ChatPane : Grid
         if(MaterialsPopup.IsOpen)ReloadMaterials();
         if(args.Action==NotifyCollectionChangedAction.Replace&&args.OldItems?[0] is Entry prior&&
             expandedSteps.Remove(prior)&&args.NewItems?[0] is Entry updated)expandedSteps.Add(updated);
-        bool follow=scroll.ScrollableHeight-scroll.VerticalOffset<70&&expandedSteps.Count==0;
+        bool follow=scroll.ScrollableHeight-scroll.VerticalOffset<70&&!thread.Children.OfType<Expander>().Any(x=>x.IsExpanded);
         bool own=args.Action==NotifyCollectionChangedAction.Add&&args.NewItems!.OfType<Entry>().Any(x=>x.Role=="Вы");
         if(own||args.Action==NotifyCollectionChangedAction.Reset){selected=-1;fromEnd=0;}
         else if(fromEnd>0&&args.Action==NotifyCollectionChangedAction.Add)fromEnd+=args.NewItems!.Count;

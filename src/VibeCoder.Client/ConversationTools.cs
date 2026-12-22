@@ -148,9 +148,9 @@ public sealed partial class WorkspaceView
         if(me)turns.Add((m.Text.ReplaceLineEndings(" ").Short(112),bubble));
         return bubble;
     }
-    static Control Formatting(TextBox text)
+    static Control Formatting(TextBox text,bool singleRow=false)
     {
-        var bar=new WrapPanel();
+        Panel bar=singleRow?new StackPanel{Orientation=Orientation.Horizontal}:new WrapPanel();
         void Insert(string label,string hint,string left,string right="")
         {
             var button=ToolButton(Text(label,13,Ink,true),hint,()=>{
@@ -165,6 +165,6 @@ public sealed partial class WorkspaceView
         Insert("S","Зачёркнутый","~~","~~");Insert("•","Список","- ");Insert("1.","Нумерация","1. ");
         Insert("☑","Задача","- [ ] ");Insert(">","Цитата","> ");Insert("</>","Код","~~~\n","\n~~~");
         Insert("↗","Ссылка","[","](https://)");
-        return bar;
+        return singleRow?Strip(bar):bar;
     }
 }
