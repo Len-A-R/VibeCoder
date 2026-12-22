@@ -7,12 +7,12 @@ namespace VibeCoder;
 internal sealed partial class LiveMarkdownBox
 {
     [Flags]
-    enum Look{None=0,Bold=1,Italic=2,Strike=4,Code=8,Marker=16,Link=32,Url=64,List=128}
+    enum Look{None=0,Bold=1,Italic=2,Strike=4,Code=8,Marker=16,Link=32,Url=64,List=128,Rule=256,Prefix=512,Closing=1024}
 
     static readonly Regex Heading=new(@"^(#{1,6})[ \t]+",RegexOptions.Compiled);
     static readonly Regex Rule=new(@"^[ \t]*([-*_])([ \t]*\1){2,}[ \t]*$",RegexOptions.Compiled);
     static readonly Regex Quote=new(@"^[ \t]*(>[ \t]?)+",RegexOptions.Compiled);
-    static readonly Regex Bullet=new(@"\G[ \t]*([-*+]|\d{1,3}[.)])[ \t]+(\[[ xX]\][ \t]+)?",RegexOptions.Compiled);
+    static readonly Regex Bullet=new(@"\G[ \t]*([-*+]|\d{1,9}[.)])(?:[ \t]+(\[[ xX]\](?:[ \t]+|$))?|(?<=-)$)",RegexOptions.Compiled);
     static readonly Regex CodeSpan=new(@"(`+)(?!`)(.+?)(?<!`)\1(?!`)",RegexOptions.Compiled);
     static readonly Regex Link=new(@"\[([^\]\n]+)\]\(([^)\n]+)\)",RegexOptions.Compiled);
     static readonly Regex Url=new(@"(?<![\w(<])https?://[^\s<>()\[\]]+",RegexOptions.Compiled);
@@ -22,28 +22,41 @@ internal sealed partial class LiveMarkdownBox
 
     static bool IsFence(string line)=>line.TrimStart().StartsWith("```")||line.TrimStart().StartsWith("~~~");
 
-    // Restyles the lines whose text or code-block state changed. Returns whether anything was rebuilt.
-    bool StyleLines(string[] lines,bool all)
+    bool editingSyntax,refreshPending;
+
+    // Restyles only lines whose text, active link or code-block state changed.
+    bool StyleLines(string[] lines,bool all,int caret)
     {
         var paragraphs=Document.Blocks.OfType<Paragraph>().ToList();
-        bool fenced=false,changed=false;
+        string fenceMarker="";
+        bool changed=false;
+        editingSyntax=false;
         for(int i=0;i<paragraphs.Count&&i<lines.Length;i++)
         {
             string line=lines[i];
-            bool fence=IsFence(line);
-            string key=(fenced?"F":"N")+(fence?"F":"N")+line;
+            bool fenced=fenceMarker!="";
+            var trimmed=line.TrimStart();
+            bool fence=fenced?trimmed.StartsWith(fenceMarker)&&trimmed[fenceMarker.Length..].Trim()=="":
+                IsFence(line)&&!(trimmed=="~~~~"&&caret==line.Length-2);
+            // Keep a link destination editable while the caret is in it (including Ctrl+K).
+            int edit=-1;
+            if(!fence&&!fenced&&caret>0&&caret<line.Length&&line.Contains("]("))
+                foreach(Match m in Link.Matches(line))
+                    if(caret>=m.Groups[2].Index&&caret<m.Index+m.Length){edit=m.Index;editingSyntax=true;break;}
+            string key=(fenced?"F":"N")+(fence?"F":"N")+edit+":"+line;
             if(all||paragraphs[i].Tag as string!=key)
             {
-                Render(paragraphs[i],line,fenced,fence);
+                Render(paragraphs[i],line,fenced,fence,edit);
                 paragraphs[i].Tag=key;
                 changed=true;
             }
-            if(fence)fenced=!fenced;
+            if(fence)fenceMarker=fenced?"":trimmed[..3];
+            caret-=line.Length+1;
         }
         return changed;
     }
 
-    void Render(Paragraph p,string line,bool fenced,bool fence)
+    void Render(Paragraph p,string line,bool fenced,bool fence,int edit)
     {
         foreach(var property in new[]{TextElement.FontSizeProperty,TextElement.FontWeightProperty,TextElement.FontFamilyProperty,
             TextElement.FontStyleProperty,TextElement.ForegroundProperty,TextElement.BackgroundProperty,Block.BorderThicknessProperty,
@@ -54,7 +67,13 @@ internal sealed partial class LiveMarkdownBox
         {
             p.FontFamily=Mono;p.FontSize=13.5;p.Padding=new Thickness(6,0,6,0);
             p.SetResourceReference(TextElement.BackgroundProperty,"Rail");
-            if(fence)Array.Fill(looks,Look.Marker);
+            if(fence)
+            {
+                int count=line.Length-line.TrimStart().Length+3;
+                Array.Fill(looks,Look.Prefix,0,count);
+                p.FontSize=12;
+                p.SetResourceReference(TextElement.ForegroundProperty,"Muted");
+            }
             Emit(p,line,looks);
             return;
         }
@@ -62,14 +81,16 @@ internal sealed partial class LiveMarkdownBox
         void Mark(int start,int length,Look look){for(int k=start;k<start+length&&k<looks.Length;k++)looks[k]|=look;}
         if(Heading.Match(line) is {Success:true} heading)
         {
-            Mark(0,heading.Length,Look.Marker);
+            Mark(0,heading.Length,Look.Prefix);
             p.FontWeight=FontWeights.Bold;
             p.FontSize=heading.Groups[1].Length switch{1=>21,2=>18.5,3=>16.5,_=>15};
             body=heading.Length;
         }
-        else if(Rule.IsMatch(line))
+        else if(line!="****"&&Rule.IsMatch(line))
         {
-            Array.Fill(looks,Look.Marker);
+            Array.Fill(looks,Look.Rule);
+            p.BorderThickness=new Thickness(0,0,0,1);
+            p.SetResourceReference(Block.BorderBrushProperty,"Edge");
             Emit(p,line,looks);
             return;
         }
@@ -77,22 +98,23 @@ internal sealed partial class LiveMarkdownBox
         {
             if(Quote.Match(line) is {Success:true} quote)
             {
-                Mark(0,quote.Length,Look.Marker);
+                Mark(0,quote.Length,Look.Prefix);
                 p.BorderThickness=new Thickness(3,0,0,0);p.Padding=new Thickness(8,0,0,0);
                 p.SetResourceReference(Block.BorderBrushProperty,"Edge");p.SetResourceReference(TextElement.ForegroundProperty,"Muted");
                 body=quote.Length;
             }
             if(Bullet.Match(line,body) is {Success:true} bullet)
             {
-                Mark(bullet.Index,bullet.Length,Look.List);
+                var marker=bullet.Groups[1];
+                Mark(marker.Index,bullet.Length-(marker.Index-bullet.Index),Look.List);
                 body=bullet.Index+bullet.Length;
             }
         }
-        Inline(line,looks,body);
+        Inline(line,looks,body,edit);
         Emit(p,line,looks);
     }
 
-    static void Inline(string line,Look[] looks,int from)
+    static void Inline(string line,Look[] looks,int from,int edit)
     {
         var locked=new bool[line.Length];
         void Mark(int start,int length,Look look,bool lockIt=false)
@@ -105,17 +127,16 @@ internal sealed partial class LiveMarkdownBox
         {
             int marker=m.Groups[1].Length;
             Mark(m.Index,m.Length,Look.Code,true);
-            Mark(m.Index,marker,Look.Marker);Mark(m.Index+m.Length-marker,marker,Look.Marker);
+            Mark(m.Index,marker,Look.Marker);Mark(m.Index+m.Length-marker,marker,Look.Closing);
         }
         foreach(Match m in Link.Matches(line,from))
         {
             if(!Free(m.Index,m.Length))continue;
             var text=m.Groups[1];var target=m.Groups[2];
+            if(edit==m.Index){Mark(m.Index,m.Length,Look.Link,true);continue;}
             Mark(m.Index,1,Look.Marker,true);
             Mark(text.Index,text.Length,Look.Link);
-            Mark(text.Index+text.Length,2,Look.Marker,true);
-            Mark(target.Index,target.Length,Look.Url,true);
-            Mark(m.Index+m.Length-1,1,Look.Marker,true);
+            Mark(text.Index+text.Length,3+target.Length,Look.Url,true);
         }
         foreach(Match m in Url.Matches(line,from))
             if(Free(m.Index,m.Length))Mark(m.Index,m.Length,Look.Link,true);
@@ -123,19 +144,19 @@ internal sealed partial class LiveMarkdownBox
         {
             int marker=m.Groups[1].Length;
             if(!Free(m.Index,marker)||!Free(m.Index+m.Length-marker,marker))continue;
-            Mark(m.Index,marker,Look.Marker,true);Mark(m.Index+m.Length-marker,marker,Look.Marker,true);
+            Mark(m.Index,marker,Look.Marker,true);Mark(m.Index+m.Length-marker,marker,Look.Closing,true);
             Mark(m.Index+marker,m.Length-2*marker,Look.Bold);
         }
         foreach(Match m in Strike.Matches(line,from))
         {
             if(!Free(m.Index,2)||!Free(m.Index+m.Length-2,2))continue;
-            Mark(m.Index,2,Look.Marker,true);Mark(m.Index+m.Length-2,2,Look.Marker,true);
+            Mark(m.Index,2,Look.Marker,true);Mark(m.Index+m.Length-2,2,Look.Closing,true);
             Mark(m.Index+2,m.Length-4,Look.Strike);
         }
         foreach(Match m in Italic.Matches(line,from))
         {
             if(!Free(m.Index,1)||!Free(m.Index+m.Length-1,1))continue;
-            Mark(m.Index,1,Look.Marker,true);Mark(m.Index+m.Length-1,1,Look.Marker,true);
+            Mark(m.Index,1,Look.Marker,true);Mark(m.Index+m.Length-1,1,Look.Closing,true);
             Mark(m.Index+1,m.Length-2,Look.Italic);
         }
     }
@@ -156,7 +177,23 @@ internal sealed partial class LiveMarkdownBox
             }
             int j=i+1;
             while(j<line.Length&&looks[j]==looks[i]&&!chips.ContainsKey(line[j]))j++;
-            p.Inlines.Add(Styled(line[i..j],looks[i]));
+            var source=line[i..j];
+            var look=looks[i];
+            if((look&(Look.Marker|Look.Closing|Look.Url|Look.List|Look.Rule|Look.Prefix))!=0)
+            {
+                FrameworkElement visual=new Border{Width=0,Height=1};
+                if(look.HasFlag(Look.List))
+                {
+                    string label=source.Contains('[')?(source.Contains("[ ]")?"☐":"☑"):
+                        char.IsDigit(source[0])?source.TrimEnd():"•";
+                    var bullet=Text(label,15,"Brand",true);
+                    bullet.Margin=new Thickness(1,0,6,0);
+                    visual=bullet;
+                }
+                visual.IsHitTestVisible=false;
+                p.Inlines.Add(new InlineUIContainer(visual){Tag=new SyntaxToken(source,look.HasFlag(Look.Marker),(look&(Look.Closing|Look.Url))!=0),BaselineAlignment=BaselineAlignment.TextBottom});
+            }
+            else p.Inlines.Add(Styled(source,look));
             i=j;
         }
     }
@@ -169,9 +206,27 @@ internal sealed partial class LiveMarkdownBox
         if(look.HasFlag(Look.Strike))run.TextDecorations=TextDecorations.Strikethrough;
         if(look.HasFlag(Look.Code)){run.FontFamily=Mono;run.FontSize=13.5;run.SetResourceReference(TextElement.BackgroundProperty,"Rail");}
         if(look.HasFlag(Look.Link)){run.SetResourceReference(TextElement.ForegroundProperty,"Brand");run.TextDecorations=TextDecorations.Underline;}
-        if(look.HasFlag(Look.List)){run.SetResourceReference(TextElement.ForegroundProperty,"Brand");run.FontWeight=FontWeights.SemiBold;}
-        if(look.HasFlag(Look.Marker)||look.HasFlag(Look.Url))run.SetResourceReference(TextElement.ForegroundProperty,"Muted");
         return run;
+    }
+
+    internal void ContinueLine()
+    {
+        var s=Current();
+        int start=s.Start==0?0:s.Flat.LastIndexOf('\n',s.Start-1)+1;
+        string line=s.Flat[start..s.Start];
+        var bullet=Bullet.Match(line);
+        if(!bullet.Success||s.Start!=s.End||line=="-"||s.Flat[..start].Split('\n').Count(IsFence)%2!=0)
+        {Replace("\n");return;}
+        if(line.Length==bullet.Length&&(s.Start==s.Flat.Length||s.Flat[s.Start]=='\n'))
+        {
+            Selection.Select(PointerAt(start),PointerAt(s.Start));
+            Replace("");
+            return;
+        }
+        var mark=bullet.Groups[1];
+        string next=mark.Value;
+        if(char.IsDigit(next[0]))next=(int.Parse(next[..^1])+1).ToString()+next[^1];
+        Replace("\n"+line[..mark.Index]+next+" "+(bullet.Groups[2].Success?"[ ] ":""));
     }
 
     // ---- Formatting commands: they edit the Markdown text itself. ----
@@ -208,7 +263,7 @@ internal sealed partial class LiveMarkdownBox
             var block=string.Join('\n',lines.Select((l,i)=>present?l[Marker(i).Length..]:Marker(i)+l));
             flat=flat[..lineStart]+block+flat[lineEnd..];
             start=lineStart;end=lineStart+block.Length;
-            if(lines.Length==1&&from==to){start=end=present?Math.Max(lineStart,from-prefix.Length):from+Marker(0).Length;}
+            if(lines.Length==1&&from==to){start=end=present?Math.Max(lineStart,from-Marker(0).Length):from+Marker(0).Length;}
         }
         void Fence()
         {
@@ -231,6 +286,13 @@ internal sealed partial class LiveMarkdownBox
             case "check":Prefix("- [ ] ");break;
             case "link":
             {
+                var existing=Link.Matches(flat).FirstOrDefault(m=>from>=m.Index&&to<=m.Index+m.Length);
+                if(existing!=null)
+                {
+                    var target=existing.Groups[2];
+                    start=target.Index;end=start+target.Length;
+                    break;
+                }
                 string text=flat[from..to];
                 string inserted="["+(text==""?"текст":text)+"](https://)";
                 flat=flat[..from]+inserted+flat[to..];

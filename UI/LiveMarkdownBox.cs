@@ -6,7 +6,7 @@ using System.Windows.Input;
 
 namespace VibeCoder;
 
-// The chat composer. Markdown keeps its markers and is styled while typing.
+// The composer keeps Markdown source offsets even when punctuation is replaced by a single visual.
 // Pictures and files sit inside the text as chips; each chip is one private-use character of the flat text.
 internal sealed partial class LiveMarkdownBox : RichTextBox
 {
@@ -21,6 +21,7 @@ internal sealed partial class LiveMarkdownBox : RichTextBox
         internal string? Path {get;init;}
         internal string Name {get;init;}="";
     }
+    sealed record SyntaxToken(string Source,bool Opens,bool Closes);
     sealed record State(string Flat,int Start,int End);
 
     readonly Dictionary<char,Chip> chips=[];
@@ -48,6 +49,13 @@ internal sealed partial class LiveMarkdownBox : RichTextBox
         SetResourceReference(SelectionBrushProperty,"Brand");SelectionOpacity=.25;
         FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI");FontSize=15;
         TextChanged+=Edited;
+        SelectionChanged+=(_,_)=>{
+            if(!applying&&editingSyntax&&!refreshPending)
+            {
+                refreshPending=true;
+                Dispatcher.InvokeAsync(()=>{refreshPending=false;if(editingSyntax&&!applying)Restyle();});
+            }
+        };
         PreviewKeyDown+=Keys;
         CommandManager.AddPreviewCanExecuteHandler(this,CanRun);
         CommandManager.AddPreviewExecutedHandler(this,RunCommand);
@@ -219,7 +227,8 @@ internal sealed partial class LiveMarkdownBox : RichTextBox
     // ---- Flat text and positions ----
 
     static int Length(InlineCollection inlines)=>inlines.Sum(Length);
-    static int Length(Inline inline)=>inline switch{Run r=>r.Text.Length,Span s=>Length(s.Inlines),InlineUIContainer or LineBreak=>1,_=>0};
+    static int Length(Inline inline)=>inline switch{Run r=>r.Text.Length,Span s=>Length(s.Inlines),
+        InlineUIContainer {Tag:SyntaxToken t}=>t.Source.Length,InlineUIContainer or LineBreak=>1,_=>0};
 
     internal string Flat()
     {
@@ -241,6 +250,7 @@ internal sealed partial class LiveMarkdownBox : RichTextBox
             {
                 case Run r:text.Append(r.Text);break;
                 case Span s:Append(text,s.Inlines);break;
+                case InlineUIContainer {Tag:SyntaxToken t}:text.Append(t.Source);break;
                 case InlineUIContainer {Tag:char key}:text.Append(key);break;
                 case InlineUIContainer:text.Append(' ');break;
                 case LineBreak:text.Append('\n');break;
@@ -296,7 +306,7 @@ internal sealed partial class LiveMarkdownBox : RichTextBox
             int length=Length(inline);
             if(inline is Run r&&offset<=length)return r.ContentStart.GetPositionAtOffset(offset);
             if(inline is Span s&&offset<=length)return Inside(s.Inlines,offset);
-            if(inline is not (Run or Span)&&offset==0)return inline.ElementStart;
+            if(inline is not (Run or Span)&&offset<length)return offset==0?inline.ElementStart:inline.ElementEnd;
             offset-=length;end=inline.ElementEnd;
         }
         return end;
@@ -336,7 +346,7 @@ internal sealed partial class LiveMarkdownBox : RichTextBox
         {
             Document.Blocks.Clear();
             foreach(var line in flat.Split('\n'))Document.Blocks.Add(new Paragraph{Margin=new Thickness(0)});
-            StyleLines(flat.Split('\n'),true);
+            StyleLines(flat.Split('\n'),true,start);
             Selection.Select(PointerAt(start),PointerAt(end));
         }
         finally{EndChange();applying=false;}
@@ -367,7 +377,7 @@ internal sealed partial class LiveMarkdownBox : RichTextBox
         BeginChange();
         try
         {
-            if(StyleLines(Document.Blocks.OfType<Paragraph>().Select(p=>{var t=new StringBuilder();Append(t,p.Inlines);return t.ToString();}).ToArray(),false))
+            if(StyleLines(Document.Blocks.OfType<Paragraph>().Select(p=>{var t=new StringBuilder();Append(t,p.Inlines);return t.ToString();}).ToArray(),false,start))
                 Selection.Select(PointerAt(start),PointerAt(end));
         }
         finally{EndChange();applying=false;}
@@ -406,7 +416,7 @@ internal sealed partial class LiveMarkdownBox : RichTextBox
         }
         if(mods==(ModifierKeys.Control|ModifierKeys.Shift)&&key==Key.Z){e.Handled=true;RedoEdit();return;}
         if(mods==(ModifierKeys.Control|ModifierKeys.Shift)&&key==Key.X){e.Handled=true;Format("strike");return;}
-        if(key==Key.Enter&&mods==ModifierKeys.Shift){e.Handled=true;Replace("\n");}
+        if(key==Key.Enter&&mods==ModifierKeys.Shift){e.Handled=true;ContinueLine();}
     }
 
     static readonly HashSet<ICommand> blocked=[EditingCommands.ToggleBold,EditingCommands.ToggleItalic,EditingCommands.ToggleUnderline,
@@ -428,8 +438,44 @@ internal sealed partial class LiveMarkdownBox : RichTextBox
         else if(blocked.Contains(e.Command)){e.CanExecute=false;e.Handled=true;}
     }
 
+    // A closing delimiter or link destination takes no screen space. Delete the
+    // adjacent visible character, keeping both delimiters until the last one goes.
+    bool DeleteAcrossMarker(bool back)
+    {
+        if(!Selection.IsEmpty||CaretPosition.Paragraph is not {} p)return false;
+        int caret=Within(p.Inlines,CaretPosition),offset=0;
+        foreach(var inline in p.Inlines)
+        {
+            int end=offset+Length(inline);
+            if(inline is Run {Text.Length:>0} run)
+            {
+                var before=(run.PreviousInline as InlineUIContainer)?.Tag as SyntaxToken;
+                var after=(run.NextInline as InlineUIContainer)?.Tag as SyntaxToken;
+                bool adjacent=back?after is {Closes:true}&&caret==end+after.Source.Length:
+                    before is {Opens:true}&&caret==offset-before.Source.Length;
+                if(adjacent)
+                {
+                    var indices=System.Globalization.StringInfo.ParseCombiningCharacters(run.Text);
+                    int start=offset+(back?indices[^1]:0);
+                    int stop=back||indices.Length==1?end:offset+indices[1];
+                    if(indices.Length==1&&before is {Opens:true}&&after is {Closes:true}&&
+                        (before.Source==after.Source||before.Source=="["&&after.Source.StartsWith("](")))
+                    {start-=before.Source.Length;stop+=after.Source.Length;}
+                    int basis=OffsetOf(p.ContentStart);
+                    Selection.Select(PointerAt(basis+start),PointerAt(basis+stop));
+                    Replace("");
+                    return true;
+                }
+            }
+            offset=end;
+        }
+        return false;
+    }
+
     void RunCommand(object sender,ExecutedRoutedEventArgs e)
     {
+        if((e.Command==EditingCommands.Backspace||e.Command==EditingCommands.Delete)&&
+            DeleteAcrossMarker(e.Command==EditingCommands.Backspace)){e.Handled=true;return;}
         if(e.Command==ApplicationCommands.Paste)
         {
             e.Handled=true;
@@ -448,7 +494,7 @@ internal sealed partial class LiveMarkdownBox : RichTextBox
         }
         else if(e.Command==ApplicationCommands.Undo){e.Handled=true;UndoEdit();}
         else if(e.Command==ApplicationCommands.Redo){e.Handled=true;RedoEdit();}
-        else if(e.Command==EditingCommands.EnterLineBreak){e.Handled=true;Replace("\n");}
+        else if(e.Command==EditingCommands.EnterLineBreak){e.Handled=true;ContinueLine();}
         else if(blocked.Contains(e.Command))e.Handled=true;
     }
 
