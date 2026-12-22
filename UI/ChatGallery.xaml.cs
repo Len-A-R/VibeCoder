@@ -53,7 +53,7 @@ internal partial class ChatGallery : UserControl
         var token=lifetime.Token;
         try
         {
-            var photos=await Task.Run(()=>ChatPicture.Collect(entries,agent,folder,token,snapshots),token);
+            var photos=await Task.Run(()=>ChatPicture.Collect(entries,agent,folder,token,snapshots,selected),token);
             if(token.IsCancellationRequested)return;
             int index=photos.FindIndex(p=>p.Index==selected.Index&&p.File.Location.Equals(selected.File.Location,StringComparison.OrdinalIgnoreCase));
             if(index<0)

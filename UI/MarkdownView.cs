@@ -29,7 +29,8 @@ internal sealed partial class MarkdownView : RichTextBox
     readonly List<(int Start,int End,Block Element)> anchors=[];
 
     internal Action<SourceLink>? OpenSource {get;set;}
-    internal MarkdownView(string text="",bool embedded=false,Action<SourceLink>? openSource=null)
+    ReplyPictures? previews;
+    internal MarkdownView(string text="",bool embedded=false,Action<SourceLink>? openSource=null,ReplyPictures? pictures=null)
     {
         OpenSource=openSource;
         IsReadOnly=true;IsDocumentEnabled=true;IsUndoEnabled=false;
@@ -53,7 +54,7 @@ internal sealed partial class MarkdownView : RichTextBox
                 }
             };
         }
-        ShowMarkdown(text);
+        previews=pictures;ShowMarkdown(text);previews=null;
     }
     internal void ShowMarkdown(string text)
     {
@@ -75,11 +76,13 @@ internal sealed partial class MarkdownView : RichTextBox
             {
                 var parsed=Markdown.Parse(text,Pipeline);
                 if(Citing)citations.Scan(parsed);
+                previews?.Prepare(parsed,text.Length);
                 AddBlocks(document.Blocks,parsed);
             }
         }
         catch(Exception ex) when(ex is ArgumentException or InvalidOperationException or FormatException or IndexOutOfRangeException)
         {
+            previews?.Placed.Clear();
             document.Blocks.Clear();document.Blocks.Add(new Paragraph(new Run(text)));
         }
         if(VisualEditing&&document.Blocks.Count==0)document.Blocks.Add(new Paragraph());
@@ -105,6 +108,7 @@ internal sealed partial class MarkdownView : RichTextBox
                     var heading=new Paragraph{FontSize=size,LineHeight=size*1.35,FontWeight=FontWeights.SemiBold,
                         Margin=new Thickness(0,output.Count==0?0:12,0,9),Tag=h.Level};
                     Inlines(heading.Inlines,h.Inline);output.Add(heading);
+                    previews?.Insert(output,h,tight);
                     if(OpenSource!=null)anchors.Add((h.Span.Start,h.Span.End,heading));
                     continue;
                 case CodeBlock code:
@@ -167,6 +171,7 @@ internal sealed partial class MarkdownView : RichTextBox
             }
             target.Margin=new Thickness(0,0,0,tight?2:10);
             output.Add(target);
+            if(b is LeafBlock paragraph)previews?.Insert(output,paragraph,tight);
             if(OpenSource!=null&&b is LeafBlock)anchors.Add((b.Span.Start,b.Span.End,target));
         }
     }

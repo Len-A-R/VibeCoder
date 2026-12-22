@@ -44,6 +44,31 @@ public static partial class ChatText
         int cut=Offset(entry);
         return cut>0?Clean(entry.Text[..cut].Trim()):"";
     }
+    // Attach a preview to the leaf that mentions it. Extracted Markdown images
+    // sit between blocks and belong after the preceding paragraph or heading.
+    public static Dictionary<LeafBlock,List<T>> PictureBlocks<T>(MarkdownDocument document,
+        IEnumerable<(T File,int Reference,int Removed)> pictures,int length)
+    {
+        Dictionary<LeafBlock,List<T>> result=[];
+        var ordered=pictures.Where(p=>p.Reference>=0||p.Removed>0)
+            .OrderBy(p=>p.Reference>=0?p.Reference:p.Removed).ToArray();
+        if(ordered.Length==0)return result;
+        var leaves=document.Descendants<LeafBlock>().Where(b=>b.Inline!=null).ToArray();
+        bool strip=ordered.Count(p=>p.Removed>=length)>1;
+        int i=-1;
+        foreach(var (file,reference,removed) in ordered)
+        {
+            int at=reference>=0?reference:removed-1;
+            // Keep a trailing group of attachments together as a thumbnail strip.
+            if(reference<0&&removed>=length&&strip)continue;
+            while(i+1<leaves.Length&&leaves[i+1].Span.Start<=at)i++;
+            if(i<0||reference>=0&&at>leaves[i].Span.End)continue;
+            if(!result.TryGetValue(leaves[i],out var list))result[leaves[i]]=list=[];
+            list.Add(file);
+        }
+        return result;
+    }
+
     public static string ActionTitle(string text)
     {
         var line=text.AsSpan(0,Math.Min(text.Length,1024)).Trim();

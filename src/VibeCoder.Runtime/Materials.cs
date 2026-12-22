@@ -57,6 +57,7 @@ public static class Materials
     {
         var files=new Dictionary<string,ResultFile>();
         var offsets=new Dictionary<string,int>();
+        var previews=new Dictionary<string,int>();
         void Add(ResultFile file,bool attached)
         {
             if(files.Count>=20||!Allowed(file,folder,attached))return;
@@ -70,11 +71,13 @@ public static class Materials
         var text=entry.Commentary?"":ChatText.Answer(entry);
         if(entry.Role is not ("Вы" or "Система" or "Команда" or "Файлы")&&entry.Text.Length>0)
         {
-            var extracted=Results.Extract(text,folder,imageOffsets:offsets);
+            var extracted=Results.Extract(text,folder,imageOffsets:offsets,previewOffsets:previews);
             foreach(var file in extracted.Files)Add(file,false);
             if(extracted.Files.All(f=>files.ContainsValue(f)))text=extracted.Text;
+            else {offsets.Clear();previews.Clear();}
         }
-        var descriptions=files.Select(pair=>new Material(pair.Key,Path.GetFileName(pair.Value.Name),pair.Value.Format,offsets.GetValueOrDefault(pair.Value.Location,-1))).ToArray();
+        var descriptions=files.Select(pair=>new Material(pair.Key,Path.GetFileName(pair.Value.Name),pair.Value.Format,offsets.GetValueOrDefault(pair.Value.Location,-1),
+            previews.GetValueOrDefault(pair.Value.Location,-1))).ToArray();
         var progress=ChatText.Progress(entry);
         return new(folder,new(entry.Role,text,entry.At,descriptions.Length>0?descriptions:null,progress==""?null:progress),files);
     }

@@ -111,6 +111,7 @@ internal static partial class SelfTest
         File.WriteAllText(Path.Combine(Out,"test-output.txt"),"");
         using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(195));
         var cancel=timeout.Token;
+        if(Environment.GetCommandLineArgs().Contains("--inline-pictures-only")){await InlinePictureChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--artifact-links-only")){await ArtifactLinkChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--actions-only")){await ActionChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--composer-only")){await ComposerChecks(w);return;}

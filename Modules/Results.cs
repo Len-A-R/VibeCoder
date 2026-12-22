@@ -109,7 +109,7 @@ internal static partial class Results
     private static partial Regex Visualize();
 
     // Replace only recognised output spans. Copy and source actions always keep the original message.
-    internal static (string Text,List<ResultFile> Files) Extract(string message,string folder,bool picturesOnly=false,Dictionary<string,int>? imageOffsets=null)
+    internal static (string Text,List<ResultFile> Files) Extract(string message,string folder,bool picturesOnly=false,Dictionary<string,int>? imageOffsets=null,Dictionary<string,int>? previewOffsets=null)
     {
         List<ResultFile> files=[];
         if(message.Length==0||message.Length>1_000_000)return (message,files);
@@ -152,11 +152,26 @@ internal static partial class Results
             if(file!=null)Add(file,link.Span);
             else if(link.IsImage&&link.Url?.StartsWith("data:image/")==true)Add(FromDataUri(link.Url),link.Span);
         }
-        foreach(var inline in doc.Descendants<CodeInline>())
+        if(!picturesOnly)
         {
-            if(picturesOnly)break;
-            var file=Local(inline.Content,folder);
-            if(file!=null&&!files.Any(f=>f.Location==file.Location))files.Add(file);
+            // Short screenshot names can refer to a directory before or after a list.
+            // Keep the code span intact so the file link and the map keep their anchors.
+            var citations=new SourceLinkContext();
+            citations.Scan(doc);
+            foreach(var leaf in doc.Descendants<LeafBlock>())
+            {
+                if(leaf is HeadingBlock)citations.NextSection();
+                if(leaf.Inline==null)continue;
+                foreach(var inline in leaf.Inline.Descendants<CodeInline>())
+                {
+                    if(inline.Parent is LinkInline)continue;
+                    var target=SourceLink.FromText(inline.Content) is {} source?citations.Resolve(source):null;
+                    var file=Local(target is {IsPicture:true,First:0}?target.Path:inline.Content,folder);
+                    if(file==null||files.Any(f=>f.Location==file.Location))continue;
+                    files.Add(file);
+                    if(file.Picture)previewOffsets?.TryAdd(file.Location,inline.Span.Start);
+                }
+            }
         }
         foreach(Match match in Visualize().Matches(message))
         {
@@ -188,12 +203,15 @@ internal static partial class Results
             text.Remove(r.Start,r.Length);right=r.Start;
         }
         var rendered=text.ToString();
-        if(imageOffsets is {Count:>0})
+        void Rebase(Dictionary<string,int>? offsets)
         {
+            if(offsets is not {Count:>0})return;
             int leading=rendered.Length-rendered.TrimStart().Length;
-            foreach(var (path,at) in imageOffsets.ToArray())
-                imageOffsets[path]=Math.Max(0,at-leading-remove.Where(r=>r.End<at).Sum(r=>r.Length));
+            foreach(var (path,at) in offsets.ToArray())
+                offsets[path]=Math.Max(0,at-leading-remove.Where(r=>r.End<at).Sum(r=>r.Length));
         }
+        Rebase(imageOffsets);
+        Rebase(previewOffsets);
         return (rendered.Trim(),files);
     }
 

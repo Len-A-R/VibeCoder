@@ -420,13 +420,15 @@ internal sealed partial class ChatPane : Grid
             var block=Box(entry.Text,true);block.IsReadOnly=true;block.BorderThickness=new Thickness(0);
             block.Padding=new Thickness(0,7,0,6);block.FontSize=14;block.Background=Brushes.Transparent;
             block.VerticalScrollBarVisibility=ScrollBarVisibility.Disabled;
-            var (display,files)=ChatPicture.Parts(entry,d.Agent,d.Folder);
+            var previews=entry.Role==d.Agent?new ReplyPictures(index,OpenImage):null;
+            var (display,files)=ChatPicture.Parts(entry,d.Agent,d.Folder,previews?.Offsets,previews?.References);
+            if(previews!=null)previews.Files=files;
             if(entry.Role==d.Agent&&index==d.History.Count-1&&d.PendingSurvey!=null&&d.ActiveSurvey==null)
             {
                 display=AsyncQuestions.WithoutCard(display,d.PendingSurvey);
                 if(display==""&&files.Count==0)return null;
             }
-            var markdown=entry.Role==d.Agent||me?new MarkdownView(display,true,OpenSource){Margin=new Thickness(0,7,0,0)}:null;
+            var markdown=entry.Role==d.Agent||me?new MarkdownView(display,true,OpenSource,previews){Margin=new Thickness(0,7,0,0)}:null;
             var content=new Grid();
             content.Children.Add(block);
             if(markdown!=null)
@@ -443,7 +445,11 @@ internal sealed partial class ChatPane : Grid
             group.Children.Add(content);
             var outputs=new StackPanel();
             WrapPanel? strip=null;
-            foreach(var file in files)if(IsAction(entry)||file.Location==""||displayed.Add(file.Location))AddResult(outputs,file,index,ref strip);
+            foreach(var file in files)
+            {
+                if(previews?.Placed.Contains(file.Location)==true){displayed.Add(file.Location);continue;}
+                if(IsAction(entry)||file.Location==""||displayed.Add(file.Location))AddResult(outputs,file,index,ref strip);
+            }
             if(outputs.Children.Count>0)
             {
                 if(me)group.Children.Insert(1,outputs);
