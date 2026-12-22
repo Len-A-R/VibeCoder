@@ -124,8 +124,16 @@ public sealed partial class WorkspaceView
         var entry=Stack();entry.Spacing=6;
         bool operation=m.Role is "Команда" or "Файлы";
         entry.Children.Add(m.Role==agent?Row(Logo(agent.ToLowerInvariant(),18),caption):caption);
-        var body=new Border{Child=operation?Code(m.Text,Muted):Formatted(m.Text,ShowReference)};entry.Children.Add(body);
-        if(m.Files is {Length:>0} available)AddMaterials(entry,chat,available,files,view);
+        var remaining=m.Files?.ToList();
+        Control Preview(Material file)
+        {
+            remaining?.Remove(file);
+            return MaterialButton(chat,file,files,view,true);
+        }
+        var body=new Border{Child=operation?Code(m.Text,Muted):Formatted(m.Text,ShowReference,
+            pictures:m.Role==agent?m.Files:null,preview:Preview)};
+        entry.Children.Add(body);
+        if(remaining is {Count:>0})AddMaterials(entry,chat,remaining.ToArray(),files,view);
         if(m.Text!="")
         {
             var actions=new WrapPanel();

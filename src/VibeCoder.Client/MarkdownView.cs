@@ -5,6 +5,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Markdig;
+using VibeCoder.Runtime;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 
@@ -88,7 +89,8 @@ public sealed partial class WorkspaceView
         return Box(Stack(Columns("*,Auto",Single(language??"Код",12,Muted,true),copy),code),CodePaper);
     }
 
-    Control Formatted(string source,Action<SourceLink>? jump=null,MapNode? highlight=null)
+    Control Formatted(string source,Action<SourceLink>? jump=null,MapNode? highlight=null,
+        Material[]? pictures=null,Func<Material,Control>? preview=null)
     {
         Control Fallback()
         {
@@ -102,10 +104,17 @@ public sealed partial class WorkspaceView
         try
         {
             var citations=new SourceLinkContext();
+            var doc=Markdown.Parse(source,markdown);
+            if(doc.Count>400)return Fallback();
+            if(jump!=null)citations.Scan(doc);
+            var positions=pictures==null?null:ChatText.PictureBlocks(doc,
+                pictures.Where(Picture).Select(p=>(p,p.PreviewOffset,p.Offset)),source.Length);
             Control? anchor=null;
             Control Render(Block block)
             {
                 var content=Make(block);
+                if(preview!=null&&block is LeafBlock leaf&&positions?.TryGetValue(leaf,out var items)==true)
+                    content=Stack([content,..items.Select(preview)]);
                 if(anchor==null&&highlight!=null&&block is LeafBlock&&block.Span.Start>=highlight.Start&&
                     block.Span.Start<highlight.Start+highlight.Length)return anchor=Box(content,Tint,6);
                 return content;
@@ -121,9 +130,6 @@ public sealed partial class WorkspaceView
                 ContainerBlock group=>Stack(group.Select(Render).ToArray()),
                 _=>Paragraph(source[block.Span.Start..(block.Span.End+1)])
             };
-            var doc=Markdown.Parse(source,markdown);
-            if(doc.Count>400)return Fallback();
-            if(jump!=null)citations.Scan(doc);
             var view=Render(doc);
             if(highlight!=null)
             {

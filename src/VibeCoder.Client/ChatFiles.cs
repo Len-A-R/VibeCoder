@@ -117,34 +117,43 @@ public sealed partial class WorkspaceView
     void AddMaterials(StackPanel entry,string id,Material[] files,Material[] all,int view)
     {
         var group=new WrapPanel();
-        foreach(var file in files)
-        {
-            var open=Click(Single(file.Name,13,Accent),()=>OpenMaterial(id,all,Array.IndexOf(all,file)));
-            open.Margin=new Thickness(0,4,6,0);open.MaxWidth=240;
-            if(Picture(file))
-            {
-                async Task Load()
-                {
-                    await loading.WaitAsync();
-                    try
-                    {
-                        if(disposed||view!=revision||open.Parent==null)return;
-                        if(!thumbnails.TryGetValue(file.Key,out var bitmap))
-                        {
-                            var result=await Call(new("material",Id:id,Text:file.Key));
-                            if(view!=revision||result?.Data==null)return;
-                            bitmap=Thumbnail(result.Data);
-                            if(thumbnails.Count<48)thumbnails[file.Key]=bitmap;
-                        }
-                        open.Content=new Image{Source=bitmap,Stretch=Stretch.Uniform,MaxWidth=150,MaxHeight=108};
-                    }
-                    finally{loading.Release();}
-                }
-                open.Loaded+=(_,_)=>_=Run(Load);
-            }
-            group.Children.Add(open);
-        }
+        foreach(var file in files)group.Children.Add(MaterialButton(id,file,all,view,false));
         entry.Children.Add(group);
+    }
+
+    Button MaterialButton(string id,Material file,Material[] all,int view,bool inline)
+    {
+        var open=Click(Single(file.Name,13,Accent),()=>OpenMaterial(id,all,Array.IndexOf(all,file)));
+        open.Margin=new Thickness(0,4,6,0);open.MaxWidth=inline?760:240;
+        if(inline)
+        {
+            open.HorizontalAlignment=HorizontalAlignment.Left;
+            open.Padding=new Thickness(2);ToolTip.SetTip(open,file.Name);
+        }
+        if(Picture(file))
+        {
+            async Task Load()
+            {
+                string key=inline?"preview/"+file.Key:file.Key;
+                await loading.WaitAsync();
+                try
+                {
+                    if(disposed||view!=revision||open.Parent==null)return;
+                    if(!thumbnails.TryGetValue(key,out var bitmap))
+                    {
+                        var result=await Call(new("material",Id:id,Text:file.Key));
+                        if(view!=revision||result?.Data==null)return;
+                        bitmap=inline?Bitmap.DecodeToWidth(new MemoryStream(result.Data),1024):Thumbnail(result.Data);
+                        if(thumbnails.Count<(inline?18:48))thumbnails[key]=bitmap;
+                        else open.Unloaded+=(_,_)=>bitmap.Dispose();
+                    }
+                    open.Content=new Image{Source=bitmap,Stretch=Stretch.Uniform,MaxWidth=inline?740:150,MaxHeight=inline?380:108};
+                }
+                finally{loading.Release();}
+            }
+            open.Loaded+=(_,_)=>_=Run(Load);
+        }
+        return open;
     }
     void OpenMaterial(string id,Material[] all,int index)
     {
