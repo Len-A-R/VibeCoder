@@ -225,8 +225,11 @@ public sealed partial class WorkspaceView
             submit.Content=Glyph(current.Busy&&!queued?23:22,Brushes.White,17);
             ToolTip.SetTip(submit,current.Busy?queued?"Добавить в очередь":"Остановить":"Отправить");
         }
-        if(activity!=null)activity.Text=current.Prompt!=null?"Ожидание ответа":current.Busy?
-            (reply.Live!=""&&current.Activity=="Подключение…"?"Получаю ответ…":current.Activity):current.Status==""?current.Agent:current.Agent+" · "+current.Status;
+        if(activity!=null)
+        {
+            activity.Text=current.Prompt!=null?"Ожидание ответа":current.Busy?"":current.Status==""?current.Agent:current.Agent+" · "+current.Status;
+            activity.IsVisible=activity.Text!="";
+        }
         if(message!=null)message.IsEnabled=!current.Busy||reply.Inputs!=null;
         ShowInputs(current,reply.Inputs);
         if(promptId==(current.Prompt?.Id??""))return;

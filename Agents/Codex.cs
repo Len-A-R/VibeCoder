@@ -151,8 +151,10 @@ public sealed class Codex : IAgent
                 case "item/agentMessage/delta":
                     streamed.Add(p.Str("itemId")); t.Append(p.Str("delta"));break;
                 case "item/started":
-                    if(item.Str("type")=="commandExecution")t.Tool(item.Str("command"));
-                    if(item.Str("type")=="fileChange")t.Tool(string.Join(", ",item.Items("changes").Select(x=>x.Str("path"))));
+                    if(item.Str("type")=="commandExecution")t.Tool(item.Str("command"),item.Str("id"));
+                    if(item.Str("type")=="mcpToolCall")t.Tool(item.Str("server")+" · "+item.Str("tool"),item.Str("id"));
+                    if(item.Str("type")=="webSearch")t.Tool("Поиск · "+item.Str("query"),item.Str("id"));
+                    if(item.Str("type")=="fileChange")t.Tool(string.Join(", ",item.Items("changes").Select(x=>x.Str("path"))),item.Str("id"),"Файлы");
                     if(item.Str("type")=="agentMessage")
                     {
                         if(d.Live.Length>0)t.Append("\n\n");
@@ -166,6 +168,9 @@ public sealed class Codex : IAgent
                         var text=item.Str("text");
                         if(text.Length>0&&d.Live.EndsWith(text,StringComparison.Ordinal))t.AnswerStart=d.Live.Length-text.Length;
                     }
+                    if(item.Str("type")=="mcpToolCall")
+                        t.ToolDone(item.Str("id"),item.Str("server")+" · "+item.Str("tool"),item.Str("status")+" "+item?["error"].Str("message"));
+                    if(item.Str("type")=="webSearch")t.ToolDone(item.Str("id"),"Поиск · "+item.Str("query"));
                     if(item.Str("type")=="imageGeneration")Results.Block(d,item);
                     if(item.Str("type")=="mcpToolCall"&&item?["result"]!=null)
                     {
@@ -174,10 +179,10 @@ public sealed class Codex : IAgent
                     }
                     if(item.Str("type")=="fileChange")
                     {
-                        d.Add("Файлы",string.Join("\n",item.Items("changes").Select(x=>x.Str("path")+"\n"+x.Str("diff"))));
+                        t.ToolDone(item.Str("id"),string.Join("\n",item.Items("changes").Select(x=>x.Str("path")+"\n"+x.Str("diff"))),role:"Файлы");
                         foreach(var change in item.Items("changes"))Results.Record(d,Results.Local(change.Str("path"),d.Folder));
                     }
-                    if(item.Str("type")=="commandExecution")d.Add("Команда",item.Str("command")+"\nКод завершения "+item.Str("exitCode"));
+                    if(item.Str("type")=="commandExecution")t.ToolDone(item.Str("id"),item.Str("command")+"\nКод завершения "+item.Str("exitCode"),item.Str("aggregatedOutput"));
                     break;
                 case "thread/tokenUsage/updated":
                     var u=p?["tokenUsage"];

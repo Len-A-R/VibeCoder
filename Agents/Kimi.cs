@@ -54,12 +54,14 @@ public sealed class Kimi : IAgent
                 case "agent_message_chunk":
                     Results.Block(d,u?["content"]);t.Append(u?["content"].Str("text")??"");break;
                 case "tool_call_update":
+                    if(u.Str("status") is "completed" or "failed")
+                        t.ToolDone(u.Str("toolCallId"),output:string.Join("\n",u.Items("content").Select(p=>p?["content"].Str("text"))));
                     foreach(var part in u.Items("content").OfType<JsonObject>())Results.Block(d,part["content"]);
                     if(u.Str("status")=="completed"&&files.Remove(u.Str("toolCallId"),out var paths))
                         foreach(var path in paths)Results.Record(d,Results.Local(path,d.Folder));
                     break;
                 case "tool_call":
-                    t.Tool(u.Str("title"));
+                    t.Tool(u.Str("title"),u.Str("toolCallId"));
                     if(u.Str("kind")=="edit")files[u.Str("toolCallId")]=u.Items("locations").Select(x=>x.Str("path")).ToArray();
                     break;
                 case "usage_update":if(long.TryParse(u.Str("used"),out var used))t.MapUsage?.Invoke(used);d.Usage=u.Str("used")+" / "+u.Str("size")+" токенов";break;

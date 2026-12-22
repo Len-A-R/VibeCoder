@@ -54,7 +54,7 @@ public static class Materials
         foreach(var item in entry.ExtraImages??[])Add(item,true);
         foreach(var item in entry.ImportedPictures??[])Add(item,true);
         var text=entry.Commentary?"":ChatText.Answer(entry);
-        if(entry.Role!="Вы"&&entry.Role!="Система"&&entry.Text.Length>0)
+        if(entry.Role is not ("Вы" or "Система" or "Команда" or "Файлы")&&entry.Text.Length>0)
         {
             var extracted=Results.Extract(text,folder);
             foreach(var file in extracted.Files)Add(file,false);

@@ -14,7 +14,12 @@ internal static partial class SelfTest
         var release=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var worker=new QuestionAgent(async t=>{
             order.Add(t.Prompt);
-            if(t.Prompt=="Первая задача")await release.Task.WaitAsync(t.Cancel);
+            if(t.Prompt=="Первая задача")
+            {
+                t.Tool("Проверка зависимостей "+new string('x',230)+" конец команды","first");
+                await release.Task.WaitAsync(t.Cancel);
+                t.ToolDone("first",output:"Успешно проверено");
+            }
             t.Append("Готово");
         });
         chat.Draft="Первая задача";
@@ -23,6 +28,11 @@ internal static partial class SelfTest
         void Click(Button b)=>b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Button Queue()=>Descendants<Button>(pane).Single(b=>b.ToolTip as string=="Добавить в очередь · Enter");
         await Layout();
+        var action=Descendants<Expander>(pane.ConversationScroll).Single(x=>x.Tag is Entry {RunningTool:true});
+        action.IsExpanded=true;await Layout();
+        Check(Descendants<TextBox>(action).Any(b=>b.Text.EndsWith("конец команды")),"running tool expands with full command in the conversation");
+        await Capture(w,"chat-action");
+        action.IsExpanded=false;
         Check(!Descendants<Button>(pane).Any(b=>b.Content as string is "В очередь" or "Скорректировать"),"no standalone follow-up buttons");
         foreach(var prompt in new[]{"Проверить сборку","Проверить изменения","Лишнее"})
         {
@@ -49,6 +59,9 @@ internal static partial class SelfTest
         release.SetResult();await running.WaitAsync(TimeSpan.FromSeconds(5),cancel);
         Check(order.SequenceEqual(["Первая задача","Проверить изменения","Проверить сборку"])&&chat.Draft=="Будущий черновик"&&
             !chat.Busy&&chat.FollowUps==null,"queue runs serially without overwriting a new draft");
+        Check(chat.History.Count(e=>e.Role=="Команда")==1&&chat.History.Any(e=>!e.RunningTool&&e.Text.Contains("Успешно проверено")),
+            "completed tool replaces pending action and retains output");
+        Check(!Descendants<Button>(pane).Any(b=>b.Content as string is "Скорректировать" or "В очередь"),"idle composer has no queue actions");
         chat.Draft="Вопрос";
         await w.Send(chat,new SignallingAgent(t=>{chat.EditInputs("enqueue",text:"Позже");t.Append("Продолжить?");}));
         Check(!chat.Busy&&chat.FollowUps?.Length==1,"question pauses queue");

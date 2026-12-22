@@ -381,7 +381,11 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         void OnChange(object? sender,System.ComponentModel.PropertyChangedEventArgs args)
         {
             if(args.PropertyName is not ("Live" or "Activity" or "PendingSurveys" or "FollowUps"))return;
-            lock(gate){job.Live=doc.Live;job.Activity=doc.Activity;Changed();}
+            lock(gate)
+            {
+                if(args.PropertyName=="Activity")job.Entries=Entries(doc);
+                job.Live=doc.Live;job.Activity=doc.Activity;Changed();
+            }
         }
         doc.PropertyChanged+=OnChange;
         try{await AgentExecution.Run(doc,prefs,hooks,job.Stop.Token,agent,surveyReply,resume);}

@@ -103,6 +103,8 @@ internal static class AgentExecution
             var unconfirmed=d.EndInput();
             if(!lifetime.IsCancellationRequested)
             {
+                for(int i=d.History.Count-1;i>=0&&!ReferenceEquals(d.History[i],entry);i--)
+                    if(d.History[i].RunningTool)d.History[i]=d.History[i] with{RunningTool=false};
                 if(d.Live!="")d.History.Add(new Entry(d.Agent,d.Live,DateTime.Now){AnswerStart=answerStart});
                 if(unconfirmed!=null)
                 {

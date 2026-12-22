@@ -103,7 +103,7 @@ public sealed class Claude : IAgent
                         if(block.Str("type")=="text"&&!streamed)t.Append(block.Str("text"));
                         if(block.Str("type")=="tool_use")
                         {
-                            t.Tool(block.Str("name")+" "+block.Str("input"));
+                            t.Tool(block.Str("name")+" "+block.Str("input"),block.Str("id"));
                             if(block.Str("name") is "Write" or "Edit"&&block?["input"] is JsonObject input)
                                 files[block.Str("id")]=input.Str("file_path");
                         }
@@ -114,6 +114,9 @@ public sealed class Claude : IAgent
                         foreach(var item in returned.OfType<JsonObject>())
                         {
                             if(item.Str("type")!="tool_result")continue;
+                            var output=item["content"] is JsonArray content?
+                                string.Join("\n",content.Where(x=>x.Str("type")=="text").Select(x=>x.Str("text"))):item.Str("content");
+                            t.ToolDone(item.Str("tool_use_id"),output:output);
                             if(item["content"] is JsonArray parts)foreach(var part in parts)Results.Block(d,part);
                             if(item.Str("is_error")!="true"&&files.Remove(item.Str("tool_use_id"),out var path))
                                 Results.Record(d,Results.Local(path,d.Folder));

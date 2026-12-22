@@ -173,7 +173,8 @@ internal sealed partial class ChatPane : Grid
             if(!d.Busy||!IsLoaded)return;
             Questions.UpdateLive();
             if(fromEnd!=0)return;
-            var nearEnd=selected<0&&scroll.VerticalOffset>=scroll.ScrollableHeight-70;
+            var nearEnd=selected<0&&scroll.VerticalOffset>=scroll.ScrollableHeight-70&&
+                !thread.Children.OfType<Expander>().Any(x=>x.IsExpanded);
             stream.ShowMarkdown(ChatText.Clean(AsyncQuestions.WithoutCard(d.Live,d.PendingSurvey)));
             if(nearEnd)scroll.ScrollToEnd();
         };
@@ -227,12 +228,15 @@ internal sealed partial class ChatPane : Grid
     void Append(object? s,NotifyCollectionChangedEventArgs args)
     {
         if(MaterialsPopup.IsOpen)ReloadMaterials();
+        if(args.Action==NotifyCollectionChangedAction.Replace&&args.OldItems?[0] is Entry prior&&
+            expandedSteps.Remove(prior)&&args.NewItems?[0] is Entry updated)expandedSteps.Add(updated);
+        bool follow=scroll.ScrollableHeight-scroll.VerticalOffset<70&&expandedSteps.Count==0;
         bool own=args.Action==NotifyCollectionChangedAction.Add&&args.NewItems!.OfType<Entry>().Any(x=>x.Role=="Вы");
         if(own||args.Action==NotifyCollectionChangedAction.Reset){selected=-1;fromEnd=0;}
         else if(fromEnd>0&&args.Action==NotifyCollectionChangedAction.Add)fromEnd+=args.NewItems!.Count;
         else if(selected>=0)fromEnd=Math.Max(0,d.History.Count-selected-PageSize);
         Questions.Rebuild();
-        Render(!own&&fromEnd>0?scroll.VerticalOffset:null);
+        Render(!own&&(fromEnd>0||!follow)?scroll.VerticalOffset:null);
     }
 
     void Page(int offset)
@@ -343,7 +347,7 @@ internal sealed partial class ChatPane : Grid
         }
         WrapPanel? resultRow=null;
         StackPanel? steps=null;
-        Expander? details=null;
+        Expander? details=null,liveActions=null;
         StackPanel Detail(Entry owner,string header)
         {
             if(steps!=null)return steps;
@@ -411,7 +415,23 @@ internal sealed partial class ChatPane : Grid
                     while(last+1<end&&d.History[last+1].Role is "Команда" or "Файлы")last++;
                     string time=entry.At.ToString("HH:mm");
                     if(time!=d.History[last].At.ToString("HH:mm"))time+="–"+d.History[last].At.ToString("HH:mm");
-                    Detail(entry,$"Действия агента  ·  {last-index+1}     {time}");
+                    var running=d.History.Skip(index).Take(last-index+1).LastOrDefault(t=>t.RunningTool);
+                    var summary=$"Действия агента  ·  {last-index+1}     {time}";
+                    Detail(entry,summary);
+                    if(d.Busy&&last==end-1&&fromEnd==0)
+                    {
+                        liveActions=details;
+                        if(running!=null)
+                        {
+                            var text=running.Text.ReplaceLineEndings(" ");
+                            int command=text.IndexOf(" -Command ",StringComparison.OrdinalIgnoreCase);
+                            if(command>=0)text=text[(command+10)..].TrimStart('"');
+                            var label=Text($"Действия агента · {last-index+1}    ›    "+text.Short(140),12,"Brand",true);
+                            label.TextWrapping=TextWrapping.NoWrap;label.TextTrimming=TextTrimming.CharacterEllipsis;
+                            label.ToolTip=running.Text.Short(800);
+                            details!.Header=label;
+                        }
+                    }
                 }
                 block.MaxHeight=300;block.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;
                 System.Windows.Documents.TextElement.SetFontWeight(group,FontWeights.Normal);
@@ -468,6 +488,11 @@ internal sealed partial class ChatPane : Grid
         {
             stream.ShowMarkdown(ChatText.Clean(AsyncQuestions.WithoutCard(d.Live,d.PendingSurvey)));
             thread.Children.Add(stream);
+            if(liveActions!=null)
+            {
+                thread.Children.Remove(liveActions);
+                thread.Children.Add(liveActions);
+            }
             Working.Update(d);
             thread.Children.Add(Working);
         }

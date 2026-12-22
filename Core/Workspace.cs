@@ -9,6 +9,7 @@ public enum AgentAccess { ReadOnly, Ask, AutoReview, Full }
 [Flags] public enum SignalChannels { Off=0, Sound=1, Windows=2 }
 public sealed record Entry(string Role, string Text, DateTime At, bool ExcludeFromApi=false,ResultFile? File=null)
 {
+    [JsonIgnore] public bool RunningTool {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public int AnswerStart {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public bool Commentary {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
