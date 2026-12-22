@@ -156,6 +156,20 @@ internal static partial class SelfTest
         Press(Key.Up);await Layout();Check(Focused(left,"Row118"),"keyboard navigation continues in long listing");
         await left.Navigate(FileLocation.Local(folder));await Layout();
         Check(w.FileManagerPreview(Path.Combine(folder,"Init.sql")) is DockPanel,"shared project viewer");
+        var binaryPath=Path.Combine(root,"Test.bin");
+        var binary=Enumerable.Range(0,4113).Select(i=>(byte)(i%256)).ToArray();
+        File.WriteAllBytes(binaryPath,binary);
+        var viewer=Dialog(w,"Просмотр",930,500);
+        viewer.Content=w.FileManagerPreview(binaryPath);viewer.Show();
+        await WaitForRepo(()=>Descendants<HexPreview>(viewer).FirstOrDefault()?.Page!=null,"F3 binary fallback loaded",cancel);
+        var hex=Descendants<HexPreview>(viewer).Single();
+        Check(hex.Page!.Text.Contains("00 01 02 03")&&hex.Page.Text.Contains("@ABCDEFGHIJKLMNO")&&hex.Page.End==4096,"hex and ASCII, first page only");
+        await Capture(viewer,"manager-binary");
+        await hex.LoadPage(hex.Page.End);
+        Check(hex.Page.Start==4096&&hex.Page.End==binary.Length&&hex.Page.Text.Contains("00001010")&&
+            HexPage.ParseOffset("0x1000",out var offset)&&offset==4096,"jump to final partial row");
+        viewer.Close();await Layout();
+        Check(File.ReadAllBytes(binaryPath).SequenceEqual(binary),"binary preview does not edit content");
         var first=(PageState)manager.DataContext;
         Check(first.Kind==Kind.FileManager&&first.Body.Contains("Source"),"local panel locations stored");
         w.FilesButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Layout();

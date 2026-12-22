@@ -10,6 +10,37 @@ public sealed partial class WorkspaceView
     {
         FileListOptions options=FileListOptions.Load();
         Func<string,int> tone;
+        Control Binary(string path)
+        {
+            var text=Field("HEX");text.IsReadOnly=true;text.AcceptsReturn=true;text.FontFamily=new Avalonia.Media.FontFamily("monospace");
+            Avalonia.Controls.ScrollViewer.SetHorizontalScrollBarVisibility(text,Avalonia.Controls.Primitives.ScrollBarVisibility.Auto);
+            Avalonia.Controls.ScrollViewer.SetVerticalScrollBarVisibility(text,Avalonia.Controls.Primitives.ScrollBarVisibility.Auto);
+            var position=Field("0x0");position.Width=114;
+            var caption=Single("",12,Muted);
+            HexPage? page=null;
+            int request=0;
+            async Task Load(long address)
+            {
+                int id=++request;
+                try
+                {
+                    var value=await Task.Run(()=>HexPage.Read(path,address));
+                    if(id!=request)return;
+                    page=value;text.Text=value.Text;text.CaretIndex=0;
+                    position.Text="0x"+page.Start.ToString("X");caption.Text=page.Caption;
+                }
+                catch(Exception e){if(id==request)caption.Text=e.Message;}
+            }
+            var prev=Click("‹",()=>_=Load(Math.Max(0,(page?.Start??0)-HexPage.BlockSize)));
+            var next=Click("›",()=>{if(page!=null&&page.End<page.Length)_=Load(page.End);});
+            var go=Click("Перейти",()=>{
+                if(HexPage.ParseOffset(position.Text??"",out var offset))_=Load(offset);
+                else caption.Text="Неверный адрес";
+            });
+            _=Load(0);
+            return Rows("Auto,*",Row(Text("HEX",14,Accent,true),prev,next,position,go,caption),text);
+        }
+
         void ListSettings()
         {
             var mode=Select(FileListOptions.Modes,options.Mode);

@@ -280,18 +280,31 @@ public partial class MainWindow
         var title=Text(Path.GetRelativePath(page.Folder,file)+"   ·   Только чтение",12,"Muted");
         title.Margin=new Thickness(15,0,15,8);
         int sequence=0;
-        bool numbered=false;
+        bool numbered=false,hex=false;
         var encoding=new FileEncodingPicker(Db);
+        Button binary=null!;
         encoding.EncodingChanged+=Refresh;
+        binary=Btn("HEX",()=>{hex=!hex;Refresh();},"","Переключить текст и двоичный вид");
+        void ShowBytes()
+        {
+            hex=true;binary.Content="Текст";encoding.Visibility=Visibility.Collapsed;
+            title.Text=Path.GetRelativePath(page.Folder,file)+"   ·   Двоичный файл";
+            view.Children.Clear();view.Children.Add(new HexPreview(file));
+        }
         async void Refresh()
         {
             int id=++sequence;
             try
             {
                 if(!managerPreview&&!Results.InDirectory(file,page.Folder))throw new IOException("Файл отсутствует в проекте.");
+                if(hex){ShowBytes();return;}
                 int codePage=encoding.ForFile(file);
-                var (text,actual)=await Task.Run(()=>Platform.ReadTextFile(file,codePage),lifetime.Token);
+                string text;int actual;
+                try{(text,actual)=await Task.Run(()=>Platform.ReadTextFile(file,codePage),lifetime.Token);}
+                catch(IOException) when(id==sequence&&panel.IsLoaded&&File.Exists(file)){ShowBytes();return;}
                 if(id!=sequence||!panel.IsLoaded)return;
+                binary.Content="HEX";encoding.Visibility=Visibility.Visible;
+                title.Text=Path.GetRelativePath(page.Folder,file)+"   ·   Только чтение";
                 encoding.Decoded(actual);
                 view.Children.Clear();
                 var range=fileRanges.GetValueOrDefault(file);
@@ -324,9 +337,9 @@ public partial class MainWindow
         }
         bar.Children.Add(Btn("Обновить",Refresh,"Tile"));
         bar.Children.Add(Btn("Копировать путь",()=>Clipboard.SetText(file)));
-        bar.Children.Add(Btn("Строки",()=>{numbered=!numbered;if(!numbered)fileRanges.Remove(file);Refresh();},"",
+        bar.Children.Add(Btn("Строки",()=>{hex=false;numbered=!numbered;if(!numbered)fileRanges.Remove(file);Refresh();},"",
             "Показать номера строк. В этом виде выделенные строки можно привязать к узлу карты из контекстного меню."));
-        bar.Children.Add(encoding);
+        bar.Children.Add(binary);bar.Children.Add(encoding);
         if(!managerPreview&&Results.Format(file) is "html" or "svg" or "javascript" or "css" or "mermaid" or "chart")
             bar.Children.Add(Btn("Просмотр",()=>{if(Results.Local(file,page.Folder) is {} result)ResultTab(result,page);},"Tile"));
         panel.Place(bar);panel.Place(title);panel.Children.Add(view);

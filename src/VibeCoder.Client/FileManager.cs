@@ -250,8 +250,12 @@ public sealed partial class WorkspaceView
                 }
                 else
                 {
-                    var text=await Task.Run(()=>Platform.ReadTextFile(path));
-                    preview=Scroll(ext=="md"?owner.Formatted(text):owner.Snippet(text,ext));
+                    try
+                    {
+                        var text=await Task.Run(()=>Platform.ReadTextFile(path));
+                        preview=Scroll(ext=="md"?owner.Formatted(text):owner.Snippet(text,ext));
+                    }
+                    catch(IOException){preview=Binary(path);}
                 }
                 if(!closed&&TopLevel.GetTopLevel(this) is Window window)
                     await new Window{Title=file.Name,Content=Box(preview,Paper,12,0),Width=850,Height=620,
