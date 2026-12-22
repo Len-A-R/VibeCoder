@@ -127,7 +127,15 @@ public sealed partial class WorkspaceView
             if(!attachments.TryGetValue(draftKey,out var pictures))attachments[draftKey]=pictures=[];
             var box=message=Multiline("Сообщение…",drafts.GetValueOrDefault(key,""));
             box.MinHeight=67;box.MaxHeight=144;
-            box.TextChanged+=(_,_)=>drafts[key]=box.Text??"";
+            box.TextChanged+=(_,_)=>{
+                drafts[key]=box.Text??"";
+                if(wasBusy&&submit!=null&&message==box)
+                {
+                    bool queued=!string.IsNullOrWhiteSpace(box.Text)||pictures.Count!=0;
+                    submit.Content=Glyph(queued?22:23,Brushes.White,17);
+                    ToolTip.SetTip(submit,queued?"Добавить в очередь":"Остановить");
+                }
+            };
             var status=activity=Single("",12,Muted);
             async Task Send()
             {
@@ -136,7 +144,9 @@ public sealed partial class WorkspaceView
                 var id=selected;
                 if(state.Chats.Any(c=>c.Id==id&&c.Busy))
                 {
-                    await Call(new("stop",Id:id));return;
+                    if(!string.IsNullOrWhiteSpace(box.Text)||pictures.Count!=0)await EditInput("enqueue");
+                    else await Call(new("stop",Id:id));
+                    return;
                 }
                 if(string.IsNullOrWhiteSpace(box.Text))return;
                 sending=true;
@@ -171,7 +181,7 @@ public sealed partial class WorkspaceView
             displayedInputs=null;
             var report=Text(mapReports.GetValueOrDefault(draftKey,""),12,Muted);
             report.IsVisible=report.Text!="";
-            var composer=Stack(inputPanel,report,MapRow(draftKey),Attach(pictures,box,status,submit));
+            var composer=Stack(report,MapRow(draftKey),inputPanel,Attach(pictures,box,status,submit));
             composer.Spacing=3;compose.Child=composer;
         }
         var chatLayout=Rows("Auto,Auto,*,Auto,Auto",ChatHeading(active),new Border{Height=1,Background=Divider},scroll,approval,compose);
@@ -211,8 +221,9 @@ public sealed partial class WorkspaceView
         wasBusy=current.Busy;
         if(submit!=null)
         {
-            submit.Content=Glyph(current.Busy?23:22,Brushes.White,17);
-            ToolTip.SetTip(submit,current.Busy?"Остановить":"Отправить");
+            bool queued=current.Busy&&!string.IsNullOrWhiteSpace(message?.Text);
+            submit.Content=Glyph(current.Busy&&!queued?23:22,Brushes.White,17);
+            ToolTip.SetTip(submit,current.Busy?queued?"Добавить в очередь":"Остановить":"Отправить");
         }
         if(activity!=null)activity.Text=current.Prompt!=null?"Ожидание ответа":current.Busy?
             (reply.Live!=""&&current.Activity=="Подключение…"?"Получаю ответ…":current.Activity):current.Status==""?current.Agent:current.Agent+" · "+current.Status;

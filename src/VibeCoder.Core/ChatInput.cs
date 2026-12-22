@@ -24,16 +24,28 @@ public sealed partial class PageState
         lock(inputGate)
         {
             var list=(FollowUps??[]).ToList();
-            if(action is "enqueue" or "steer")
+            if(action is "enqueue" or "steer" or "steer-queued")
             {
                 if(!Busy||Steering==null||Stop==null||Stop.IsCancellationRequested)return "Агент уже закончил работу. Отправьте сообщение обычным способом.";
-                if((string.IsNullOrWhiteSpace(text)&&images is not {Length:>0})||text.Length>100_000)return "Введите сообщение до 100 000 символов.";
-                var input=new ChatInput(Guid.NewGuid().ToString("N"),text.Trim(),images??[]);
-                if(action=="steer")
+                ChatInput input;
+                int queued=-1;
+                if(action=="steer-queued")
+                {
+                    queued=list.FindIndex(i=>i.Id==id);
+                    if(queued<0)return QueueChanged;
+                    input=list[queued];
+                }
+                else
+                {
+                    if((string.IsNullOrWhiteSpace(text)&&images is not {Length:>0})||text.Length>100_000)return "Введите сообщение до 100 000 символов.";
+                    input=new ChatInput(Guid.NewGuid().ToString("N"),text.Trim(),images??[]);
+                }
+                if(action!="enqueue")
                 {
                     if(Waiting||PendingSurvey!=null||ActiveSurvey!=null)return "Сначала ответьте на вопрос агента.";
                     if(!NativeSteering&&!confirmed)return ContinueWarning;
                     if(!Steering.TrySetResult(input))return "Предыдущее уточнение ещё не подтверждено.";
+                    if(queued>=0)list.RemoveAt(queued);
                     if(!NativeSteering)interrupt=Stop;
                 }
                 else list.Add(input);

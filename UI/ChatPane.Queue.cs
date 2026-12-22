@@ -1,52 +1,60 @@
+using System.Windows.Automation;
+using System.Windows.Input;
+
 namespace VibeCoder;
 
 internal sealed partial class ChatPane
 {
     readonly StackPanel pendingRows=new();
-    readonly WrapPanel duringRun=new(){Margin=new Thickness(0,0,0,5)};
-    readonly Button correct=Btn("Скорректировать",()=>{},"Tile");
-    readonly Button enqueue=Btn("В очередь",()=>{},"Tile","Добавить после текущей задачи · Enter");
+    readonly ScrollViewer pendingList=new(){MaxHeight=152,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+        HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Visibility=Visibility.Collapsed};
+    readonly Button stop=Btn("■",()=>{},"","Остановить текущую задачу");
+    bool HasDraft=>!string.IsNullOrWhiteSpace(d.Draft)||d.Attachment!=null;
 
-    void SetupFollowUps(Panel composer)
+    void SetupFollowUps()
     {
-        var queue=new ScrollViewer{Content=pendingRows,MaxHeight=130,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
-        bottom.Children.Insert(0,queue);
-        correct.Click+=(_,_)=>SendFollowUp(true);
-        enqueue.Click+=(_,_)=>SendFollowUp(false);
-        foreach(var b in new[]{correct,enqueue})
-        {
-            b.Padding=new Thickness(10,5,10,5);b.Margin=new Thickness(0,0,6,2);b.FontSize=12;
-            duringRun.Children.Add(b);
-        }
-        composer.Children.Add(duringRun);
-        UpdateFollowUps();
+        pendingList.Content=pendingRows;
+        pendingList.Margin=new Thickness(0,0,0,6);
+        bottom.Children.Add(pendingList);
+        stop.Click+=(_,_)=>d.Stop?.Cancel();
+        stop.Width=stop.Height=32;stop.Padding=new Thickness(0);stop.FontSize=14;
+        AutomationProperties.SetName(stop,"Остановить текущую задачу");
     }
 
-    void SendFollowUp(bool steer)
+    void UpdateSubmit()
     {
-        if(!d.Busy||d.Waiting||d.PendingSurvey!=null||d.ActiveSurvey!=null)return;
-        var text=d.Draft;
-        var images=d.DraftImages;
-        if(string.IsNullOrWhiteSpace(text)&&images.Length==0){FocusInput();return;}
-        var turn=d.Steering;
-        if(steer&&!d.NativeSteering&&MessageBox.Show(host,PageState.ContinueWarning,"Скорректировать задачу?",
-            MessageBoxButton.OKCancel,MessageBoxImage.Question,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return;
-        if(turn!=d.Steering){host.Info("Ход работы изменился. Проверьте сообщение.");return;}
-        var error=d.EditInputs(steer?"steer":"enqueue",text:text,images:images,confirmed:true);
+        var queue=d.Busy&&HasDraft;
+        stop.Visibility=queue?Visibility.Visible:Visibility.Collapsed;
+        send.Content=d.Busy&&!queue?"■":"↑";
+        send.ToolTip=d.Busy?queue?"Добавить в очередь · Enter":"Остановить":"Отправить · Enter";
+        AutomationProperties.SetName(send,(string)send.ToolTip);
+    }
+    internal void EnqueueDraft()
+    {
+        if(!d.Busy||!HasDraft)return;
+        var error=d.EditInputs("enqueue",text:d.Draft,images:d.DraftImages);
         if(error!=""){host.Info(error);return;}
         d.Draft="";d.SetImages([]);host.Flush();FocusInput();
+        pendingList.ScrollToEnd();
+    }
+
+    void CorrectQueued(ChatInput item)
+    {
+        var turn=d.Steering;
+        if(!d.NativeSteering&&MessageBox.Show(host,PageState.ContinueWarning,"Скорректировать задачу?",
+            MessageBoxButton.OKCancel,MessageBoxImage.Question,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return;
+        if(turn!=d.Steering){host.Info("Задача уже сменилась. Проверьте очередь.");return;}
+        var error=d.EditInputs("steer-queued",item.Id,confirmed:true);
+        if(error!="")host.Info(error);else host.Flush();
     }
 
     void UpdateFollowUps()
     {
-        duringRun.Visibility=d.Busy&&!d.Waiting&&d.PendingSurvey==null&&d.ActiveSurvey==null?Visibility.Visible:Visibility.Collapsed;
-        correct.IsEnabled=d.Steering?.Task.IsCompletedSuccessfully!=true;
-        correct.Content=correct.IsEnabled?"Скорректировать":"Отправка…";
-        correct.ToolTip=d.NativeSteering?"Передать уточнение в текущую задачу":PageState.ContinueWarning;
         draft.ToolTip=d.Busy?"Enter — в очередь, Shift+Enter — новая строка":"Enter — отправить, Shift+Enter — новая строка";
         pendingRows.Children.Clear();
+        pendingList.Visibility=d.FollowUps is {Length:>0}?Visibility.Visible:Visibility.Collapsed;
         if(d.FollowUps is not {Length:>0} list)return;
-        var head=new DockPanel{Margin=new Thickness(3,0,0,3)};
+        var head=new DockPanel{Margin=new Thickness(4,0,4,3)};
         if(!d.Busy&&d.PendingSurvey==null)
         {
             var start=Btn("Запустить",()=>_=host.Send(d,resumeQueue:true),"Tile");
@@ -57,20 +65,42 @@ internal sealed partial class ChatPane
         for(int i=0;i<list.Length;i++)
         {
             var item=list[i];
-            var row=new DockPanel{Margin=new Thickness(3,0,0,2)};
+            var row=new DockPanel{Background=Brushes.Transparent,Margin=new Thickness(1,0,1,1)};
+            var tools=new StackPanel{Orientation=Orientation.Horizontal};
+            row.Place(tools,System.Windows.Controls.Dock.Right);
             void Command(string label,string name,string action,bool enabled=true)
             {
                 var button=Btn(label,()=>{
                     var error=d.EditInputs(action,item.Id);
                     if(error!="")host.Info(error);else host.Flush();
                 },"",name);
-                button.IsEnabled=enabled;button.Padding=new Thickness(4,1,4,1);button.Width=26;button.Height=25;
-                row.Place(button,System.Windows.Controls.Dock.Right);
+                AutomationProperties.SetName(button,name);
+                button.IsEnabled=enabled;button.Padding=new Thickness(3,0,3,0);button.Width=25;button.Height=26;
+                tools.Children.Add(button);
             }
-            Command("×","Убрать из очереди","remove");Command("↓","Ниже","down",i+1<list.Length);Command("↑","Выше","up",i>0);
-            var title=Text((i+1)+". "+(item.Images.Length>0?"["+item.Images.Length+" изобр.] ":"")+item.Text.ReplaceLineEndings(" "),12.5,"Ink");
-            title.VerticalAlignment=VerticalAlignment.Center;title.TextWrapping=TextWrapping.NoWrap;title.TextTrimming=TextTrimming.CharacterEllipsis;
-            title.ToolTip=item.Text.Short(800);row.Children.Add(title);pendingRows.Children.Add(row);
+            if(d.Busy&&!d.Waiting&&d.PendingSurvey==null&&d.ActiveSurvey==null)
+            {
+                var correct=Btn("Скорректировать",()=>CorrectQueued(item),"",
+                    d.NativeSteering?"Передать в текущую задачу":PageState.ContinueWarning);
+                correct.FontSize=12;correct.Padding=new Thickness(5,2,5,2);correct.Height=26;
+                correct.SetResourceReference(Control.ForegroundProperty,"Brand");
+                correct.IsEnabled=d.Steering?.Task.IsCompletedSuccessfully!=true;
+                correct.Visibility=Visibility.Collapsed;
+                AutomationProperties.SetName(correct,"Скорректировать");
+                void Reveal()=>correct.Visibility=row.IsMouseOver||row.IsKeyboardFocusWithin?Visibility.Visible:Visibility.Collapsed;
+                row.MouseEnter+=(_,_)=>Reveal();row.MouseLeave+=(_,_)=>Reveal();
+                row.IsKeyboardFocusWithinChanged+=(_,_)=>Reveal();
+                tools.Children.Add(correct);
+            }
+            Command("↑","Выше","up",i>0);Command("↓","Ниже","down",i+1<list.Length);Command("×","Убрать из очереди","remove");
+            var title=Text((i+1)+". "+(item.Images.Length>0?"["+item.Images.Length+" изобр.] ":"")+item.Text.ReplaceLineEndings(" "),13);
+            title.TextWrapping=TextWrapping.NoWrap;title.TextTrimming=TextTrimming.CharacterEllipsis;
+            var expand=Btn("",()=>{
+                title.TextWrapping=title.TextWrapping==TextWrapping.NoWrap?TextWrapping.Wrap:TextWrapping.NoWrap;
+            },"",item.Text.Short(800));
+            expand.Content=title;expand.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+            expand.Padding=new Thickness(4,2,4,2);expand.MinHeight=26;
+            row.Children.Add(expand);pendingRows.Children.Add(row);
         }
     }
 }

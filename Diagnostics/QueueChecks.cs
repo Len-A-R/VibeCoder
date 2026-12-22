@@ -21,8 +21,9 @@ internal static partial class SelfTest
         var running=w.Send(chat,worker);
         async Task Layout(){await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);w.UpdateLayout();}
         void Click(Button b)=>b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Button Queue()=>Descendants<Button>(pane).First(b=>b.Content as string=="В очередь");
+        Button Queue()=>Descendants<Button>(pane).Single(b=>b.ToolTip as string=="Добавить в очередь · Enter");
         await Layout();
+        Check(!Descendants<Button>(pane).Any(b=>b.Content as string is "В очередь" or "Скорректировать"),"no standalone follow-up buttons");
         foreach(var prompt in new[]{"Проверить сборку","Проверить изменения","Лишнее"})
         {
             chat.Draft=prompt;Click(Queue());
@@ -34,6 +35,17 @@ internal static partial class SelfTest
         chat.Draft="Будущий черновик";w.Flush();
         Check(w.Db.Load().Single(p=>p.Id==chat.Id).FollowUps?.First().Text=="Проверить изменения","queue order persists in SQLite");
         await Capture(w,"chat-inputs");
+        var firstItem=Descendants<Button>(pane).Single(b=>b.ToolTip as string=="Проверить изменения");
+        firstItem.Focus();await Layout();
+        Check(Descendants<Button>(pane).Count(b=>b.Content as string=="Скорректировать"&&b.IsVisible)==1,
+            "only focused queue item offers steering");
+        pane.Width=365;await Layout();
+        Click(Descendants<Button>(pane).Single(b=>b.Content as string=="Aa"));await Layout();
+        Check(Descendants<Button>(pane).Any(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Параметры запроса"&&b.IsVisible)&&
+            Descendants<Button>(pane).Where(b=>b.Content as string=="Aa"&&b.IsVisible).Single().ActualHeight<38,
+            "narrow composer moves selectors to one menu");
+        await Capture(w,"chat-narrow");
+        pane.ClearValue(FrameworkElement.WidthProperty);await Layout();
         release.SetResult();await running.WaitAsync(TimeSpan.FromSeconds(5),cancel);
         Check(order.SequenceEqual(["Первая задача","Проверить изменения","Проверить сборку"])&&chat.Draft=="Будущий черновик"&&
             !chat.Busy&&chat.FollowUps==null,"queue runs serially without overwriting a new draft");
@@ -47,8 +59,10 @@ internal static partial class SelfTest
             if(t.Prompt=="Начало")await Task.Delay(Timeout.Infinite,t.Cancel);
             else t.Append("Продолжено");
         }));
-        Check(chat.EditInputs("steer",text:"Уточнение")!=""&&!chat.Stop!.IsCancellationRequested,"non-native correction requires confirmation");
-        Check(chat.EditInputs("steer",text:"Уточнение",confirmed:true)=="","confirmed restart");
+        chat.EditInputs("enqueue",text:"Уточнение");
+        var queuedId=chat.FollowUps!.Single().Id;
+        Check(chat.EditInputs("steer-queued",queuedId)!=""&&!chat.Stop!.IsCancellationRequested&&chat.FollowUps!.Length==1,"non-native correction requires confirmation");
+        Check(chat.EditInputs("steer-queued",queuedId,confirmed:true)==""&&chat.FollowUps==null,"confirmed restart");
         await interrupt.WaitAsync(TimeSpan.FromSeconds(5),cancel);
         Check(chat.History.Last().Text=="Продолжено"&&chat.History[^2].Text=="Уточнение","correction continues in same dialog");
 
@@ -69,7 +83,11 @@ internal static partial class SelfTest
                 },_=>{done=true;return Task.CompletedTask;});
                 t.Append("Ответ");
             }));
-            Check(codex.EditInputs("steer",text:"Изменить план")=="","accept one correction");
+            codex.EditInputs("enqueue",text:"Изменить план");
+            var id=codex.FollowUps!.Single().Id;
+            codex.Draft="Черновик";
+            Check(codex.EditInputs("steer-queued","old")==PageState.QueueChanged&&codex.FollowUps!.Length==1,"stale queue selection does not send anything");
+            Check(codex.EditInputs("steer-queued",id)==""&&codex.FollowUps==null&&codex.Draft=="Черновик","promote queued input exactly once without taking the draft");
             await pump.WaitAsync(TimeSpan.FromSeconds(5),cancel);
             Check(codex.History.Count(e=>e.Text=="Изменить план")==1&&
                 (accepted?codex.FollowUps==null:codex.FollowUps?.First().Text=="Изменить план"),"only acknowledged correction enters history, rejection retained");

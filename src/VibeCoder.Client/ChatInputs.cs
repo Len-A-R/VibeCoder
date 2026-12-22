@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Media;
 using VibeCoder.Runtime;
 
 namespace VibeCoder.Client;
@@ -21,12 +22,12 @@ public sealed partial class WorkspaceView
         var images=submitText?files?.ToArray():null;
         var text=submitText?message.Text??"":"";
         if(submitText&&string.IsNullOrWhiteSpace(text)&&images is not {Length:>0}){message.Focus();return;}
-        if(action=="steer"&&(chat.Direct||chat.Agent!="Codex")&&!confirmed)
+        if(action is "steer" or "steer-queued"&&(chat.Direct||chat.Agent!="Codex")&&!confirmed)
         {
             host.Choose("Скорректировать задачу?",Stack(Text(InputList.ContinueWarning,14,Muted),
                 Click("Остановить и продолжить",()=>{
                     host.CloseChooser();
-                    if(!disposed&&selected==chat.Id&&key.Item1==service)_=Run(()=>EditInput(action,confirmed:true));
+                    if(!disposed&&selected==chat.Id&&key.Item1==service)_=Run(()=>EditInput(action,item,confirmed:true));
                 },true),Click("Отмена",host.CloseChooser)));
             return;
         }
@@ -58,7 +59,7 @@ public sealed partial class WorkspaceView
         if(displayedInputs is {} old&&inputsBusy==chat.Busy&&old.Sending==inputs.Sending&&old.Items.SequenceEqual(inputs.Items))return;
         displayedInputs=inputs;inputsBusy=chat.Busy;
         var panel=inputPanel;
-        panel.Children.Clear();panel.IsVisible=chat.Busy||inputs.Items.Length!=0;
+        panel.Children.Clear();panel.IsVisible=inputs.Items.Length!=0;
         if(inputs.Items.Length>0)
         {
             var title=Single("Очередь · "+inputs.Items.Length,12,Muted,true);
@@ -79,17 +80,19 @@ public sealed partial class WorkspaceView
                 tools.Spacing=0;
                 var label=Single(caption,13,Ink);
                 ToolTip.SetTip(label,input.Text.Short(800));
-                list.Children.Add(Columns("*,Auto",label,tools));
+                var row=Columns("*,Auto",label,tools);
+                if(chat.Busy&&chat.Prompt==null)
+                {
+                    var correct=Mini("Скорректировать",()=>_=Run(()=>EditInput("steer-queued",input.Id)));
+                    correct.IsEnabled=!inputs.Sending;correct.IsVisible=compact||phone;
+                    tools.Children.Insert(0,correct);
+                    row.Background=Brushes.Transparent;
+                    row.PointerEntered+=(_,_)=>correct.IsVisible=true;
+                    row.PointerExited+=(_,_)=>correct.IsVisible=compact||phone;
+                }
+                list.Children.Add(row);
             }
             var scroll=Scroll(list);scroll.MaxHeight=compact?85:125;panel.Children.Add(scroll);
-        }
-        if(chat.Busy)
-        {
-            var correct=Mini(inputs.Sending?"Отправка…":"Скорректировать",()=>_=Run(()=>EditInput("steer")));
-            correct.IsEnabled=!inputs.Sending;
-            var queue=Mini("В очередь",()=>_=Run(()=>EditInput("enqueue")));
-            var actions=new WrapPanel();
-            actions.Children.Add(correct);actions.Children.Add(queue);panel.Children.Add(actions);
         }
     }
 }

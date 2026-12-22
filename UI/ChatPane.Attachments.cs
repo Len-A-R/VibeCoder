@@ -48,6 +48,22 @@ internal sealed partial class ChatPane
         Add("S","strike","Зачёркнутый · Ctrl+Shift+X");Add("<>","code","Код · Ctrl+E");Add("{ }","codeblock","Блок кода");
         Add("• ≡","list","Маркированный список");Add("1.","ordered","Нумерованный список");Add("☑","check","Список задач");
         Add("❞","quote","Цитата");Add("↗","link","Ссылка · Ctrl+K");
+        var buttons=formatBar.Children.OfType<Button>().ToArray();
+        var overflow=MenuButton("…",()=>buttons.Where(b=>b.Visibility!=Visibility.Visible)
+            .Select(b=>(b.ToolTip!.ToString()!, (Action)(()=>b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent))))),true);
+        overflow.Padding=new Thickness(4,1,4,1);overflow.Width=28;overflow.ToolTip="Ещё форматы";
+        formatBar.Children.Add(overflow);
+        formatBar.SizeChanged+=(_,_)=>{
+            double total=buttons.Sum(b=>Math.Max(b.MinWidth,b.DesiredSize.Width));
+            bool more=formatBar.ActualWidth<total;
+            double remaining=formatBar.ActualWidth-(more?30:0);
+            foreach(var button in buttons)
+            {
+                remaining-=Math.Max(button.MinWidth,button.DesiredSize.Width);
+                button.Visibility=remaining>=0?Visibility.Visible:Visibility.Collapsed;
+            }
+            overflow.Visibility=more?Visibility.Visible:Visibility.Collapsed;
+        };
         Button toggle=null!;
         toggle=Btn("Aa",()=>{
             formatBar.Visibility=formatBar.IsVisible?Visibility.Collapsed:Visibility.Visible;

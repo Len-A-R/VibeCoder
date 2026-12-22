@@ -36,7 +36,7 @@ internal sealed partial class ChatPane : Grid
     internal ChatGallery? Gallery {get;private set;}
     readonly MarkdownView stream=new("",true);
     readonly System.Windows.Threading.DispatcherTimer renderTimer=new(){Interval=TimeSpan.FromMilliseconds(150)};
-    readonly WrapPanel formatBar=new(){Visibility=Visibility.Collapsed,Margin=new Thickness(2,0,0,4)};
+    readonly StackPanel formatBar=new(){Orientation=Orientation.Horizontal,Visibility=Visibility.Collapsed,Margin=new Thickness(2,0,0,4)};
     readonly Button formatButton;
     bool syncingDraft;
     bool loading,started,setting;
@@ -90,7 +90,7 @@ internal sealed partial class ChatPane : Grid
         draft.ToolTip="Enter — отправить, Shift+Enter — новая строка. Markdown оформляется при вводе, Ctrl+V вставляет файлы и изображения";
         AutomationProperties.SetName(draft,"Сообщение");
         draft.PreviewKeyDown+=async (_,e)=>{
-            if(e.Key==Key.Enter&&Keyboard.Modifiers==ModifierKeys.None){e.Handled=true;if(d.Busy)SendFollowUp(false);else await Submit();}
+            if(e.Key==Key.Enter&&Keyboard.Modifiers==ModifierKeys.None){e.Handled=true;if(d.Busy)EnqueueDraft();else await Submit();}
         };
         draft.Load(d.Draft,d.DraftImages);
         draft.Changed+=()=>{
@@ -104,6 +104,7 @@ internal sealed partial class ChatPane : Grid
                 if(!images.SequenceEqual(d.DraftImages))d.SetImages(images);
             }
             finally{syncingDraft=false;}
+            UpdateSubmit();
             placeholder.Visibility=draft.IsEmpty?Visibility.Visible:Visibility.Collapsed;
         };
         formatButton=FormatTools();
@@ -114,8 +115,8 @@ internal sealed partial class ChatPane : Grid
         placeholder.Visibility=draft.IsEmpty?Visibility.Visible:Visibility.Collapsed;
         input.Children.Add(placeholder);
         composer.Children.Add(input);
-        SetupFollowUps(composer);
-        var controls=new WrapPanel();
+        SetupFollowUps();
+        var controls=new StackPanel{Orientation=Orientation.Horizontal};
         controls.Children.Add(formatButton);
         var attachMap=MenuButton("◇",MapChoices,iconOnly:true);
         attachMap.ToolTip="Подключить карту · запрос изменит выбранную карту";
@@ -138,14 +139,18 @@ internal sealed partial class ChatPane : Grid
         };
         model.LostKeyboardFocus+=(_,_)=>{if(model.IsEditable)d.Model=model.Text.Trim();};
         effort.SelectionChanged+=(_,_)=>{if(!setting&&effort.SelectedItem is string level)d.Effort=level=="Авто"?"":level;};
-        controls.Children.Add(model);controls.Children.Add(effort);
         access=new AccessPicker(d);
-        controls.Children.Add(access);
+        InstallOptions(controls);
         controls.Children.Add(Tokens);
-        send=Btn("↑",async ()=>{if(d.Busy)d.Stop?.Cancel();else await Submit();},"Solid");
+        send=Btn("↑",async ()=>{
+            if(!d.Busy)await Submit();
+            else if(HasDraft)EnqueueDraft();
+            else d.Stop?.Cancel();
+        },"Solid");
         send.ToolTip="Отправить · Enter";send.Width=36;send.Height=34;send.FontSize=17;send.Padding=new Thickness(0);send.Margin=new Thickness(4,0,0,0);send.VerticalAlignment=VerticalAlignment.Bottom;
         var commands=new DockPanel();
         commands.Place(send,System.Windows.Controls.Dock.Right);
+        commands.Place(stop,System.Windows.Controls.Dock.Right);
         commands.Children.Add(controls);composer.Children.Add(commands);
         bottom.Children.Add(PanelBox(composer,"Paper",10));
         main.Place(bottom,System.Windows.Controls.Dock.Bottom);
@@ -287,7 +292,7 @@ internal sealed partial class ChatPane : Grid
     void Changed(object? s,PropertyChangedEventArgs e)
     {
         if(MaterialsPopup.IsOpen&&e.PropertyName is "Attachment" or "ExtraAttachments")ReloadMaterials();
-        if(e.PropertyName is "Draft" or "Attachment" or "ExtraAttachments")ReloadDraft();
+        if(e.PropertyName is "Draft" or "Attachment" or "ExtraAttachments"){ReloadDraft();UpdateSubmit();}
         if(e.PropertyName==nameof(PageState.SideOpen)&&d.MainChat==null)UpdateSide(true);
         if(e.PropertyName==nameof(PageState.ActiveSide)&&d.MainChat==null&&d.SideOpen)Workspace?.RestoreSelection();
         if(e.PropertyName is "FollowUps" or "Busy" or "Waiting" or "ActiveSurvey" or "PendingSurveys")UpdateFollowUps();
@@ -576,10 +581,11 @@ internal sealed partial class ChatPane : Grid
         model.IsEnabled=effort.IsEnabled=profile.IsEnabled=!loading&&!d.Busy;
         access.Update(loading);
         send.IsEnabled=!loading||d.Busy;
-        send.Content=d.Busy?"■":"↑";send.ToolTip=d.Busy?"Остановить":"Отправить · Enter";
+        UpdateSubmit();
         Tokens.ShowUsage(d.Usage);
-        status.Text=loading?"Получение моделей…":d.Busy?(d.Waiting?"Требуется подтверждение":d.Activity):
+        status.Text=loading?"Получение моделей…":d.Busy?(d.Waiting?"Требуется подтверждение":""):
             d.Direct?"API  ·  отдельная оплата":d.Status;
+        status.Visibility=status.Text==""?Visibility.Collapsed:Visibility.Visible;
     }
     async void ProfileChanged(object sender,SelectionChangedEventArgs e)
     {
