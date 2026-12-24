@@ -107,7 +107,7 @@ internal sealed partial class AnswerMapPane
         var panel=Sheet("Автопоиск связей",440);
         panel.Children.Add(EngineChoice(chosen=>engine=chosen));
         panel.Children.Add(Label("Агент проверит карту сейчас и после изменений текста или структуры. Каждый поиск расходует токены и передаёт фрагменты видимых и свёрнутых тем этой модели."));
-        panel.Children.Add(Label("Включается для открытой вкладки. Каждая предложенная связь требует вашего подтверждения."));
+        panel.Children.Add(Label("Включается для открытой вкладки. Предложенные связи можно принять по одной или все сразу."));
         panel.Children.Add(Tool("Включить","Включить автопоиск связей",()=>{
             Automation.AutoLinks=engine;Automation.LastAnalysis=null;CloseOverlay();StartWatch();NotifyAutomation();ScheduleSearch();
         },true));

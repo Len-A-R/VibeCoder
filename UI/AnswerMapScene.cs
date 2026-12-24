@@ -202,7 +202,7 @@ internal sealed partial class AnswerMapScene
     internal Task Redo()=>CanRedo?Change(new("restore",Snapshot:redo[^1].State),1):Task.CompletedTask;
     async Task Change(MapEdit edit,int direction)
     {
-        if(Saving||preview!=null&&edit.Action!="accept")return;
+        if(Saving||preview!=null&&edit.Action is not ("accept" or "accept-all"))return;
         if(!Writable&&edit.Action is not ("fold" or "expand" or "toggle"))return;
         bool insertedTopic=false;
         StopMotion();Saving=true;

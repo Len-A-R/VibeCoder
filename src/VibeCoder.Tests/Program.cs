@@ -156,6 +156,16 @@ try
     Check(suggestions is [{From:2,To:4,Label:"проверяет"}],"ignore invalid, duplicate, self and ancestor suggestions");
     var accepted=testMap.Apply(testMap.Initial(),new("accept",2,4,suggestions[0].Label));
     Check(accepted.Links.Single().Ai&&MapAnalysis.Parse(synthetic,testMap,accepted).Length==0,"accepted AI links keep provenance and skip duplicates");
+    var batch=new MapEdit("accept-all",Expected:accepted.Revision,ProposedLinks:[new(1,3,"связь"),new(1,4,"следующая")]);
+    var all=testMap.Apply(accepted,batch);
+    Check(all.Revision==accepted.Revision+1&&all.Links.Count==3&&all.Links.All(l=>l.Ai),"AI suggestions are accepted as a single edit");
+    foreach(var invalid in new[]{batch with{Expected=0},batch with{ProposedLinks=[new(1,3,"новая"),new(4,2,"дубль")]},
+        batch with{ProposedLinks=[new(1,3,"новая"),new(3,1,"обратная")]},batch with{ProposedLinks=[new(1,3,"новая"),new(3,99,"ошибка")]}})
+    {
+        bool rejected=false;
+        try{testMap.Apply(accepted,invalid);}catch(IOException){rejected=true;}
+        Check(rejected&&accepted.Links.Count==1,"invalid or stale acceptance cannot partially change the map");
+    }
     bool invalidOutput=false;
     try{MapAnalysis.Parse("не JSON",testMap,accepted);}catch(IOException){invalidOutput=true;}
     Check(invalidOutput,"reject malformed model output");

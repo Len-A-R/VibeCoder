@@ -199,6 +199,21 @@ internal static partial class SelfTest
         Click(Tool(shared,"Отклонить предложенную связь"));await Layout();
         Check(both.State.Links.Count==2&&both.State.Links.Last().Ai&&reloaded.State.Links.Count==1,
             "accept one proposal and decline another independently");
+        var beforeAll=both.State;
+        shared.Review([new(from+1,to+1,"пропущена","Не добавлять эту связь."),
+            new(from,to+1,"дополняет","Повторная загрузка позволяет проверить обработку заказа."),
+            new(from+1,to,"проверяет","Проверка отката для уникального индекса.")],0);
+        await Layout();
+        Click(Tool(shared,"Отклонить предложенную связь"));await Layout();
+        await Capture(w,"map-review-remaining");
+        Click(Tool(shared,"Принять текущую и все оставшиеся связи"));await Layout();
+        var savedAll=AnswerMaps.Load(w.Db,chat.Id,both.Map.Original);
+        Check(both.State.Revision==beforeAll.Revision+1&&savedAll.Links.SequenceEqual(both.State.Links)&&
+            savedAll.Links.SequenceEqual(beforeAll.Links.Concat([new MapLink(from,to+1,"дополняет",true),new MapLink(from+1,to,"проверяет",true)])),
+            "accept all saves current and remaining suggestions once, excluding skipped links");
+        Check(!Descendants<Button>(shared).Any(b=>b.Content as string=="Принять всё"),"accept all closes the suggestion panel");
+        await both.Undo();await Layout();
+        Check(both.State.Links.SequenceEqual(beforeAll.Links),"one undo restores the links kept before accept all");
         both.Frame();both.Select(from);await Layout();
         await Capture(w,"combined-map");
         w.Flush();

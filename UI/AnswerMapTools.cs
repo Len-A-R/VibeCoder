@@ -164,17 +164,26 @@ internal sealed partial class AnswerMapPane
         contextItems.Children.Add(Label(Name(item.From)+"  →  "+Name(item.To),"Ink",true));
         contextItems.Children.Add(Label(item.Reason));
         var actions=new WrapPanel();
-        async Task Accept()
+        async Task Accept(bool all)
         {
-            if(accepting||Scene.Saving)return;
+            if(accepting||Scene.Saving||!Scene.Writable)return;
             if(Scene.State.Revision!=revision){Message("Карта изменилась. Запустите поиск повторно.",true);return;}
             accepting=true;actions.IsEnabled=false;
-            await Scene.Edit(new("accept",item.From,item.To,item.Label));
-            accepting=false;actions.IsEnabled=true;
+            try
+            {
+                if(all)
+                {
+                    var links=results.Skip(index).Select(r=>new MapLink(r.From,r.To,r.Label)).ToArray();
+                    await Scene.Edit(new("accept-all",ProposedLinks:links));
+                }
+                else await Scene.Edit(new("accept",item.From,item.To,item.Label));
+            }
+            finally{accepting=false;actions.IsEnabled=true;}
             if(Scene.Error!=""){contextItems.Children.Add(Label(Scene.Error,"Error"));return;}
-            Review(results,index+1);
+            if(all)Done();else Review(results,index+1);
         }
-        actions.Children.Add(Tool("Принять","Принять предложенную связь",()=>_=Accept(),true));
+        actions.Children.Add(Tool("Принять","Принять предложенную связь",()=>_=Accept(false),true));
+        actions.Children.Add(Tool("Принять всё","Принять текущую и все оставшиеся связи",()=>_=Accept(true),true));
         actions.Children.Add(Tool("Пропустить","Отклонить предложенную связь",()=>Review(results,index+1,revision)));
         actions.Children.Add(Tool("Завершить","Завершить просмотр предложений",Done));
         contextItems.Children.Add(actions);

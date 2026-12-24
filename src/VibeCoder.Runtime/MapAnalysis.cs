@@ -22,7 +22,7 @@ public sealed record MapEngine(string Agent,string Model,bool Direct)
 // A separate turn never resumes the chat, imports its history, or approves an action.
 public static partial class MapAnalysis
 {
-    const int MaxSuggestions=10;
+    const int MaxSuggestions=AnswerMap.SuggestionLimit;
     static readonly JsonSerializerOptions Encoding=new(){Encoder=JavaScriptEncoder.UnsafeRelaxedJsonEscaping};
     internal static string Input(AnswerMap map,MapState state)
     {

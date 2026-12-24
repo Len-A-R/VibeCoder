@@ -40,7 +40,7 @@ internal sealed partial class AnswerMapPane
         "map_add_relation"=>"Связь","map_delete_node"=>"Удаление ветви","map_add_comment"=>"Комментарий",
         "map_move_node" or "map_reorder_node"=>"Перемещение","map_import_jira_tree"=>"Дерево Jira",
         "style"=>"Содержимое","move"=>"Положение","protect"=>"Защита","restore"=>"Восстановление",
-        "accept"=>"Принятие предложений","undo-task"=>"Отмена операций","redo-task"=>"Повтор операций",_=>tool};
+        "accept" or "accept-all"=>"Принятие предложений","undo-task"=>"Отмена операций","redo-task"=>"Повтор операций",_=>tool};
     static string Stats(IEnumerable<MapAudit> actions)
     {
         var cells=actions.SelectMany(a=>a.Patch.Changes).ToArray();

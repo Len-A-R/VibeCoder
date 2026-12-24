@@ -34,7 +34,7 @@ public sealed record MapSummary(int[] Members,string Title,int Topic=-1);
 public sealed record MapEdit(string Action,int Node=0,int Target=0,string Label="",double X=0,double Y=0,
     MapStyle? Style=null,MapState? Snapshot=null,int? Expected=null,int[]? Selection=null,MapRoute? Route=null,MapZone? Zone=null,int Item=0,
     MapDesign? Design=null,TopicDesign? Topic=null,LinkDesign? Link=null,MapFragment? Fragment=null,MapObjectEdit? Objects=null,
-    MapBinding? Binding=null,MapScenarios? Scenarios=null,MapAuthor? Author=null);
+    MapBinding? Binding=null,MapScenarios? Scenarios=null,MapAuthor? Author=null,MapLink[]? ProposedLinks=null);
 
 public sealed partial class MapState
 {
@@ -73,6 +73,7 @@ public sealed record MapSource(string Text,DateTime At,int Index=0)
 public sealed partial class AnswerMap
 {
     public const int SourceLimit=12;
+    public const int SuggestionLimit=10;
     public MapSource[] Sources {get;}
     public string[]? Keys=>Sources.Length>1?Sources.Select(s=>s.Key).ToArray():null;
     public string Excerpt(MapNode n)=>n.Parent<0||n.SourceIndex<0?n.Title:Sources[n.SourceIndex].Text.Substring(n.Start,n.Length).Short(4000);
@@ -256,6 +257,17 @@ public sealed partial class AnswerMap
         if((uint)edit.Node>=nodes.Count||nodes[edit.Node].Omitted)throw new IOException("Узел недоступен.");
         var copy=state.Copy();
         int id=edit.Node;
+        void AddLink(int from,int to,string label,bool ai,MapRoute? route=null)
+        {
+            if((uint)from>=nodes.Count||(uint)to>=nodes.Count||from==to||nodes[from].Omitted||nodes[to].Omitted)
+                throw new IOException("Недопустимые узлы связи.");
+            if(label==null||label.Length>100||label.Any(char.IsControl))throw new IOException("Подпись связи должна быть короче 101 символа.");
+            if(copy.Links.Any(x=>x.From==from&&x.To==to||x.From==to&&x.To==from))
+                throw new IOException("Эти узлы уже связаны.");
+            if(copy.Links.Count>=Limit)throw new IOException("Достигнут предел числа связей.");
+            copy.Links.Add(new(from,to,label.Trim(),ai,route));
+            copy.HideLinks=false;
+        }
         switch(edit.Action)
         {
             case "protect":
@@ -341,12 +353,16 @@ public sealed partial class AnswerMap
             case "layout":copy.Offsets.Clear();copy.Adjustments.Clear();break;
             case "toggle":copy.HideLinks=!copy.HideLinks;break;
             case "expand":copy.Folded.Clear();break;
-            case "link" or "accept" when (uint)edit.Target<nodes.Count&&edit.Target!=id&&!nodes[edit.Target].Omitted:
-                if(edit.Label==null||edit.Label.Length>100||edit.Label.Any(char.IsControl))throw new IOException("Подпись связи должна быть короче 101 символа.");
-                if(copy.Links.Any(x=>x.From==id&&x.To==edit.Target||x.From==edit.Target&&x.To==id))
-                    throw new IOException("Эти узлы уже связаны.");
-                if(copy.Links.Count>=Limit)throw new IOException("Достигнут предел числа связей.");
-                copy.Links.Add(new(id,edit.Target,edit.Label.Trim(),edit.Action=="accept",edit.Route));copy.HideLinks=false;break;
+            case "link" or "accept":
+                AddLink(id,edit.Target,edit.Label,edit.Action=="accept",edit.Route);
+                break;
+            case "accept-all" when edit.ProposedLinks is {Length:>0 and <=SuggestionLimit} proposals:
+                foreach(var proposal in proposals)
+                {
+                    if(proposal==null||string.IsNullOrWhiteSpace(proposal.Label))throw new IOException("Проверьте предложенные связи.");
+                    AddLink(proposal.From,proposal.To,proposal.Label,true);
+                }
+                break;
             case "route" or "relabel":
                 int index=copy.Links.FindIndex(x=>x.From==id&&x.To==edit.Target);
                 if(index<0)throw new IOException("Связь уже удалена.");
