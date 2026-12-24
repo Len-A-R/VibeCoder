@@ -80,8 +80,8 @@ internal sealed partial class AnswerMapPane
         }
         var target=Scene.InspectorTarget;
         bool switched=lastTarget!=target;
-        if(!force&&switched)inspectorTab=DefaultTab();
-        if(Scene.Mixed||Scene.Empty||target=="art"||!Scene.Writable)inspectorTab=0;
+        if(inspectorTab!=3&&!force&&switched)inspectorTab=DefaultTab();
+        if(inspectorTab!=3&&(Scene.Mixed||Scene.Empty||target=="art"||!Scene.Writable))inspectorTab=0;
         var key=$"{Scene.State.Arrangement}-{Scene.Overview}-{inspectorTab}-{target}-{Scene.SelectionVersion}-{Scene.State.Revision}";
         if(!force&&inspectorKey==key)return;
         var previous=switched||lastTab!=inspectorTab?null:currentScroll;
@@ -102,13 +102,15 @@ internal sealed partial class AnswerMapPane
         }
         var header=Columns((Tab(0,"Карта","Виды карты"),1),
             (Tab(1,"Стиль","Стиль выделения",Scene.Writable&&!Scene.Mixed&&!Scene.Empty&&target!="art"),1),
+            (Tab(3,"Связи","Фильтры и связи узла"),1),
             (Tool("×","Скрыть панель карты",HideView),0));
         var container=new Grid();
         container.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
         container.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
         container.Children.Add(header);
         inspector.Child=null;
-        if(inspectorTab==1)StylePanel(fields);
+        if(inspectorTab==3)RelationPanel(fields);
+        else if(inspectorTab==1)StylePanel(fields);
         else
         {
             if(Scene.Writable)MapOptions(fields);

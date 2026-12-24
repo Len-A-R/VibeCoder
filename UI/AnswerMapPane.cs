@@ -23,7 +23,7 @@ internal sealed partial class AnswerMapPane:Grid
     internal readonly AnswerMapCanvas CanvasView;
     readonly StackPanel contextItems=new();
     readonly WrapPanel bar=new(){Margin=new Thickness(7,5,7,5)};
-    readonly Button zoom,links;
+    readonly Button zoom;
     readonly Action<MapNode>? question;
     readonly Func<MapNode,Element> excerpt;
     readonly Func<string,Brush> color;
@@ -45,7 +45,7 @@ internal sealed partial class AnswerMapPane:Grid
         RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
         Background=color("Paper");ClipToBounds=true;
         zoom=Tool("100%","Ввести масштаб",ScaleInput);
-        bar.Children.Add(links=IconButton("M9 6L11 4A6 6 0 0 1 20 12L17 15 M15 18L13 20A6 6 0 0 1 4 12L7 9 M8 16L16 8","Скрыть или показать связи",()=>_=Scene.Edit(new("toggle"))));
+        InstallRelations();
         if(expand!=null)utilities.Children.Add(IconButton("M3 14V21H10 M14 3H21V10 M3 21L21 3","Развернуть карту",expand));
         if(close!=null)utilities.Children.Add(IconButton("M3 3L21 21M3 21L21 3","Закрыть карту",close,false,13));
         CanvasView=new(scene,dark);
@@ -168,8 +168,7 @@ internal sealed partial class AnswerMapPane:Grid
     {
         zoom.Content=Scene.Scale<.01?"<1%":Math.Round(Scene.Scale*100)+"%";
         RefreshPath();ToolbarState();
-        links.Foreground=color(Scene.State.HideLinks?"Muted":"Brand");
-        links.Background=Scene.State.HideLinks?Brushes.Transparent:color("Tint");
+        RefreshRelations();
         if(undoButton!=null)undoButton.IsEnabled=Scene.CanUndo&&!reviewing;
         if(redoButton!=null)redoButton.IsEnabled=Scene.CanRedo&&!reviewing;
         UpdateInspector();

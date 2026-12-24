@@ -22,6 +22,8 @@
     <Compile Include="../../UI/MapStickerPanel.cs" Link="MapStickerPanel.cs" />
     <Compile Include="../../UI/MapDetailsPanel.cs" Link="MapDetailsPanel.cs" />
     <Compile Include="../../UI/MapCurves.cs" Link="MapCurves.cs" />
+    <Compile Include="../../UI/MapRelations.cs" Link="MapRelations.cs" />
+    <Compile Include="../../UI/MapRelationFocus.cs" Link="MapRelationFocus.cs" />
     <Compile Include="../../UI/MapNote.cs" Link="MapNote.cs" />
     <Compile Include="../../UI/MapObjectPainting.cs" Link="MapObjectPainting.cs" />
     <Compile Include="../../UI/MapDesignDrawing.cs" Link="MapDesignDrawing.cs" />

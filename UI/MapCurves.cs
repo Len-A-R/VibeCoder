@@ -16,10 +16,9 @@ internal sealed partial class AnswerMapScene
             var t=ZoneCaption(z);left=Math.Min(left,z.X-6);right=Math.Max(right,Math.Max(z.X+z.Width+6,t.Right));
             top=Math.Min(top,t.Top-6);bottom=Math.Max(bottom,z.Y+z.Height+6);
         }
-        if(!State.HideLinks)
         {
             using var paint=new SKPaint{Typeface=regular.Value,TextSize=12.5f};
-            foreach(var edge in State.Links)
+            foreach(var edge in ShownLinks)
             {
                 if(PathFor(edge) is not {} curve)continue;
                 foreach(var p in curve.Points)
@@ -169,10 +168,10 @@ internal sealed partial class AnswerMapScene
 
     internal MapLink? LinkAt(double x,double y)
     {
-        if(State.HideLinks||preview!=null||HideMinorLinks)return null;
+        if(preview!=null||HideMinorLinks)return null;
         var cursor=World(x,y);
         float tolerance=6/Scale;
-        foreach(var edge in State.Links.AsEnumerable().Reverse())
+        foreach(var edge in ShownLinks.Reverse())
         {
             if(PathFor(edge) is not {} curve)continue;
             if(!Simplified(edge.From)&&edge.Label!=""&&LinkLabel(curve,edge.Label,edge.Design?.Text).Contains(cursor.X,cursor.Y))return edge;
@@ -314,7 +313,7 @@ internal sealed partial class AnswerMapScene
     bool HideMinorLinks=>!exporting&&Options.SemanticZoom&&Scale*densityFactor<.4f&&!Linking&&preview==null&&EdgeSelection==null;
     void DrawLinks(SKCanvas canvas,SKColor paper,SKColor ink,SKColor[] palette,bool controls)
     {
-        if(HideMinorLinks||State.HideLinks&&!Linking&&preview==null)return;
+        if(HideMinorLinks)return;
         using var paint=new SKPaint{IsAntialias=true,StrokeCap=SKStrokeCap.Round,Typeface=regular.Value,TextSize=12};
         float k=exporting?1:Math.Clamp(1/Scale,.75f,2.1f);
         void Circle(SKPoint p,SKColor color,float radius,bool solid=false)
@@ -363,8 +362,7 @@ internal sealed partial class AnswerMapScene
             paint.Style=SKPaintStyle.Fill;paint.Color=foreground;
             LabelLine(canvas,paint,design.Text,label,pill.Left+6,pill.Right-6,pill.MidY+paint.TextSize*.32f,2);
         }
-        if(!State.HideLinks)
-        foreach(var link in State.Links)
+        foreach(var link in ShownLinks)
         {
             if(effect is {Tool:"map_add_relation"}&&Phase<1&&link.From==AgentNode&&link.To==effect.Other)continue;
             bool selected=link==EdgeSelection&&!exporting;

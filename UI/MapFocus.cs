@@ -56,8 +56,8 @@ internal sealed partial class AnswerMapScene
     }
     internal IEnumerable<MapZone> VisibleZones=>Isolated||only!=null?
         State.Zones.Where(z=>centers.Keys.Any(id=>Box(id).IntersectsWith(ZoneRect(z)))):State.Zones;
-    internal IEnumerable<int> ExternalTargets=>FocusRoot==0||!Options.Outside||State.HideLinks?[]:
-        State.Links.Where(l=>focused.Contains(l.From)!=focused.Contains(l.To))
+    internal IEnumerable<int> ExternalTargets=>FocusRoot==0||!Options.Outside||Relations==RelationView.Hidden?[]:
+        State.Links.Where(l=>MatchesFilter(l,Selected)).Where(l=>focused.Contains(l.From)!=focused.Contains(l.To))
         .Select(l=>focused.Contains(l.From)?l.To:l.From).Where(Valid).Distinct();
     HashSet<int> LocalFolds()=>localFolds??=[..State.Folded];
     void OpenPath(int id,HashSet<int> folds,HashSet<int>? seen=null)
@@ -290,5 +290,6 @@ internal sealed partial class AnswerMapPane
         new("Свернуть вложенные ветви",()=>Scene.Depth(id,1)),
         new("Свернуть остальные ветви",()=>Scene.ShowPart(id,"others")),
         new("Показать только путь к узлу",()=>Scene.ShowPart(id,"path")),
+        new("Фокус на связях",()=>FocusRelations(id),Scene.Neighbors(id).Any()),
         new("Показать связанные узлы",()=>Scene.ShowPart(id,"links"))]);
 }

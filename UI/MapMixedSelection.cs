@@ -81,8 +81,8 @@ internal sealed partial class AnswerMapScene
             return bounds.Contains(a.X,a.Y)&&bounds.Contains(c.X,c.Y);
         }
         foreach(var z in VisibleZones)if(Inside(ZoneRect(z)))zones.Add(z.Id);
-        if(!State.HideLinks&&!HideMinorLinks)
-            foreach(var link in State.Links)
+        if(!HideMinorLinks)
+            foreach(var link in ShownLinks)
             {
                 if(Simplified(link.From)||PathFor(link) is not {} curve||link.Label=="")continue;
                 if(Inside(LinkLabel(curve,link.Label,link.Design?.Text))&&(!topics.Contains(link.From)||!topics.Contains(link.To)))

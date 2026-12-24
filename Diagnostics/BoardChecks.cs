@@ -209,6 +209,7 @@ internal static partial class SelfTest
         board.Pane.Dismiss();
         await sample.Edit(new("metadata",5,Style:new(Details:new(Sticker:"★"))));
         await sample.Edit(new("link",1,3,"Проверить",Route:new(4,4,new(-450,-350),new(-450,200))));
+        sample.SetRelations(view:RelationView.All);
         sample.Frame();sample.Select(6);await Layout();
         void AddPart(SkiaSharp.SKPoint point)
         {

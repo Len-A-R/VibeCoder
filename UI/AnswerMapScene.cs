@@ -595,7 +595,7 @@ internal sealed partial class AnswerMapScene
         foreach(int id in State.Floating.Keys)MarkBranch(id,null);
         SKColor ColorFor(MapNode node)=>attached.TryGetValue(node.Id,out var tone)&&State.Styles.GetValueOrDefault(node.Id)?.Color is not >0?
             tone:NodeTone(node,palette,dark);
-        var active=Related.Select(e=>e.From==Selected?e.To:e.From).ToHashSet();
+        var active=Related.Where(ShowRelation).Select(e=>e.From==Selected?e.To:e.From).ToHashSet();
         canvas.Clear(bg);canvas.Save();canvas.Scale(density);
         using var paint=new SKPaint{IsAntialias=true,Color=Mix(bg,ink,.10f)};
         if(!exporting&&State.Design.Background==""&&State.Design.Variant==0)for(float x=tx%21;x<width;x+=21)for(float y=ty%21;y<height;y+=21)canvas.DrawCircle(x,y,.9f,paint);
@@ -688,7 +688,7 @@ internal sealed partial class AnswerMapScene
             bool strong=State.Design.Variant==2&&n.Depth<=1||State.Design.Variant==3&&id==0;
             bool summary=State.Summaries.Any(s=>s.Topic==id);
             var background=summary?ink:strong?tone:Mix(paper,tone,id==0?.18f:selected?.14f:n.Depth==1?.075f:0);
-            var border=line?tone:!exporting&&active.Contains(id)&&!State.HideLinks?palette[2]:n.Depth<2?Mix(tone,edge,.60f):edge;
+            var border=line?tone:!exporting&&active.Contains(id)?palette[2]:n.Depth<2?Mix(tone,edge,.60f):edge;
             bool proposed=preview?.From==id||preview?.To==id;
             if(proposed)border=palette[3];
             bool multiple=selected&&SelectionCount>1;
