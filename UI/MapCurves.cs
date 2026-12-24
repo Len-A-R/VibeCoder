@@ -191,6 +191,8 @@ internal sealed partial class AnswerMapScene
         if(preview!=null||HideMinorLinks)return null;
         var cursor=World(x,y);
         float tolerance=6/Scale;
+        MapLink? nearest=null;
+        float best=tolerance;
         foreach(var edge in ShownLinks.Reverse())
         {
             if(PathFor(edge) is not {} curve)continue;
@@ -203,11 +205,12 @@ internal sealed partial class AnswerMapScene
             for(int i=1;i<=steps;i++)
             {
                 var current=curve.Trace?[i]??curve.At(i/48f);
-                if(SegmentDistance(cursor,previous,current)<=tolerance)return edge;
+                float distance=SegmentDistance(cursor,previous,current);
+                if(distance<best){best=distance;nearest=edge;}
                 previous=current;
             }
         }
-        return null;
+        return nearest;
     }
     int HandleAt(double x,double y)
     {
@@ -338,7 +341,7 @@ internal sealed partial class AnswerMapScene
         Redraw?.Invoke();
     }
 
-    bool HideMinorLinks=>!exporting&&Options.SemanticZoom&&Scale*densityFactor<.4f&&!Linking&&preview==null&&EdgeSelection==null;
+    bool HideMinorLinks=>!exporting&&Options.SemanticZoom&&Scale*densityFactor<(Relations==RelationView.Selected?.18f:.4f)&&!Linking&&preview==null&&EdgeSelection==null;
     void DrawLinks(SKCanvas canvas,SKColor paper,SKColor ink,SKColor[] palette,bool controls,MapLink? onlyEdge=null)
     {
         if(HideMinorLinks)return;
@@ -446,6 +449,7 @@ internal sealed partial class AnswerMapScene
     }
     void AfterLinkChange(MapEdit edit)
     {
+        if(edit.Action=="link"&&Relations==RelationView.Hidden)relationView=RelationView.Selected;
         if(edit.Action is "route" or "relabel" or "link-format")
         {
             EdgeSelection=State.Links.FirstOrDefault(e=>e.From==edit.Node&&e.To==edit.Target);

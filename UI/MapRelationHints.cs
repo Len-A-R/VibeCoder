@@ -20,7 +20,7 @@ internal sealed partial class AnswerMapScene
     void Spotlight(SKCanvas canvas,MapLink edge,SKColor bg,SKColor ink,SKColor paper,SKColor[] palette,Action<int> node)
     {
         if(!ShowRelation(edge)||!Valid(edge.From)||!Valid(edge.To))return;
-        canvas.DrawColor(bg.WithAlpha(177));
+        canvas.DrawColor(bg.WithAlpha(151));
         DrawLinks(canvas,paper,ink,palette,false,edge);
         using var paint=new SKPaint{IsAntialias=true,Style=SKPaintStyle.Stroke,StrokeWidth=2.3f/Scale};
         foreach(int id in new[]{edge.From,edge.To})
@@ -51,6 +51,34 @@ internal sealed partial class AnswerMapScene
         DrawLinks(canvas,paper,ink,palette,true,edge);
     }
 
+    SKPoint BorderPoint(MapLink edge,bool sourceVisible,SKPoint fallback,SKRect viewport)
+    {
+        if(PathFor(edge) is not {} path)return fallback;
+        var line=path.Trace;
+        int steps=line?.Length-1??40;
+        SKPoint Point(int i)
+        {
+            int at=sourceVisible?i:steps-i;
+            return Screen(line?[at]??path.At(at/(float)steps));
+        }
+        var a=Point(0);
+        for(int i=1;i<=steps;i++)
+        {
+            var b=Point(i);
+            if(viewport.Contains(a.X,a.Y)&&!viewport.Contains(b.X,b.Y))
+            {
+                float t=1;
+                if(b.X<viewport.Left)t=Math.Min(t,(viewport.Left-a.X)/(b.X-a.X));
+                if(b.X>viewport.Right)t=Math.Min(t,(viewport.Right-a.X)/(b.X-a.X));
+                if(b.Y<viewport.Top)t=Math.Min(t,(viewport.Top-a.Y)/(b.Y-a.Y));
+                if(b.Y>viewport.Bottom)t=Math.Min(t,(viewport.Bottom-a.Y)/(b.Y-a.Y));
+                return Between(a,b,t);
+            }
+            a=b;
+        }
+        return fallback;
+    }
+
     void PaintHints(SKCanvas canvas,float density,SKColor paper,SKColor ink)
     {
         hints.Clear();RelationTooltip=default;
@@ -75,6 +103,13 @@ internal sealed partial class AnswerMapScene
             canvas.DrawRoundRect(b,9,9,paint);paint.Style=SKPaintStyle.Fill;
         }
         var shown=new HashSet<int>();
+        List<(SKPoint Start,SKPoint End,SKColor Color)> leaders=[];
+        var occupied=new List<SKRect>();
+        SKRect Project(SKRect rect)
+        {
+            var pt=Screen(new(rect.Left,rect.Top));
+            return Pad(SKRect.Create(pt.X,pt.Y,rect.Width*Scale,rect.Height*Scale),4);
+        }
         if(!HideMinorLinks&&pressed is null or -5 or -8)
         foreach(var link in ShownLinks.OrderByDescending(l=>l.From==Selected||l.To==Selected))
         {
@@ -85,24 +120,52 @@ internal sealed partial class AnswerMapScene
             var near=Position(src?link.From:link.To);
             bool folded=!Visible(id);
             var far=folded?new MapPoint(right+1,near.Y):Position(id);
-            int side=folded?2:far.Y<0?1:far.Y>height?3:far.X<0?4:2;
+            if(occupied.Count==0)
+            {
+                foreach(var n in centers.Keys)
+                    if(OnScreen(n))occupied.Add(Project(Box(n)));
+                foreach(var route in routes.Values)
+                    if(route.LabelBox is {} box)occupied.Add(Project(box));
+            }
+            var boundary=new SKRect(left,top,right,bottom);
+            var anchor=BorderPoint(link,src,new((float)far.X,(float)far.Y),boundary);
+            int side=folded?2:anchor.Y<=top+1?1:anchor.Y>=bottom-1?3:anchor.X<left+1?4:2;
             string arrow=folded?"▸":side switch{1=>"↑",2=>"→",3=>"↓",_=>"←"};
             string name=arrow+"  "+TrimLine(paint,Map.Nodes[id].Title.ReplaceLineEndings(" "),Math.Min(218,right-left-44));
             float w=Math.Min(right-left,paint.MeasureText(name)+24),h=29;
-            float x=side==4?left:side==2?right-w:Math.Clamp((float)far.X-w/2,left,Math.Max(left,right-w));
-            float y=side==1?top:side==3?bottom-h:Math.Clamp((float)far.Y-h/2,top,Math.Max(top,bottom-h));
+            float x=side==4?left:side==2?right-w:Math.Clamp(anchor.X-w/2,left,Math.Max(left,right-w));
+            float y=side==1?top:side==3?bottom-h:Math.Clamp(anchor.Y-h/2,top,Math.Max(top,bottom-h));
             bool low=side is 1 or 3;
-            for(int attempt=0;attempt<48;attempt++)
+            SKRect? slot=null;
+            for(int row=0;row<3&&slot==null;row++)
+            for(int attempt=0;attempt<(low?width:height)/5+2;attempt++)
             {
                 int n=(attempt+1)/2*(attempt%2==0?1:-1);
-                var b=SKRect.Create(x+(low?n*(w+6):0),y+(low?0:n*(h+6)),w,h);
+                var b=SKRect.Create(x+(low?n*10:row*(w+6)*(side==2?-1:1)),y+(low?row*(h+6)*(side==3?-1:1):n*10),w,h);
                 if(b.Left<left-1||b.Right>right+1||b.Top<top-1||b.Bottom>bottom+1)continue;
-                if(hints.Any(p=>p.Bounds.IntersectsWith(Pad(b,3))))continue;
-                var tone=src?OutTone(dark):InTone(dark);
-                hints.Add(new(id,link,b,name));Bubble(b,tone);
-                paint.Color=tone;canvas.DrawText(name,b.Left+12,b.MidY+4,paint);
-                break;
+                if(occupied.Any(r=>r.IntersectsWith(b)))continue;
+                slot=b;break;
             }
+            if(slot is not {} chosen)continue;
+            var tone=src?OutTone(dark):InTone(dark);
+            occupied.Add(Pad(chosen,4));
+            hints.Add(new(id,link,chosen,name));
+            if(!folded&&!chosen.Contains(anchor.X,anchor.Y))
+            {
+                leaders.Add((anchor,new SKPoint(Math.Clamp(anchor.X,chosen.Left+6,chosen.Right-6),Math.Clamp(anchor.Y,chosen.Top+5,chosen.Bottom-5)),tone));
+            }
+        }
+        paint.Style=SKPaintStyle.Stroke;paint.StrokeWidth=1.2f;
+        foreach(var leader in leaders)
+        {
+            paint.Color=leader.Color.WithAlpha(165);
+            canvas.DrawLine(leader.Start,leader.End,paint);
+        }
+        foreach(var hint in hints)
+        {
+            var tone=hint.Node==hint.Link.To?OutTone(dark):InTone(dark);
+            Bubble(hint.Bounds,tone);
+            paint.Color=tone;canvas.DrawText(hint.Text,hint.Bounds.Left+12,hint.Bounds.MidY+4,paint);
         }
         if(HotEdge is {} hot&&pressed==null&&ShowRelation(hot)&&Valid(hot.From)&&Valid(hot.To))
         {

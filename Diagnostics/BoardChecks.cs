@@ -680,6 +680,8 @@ internal static partial class SelfTest
         await scene.Edit(new("link-format",fix,risk,Link:LinkDesign.Default));await Layout();
         await Option("Форма · Связь",2);await Capture(w,"map-link-style");
         Check(scene.EdgeSelection?.Design?.Stroke.Shape==2,"interactive link keeps its selection while styling");
+        await Option("Форма · Связь",4);
+        Check(scene.EdgeSelection?.Design?.Stroke.Shape==4,"rounded step connection persists in the selected link style");
         await Option("Форма · Связь",0);
         scene.ClearSelection();scene.Frame();await Layout();
         await scene.Edit(new("child",risk));await Layout();await EndName();

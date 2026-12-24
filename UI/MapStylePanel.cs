@@ -132,6 +132,7 @@ internal sealed partial class AnswerMapPane
     {
         Section(form,title);
         Row(form,"Форма",SelectValue("Форма · "+title,brace?["Дуга","Прямая","Скобка","Фигурная"]:
+            edge?["Кривая","Прямая","Ступени","Угол","Скруглённые ступени"]:
             ["Кривая","Прямая","Ступени","Угол"],line.Shape,i=>change(line with{Shape=i})));
         string[] markers=["Нет","Точка","Стрелка","Ромб","Квадрат"];
         var dash=SelectValue("Линия · "+title,["Сплошная","Штрихи","Точки","Штрих-точка"],line.Dash,i=>change(line with{Dash=i}));

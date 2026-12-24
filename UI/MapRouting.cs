@@ -48,7 +48,9 @@ internal sealed partial class AnswerMapScene
         foreach(var group in endpoints.GroupBy(e=>(e.Id,e.Port)))
         {
             var (id,port)=group.Key;bool horizontal=port is 1 or 3;
-            var ordered=group.OrderBy(e=>Axis(Port(e.Other,port),horizontal)).ThenBy(e=>e.Other).ToArray();
+            float center=Axis(Port(id,port),horizontal);
+            var ordered=group.OrderBy(e=>Axis(Port(e.Other,port),horizontal)>=center)
+                .ThenByDescending(e=>Axis(Port(e.Other,port),horizontal)).ThenBy(e=>e.Other).ToArray();
             var box=Box(id);
             float step=Math.Min(17,((horizontal?box.Width:box.Height)-16)/Math.Max(1,ordered.Length-1));
             for(int i=0;i<ordered.Length;i++)
@@ -66,10 +68,10 @@ internal sealed partial class AnswerMapScene
         foreach(var (link,initial) in paths.OrderByDescending(p=>Pinned(p.Key)).ThenBy(p=>Distance(p.Value.A,p.Value.D)))
         {
             var path=initial;
-            bool auto=!Pinned(link)&&link.Design?.Stroke.Shape is null or 0;
-            bool rounded=Routing==RelationRouting.Rounded||
-                Routing==RelationRouting.Auto&&(State.Arrangement=="outline"||paths.Count>2||router.Obstructed(link,path));
-            if(auto&&rounded)path=router.Route(path);
+            bool rounded=link.Design?.Stroke.Shape==4||link.Design==null&&
+                (Routing==RelationRouting.Rounded||Routing==RelationRouting.Auto&&
+                    (State.Arrangement=="outline"||paths.Count>2||router.Obstructed(link,path)));
+            if(!Pinned(link)&&rounded)path=router.Route(path);
             if(link.Label!="")
             {
                 var text=link.Design?.Text??LinkDesign.Default.Text;
@@ -229,7 +231,7 @@ internal sealed partial class AnswerMapScene
             void Line(SKPoint end)
             {
                 var start=trace[^1];float length=Distance(start,end);
-                if(length>24&&!dense)
+                if(length>24)
                 {
                     List<float> crossings=[];
                     foreach(var (p,q) in segments)
@@ -298,10 +300,9 @@ internal sealed partial class AnswerMapScene
         }
         internal void Reserve(Curve curve)
         {
-            if(dense)return;
             var trace=curve.Trace??Enumerable.Range(0,17).Select(i=>curve.At(i/16f)).ToArray();
             for(int i=1;i<trace.Length;i++)
-                if(Distance(trace[i-1],trace[i])>4)segments.Add((trace[i-1],trace[i]));
+                if(Distance(trace[i-1],trace[i])>(dense?18:4))segments.Add((trace[i-1],trace[i]));
         }
     }
 }

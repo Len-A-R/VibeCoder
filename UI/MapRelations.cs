@@ -38,7 +38,6 @@ internal sealed partial class AnswerMapScene
         if(kind!=null)RelationKind=kind;
         if(EdgeSelection!=null)ResetTarget(true);
         ClearEdge();Linking=false;ClearPicks();hints.Clear();
-        SelectionVersion++;
         Notify();
     }
     internal void ClearRelationKind(){RelationKind=null;SetRelations();}

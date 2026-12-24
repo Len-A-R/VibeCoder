@@ -70,7 +70,7 @@ public sealed partial class AnswerMap
     static bool Family(string? s)=>Line(s,120)&&s!.IndexOfAny(['/','\\',':','#',';'])<0;
     static bool TextValid(MapText t)=>t!=null&&Family(t.Font)&&ColorValue(t.Color)&&
         (t.Size==0||t.Size is >=8 and <=72)&&t.Weight is >=0 and <=3&&t.Case is >=0 and <=3&&t.Align is >=0 and <=3;
-    static bool StrokeValid(MapStroke p)=>p!=null&&p.Shape is >=0 and <=3&&p.Dash is >=0 and <=3&&
+    static bool StrokeValid(MapStroke p,bool edge=false)=>p!=null&&p.Shape>=0&&p.Shape<=(edge?4:3)&&p.Dash is >=0 and <=3&&
         p.Start is >=0 and <=4&&p.End is >=0 and <=4&&p.Width is >=0 and <=10&&ColorValue(p.Color);
     public static bool ThemeValid(MapDesign d)=>d!=null&&Line(d.Theme,60)&&Family(d.Font)&&Family(d.Cjk)&&
         d.Variant is >=0 and <6&&ColorValue(d.Background)&&ColorValue(d.BranchColor)&&d.Thickness is >=0 and <=10&&
@@ -91,7 +91,7 @@ public sealed partial class AnswerMap
                 t.Structure is <0 or >6||t.Numbering is <0 or >4||!ColorValue(t.FillColor)||!ColorValue(t.BorderColor)||
                 t.Text!=null&&!TextValid(t.Text)||t.Branch!=null&&!StrokeValid(t.Branch)||t.Brace!=null&&!StrokeValid(t.Brace)))
                 throw new IOException("Недопустимый стиль узла.");
-        if(s.Links.Any(l=>l?.Design is {} e&&(!TextValid(e.Text)||!StrokeValid(e.Stroke))))
+        if(s.Links.Any(l=>l?.Design is {} e&&(!TextValid(e.Text)||!StrokeValid(e.Stroke,true))))
             throw new IOException("Недопустимый стиль связи.");
     }
 
