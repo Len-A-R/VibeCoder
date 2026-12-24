@@ -21,7 +21,7 @@ internal sealed partial class AnswerMapScene
             foreach(var edge in ShownLinks)
             {
                 if(PathFor(edge) is not {} curve)continue;
-                foreach(var p in curve.Points)
+                foreach(var p in curve.Trace??curve.Points)
                 {
                     left=Math.Min(left,p.X-10);right=Math.Max(right,p.X+10);
                     top=Math.Min(top,p.Y-10);bottom=Math.Max(bottom,p.Y+10);
@@ -46,8 +46,27 @@ internal sealed partial class AnswerMapScene
     }
     internal sealed record Curve(SKPoint A,SKPoint B,SKPoint C,SKPoint D,int Mode=0)
     {
+        internal SKPoint[]? Trace {get;init;}
+        internal SKRect? LabelBox {get;set;}
+        internal SKPoint? Leader {get;set;}
+        float[]? distances;
         internal SKPoint At(float t)
         {
+            if(Trace is {Length:>1} line)
+            {
+                if(t<=0)return line[0];
+                if(t>=1)return line[^1];
+                if(distances==null)
+                {
+                    distances=new float[line.Length];
+                    for(int i=1;i<line.Length;i++)distances[i]=distances[i-1]+Distance(line[i-1],line[i]);
+                }
+                float along=distances[^1]*t;
+                int j=Array.BinarySearch(distances,along);
+                if(j>=0)return line[j];
+                j=Math.Clamp(~j,1,line.Length-1);
+                return Interpolate(line[j-1],line[j],(along-distances[j-1])/Math.Max(.001f,distances[j]-distances[j-1]));
+            }
             static SKPoint Interpolate(SKPoint a,SKPoint b,float f)=>new(a.X+(b.X-a.X)*f,a.Y+(b.Y-a.Y)*f);
             if(Mode==1)return Interpolate(A,D,t);
             if(Mode>=2)
@@ -103,7 +122,7 @@ internal sealed partial class AnswerMapScene
         int port=Nearest(id,point);
         return Distance(Port(id,port),point)*Scale<=8?port:0;
     }
-    internal Curve? PathFor(MapLink link)
+    Curve? BasicPath(MapLink link)
     {
         if(!centers.TryGetValue(link.From,out var from)||!centers.TryGetValue(link.To,out var to))return null;
         var route=link.Route??new();
@@ -134,6 +153,7 @@ internal sealed partial class AnswerMapScene
         format??=LinkDesign.Default.Text;
         string title=format.Transform(text);
         TextPaint(paint,format,title,12.5f,1,SKColors.Black);
+        if(curve.LabelBox is {} placed)return placed;
         float w=Math.Max(54,paint.MeasureText(title)+18),h=paint.TextSize*1.35f+8;
         SKRect At(SKPoint middle)=>SKRect.Create(middle.X-w/2,middle.Y-h/2,w,h);
         if(text=="")return At(curve.At(.5f));
@@ -175,13 +195,14 @@ internal sealed partial class AnswerMapScene
         {
             if(PathFor(edge) is not {} curve)continue;
             if(!Simplified(edge.From)&&edge.Label!=""&&LinkLabel(curve,edge.Label,edge.Design?.Text).Contains(cursor.X,cursor.Y))return edge;
-            var points=curve.Points;
+            var points=curve.Trace??curve.Points;
             if(cursor.X<points.Min(p=>p.X)-tolerance||cursor.X>points.Max(p=>p.X)+tolerance||
                cursor.Y<points.Min(p=>p.Y)-tolerance||cursor.Y>points.Max(p=>p.Y)+tolerance)continue;
             var previous=curve.A;
-            for(int i=1;i<=48;i++)
+            int steps=curve.Trace?.Length-1??48;
+            for(int i=1;i<=steps;i++)
             {
-                var current=curve.At(i/48f);
+                var current=curve.Trace?[i]??curve.At(i/48f);
                 if(SegmentDistance(cursor,previous,current)<=tolerance)return edge;
                 previous=current;
             }
@@ -335,6 +356,11 @@ internal sealed partial class AnswerMapScene
             {
                 paint.Style=SKPaintStyle.Stroke;
                 float stroke=(line.Width==0?1.7f:line.Width)*k;
+                if(path.Trace!=null)
+                {
+                    paint.Color=paper;paint.StrokeWidth=stroke+3*k;
+                    PaintCurve(canvas,path,paint,line with{Dash=0},k);
+                }
                 if(strong)
                 {
                     paint.Color=palette[0].WithAlpha(88);paint.StrokeWidth=stroke+6*k;
@@ -350,13 +376,18 @@ internal sealed partial class AnswerMapScene
                 canvas.DrawLine(path.A,path.B,paint);canvas.DrawLine(path.C,path.D,paint);
                 Circle(path.B,tone,5);Circle(path.C,tone,5);
             }
-            Marker(canvas,path.A,path.At(.025f),line.Start,tone,k);
-            Marker(canvas,path.D,path.At(.975f),line.End,tone,k);
+            Marker(canvas,path.A,path.Trace?[1]??path.At(.025f),line.Start,tone,k);
+            Marker(canvas,path.D,path.Trace?[^2]??path.At(.975f),line.End,tone,k);
             if(label.Length==0)return;
             var pill=LinkLabel(path,label,design.Text,paint);
+            if(path.Leader is {} leader)
+            {
+                paint.Style=SKPaintStyle.Stroke;paint.Color=tone;paint.StrokeWidth=k;
+                canvas.DrawLine(leader,new SKPoint(pill.MidX,pill.MidY),paint);
+            }
             label=design.Text.Transform(label);
             var foreground=Resolve(design.Text.Color,ink);
-            paint.Color=paper;canvas.DrawRoundRect(pill,6,6,paint);
+            paint.Style=SKPaintStyle.Fill;paint.Color=paper;canvas.DrawRoundRect(pill,6,6,paint);
             paint.Style=SKPaintStyle.Stroke;paint.Color=tone.WithAlpha(strong?(byte)225:(byte)110);
             paint.StrokeWidth=1;canvas.DrawRoundRect(pill,6,6,paint);
             paint.Style=SKPaintStyle.Fill;paint.Color=foreground;

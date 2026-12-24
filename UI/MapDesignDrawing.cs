@@ -212,7 +212,11 @@ internal sealed partial class AnswerMapScene
     {
         using var path=new SKPath();
         path.MoveTo(curve.A);
-        if(curve.Mode==0)path.CubicTo(curve.B,curve.C,curve.D);
+        if(curve.Trace is {} trace)
+        {
+            for(int i=1;i<trace.Length;i++)path.LineTo(trace[i]);
+        }
+        else if(curve.Mode==0)path.CubicTo(curve.B,curve.C,curve.D);
         else if(curve.Mode==1)path.LineTo(curve.D);
         else {for(int i=1;i<=48;i++)path.LineTo(curve.At(i/48f));}
         using var dash=Pattern(stroke.Dash,scale);
