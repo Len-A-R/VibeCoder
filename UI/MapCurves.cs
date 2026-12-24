@@ -220,13 +220,20 @@ internal sealed partial class AnswerMapScene
     internal bool Hover(double x,double y)
     {
         if(pressed!=null||OverComment(x,y))return false;
+        relationCursor=new((float)x,(float)y);
         int id=Hit(x,y);
         if(Linking)
         {
             PointLink(x,y,id);Redraw?.Invoke();return true;
         }
-        var over=id<0?LinkAt(x,y):null;
-        if(HotEdge!=over){HotEdge=over;Redraw?.Invoke();}
+        var over=HintAt(x,y)?.Link??(id<0?LinkAt(x,y):null);
+        if(HotEdge!=over)
+        {
+            HotEdge=over;
+            if(MovingDots)RequestFrame?.Invoke();
+            Redraw?.Invoke();
+        }
+        if(over!=null){PreviewHover(-1);LeaveChip();Redraw?.Invoke();return true;}
         bool chip=HoverChip(x,y);PreviewHover(id);
         if(chip)return true;
         return over!=null||HandleAt(x,y)>=0||Interactive(x,y);
@@ -332,7 +339,7 @@ internal sealed partial class AnswerMapScene
     }
 
     bool HideMinorLinks=>!exporting&&Options.SemanticZoom&&Scale*densityFactor<.4f&&!Linking&&preview==null&&EdgeSelection==null;
-    void DrawLinks(SKCanvas canvas,SKColor paper,SKColor ink,SKColor[] palette,bool controls)
+    void DrawLinks(SKCanvas canvas,SKColor paper,SKColor ink,SKColor[] palette,bool controls,MapLink? onlyEdge=null)
     {
         if(HideMinorLinks)return;
         using var paint=new SKPaint{IsAntialias=true,StrokeCap=SKStrokeCap.Round,Typeface=regular.Value,TextSize=12};
@@ -395,14 +402,17 @@ internal sealed partial class AnswerMapScene
         }
         foreach(var link in ShownLinks)
         {
+            if(onlyEdge!=null&&link!=onlyEdge)continue;
             if(effect is {Tool:"map_add_relation"}&&Phase<1&&link.From==AgentNode&&link.To==effect.Other)continue;
             bool selected=link==EdgeSelection&&!exporting;
             bool picked=!exporting&&pickedLinks.Contains(new(link.From,link.To));
             var shown=selected&&dragEdge!=null?dragEdge:link;
             if(PathFor(shown) is not {} path)continue;
             bool hot=selected||picked||link==HotEdge&&!exporting;
-            var automatic=State.Design.ThemedLinks?NodeTone(Map.Nodes[link.From],palette,ink.Red>140):palette[2];
+            var automatic=!exporting&&!Transient&&(link.From==Selected||link.To==Selected)&&HasTopic?
+                RelationTone(link,ink.Red>140):State.Design.ThemedLinks?NodeTone(Map.Nodes[link.From],palette,ink.Red>140):palette[2];
             var tone=Resolve(link.Design?.Stroke.Color??"",automatic.WithAlpha((byte)(exporting||hot||link.From==Selected||link.To==Selected?235:175)));
+            if(onlyEdge!=null)tone=RelationTone(link,ink.Red>140);
             if(controls&&selected&&Writable)
             {
                 Ports(link.From,shown.Route?.Start??0,tone);

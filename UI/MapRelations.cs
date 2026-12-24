@@ -37,7 +37,7 @@ internal sealed partial class AnswerMapScene
         if(routing!=null)Routing=routing.Value;
         if(kind!=null)RelationKind=kind;
         if(EdgeSelection!=null)ResetTarget(true);
-        ClearEdge();Linking=false;ClearPicks();
+        ClearEdge();Linking=false;ClearPicks();hints.Clear();
         SelectionVersion++;
         Notify();
     }

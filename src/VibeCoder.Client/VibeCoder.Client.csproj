@@ -24,6 +24,7 @@
     <Compile Include="../../UI/MapCurves.cs" Link="MapCurves.cs" />
     <Compile Include="../../UI/MapRelations.cs" Link="MapRelations.cs" />
     <Compile Include="../../UI/MapRouting.cs" Link="MapRouting.cs" />
+    <Compile Include="../../UI/MapRelationHints.cs" Link="MapRelationHints.cs" />
     <Compile Include="../../UI/MapRelationFocus.cs" Link="MapRelationFocus.cs" />
     <Compile Include="../../UI/MapNote.cs" Link="MapNote.cs" />
     <Compile Include="../../UI/MapObjectPainting.cs" Link="MapObjectPainting.cs" />

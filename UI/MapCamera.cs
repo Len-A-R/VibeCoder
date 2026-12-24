@@ -116,7 +116,7 @@ internal sealed partial class AnswerMapScene
         }
         if(DateTime.UtcNow>=flashEnd)flashNode=-1;
         Redraw?.Invoke();
-        return flight!=null||flashNode>=0||AgentAnimating;
+        return flight!=null||flashNode>=0||AgentAnimating||MovingDots;
     }
     internal void FitMap()
     {

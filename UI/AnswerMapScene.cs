@@ -375,7 +375,8 @@ internal sealed partial class AnswerMapScene
     }
     internal void Press(double x,double y,bool toggle=false,bool shift=false,bool pan=false,bool touch=false)
     {
-        previewTopic=-1;StopMotion();
+        previewTopic=-1;StopMotion();HotEdge=null;
+        if(!pan&&!Linking&&HintAt(x,y) is {} hint){downHint=hint;pressed=-8;return;}
         if(pan){Manual();pressed=-5;dragged=false;down=new(x,y);origin=new(tx,ty);return;}
         if(Overview&&NavigateOverview(x,y,false)){Manual();pressed=-2;return;}
         ClearPicture();previewBranch=false;branchDrop=null;dragIds=[];
@@ -413,7 +414,7 @@ internal sealed partial class AnswerMapScene
     internal void Move(double x,double y)
     {
         if(pressed is not int id)return;
-        if(id==-6)return;
+        if(id is -6 or -8)return;
         if(id==-7){MovePicked(x,y);return;}
         if(id==-5)
         {
@@ -453,6 +454,11 @@ internal sealed partial class AnswerMapScene
     {
         if(pressed is not int id)return;
         pressed=null;
+        if(id==-8)
+        {
+            if(downHint is {} hint&&HintAt(x,y)?.Node==hint.Node){Manual();_=Reveal(hint.Node);}
+            downHint=null;return;
+        }
         if(id==-7){FinishPicked();return;}
         if(id==-5){if(!dragged&&Math.Abs(x-down.X)+Math.Abs(y-down.Y)<5)ContextAt(x,y);return;}
         if(id==-2){EndOverview();return;}
@@ -764,12 +770,15 @@ internal sealed partial class AnswerMapScene
         if(Visible(Selected))Node(Selected);
         if(!silhouetteMode)DrawLinks(canvas,paper,ink,palette,true);
         DrawSummaries(canvas,ink);
+        if(!exporting&&!Transient&&HotEdge is {} hot&&pressed==null&&!Linking&&preview==null)
+            Spotlight(canvas,hot,bg,ink,paper,palette,Node);
         PaintReview(canvas);PaintAgentChange(canvas,paper);PaintFlash(canvas,palette[0]);
         PaintDrag(canvas,palette[0],paper);
         PaintBranchDrop(canvas,Node,paper);
         canvas.Restore();
         OtherPointers(canvas,density);PaintAgent(canvas,density);
         if(Overview&&!exporting)DrawOverview(canvas,density,ink,paper,palette[1]);
+        PaintHints(canvas,density,paper,ink);
         PaintPreview(canvas,density,paper,ink,palette[0]);
         if(boxMode&&dragged)DrawSelection(canvas,density,palette[0]);
     }
