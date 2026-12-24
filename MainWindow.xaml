@@ -157,6 +157,9 @@
        <Border Height="1" VerticalAlignment="Bottom" Background="{DynamicResource Edge}" IsHitTestVisible="False"/>
        <DockPanel Margin="2,0,3,0">
         <Button DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" Content="&#xE70D;" FontSize="12" Click="ListTabs" ToolTip="Все вкладки" Foreground="{DynamicResource Muted}"/>
+        <Button DockPanel.Dock="Right" Tag="{Binding Model, RelativeSource={RelativeSource TemplatedParent}}" Click="ToggleDocumentPaneMaximize"
+                Content="&#xE740;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="{DynamicResource Muted}" Padding="6,5"
+                ToolTip="Развернуть контейнер" Visibility="Collapsed" Loaded="DocumentPaneButtonLoaded"/>
         <ac:DocumentPaneTabPanel IsItemsHost="True" VerticalAlignment="Bottom"/>
        </DockPanel>
       </Grid>
@@ -214,9 +217,24 @@
    </Grid>
    <Border x:Name="DragArea" Grid.Column="2" Background="Transparent"/>
    <StackPanel x:Name="AgentTools" Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
-     <Button Style="{StaticResource Tool}" Click="Launch" Tag="Codex" ToolTip="Новый диалог Codex · Ctrl+1" AutomationProperties.Name="Codex"><Image Source="Assets/codex.png" Width="21"/></Button>
-     <Button Style="{StaticResource Tool}" Click="Launch" Tag="Claude" ToolTip="Новый диалог Claude · Ctrl+2" AutomationProperties.Name="Claude"><Image Source="Assets/claude.png" Width="21"/></Button>
-     <Button Style="{StaticResource Tool}" Click="Launch" Tag="Kimi" ToolTip="Новый диалог Kimi · Ctrl+3" AutomationProperties.Name="Kimi"><Border Background="White" CornerRadius="5" Padding="2"><Image Source="Assets/kimi.png" Width="17"/></Border></Button>
+     <Button x:Name="CodexLimitButton" Style="{StaticResource Tool}" Click="Launch" Tag="Codex" ToolTip="Новый диалог Codex · Ctrl+1" AutomationProperties.Name="Codex">
+      <StackPanel>
+       <Image Source="Assets/codex.png" Width="21" HorizontalAlignment="Center"/>
+       <TextBlock x:Name="CodexLimit" Visibility="Collapsed" FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" Margin="0,1,0,0"/>
+      </StackPanel>
+     </Button>
+     <Button x:Name="ClaudeLimitButton" Style="{StaticResource Tool}" Click="Launch" Tag="Claude" ToolTip="Новый диалог Claude · Ctrl+2" AutomationProperties.Name="Claude">
+      <StackPanel>
+       <Image Source="Assets/claude.png" Width="21" HorizontalAlignment="Center"/>
+       <TextBlock x:Name="ClaudeLimit" Visibility="Collapsed" FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" Margin="0,1,0,0"/>
+      </StackPanel>
+     </Button>
+     <Button x:Name="KimiLimitButton" Style="{StaticResource Tool}" Click="Launch" Tag="Kimi" ToolTip="Новый диалог Kimi · Ctrl+3" AutomationProperties.Name="Kimi">
+      <StackPanel>
+       <Border Background="White" CornerRadius="5" Padding="2" HorizontalAlignment="Center"><Image Source="Assets/kimi.png" Width="17"/></Border>
+       <TextBlock x:Name="KimiLimit" Visibility="Collapsed" FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" Margin="0,1,0,0"/>
+      </StackPanel>
+     </Button>
      <Button Style="{StaticResource Tool}" Click="NewNote" ToolTip="Создать заметку · Ctrl+N" AutomationProperties.Name="Новая заметка" FontFamily="Segoe Fluent Icons" FontSize="16" Content="&#xE70F;"/>
      <Button x:Name="FilesButton" Style="{StaticResource Tool}" Click="NewFileManager" ToolTip="Файловый менеджер · Ctrl+Shift+F" AutomationProperties.Name="Файловый менеджер" FontFamily="Segoe Fluent Icons" FontSize="18" Content="&#xE8B7;"/>
    </StackPanel>
@@ -356,7 +374,7 @@
      <StackPanel Orientation="Horizontal">
       <Path Data="M7 1 A6 6 0 1 1 7 13 A6 6 0 1 1 7 1 M7 6.3 V10 M7 4 V4.2" Stroke="{DynamicResource Muted}"
             StrokeThickness="1.15" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="0,0,5,0"/>
-      <TextBlock x:Name="VersionText" Text="VibeCoder   0.46.2" Foreground="{DynamicResource Muted}" FontSize="11.5"/>
+      <TextBlock x:Name="VersionText" Text="VibeCoder   0.47.2" Foreground="{DynamicResource Muted}" FontSize="11.5"/>
      </StackPanel>
     </Button>
     <TextBlock x:Name="FolderText" Foreground="{DynamicResource Muted}" FontSize="11.5" MaxWidth="380" TextTrimming="CharacterEllipsis" Margin="0,0,18,0"/>

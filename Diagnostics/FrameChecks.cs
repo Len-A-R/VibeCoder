@@ -1,4 +1,5 @@
 using AvalonDock.Controls;
+using AvalonDock.Layout;
 using System.Windows.Threading;
 
 namespace VibeCoder;
@@ -21,6 +22,7 @@ internal static partial class SelfTest
             await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
             w.UpdateLayout();
         }
+        Button[] MaximizeButtons()=>Descendants<Button>(w.Dock).Where(button=>button.Tag is LayoutDocumentPane).ToArray();
         async Task Verify(int count)
         {
             await Layout();
@@ -39,6 +41,20 @@ internal static partial class SelfTest
         w.Pref.Dark=false;w.ApplyTheme();
         w.Arrange([note,chat,extra],true);
         await Verify(2);await Capture(w,"frames-light");
+        var paneButtons=MaximizeButtons();
+        Check(paneButtons.Length==2&&paneButtons.All(button=>button.IsVisible),"maximize buttons appear only with several document containers");
+        var expand=paneButtons.Single(button=>button.Tag is LayoutDocumentPane pane&&pane.Children.Any(content=>content.ContentId==chat.Id));
+        expand.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Verify(1);
+        w.SaveLayout("maximized-test");await Verify(1);
+        var restore=MaximizeButtons().Single(button=>button.Tag==expand.Tag);
+        Check(((LayoutDocumentPane)expand.Tag).IsVisible&&restore.IsVisible&&restore.ToolTip.ToString()=="Вернуть все контейнеры"&&
+            Descendants<LayoutDocumentPaneControl>(w.Dock).Single(pane=>pane.IsVisible).Model==expand.Tag,
+            "selected document container fills the workspace");
+        await Capture(w,"frames-maximized");
+        restore.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Verify(2);
+        Check(MaximizeButtons().All(button=>button.IsVisible&&((LayoutDocumentPane)button.Tag).IsVisible),"restore both document containers");
         var original=w.ActivityFrame.BorderBrush;
         w.Pref.Dark=true;w.ApplyTheme();
         await Verify(2);
@@ -47,12 +63,14 @@ internal static partial class SelfTest
         await Verify(2);await Capture(w,"frames-dark");
         w.Arrange([note,chat,extra],true,true,3);
         await Verify(3);
+        Check(MaximizeButtons().Length==3&&MaximizeButtons().All(button=>button.IsVisible),"all three containers offer maximize");
         await Capture(w,"frames-stacked");
         w.SelectCategory("notes");
         w.Arrange([chat],false);
         var view=(ChatPane)w.Dock.ActiveContent;
         view.ToggleSide();
         await Verify(1);
+        Check(MaximizeButtons().All(button=>!button.IsVisible),"single container hides maximize button");
         Check(view.Workspace?.IsVisible==true&&view.Children.OfType<Border>().Any(line=>line.IsVisible&&
             line.Width==1&&!line.IsHitTestVisible&&line.Background==Paint("PaneEdge")),"side panel divider leaves resizing available");
         await Capture(w,"frames-side");

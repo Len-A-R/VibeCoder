@@ -59,7 +59,7 @@ public partial class MainWindow : Window
             InitializeTray();
             StateChanged+=(_,_)=>TrayIcon?.RememberState();
             Closed+=(_,_)=>TrayIcon?.Dispose();
-            ApplyTheme();BuildCategories();LoadProject(true);
+            ApplyTheme();BuildCategories();LoadProject(true);InitializeLimits();
             if(shared==null&&!testing&&Environment.GetCommandLineArgs().Contains("--import-history"))_=ImportLocalHistory();
         };
     }
@@ -124,9 +124,8 @@ public partial class MainWindow : Window
     {
         ConfigureAutoFetch();
         RememberProject(Pref.Folder);
-        var dir=new DirectoryInfo(Pref.Folder);
         FolderText.ToolTip=FolderText.Text=Pref.Folder;
-        Title=dir.Name+"   —   VibeCoder";
+        UpdateProjectTitle();
         RenderProjects();
     }
 
@@ -291,7 +290,7 @@ public partial class MainWindow : Window
             Flush();
         }
         catch(Exception ex){e.Cancel=true;MessageBox.Show(this,ex.Message,"Ошибка сохранения");return;}
-        stopping=true;timer.Stop();autoFetch.Stop();StopExplorer();StopGitList();CancelDiscovery();lifetime.Cancel();
+        stopping=true;timer.Stop();limitsTimer.Stop();autoFetch.Stop();StopExplorer();StopGitList();CancelDiscovery();lifetime.Cancel();
         FinishWindow(last);
     }
 }

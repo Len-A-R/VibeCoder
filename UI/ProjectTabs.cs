@@ -50,7 +50,7 @@ public partial class MainWindow
             var labels=ParentHints(list);
             foreach(var path in list)
             {
-                var name=FolderLabel(path);
+                var name=ProjectLabel(path);
                 if(labels.TryGetValue(path,out var parent))name+="   ·   "+parent;
                 var status=ProjectStatus(path);
                 var location=session.OwnerOf(path) is {} owner&&owner!=this?"   ·   другое окно":"";
@@ -132,7 +132,7 @@ public partial class MainWindow
             foreach(var path in RecentPaths().Take(5))
             {
                 var button=Btn("",()=>Switch(path),"",path);
-                var label=Text(path,13,"Muted");
+                var label=Text(ProjectLabel(path),13,"Muted");
                 label.TextWrapping=TextWrapping.NoWrap;label.TextTrimming=TextTrimming.CharacterEllipsis;
                 button.Content=label;button.HorizontalContentAlignment=HorizontalAlignment.Left;
                 RecentProjects.Children.Add(button);
@@ -174,7 +174,7 @@ public partial class MainWindow
         {
             bool current=SameFolder(path,Pref.Folder),pinned=Pinned(path);
             var accent=Db.Get(TabAccentKey(path)) is {Length:7} hex?hex:null;
-            var title=parents.TryGetValue(path,out var hint)?hint+"  /  "+FolderLabel(path):FolderLabel(path);
+            var title=parents.TryGetValue(path,out var hint)?hint+"  /  "+ProjectLabel(path):ProjectLabel(path);
             var row=new DockPanel{LastChildFill=true};
             var tab=new Border{Child=row,Tag=path,Height=36,CornerRadius=new CornerRadius(8),Margin=new Thickness(2,0,2,0),
                 BorderThickness=new Thickness(0,0,0,2)};
@@ -219,12 +219,14 @@ public partial class MainWindow
                 var item=new MenuItem{Header=label};item.Click+=(_,_)=>call();menu.Items.Add(item);
             }
             ActionItem(pinned?"Открепить":"Закрепить",()=>PinProject(path));
+            ActionItem("Переименовать…",()=>RenameProject(path));
+            ActionItem("Изменить папку…",()=>ChangeProjectFolder(path));
             menu.Items.Add(TabAccentMenu(path,accent));
             ActionItem("В отдельное окно",()=>DetachProject(path));
             if(this!=session.Main)ActionItem("Вернуть в главное окно",()=>TransferProject(path,session.Main));
             else if(session.Windows.Count>1)
                 foreach(var window in session.Windows.Skip(1).ToArray())
-                    ActionItem("Перенести в окно · "+FolderLabel(window.Pref.Folder),()=>TransferProject(path,window));
+                    ActionItem("Перенести в окно · "+ProjectLabel(window.Pref.Folder),()=>TransferProject(path,window));
             ActionItem("Копировать путь",()=>Clipboard.SetText(path));
             ActionItem("Закрыть проект",()=>CloseProject(path));
             tab.ContextMenu=menu;

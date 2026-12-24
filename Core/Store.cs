@@ -128,5 +128,39 @@ public sealed partial class Store : IDisposable
         while(reader.Read())names.Add(reader.GetString(0)[prefix.Length..]);
         return names;
     }
+    internal void RebindProject(IEnumerable<(string From,string To)> keys,string oldMapPrefix,string newMapPrefix,
+        IEnumerable<PageState> documents,string catalogKey,string catalogData)
+    {
+        using var tx=db.BeginTransaction();
+        using(var occupied=Command("""
+            SELECT EXISTS(SELECT 1 FROM prefs WHERE instr(id,$k)=1)
+                OR EXISTS(SELECT 1 FROM map_operations WHERE instr(owner,$k)=1)
+                OR EXISTS(SELECT 1 FROM map_versions WHERE instr(owner,$k)=1)
+            """,newMapPrefix))
+        {
+            occupied.Transaction=tx;
+            if(Convert.ToInt64(occupied.ExecuteScalar())!=0)throw new IOException("В выбранной папке уже есть карты другого проекта.");
+        }
+        void Move(string from,string to)
+        {
+            if(from==to)return;
+            string? value;
+            using(var read=Command("SELECT data FROM prefs WHERE id=$k",from)){read.Transaction=tx;value=read.ExecuteScalar() as string;}
+            using(var clear=Command("DELETE FROM prefs WHERE id=$k",to)){clear.Transaction=tx;clear.ExecuteNonQuery();}
+            if(value!=null)
+                using(var write=Command("INSERT INTO prefs VALUES($k,$v)",to,value)){write.Transaction=tx;write.ExecuteNonQuery();}
+            using(var remove=Command("DELETE FROM prefs WHERE id=$k",from)){remove.Transaction=tx;remove.ExecuteNonQuery();}
+        }
+        foreach(var (from,to) in keys)Move(from,to);
+        foreach(var document in documents)Write(document,tx);
+        using(var catalog=Command("INSERT OR REPLACE INTO prefs VALUES($k,$v)",catalogKey,catalogData))
+        {catalog.Transaction=tx;catalog.ExecuteNonQuery();}
+        foreach(string table in new[]{"map_operations","map_versions"})
+            using(var history=Command($"UPDATE {table} SET owner=$v||substr(owner,$start) WHERE instr(owner,$k)=1",oldMapPrefix,newMapPrefix))
+            {
+                history.Transaction=tx;history.Parameters.AddWithValue("$start",oldMapPrefix.Length+1);history.ExecuteNonQuery();
+            }
+        tx.Commit();
+    }
     public void Dispose()=>db.Dispose();
 }

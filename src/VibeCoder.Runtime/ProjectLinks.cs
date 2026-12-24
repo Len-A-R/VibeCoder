@@ -32,7 +32,8 @@ public sealed class ProjectLinks(string folder,Store db,Preferences prefs,object
 
     static string Hash(string value)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     string Scope=>Hash(GitConfig.RootKey(folder))[..24];
-    string CacheKey=>"jira-links/"+Scope;
+    string CacheKey=>StorageKey(folder);
+    internal static string StorageKey(string folder)=>"jira-links/"+Hash(GitConfig.RootKey(folder))[..24];
     Dictionary<string,IssueLink> Known()
     {
         lock(gate)

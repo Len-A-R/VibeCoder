@@ -124,6 +124,7 @@ internal static partial class SelfTest
         if(Environment.GetCommandLineArgs().Contains("--sheets-only")){await MapSheetChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--build-map-only")){await MapBuildChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--navigation-only")){await MapNavigationChecks(w);return;}
+        if(Environment.GetCommandLineArgs().Contains("--limits-only")){await AgentLimitChecks(w);return;}
         await Capture(w,"start");
         Check(w.Dock.Layout!=null,"WPF startup");
         await WindowChromeChecks(w);
@@ -176,6 +177,7 @@ internal static partial class SelfTest
         if(Environment.GetCommandLineArgs().Contains("--gallery-only")){await GalleryChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--questions-only")){await QuestionRailChecks(w);return;}
         if(Environment.GetCommandLineArgs().Contains("--projects-only")){await ProjectChecks(w,cancel);return;}
+        if(Environment.GetCommandLineArgs().Contains("--dock-only")){await DockChecks(w);return;}
         if(Environment.GetCommandLineArgs().Contains("--notes-only")){await NoteImageChecks(w);return;}
         if(Environment.GetCommandLineArgs().Contains("--jira-only")){await JiraChecks(w);return;}
         await SettingsChecks(w);
@@ -439,6 +441,8 @@ internal static partial class SelfTest
         root.CollectGarbage();
         await Layout();
         Check(!tab.IsFloating && group.Children.Count==3&&third.Children.Single()==tab,"third container after detaching an empty note");
+        Check(Descendants<Button>(w.Dock).Count(button=>button.Tag is LayoutDocumentPane&&button.IsVisible)==3,
+            "maximize buttons follow containers created by docking");
         Check(Descendants<Image>(w).Any(i=>i.Source==tab.IconSource),"detached note icon remains visible after docking");
         w.SaveLayout("three");
         w.Arrange([first],false);

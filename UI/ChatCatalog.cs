@@ -21,7 +21,7 @@ internal sealed class ChatFolder
 
 internal sealed class ChatCatalog
 {
-    const string Key="chats/catalog-v1";
+    internal const string Key="chats/catalog-v1";
     public List<ChatFolder> Groups {get;set;}=[];
     public Dictionary<string,string> Selection {get;set;}=[];
     public Dictionary<string,string> Membership {get;set;}=[];
@@ -112,6 +112,20 @@ internal sealed class ChatCatalog
         var trash=observer?[]:pages.Where(p=>p.Kind==Kind.Chat&&Trash.Contains(p.Id)&&Project(p.Folder)==Project(path))
             .Select(p=>new RemovedChat(p.Id,p.Title,p.Agent,GroupOf(p))).ToArray();
         return new(groups,trash,links);
+    }
+
+    internal void Rebind(string path,string target)
+    {
+        var from=Project(path);var to=Project(target);
+        for(int i=0;i<Groups.Count;i++)
+        {
+            var group=Groups[i];
+            if(group.Project!=from)continue;
+            Groups[i]=new ChatFolder{Id=group.Id,Project=to,Title=group.Title,Ticket=group.Ticket,Color=group.Color,
+                Glyph=group.Glyph,Collapsed=group.Collapsed,Documents=[..group.Documents]};
+        }
+        if(Selection.Remove(from,out var selected))Selection[to]=selected;
+        if(CollapsedLoose.Remove(from))CollapsedLoose.Add(to);
     }
 
     static string SessionKey(PageState page)=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(

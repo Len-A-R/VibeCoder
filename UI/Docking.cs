@@ -21,6 +21,7 @@ public partial class MainWindow
     void CreateDock()
     {
         if(dockFolder!=null&&SameFolder(dockFolder,Pref.Folder))return;
+        RestoreDocumentPane();
         // Floating documents can only target the manager that created them.
         // Never reuse a manager for a different project.
         if(Dock!=null)
@@ -36,6 +37,7 @@ public partial class MainWindow
         Dock.ActiveContentChanged+=ActiveChanged;
         Dock.ContentDocking+=CheckDockOwner;
         DockHost.Child=Dock;
+        WatchDocumentPaneLayout();
     }
 
     internal void CheckDockOwner(object? sender,AvalonDock.ContentDockingEventArgs e)
@@ -153,6 +155,7 @@ public partial class MainWindow
         resetting=true;
         try
         {
+            RestoreDocumentPane();
             if(docs.Count==0)docs.Add(guide);
             open.Clear();
             var group=new LayoutDocumentPaneGroup {Orientation=vertical?Orientation.Vertical:Orientation.Horizontal};
@@ -161,6 +164,7 @@ public partial class MainWindow
             foreach(var pane in panes)group.Children.Add(pane);
             for(int i=0;i<docs.Count;i++)panes[i<total?i:0].Children.Add(Tab(docs[i]));
             Dock.Layout=new LayoutRoot{RootPanel=new LayoutPanel(group)};
+        WatchDocumentPaneLayout();
             foreach(var pane in panes)pane.SelectedContentIndex=0;
             Open(docs[0]);
         }
@@ -168,15 +172,19 @@ public partial class MainWindow
     }
     internal void SaveLayout(string name)
     {
+        var maximized=maximizedDocumentPane;
+        if(maximized!=null)RestoreDocumentPane();
         using var buffer=new MemoryStream();
         new XmlLayoutSerializer(Dock).Serialize(buffer);
         Db.Set(LayoutPrefix+name,Convert.ToBase64String(buffer.ToArray()));
         Db.Set("side/"+LayoutPrefix+name,(Pref.RailHidden?"0":Sidebar.ActualWidth.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        if(maximized!=null)MaximizeDocumentPane(maximized);
     }
     internal bool Restore(string name)
     {
         var data=Db.Get(LayoutPrefix+name);
         if(data==null)return false;
+        RestoreDocumentPane();
         resetting=true;
         try
         {
@@ -189,6 +197,7 @@ public partial class MainWindow
                 else e.Cancel=true;
             };
             xml.Deserialize(buffer);
+            WatchDocumentPaneLayout();
             foreach(var tab in Dock.Layout.Descendents().OfType<LayoutDocument>().ToList())
             {
                 var page=Lookup(tab.ContentId);

@@ -23,6 +23,11 @@ if(args is ["codex-map",var codexCli,var mapServer])
     await CodexMapChecks.Run(folder,codexCli,mapServer,Check);
     Console.WriteLine($"PASS {count} · codex-map");return;
 }
+if(args.Length==0||args is ["agent-limits"])
+{
+    AgentLimitChecks.Run(Check);
+    if(args.Length>0){Console.WriteLine($"PASS {count} · agent-limits");return;}
+}
 if(args.Length==0||args is ["summary-layout"])
 {
     SummaryLayoutChecks.Run(Check);

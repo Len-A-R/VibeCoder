@@ -119,6 +119,33 @@ internal static partial class SelfTest
         Check(w.Pref.Folder!=c&&w.Pref.OpenProjects.Contains(w.Pref.Folder),"active tab close switches to a neighbor");
         Check(w.Pref.OpenProjects.Contains(a)&&w.Pref.PinnedProjects.Contains(a),"pin survives project switches");
         running.Busy=false;waiting.Status="Ответ готов";
+        w.Switch(b);await Layout();
+        w.SetProjectName(b,"OKP · интерфейс");await Layout();
+        Check(ProjectHeader(w,b).ContextMenu.Items.OfType<MenuItem>().Select(item=>item.Header).Contains("Переименовать…")&&
+            ProjectHeader(w,b).ContextMenu.Items.OfType<MenuItem>().Select(item=>item.Header).Contains("Изменить папку…")&&
+            Descendants<TextBlock>(ProjectHeader(w,b)).Any(text=>text.Text.Contains("OKP · интерфейс")),"project rename and folder actions in tab menu");
+        var group=w.Catalog.Create(b,"Переносимая группа");w.Catalog.Link(b,group.Id,issue,w.Pref.Jira,true);w.Catalog.Save(w.Db);
+        var created=await w.BoardService(b).Call(new VibeCoder.Runtime.Request("board-create",Title:"Переносимая карта",Sources:[]),cancel);
+        Check(created.Error=="","create map before project folder change");
+        waiting.Busy=true;
+        Check(!w.RebindProject(b,Project("Blocked")),"busy project cannot change folder");
+        waiting.Busy=false;
+        Check(!w.RebindProject(a,b)&&w.Pref.Folder==b,"occupied target project is refused");
+        var moved=Project("Moved/9.3");var activeBefore=w.CurrentPage;
+        Check(w.RebindProject(b,moved),"rebind active project to another folder");await Layout();
+        Check(w.Pref.Folder==moved&&w.CurrentPage==activeBefore&&issue.Folder==moved&&w.ProjectLabel(moved)=="OKP · интерфейс"&&
+            w.Title.Contains("OKP · интерфейс"),"folder change preserves active document and project name");
+        Check(AccentOption(w,moved,"#CA661C").IsChecked&&w.Catalog.In(moved).Single(item=>item.Id==group.Id).Documents.Contains(issue.Id),
+            "folder change preserves accent and chat catalog");
+        Check(VibeCoder.Runtime.ProjectMaps.List(w.Db,moved,true).Any(item=>item.Id==created.Id)&&
+            VibeCoder.Runtime.ProjectMaps.List(w.Db,b,true).Length==0,"folder change moves project maps");
+        w.Switch(a);await Layout();
+        Check(w.RebindProject(moved,b)&&w.Pref.Folder==a&&issue.Folder==b,"rebind background project without changing current project");
+        w.Switch(b);await Layout();
+        Check(w.CurrentPage==activeBefore&&VibeCoder.Runtime.ProjectMaps.List(w.Db,b,true).Any(item=>item.Id==created.Id),
+            "restored project keeps layout and map after round trip");
+        w.SetProjectName(b,"");
+        Check(w.ProjectLabel(b)==new DirectoryInfo(b).Name,"empty project name restores folder label");
         w.Switch(a);await Layout();
         await ProjectWindowChecks(w,a,b,c,chat,note,issue,cancel);
     }

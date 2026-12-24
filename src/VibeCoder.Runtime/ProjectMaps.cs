@@ -28,7 +28,7 @@ public sealed partial class ProjectMaps
     readonly Dictionary<string,BoardPart[]> answers=[];
 
     static string Hash(string value)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
-    static string Prefix(string folder)=>"project-maps/"+Hash(GitConfig.RootKey(folder))+"/";
+    internal static string Prefix(string folder)=>"project-maps/"+Hash(GitConfig.RootKey(folder))+"/";
     static string Token()=>Guid.NewGuid().ToString("N");
     internal static IEnumerable<string> IssueIds(Store db,string folder)
     {
