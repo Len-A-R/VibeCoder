@@ -140,6 +140,7 @@ internal sealed partial class AnswerMapScene
         if(agentLogo!=null)
         {
             canvas.DrawCircle(left+12,top+12,8,pen);
+            pen.FilterQuality=SKFilterQuality.Medium;
             canvas.DrawBitmap(agentLogo,SKRect.Create(left+5,top+5,14,14),pen);
         }
         canvas.Restore();

@@ -22,11 +22,17 @@ internal static class Views
         b.SetResourceReference(TextBlock.ForegroundProperty,color);
         return b;
     }
-    internal static Image Logo(string agent,int size=20)=>new()
+    internal static Image Logo(string agent,int size=20)
     {
-        Source=new BitmapImage(new Uri("pack://application:,,,/Assets/"+agent.ToLowerInvariant()+".png")),
-        Width=size,Height=size,VerticalAlignment=VerticalAlignment.Center
-    };
+        var image=new Image
+        {
+            Source=new BitmapImage(new Uri("pack://application:,,,/Assets/"+agent.ToLowerInvariant()+".png")),
+            Width=size,Height=size,VerticalAlignment=VerticalAlignment.Center,
+            UseLayoutRounding=true,SnapsToDevicePixels=true
+        };
+        RenderOptions.SetBitmapScalingMode(image,BitmapScalingMode.HighQuality);
+        return image;
+    }
     internal static Button Btn(string label,Action action,string style="",string? tip=null)
     {
         var b=new Button{Content=label,ToolTip=tip};

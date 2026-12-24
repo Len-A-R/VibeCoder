@@ -219,19 +219,19 @@
    <StackPanel x:Name="AgentTools" Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
      <Button x:Name="CodexLimitButton" Style="{StaticResource Tool}" Click="Launch" Tag="Codex" ToolTip="Новый диалог Codex · Ctrl+1" AutomationProperties.Name="Codex">
       <StackPanel>
-       <Image Source="Assets/codex.png" Width="21" HorizontalAlignment="Center"/>
+       <Image Source="Assets/codex.png" RenderOptions.BitmapScalingMode="HighQuality" UseLayoutRounding="True" SnapsToDevicePixels="True" Width="21" HorizontalAlignment="Center"/>
        <TextBlock x:Name="CodexLimit" Visibility="Collapsed" FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" Margin="0,1,0,0"/>
       </StackPanel>
      </Button>
      <Button x:Name="ClaudeLimitButton" Style="{StaticResource Tool}" Click="Launch" Tag="Claude" ToolTip="Новый диалог Claude · Ctrl+2" AutomationProperties.Name="Claude">
       <StackPanel>
-       <Image Source="Assets/claude.png" Width="21" HorizontalAlignment="Center"/>
+       <Image Source="Assets/claude.png" RenderOptions.BitmapScalingMode="HighQuality" UseLayoutRounding="True" SnapsToDevicePixels="True" Width="21" HorizontalAlignment="Center"/>
        <TextBlock x:Name="ClaudeLimit" Visibility="Collapsed" FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" Margin="0,1,0,0"/>
       </StackPanel>
      </Button>
      <Button x:Name="KimiLimitButton" Style="{StaticResource Tool}" Click="Launch" Tag="Kimi" ToolTip="Новый диалог Kimi · Ctrl+3" AutomationProperties.Name="Kimi">
       <StackPanel>
-       <Border Background="White" CornerRadius="5" Padding="2" HorizontalAlignment="Center"><Image Source="Assets/kimi.png" Width="17"/></Border>
+       <Border Background="White" CornerRadius="5" Padding="2" HorizontalAlignment="Center"><Image Source="Assets/kimi.png" RenderOptions.BitmapScalingMode="HighQuality" UseLayoutRounding="True" SnapsToDevicePixels="True" Width="17"/></Border>
        <TextBlock x:Name="KimiLimit" Visibility="Collapsed" FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" Margin="0,1,0,0"/>
       </StackPanel>
      </Button>

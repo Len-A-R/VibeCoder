@@ -48,6 +48,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     static Control Logo(string name,int size)
     {
         var image=new Image{Source=Asset(name),Width=size,Height=size,Stretch=Stretch.Uniform};
+        RenderOptions.SetBitmapInterpolationMode(image,BitmapInterpolationMode.HighQuality);
         if(name!="kimi")return image;
         var mark=Box(image,Brushes.White,1,5);mark.Width=mark.Height=size+2;
         return mark;
