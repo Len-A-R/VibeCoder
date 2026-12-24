@@ -75,7 +75,7 @@ internal sealed partial class AnswerMapScene
     Flight? flight;
     internal bool Animating=>flight!=null;
     internal event Action? RequestFrame;
-    internal void StopMotion(){flight=null;flashNode=previewTopic=-1;ClearComment();}
+    internal void StopMotion(){flight=null;flashNode=previewTopic=-1;ClearRelationHover();ClearComment();}
     void Place(MapViewport v)
     {
         Scale=v.Zoom;tx=width/2-v.X*Scale;ty=height/2-v.Y*Scale;
@@ -115,8 +115,9 @@ internal sealed partial class AnswerMapScene
             else Place(f.From.Towards(f.To,t,f.Far));
         }
         if(DateTime.UtcNow>=flashEnd)flashNode=-1;
+        bool relationFrame=AdvanceRelationHover(Environment.TickCount64);
         Redraw?.Invoke();
-        return flight!=null||flashNode>=0||AgentAnimating||MovingDots;
+        return flight!=null||flashNode>=0||AgentAnimating||relationFrame;
     }
     internal void FitMap()
     {

@@ -255,6 +255,6 @@ internal static partial class SelfTest
         await Layout();Click(Tool(side,"Карта ответа"));await Layout();
         await WaitForRepo(()=>work.ActiveView is Border {Child:AnswerMapPane},"side conversation has an independent answer map",cancel);
         Check(work.Current!.MapChat==inner.Id&&chat.SideTabs.Count(t=>t.Kind==SideKind.AnswerMap)==2,"side map is separate from main reply");
-        await RelationChecks(w);
+        await RelationChecks(w,cancel);
     }
 }

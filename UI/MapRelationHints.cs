@@ -8,9 +8,58 @@ internal sealed partial class AnswerMapScene
     readonly List<DestinationHint> hints=[];
     internal IReadOnlyList<DestinationHint> DestinationHints=>hints;
     DestinationHint? downHint;
-    SKPoint relationCursor;
+    SKPoint relationCursor,hoverCursor;
     internal SKRect RelationTooltip {get;private set;}
-    bool MovingDots=>HotEdge!=null&&pressed==null&&!Transient&&!exporting&&Options.Animate;
+    internal MapLink? HighlightedEdge {get;private set;}
+    long candidateSince,leftAt,litAt;
+    float dim;
+    bool MovingDots=>HighlightedEdge!=null&&pressed==null&&!Transient&&!exporting&&Options.Animate;
+
+    // Hit testing stays immediate for clicking and editing. Only a deliberate hover
+    // starts the spotlight, so crossing a bundle of edges cannot flash the canvas.
+    void TrackRelation(MapLink? edge,SKPoint position)
+    {
+        hoverCursor=position;
+        if(edge==HighlightedEdge)relationCursor=position;
+        if(HotEdge==edge)return;
+        long now=Environment.TickCount64;
+        if(HighlightedEdge!=null&&HotEdge==HighlightedEdge)leftAt=now;
+        HotEdge=edge;
+        candidateSince=now;
+        RequestFrame?.Invoke();
+    }
+
+    void ClearRelationHover()
+    {
+        HotEdge=HighlightedEdge=null;
+        RelationTooltip=default;
+        dim=0;
+    }
+
+    internal bool AdvanceRelationHover(long now)
+    {
+        if(HotEdge==null&&HighlightedEdge==null)return false;
+        if(pressed!=null||Linking||Transient||exporting||HideMinorLinks)
+        {
+            ClearRelationHover();return false;
+        }
+        if(HotEdge!=null&&HotEdge!=HighlightedEdge&&now-candidateSince>=(HighlightedEdge==null?150:85))
+        {
+            if(HighlightedEdge==null)litAt=now;
+            HighlightedEdge=HotEdge;relationCursor=hoverCursor;
+        }
+        if(HighlightedEdge==null)return true;
+        bool animate=Options.Animate;
+        dim=animate?Math.Clamp((now-litAt)/90f,0,1):1;
+        if(HotEdge!=HighlightedEdge)
+        {
+            long away=now-leftAt;
+            if(away>=(animate?180:90)){HighlightedEdge=null;dim=0;RelationTooltip=default;return HotEdge!=null;}
+            if(away>90)dim*=1-(away-90)/90f;
+            return true;
+        }
+        return MovingDots;
+    }
     DestinationHint? HintAt(double x,double y)=>hints.FirstOrDefault(b=>b.Bounds.Contains((float)x,(float)y)&&ShowRelation(b.Link));
 
     static SKColor InTone(bool dark)=>dark?new(131,188,255):new(50,102,188);
@@ -20,7 +69,8 @@ internal sealed partial class AnswerMapScene
     void Spotlight(SKCanvas canvas,MapLink edge,SKColor bg,SKColor ink,SKColor paper,SKColor[] palette,Action<int> node)
     {
         if(!ShowRelation(edge)||!Valid(edge.From)||!Valid(edge.To))return;
-        canvas.DrawColor(bg.WithAlpha(151));
+        // Source-over keeps context visible on both opaque and transparent back buffers.
+        canvas.DrawColor(bg.WithAlpha((byte)(68*dim)),SKBlendMode.SrcOver);
         DrawLinks(canvas,paper,ink,palette,false,edge);
         using var paint=new SKPaint{IsAntialias=true,Style=SKPaintStyle.Stroke,StrokeWidth=2.3f/Scale};
         foreach(int id in new[]{edge.From,edge.To})
@@ -167,7 +217,7 @@ internal sealed partial class AnswerMapScene
             Bubble(hint.Bounds,tone);
             paint.Color=tone;canvas.DrawText(hint.Text,hint.Bounds.Left+12,hint.Bounds.MidY+4,paint);
         }
-        if(HotEdge is {} hot&&pressed==null&&ShowRelation(hot)&&Valid(hot.From)&&Valid(hot.To))
+        if(HighlightedEdge is {} hot&&pressed==null&&ShowRelation(hot)&&Valid(hot.From)&&Valid(hot.To))
         {
             paint.TextSize=13;
             var text=DescribeLink(hot).ReplaceLineEndings(" ");

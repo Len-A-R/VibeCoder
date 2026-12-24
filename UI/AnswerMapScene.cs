@@ -375,7 +375,7 @@ internal sealed partial class AnswerMapScene
     }
     internal void Press(double x,double y,bool toggle=false,bool shift=false,bool pan=false,bool touch=false)
     {
-        previewTopic=-1;StopMotion();HotEdge=null;
+        previewTopic=-1;StopMotion();
         if(!pan&&!Linking&&HintAt(x,y) is {} hint){downHint=hint;pressed=-8;return;}
         if(pan){Manual();pressed=-5;dragged=false;down=new(x,y);origin=new(tx,ty);return;}
         if(Overview&&NavigateOverview(x,y,false)){Manual();pressed=-2;return;}
@@ -770,7 +770,7 @@ internal sealed partial class AnswerMapScene
         if(Visible(Selected))Node(Selected);
         if(!silhouetteMode)DrawLinks(canvas,paper,ink,palette,true);
         DrawSummaries(canvas,ink);
-        if(!exporting&&!Transient&&HotEdge is {} hot&&pressed==null&&!Linking&&preview==null)
+        if(!exporting&&!Transient&&HighlightedEdge is {} hot&&pressed==null&&!Linking&&preview==null)
             Spotlight(canvas,hot,bg,ink,paper,palette,Node);
         PaintReview(canvas);PaintAgentChange(canvas,paper);PaintFlash(canvas,palette[0]);
         PaintDrag(canvas,palette[0],paper);

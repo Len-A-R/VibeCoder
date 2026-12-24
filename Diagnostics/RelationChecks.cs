@@ -7,7 +7,7 @@ namespace VibeCoder;
 
 internal static partial class SelfTest
 {
-    static async Task RelationChecks(MainWindow w)
+    static async Task RelationChecks(MainWindow w,CancellationToken cancel)
     {
         var original=AnswerMap.Project("Связи проекта",[],[]);
         var state=original.Initial();
@@ -74,11 +74,50 @@ internal static partial class SelfTest
             Click("Связи выбранного узла");await Layout();
             var active=state.Links[1];
             var midpoint=scene.Screen(scene.PathFor(active)!.At(.5f));
+            // Simulate the short line crossings of a fast horizontal pointer sweep.
+            for(int i=0;i<20;i++)
+            {
+                scene.Hover(midpoint.X,midpoint.Y);
+                scene.AdvanceRelationHover(Environment.TickCount64+100);
+                if(scene.HighlightedEdge!=null)throw new Exception("Short crossing flashed a relation");
+                scene.Hover(10,100);
+                scene.AdvanceRelationHover(Environment.TickCount64+100);
+            }
+            Check(scene.HighlightedEdge==null&&scene.LinkAt(midpoint.X,midpoint.Y)==active,
+                "fast crossings do not activate spotlight and clicks still hit immediately");
+            using var bitmap=new SKBitmap((int)scene.ViewWidth,(int)scene.ViewHeight);
+            using var canvas=new SKCanvas(bitmap);
+            scene.Paint(canvas,1,false);
+            var baseline=bitmap.Pixels;
+            scene.Hover(midpoint.X,midpoint.Y);
+            await WaitForRepo(()=>scene.HighlightedEdge==active&&!scene.RelationTooltip.IsEmpty,
+                "deliberate hover shows the link tooltip even with motion disabled",cancel);
+            scene.Paint(canvas,1,false);
+            var spotlight=bitmap.Pixels;
+            int samples=0,preserved=0;
+            var adjacent=scene.Box(focus-1);
+            var cornerPoint=scene.Screen(new(adjacent.Left,adjacent.Top));
+            for(int y=(int)cornerPoint.Y;y<cornerPoint.Y+adjacent.Height*scene.Scale;y++)
+            for(int x=(int)cornerPoint.X;x<cornerPoint.X+adjacent.Width*scene.Scale;x++)
+            {
+                if((uint)x>=bitmap.Width||(uint)y>=bitmap.Height)continue;
+                int at=y*bitmap.Width+x;
+                if(baseline[at].Red>145)continue;
+                samples++;
+                if(spotlight[at].Alpha==255&&spotlight[at].Red<200)preserved++;
+            }
+            Check(samples>10&&preserved>samples*.9,"unrelated node text stays visible while spotlight is active");
+            scene.Hover(10,100);
+            scene.AdvanceRelationHover(Environment.TickCount64+60);
+            Check(scene.HighlightedEdge==active,"brief pointer gap keeps highlight");
             scene.Hover(midpoint.X,midpoint.Y);await Layout();
             Check(scene.HotEdge==active&&!scene.RelationTooltip.IsEmpty,"hover follows routed geometry and shows the direction");
             scene.Options.Motion=true;
             Check(!scene.Options.Animate||scene.AdvanceCamera(),"hover requests animation frames when motion is enabled");
             scene.Options.Motion=false;
+            scene.Hover(10,100);
+            scene.AdvanceRelationHover(Environment.TickCount64+250);
+            Check(scene.HighlightedEdge==null&&scene.RelationTooltip.IsEmpty,"leaving a link clears tooltip and highlight");
             scene.PointerGone();await Layout();
             var chip=scene.DestinationHints.FirstOrDefault(b=>b.Node==25);
             Check(chip!=null,"offscreen endpoint has a clickable hint");
@@ -139,7 +178,9 @@ internal static partial class SelfTest
             if(sample!=null)
             {
                 var p=scene.Screen(scene.PathFor(sample)!.At(.05f));
-                scene.Hover(p.X,p.Y);await Layout();
+                scene.Hover(p.X,p.Y);
+                await WaitForRepo(()=>scene.HighlightedEdge!=null,"hover preview settled",cancel);
+                await Layout();
                 await Capture(host,"relations-hover");
             }
         }

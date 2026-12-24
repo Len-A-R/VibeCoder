@@ -180,23 +180,26 @@ internal sealed partial class AnswerMapScene
     bool startedPort;
     internal void ClearEdge()
     {
-        EdgeSelection=HotEdge=pressedEdge=dragEdge=null;
+        ClearRelationHover();
+        EdgeSelection=pressedEdge=dragEdge=null;
         handle=-1;startedPort=false;
         pointer=null;startPort=targetPort=0;toNode=-1;
         SelectionVersion++;
     }
 
-    internal MapLink? LinkAt(double x,double y)
+    internal MapLink? LinkAt(double x,double y,MapLink? prefer=null)
     {
         if(preview!=null||HideMinorLinks)return null;
         var cursor=World(x,y);
-        float tolerance=6/Scale;
         MapLink? nearest=null;
-        float best=tolerance;
+        float best=6/Scale;
         foreach(var edge in ShownLinks.Reverse())
         {
             if(PathFor(edge) is not {} curve)continue;
             if(!Simplified(edge.From)&&edge.Label!=""&&LinkLabel(curve,edge.Label,edge.Design?.Text).Contains(cursor.X,cursor.Y))return edge;
+            // Keep the hovered line through tiny pointer deviations at crossings.
+            float bias=edge==prefer?2.5f/Scale:0;
+            float tolerance=6/Scale+bias;
             var points=curve.Trace??curve.Points;
             if(cursor.X<points.Min(p=>p.X)-tolerance||cursor.X>points.Max(p=>p.X)+tolerance||
                cursor.Y<points.Min(p=>p.Y)-tolerance||cursor.Y>points.Max(p=>p.Y)+tolerance)continue;
@@ -205,7 +208,7 @@ internal sealed partial class AnswerMapScene
             for(int i=1;i<=steps;i++)
             {
                 var current=curve.Trace?[i]??curve.At(i/48f);
-                float distance=SegmentDistance(cursor,previous,current);
+                float distance=SegmentDistance(cursor,previous,current)-bias;
                 if(distance<best){best=distance;nearest=edge;}
                 previous=current;
             }
@@ -223,20 +226,20 @@ internal sealed partial class AnswerMapScene
     internal bool Hover(double x,double y)
     {
         if(pressed!=null||OverComment(x,y))return false;
-        relationCursor=new((float)x,(float)y);
         int id=Hit(x,y);
         if(Linking)
         {
             PointLink(x,y,id);Redraw?.Invoke();return true;
         }
-        var over=HintAt(x,y)?.Link??(id<0?LinkAt(x,y):null);
-        if(HotEdge!=over)
+        var over=HintAt(x,y)?.Link??(id<0?LinkAt(x,y,HighlightedEdge):null);
+        TrackRelation(over,new((float)x,(float)y));
+        if(over!=null)
         {
-            HotEdge=over;
-            if(MovingDots)RequestFrame?.Invoke();
-            Redraw?.Invoke();
+            PreviewHover(-1);LeaveChip();
+            if(over==HighlightedEdge&&!MovingDots)Redraw?.Invoke();
+            return true;
         }
-        if(over!=null){PreviewHover(-1);LeaveChip();Redraw?.Invoke();return true;}
+        if(id>=0&&HighlightedEdge!=null){ClearRelationHover();Redraw?.Invoke();}
         bool chip=HoverChip(x,y);PreviewHover(id);
         if(chip)return true;
         return over!=null||HandleAt(x,y)>=0||Interactive(x,y);
@@ -244,7 +247,7 @@ internal sealed partial class AnswerMapScene
     internal void PointerGone()
     {
         if(pressed!=null)return;
-        PreviewHover(-1);HotEdge=null;pointer=null;toNode=-1;LeaveChip();Redraw?.Invoke();
+        PreviewHover(-1);ClearRelationHover();pointer=null;toNode=-1;LeaveChip();Redraw?.Invoke();
     }
     void PointLink(double x,double y,int id)
     {
@@ -411,7 +414,7 @@ internal sealed partial class AnswerMapScene
             bool picked=!exporting&&pickedLinks.Contains(new(link.From,link.To));
             var shown=selected&&dragEdge!=null?dragEdge:link;
             if(PathFor(shown) is not {} path)continue;
-            bool hot=selected||picked||link==HotEdge&&!exporting;
+            bool hot=selected||picked||onlyEdge==link;
             var automatic=!exporting&&!Transient&&(link.From==Selected||link.To==Selected)&&HasTopic?
                 RelationTone(link,ink.Red>140):State.Design.ThemedLinks?NodeTone(Map.Nodes[link.From],palette,ink.Red>140):palette[2];
             var tone=Resolve(link.Design?.Stroke.Color??"",automatic.WithAlpha((byte)(exporting||hot||link.From==Selected||link.To==Selected?235:175)));
