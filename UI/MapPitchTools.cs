@@ -91,12 +91,12 @@ internal sealed partial class MapPitch
 #if WINDOWS
         surface.MouseWheel+=(_,e)=>{
             var p=e.GetPosition(surface);
-            if(display.ScrollComment(p.X,p.Y,e.Delta))e.Handled=true;
+            if(display.PageRelations(p.X,p.Y,-Math.Sign(e.Delta))||display.ScrollComment(p.X,p.Y,e.Delta))e.Handled=true;
         };
 #else
         surface.PointerWheelChanged+=(_,e)=>{
             var p=e.GetPosition(surface);
-            if(display.ScrollComment(p.X,p.Y,e.Delta.Y))e.Handled=true;
+            if(display.PageRelations(p.X,p.Y,-Math.Sign(e.Delta.Y))||display.ScrollComment(p.X,p.Y,e.Delta.Y))e.Handled=true;
         };
 #endif
         void Down(Point p)
@@ -113,6 +113,7 @@ internal sealed partial class MapPitch
         {
             if(!pressed)return;
             pressed=false;
+            if(!blank&&Ink.Tool==PitchTool.Navigate&&display.PageRelations(p.X,p.Y,1))return;
             if(blank||Ink.Tool==PitchTool.Navigate){AdvanceAt(p.X);return;}
             Ink.End(p);stepStart=Environment.TickCount64;
         }

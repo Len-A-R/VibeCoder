@@ -63,6 +63,8 @@ internal sealed partial class AnswerMapScene
         }
         if(savedCamera||width<220||height<180)return initial;
         var space=new SKRect(18,pitchHasHeading?72:16,width-18,AvailableHeight-12);
+        if(HasPitchLinks&&space.Height>300&&PitchLinks().Any(l=>!Visible(l.From)||!Visible(l.To)))
+            space.Bottom-=76;
         var bounds=Box(id);
         foreach(int child in centers.Keys)bounds=SKRect.Union(bounds,Box(child));
         if(CommentFor(id)!=null)
@@ -180,6 +182,7 @@ internal sealed partial class AnswerMapScene
     internal void Project(PitchStep step,int index,bool animate)
     {
         Transient=true;SlideNumber=index+1;
+        pitchRelations.Clear();relationPage=relationPages=0;
         Slide=null;StopMotion();parentSide=0;pitchNotes=ParentFragment=default;
         var id=step.Node;
         pitchTopic=step.Kind==PitchKind.Topic?id:-1;
@@ -286,7 +289,7 @@ internal sealed partial class MapPitch:Grid
         edge=dark?Tone(62,71,86):Tone(209,219,232);
         accent=dark?Tone(77,210,180):Tone(24,128,112);
         Background=paper;Focusable=true;ClipToBounds=true;
-        var snapshot=source.State.Copy();snapshot.Folded.Clear();
+        var snapshot=source.State.Copy();snapshot.Folded.Clear();snapshot.HideLinks=source.Relations==RelationView.Hidden;
         if(options.Theme!=0)snapshot.Design=snapshot.Design with{Background=""};
         display=new(source.Map.Original,snapshot,false,_=>throw new InvalidOperationException()){Transient=true};
         Steps=manual??display.Sequence(root);

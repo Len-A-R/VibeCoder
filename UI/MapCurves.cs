@@ -415,7 +415,7 @@ internal sealed partial class AnswerMapScene
             var shown=selected&&dragEdge!=null?dragEdge:link;
             if(PathFor(shown) is not {} path)continue;
             bool hot=selected||picked||onlyEdge==link;
-            var automatic=!exporting&&!Transient&&(link.From==Selected||link.To==Selected)&&HasTopic?
+            var automatic=!exporting&&(link.From==Selected||link.To==Selected)&&HasTopic?
                 RelationTone(link,ink.Red>140):State.Design.ThemedLinks?NodeTone(Map.Nodes[link.From],palette,ink.Red>140):palette[2];
             var tone=Resolve(link.Design?.Stroke.Color??"",automatic.WithAlpha((byte)(exporting||hot||link.From==Selected||link.To==Selected?235:175)));
             if(onlyEdge!=null)tone=RelationTone(link,ink.Red>140);

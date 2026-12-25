@@ -22,10 +22,12 @@ internal sealed partial class AnswerMapScene
         bool title=step.Kind==PitchKind.Title;
         using var paint=new SKPaint{IsAntialias=true,Color=accent,Typeface=bold.Value};
         canvas.Save();canvas.Scale(density);
-        float zoom=Math.Max(.1f,Math.Min(width/850f,(height-85)/515f));
+        bool showLinks=previewNumber==0&&!title&&HasPitchLinks&&PitchLinks().Any();
+        float contentHeight=showLinks?height-74:height;
+        float zoom=Math.Max(.1f,Math.Min(width/850f,(contentHeight-85)/515f));
         if(width<height)zoom=Math.Max(.1f,width/535f);
         canvas.Scale(zoom);
-        float w=width/zoom,h=Math.Max(240,(height-76)/zoom);
+        float w=width/zoom,h=Math.Max(240,(contentHeight-76)/zoom);
         float x=w*.09f,span=w-2*x;
         float y=h*(title?.36f:h>750?.29f:.17f);
         var details=style?.Details;
@@ -118,5 +120,6 @@ internal sealed partial class AnswerMapScene
             canvas.DrawText(TrimLine(paint,string.Join("    /    ",items.Select(id=>Map.Nodes[id].Title)),span),x,y+24,paint);
         }
         canvas.Restore();
+        if(showLinks)PaintPitchRelations(canvas,density,dark,paper,ink,true);
     }
 }

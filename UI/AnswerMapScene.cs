@@ -807,6 +807,7 @@ internal sealed partial class AnswerMapScene
         if(Overview&&!exporting)DrawOverview(canvas,density,ink,paper,palette[1]);
         PaintHints(canvas,density,paper,ink);
         PaintPreview(canvas,density,paper,ink,palette[0]);
+        if(Transient)PaintPitchRelations(canvas,density,dark,paper,ink);
         if(boxMode&&dragged)DrawSelection(canvas,density,palette[0]);
     }
 }
