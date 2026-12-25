@@ -40,6 +40,122 @@ internal sealed record PitchStep(int Node,PitchKind Kind,int Part=0,int Total=1,
 internal sealed partial class AnswerMapScene
 {
     bool pitchHasHeading;
+    internal SKRect ParentFragment {get;private set;}
+    SKRect pitchNotes;
+    BubbleSide noteSide;
+    int parentSide;
+    MapPoint branchOrigin;
+
+    // The branch is a temporary projection. Keep the upstream side free for
+    // the parent's visible edge, and reserve a separate lane for long notes.
+    MapViewport BranchCamera(int id,MapViewport initial,bool savedCamera)
+    {
+        var node=Map.Nodes[id];
+        var axes=State.Orientation(compact);
+        bool hasParent=node.Parent>=0&&!State.Floating.ContainsKey(id)&&!State.Summaries.Any(s=>s.Topic==id);
+        if(hasParent)
+        {
+            int local=State.BranchStructure(node.Parent,Map.Nodes);
+            var p=centers[id];
+            bool vertical=local is 3 or 4 or 5||local==0&&axes.Vertical;
+            if(local==0&&State.Arrangement=="timeline")vertical=!vertical;
+            parentSide=vertical?(branchOrigin.Y<=p.Y?1:3):(branchOrigin.X<=p.X?4:2);
+        }
+        if(savedCamera||width<220||height<180)return initial;
+        var space=new SKRect(18,pitchHasHeading?72:16,width-18,AvailableHeight-12);
+        var bounds=Box(id);
+        foreach(int child in centers.Keys)bounds=SKRect.Union(bounds,Box(child));
+        if(CommentFor(id)!=null)
+        {
+            bool wide=bounds.Width>space.Width*.85f&&bounds.Height<space.Height*.8f;
+            if(width>=740&&!wide)
+            {
+                float noteWidth=Math.Clamp(width*.29f,255,450);
+                bool left=parentSide==2;
+                noteSide=left?BubbleSide.Left:BubbleSide.Right;
+                pitchNotes=SKRect.Create(left?space.Left:space.Right-noteWidth,space.Top,noteWidth,space.Height);
+                if(left)space.Left+=noteWidth+26;else space.Right-=noteWidth+26;
+            }
+            else if(space.Height>=320)
+            {
+                float h=Math.Min(260,space.Height*.32f),w=Math.Min(1020,space.Width);
+                noteSide=BubbleSide.Below;
+                pitchNotes=SKRect.Create(space.MidX-w/2,space.Bottom-h,w,h);
+                space.Bottom-=h+24;
+            }
+        }
+        switch(parentSide)
+        {
+            case 1:space.Top+=62;break;
+            case 2:space.Right-=Math.Min(155,space.Width*.28f);break;
+            case 3:space.Bottom-=62;break;
+            case 4:space.Left+=Math.Min(155,space.Width*.28f);break;
+        }
+        if(space.Width<100||space.Height<72){pitchNotes=default;return initial;}
+        float Fit()=>Math.Min(space.Width/bounds.Width,space.Height/bounds.Height);
+        if(Fit()<.68f)
+        {
+            bounds=Box(id);
+            foreach(int child in SlideItems.Where(Visible))bounds=SKRect.Union(bounds,Box(child));
+            if(Fit()<.68f)bounds=Box(id);
+        }
+        float scale=Math.Clamp(Fit(),.01f,1.55f);
+        if(pitchNotes.IsEmpty&&scale>=initial.Zoom&&bounds.Width*scale<=space.Width&&bounds.Height*scale<=space.Height)
+        {
+            float x=width/2+(bounds.MidX-initial.X)*initial.Zoom,y=height/2+(bounds.MidY-initial.Y)*initial.Zoom;
+            if(x-bounds.Width*initial.Zoom/2>=space.Left&&x+bounds.Width*initial.Zoom/2<=space.Right&&
+               y-bounds.Height*initial.Zoom/2>=space.Top&&y+bounds.Height*initial.Zoom/2<=space.Bottom)return initial;
+        }
+        return new(bounds.MidX+(width/2-space.MidX)/scale,bounds.MidY+(height/2-space.MidY)/scale,scale);
+    }
+
+    void PaintParentFragment(SKCanvas canvas,SKColor ink,SKColor paper,SKColor accent)
+    {
+        ParentFragment=default;
+        if(!Transient||parentSide==0||!Visible(pitchTopic)||Animating||exporting)return;
+        int parent=Map.Nodes[pitchTopic].Parent;
+        if(!Valid(parent))return;
+        foreach(int side in new[]{parentSide,parentSide%4+1,(parentSide+2)%4+1,(parentSide+1)%4+1})
+        {
+            var end=Screen(Port(pitchTopic,side));
+            if(end.X<0||end.X>width||end.Y<0||end.Y>height)continue;
+            bool vertical=side is 1 or 3;
+            float w=vertical?Math.Min(width-20,Math.Clamp((float)Card(parent).Width*Scale,160,360)):Math.Min(132,width*.25f);
+            float h=vertical?36:Math.Clamp((float)Card(parent).Height*Scale,44,86);
+            if(w<=0||h<=0||width<w||height<h)continue;
+            var dir=Direction(side);
+            var join=Offset(end,dir,Math.Clamp(Scale*26,18,42));
+            var center=Offset(join,dir,vertical?h/2:w/2);
+            var rect=SKRect.Create(center.X-w/2,center.Y-h/2,w,h);
+            if(vertical)rect.Offset(Math.Clamp(rect.Left,0,width-w)-rect.Left,0);
+            else rect.Offset(0,Math.Clamp(rect.Top,0,height-h)-rect.Top);
+            if(rect.Left<-.5f||rect.Top<(pitchHasHeading?62:-.5f)||rect.Right>width+.5f||rect.Bottom>height+.5f)continue;
+            var area=Pad(SKRect.Union(rect,SKRect.Create(end.X,end.Y,1,1)),2);
+            if(pitchNotes.IntersectsWith(area))continue;
+            var min=World(area.Left,area.Top);var max=World(area.Right,area.Bottom);
+            if(centers.Keys.Any(n=>n!=pitchTopic&&Box(n).IntersectsWith(new SKRect(min.X,min.Y,max.X,max.Y))))continue;
+            ParentFragment=rect;
+            DrawFragment(rect,vertical,dir,join,end);
+            return;
+        }
+
+        void DrawFragment(SKRect rect,bool vertical,SKPoint dir,SKPoint join,SKPoint end)
+        {
+            using var paint=new SKPaint{IsAntialias=true,Color=Mix(paper,accent,.65f),StrokeWidth=2};
+            canvas.DrawLine(join,end,paint);
+            canvas.Save();canvas.ClipRect(Pad(rect,1));
+            var full=rect;
+            if(vertical)full.Offset(0,dir.Y*12);else full.Offset(dir.X*14,0);
+            full.Inflate(vertical?0:14,vertical?12:0);
+            paint.Color=Mix(paper,accent,.07f);canvas.DrawRoundRect(full,10,10,paint);
+            paint.Style=SKPaintStyle.Stroke;paint.Color=Mix(paper,accent,.45f);paint.StrokeWidth=1.3f;
+            canvas.DrawRoundRect(full,10,10,paint);
+            paint.Style=SKPaintStyle.Fill;paint.Color=Mix(paper,ink,.76f);paint.TextSize=14;paint.Typeface=bold.Value;
+            var title=TrimLine(paint,Map.Nodes[parent].Title.ReplaceLineEndings(" "),rect.Width-20);
+            canvas.DrawText(title,rect.MidX-paint.MeasureText(title)/2,rect.MidY+5,paint);
+            canvas.Restore();
+        }
+    }
     internal PitchStep? Slide;
     internal int[] SlideItems=[];
     internal int SlideNumber;
@@ -64,7 +180,7 @@ internal sealed partial class AnswerMapScene
     internal void Project(PitchStep step,int index,bool animate)
     {
         Transient=true;SlideNumber=index+1;
-        Slide=null;StopMotion();
+        Slide=null;StopMotion();parentSide=0;pitchNotes=ParentFragment=default;
         var id=step.Node;
         pitchTopic=step.Kind==PitchKind.Topic?id:-1;
         pitchHasHeading=step.Cue is {Title.Length:>0};
@@ -102,6 +218,7 @@ internal sealed partial class AnswerMapScene
         // Keep the active topic readable even when its descendants span many screens.
         // Overview steps and manually saved framing still use their full requested extent.
         if(!overall&&target.Zoom<.85f&&Visible(id))target=Fitted([id],1f);
+        if(branch&&!overall&&Visible(id))target=BranchCamera(id,target,step.Cue?.Camera!=null);
         if(step.Cue?.Camera is {} shot&&centers.TryGetValue(id,out var center))
             target=new((float)center.X+shot.X,(float)center.Y+shot.Y,shot.Zoom);
         Travel(target,overall?-1:id,animate&&Transitions(step),duration:520);

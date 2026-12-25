@@ -77,9 +77,12 @@ internal sealed partial class AnswerMapScene
         if(hit<0)return null;
         var box=Box(hit);
         int parent=Map.Nodes[hit].Parent;
-        bool horizontal=parent>=0&&(State.BranchStructure(parent,Map.Nodes) is 3 or 4||
-            State.BranchStructure(parent,Map.Nodes)==0&&State.Orientation(compact).Vertical);
+        var axes=State.Orientation(compact);
+        int layout=parent<0?0:State.BranchStructure(parent,Map.Nodes);
+        bool list=layout==0&&(State.Arrangement=="outline"||compact&&State.Arrangement=="auto");
+        bool horizontal=list?axes.Swap:layout is 3 or 4||layout==0&&axes.Vertical;
         float pos=horizontal?(cursor.X-box.Left)/box.Width:(cursor.Y-box.Top)/box.Height;
+        if(list&&axes.Reverse)pos=1-pos;
         string mode=hit==VisibleRoot||!Visible(parent)||State.Floating.ContainsKey(hit)||State.Summaries.Any(s=>s.Topic==hit)?"inside":
             pos<.23f?"before":pos>.77f?"after":"inside";
         if(mode=="inside")parent=hit;

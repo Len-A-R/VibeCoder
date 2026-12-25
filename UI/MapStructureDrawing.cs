@@ -62,7 +62,7 @@ internal sealed partial class AnswerMapScene
                 float baseX=fish?Head(point):x;
                 paint.Color=Mix(bg,color(Map.Nodes[id]),.85f);paint.StrokeWidth=2.6f;
                 var rootStroke=State.Format(0).Branch??new(Taper:true);
-                float reach=rib?branches.SelectMany(n=>Map.Nodes[n].Children).Where(Visible)
+                float reach=rib?Map.Nodes[id].Children.Where(Visible)
                     .Select(n=>(float)Math.Abs(Local(n).Y-baseline)).DefaultIfEmpty(Math.Abs(y-baseline)).Min():0;
                 DrawBranch(canvas,Point(baseX-reach*MapStructures.FishSlope,baseline+Math.Sign(y-baseline)*reach),
                     Point(x,y),rootStroke with{Shape=1},paint.Color,1);

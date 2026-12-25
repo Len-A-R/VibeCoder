@@ -4,7 +4,9 @@ namespace VibeCoder;
 public sealed record MapDesign(string Theme="VibeCoder",string Palette="",int Variant=0,string Background="",
     string Font="",string Cjk="",int Thickness=0,bool Colored=true,string BranchColor="",bool Balance=true,
     bool Compact=false,bool Uniform=false,bool Notes=false,bool AutoFloat=true,bool ThemedLinks=false,
-    bool Free=false,bool Flexible=true,bool Overlap=true,int Order=0,bool AutoSize=true,MapDirection Direction=MapDirection.Auto);
+    bool Free=false,bool Flexible=true,bool Overlap=true,int Order=0,bool AutoSize=true,
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    MapDirection Direction=MapDirection.Auto);
 
 public sealed record MapText(string Font="",int Size=0,int Weight=0,bool Italic=false,bool Strike=false,
     bool Underline=false,int Case=0,int Align=0,string Color="")

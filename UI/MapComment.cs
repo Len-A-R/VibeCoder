@@ -53,6 +53,20 @@ internal sealed partial class AnswerMapScene
         if(b.X<0||a.X>width||b.Y<0||a.Y>height)return;
         float cx=Math.Clamp((a.X+b.X)/2,left,right),cy=Math.Clamp((a.Y+b.Y)/2,top,bottom);
         using var paint=new SKPaint{IsAntialias=true,Typeface=regular.Value,TextSize=size};
+        if(Transient&&!pitchNotes.IsEmpty)
+        {
+            var area=pitchNotes;
+            string[] note=CommentLines(text,area.Width-2*pad,paint);
+            int visible=Math.Min(note.Length,(int)((area.Height-2*pad)/pitch));
+            if(visible>0)
+            {
+                float h=visible*pitch+2*pad;
+                var rect=SKRect.Create(area.Left,Math.Clamp(cy-h/2,area.Top,Math.Max(area.Top,area.Bottom-h)),area.Width,h);
+                canvas.Save();canvas.Scale(density);
+                DrawComment(canvas,paint,rect,noteSide,cx,cy,note,visible,pad,pitch,paper,ink,accent);
+                canvas.Restore();return;
+            }
+        }
         const float gap=13;
         float best=float.PositiveInfinity;
         SKRect chosen=default;

@@ -85,6 +85,7 @@ internal sealed partial class AnswerMapScene
         }
         var result=Map.Layout(state,compact,cards);
         layoutRoot=result[0];
+        if(Transient&&pitchTopic>=0)branchOrigin=result.GetValueOrDefault(Map.Nodes[pitchTopic].Parent);
         if(restrict&&(Isolated||only!=null))
         {
             foreach(int id in result.Keys.ToArray())

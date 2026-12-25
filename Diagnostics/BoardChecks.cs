@@ -347,6 +347,11 @@ internal static partial class SelfTest
               beforePan.X>scene.ViewWidth-220,"zoom strip fixed at bottom right of canvas");
         scene.Pan(-25,-18);scene.Frame();await Layout();
         await Click("Виды карты");await Click("Расположение веток");
+        await Option("Направление ветвей",(int)MapDirection.Left);
+        Check(scene.State.Design.Direction==MapDirection.Left&&scene.State.Offsets[fix].X==14,"change direction without discarding offsets");
+        await Capture(w,"map-directions");
+        await scene.Undo();await Layout();
+        Check(scene.State.Design.Direction==MapDirection.Auto,"undo direction change");
         foreach(var mode in newModes)
         {
             await Click(mode.Title);await Layout();

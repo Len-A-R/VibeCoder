@@ -606,6 +606,7 @@ internal sealed partial class AnswerMapScene
         canvas.Clear(bg);canvas.Save();canvas.Scale(density);
         using var paint=new SKPaint{IsAntialias=true,Color=Mix(bg,ink,.10f)};
         if(!exporting&&State.Design.Background==""&&State.Design.Variant==0)for(float x=tx%21;x<width;x+=21)for(float y=ty%21;y<height;y+=21)canvas.DrawCircle(x,y,.9f,paint);
+        PaintParentFragment(canvas,ink,paper,palette[0]);
         canvas.Translate(tx,ty);canvas.Scale(Scale);
         PaintZones(canvas,dark,ink,palette[0]);
         if(!silhouetteMode&&MapStructures.Special(State.Arrangement))Structure(canvas,ink,bg,ColorFor,independent);
