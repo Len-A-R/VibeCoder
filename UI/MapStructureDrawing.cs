@@ -61,7 +61,7 @@ internal sealed partial class AnswerMapScene
                 var point=Local(id);float x=(float)point.X,y=(float)point.Y;
                 float baseX=fish?Head(point):x;
                 paint.Color=Mix(bg,color(Map.Nodes[id]),.85f);paint.StrokeWidth=2.6f;
-                var rootStroke=State.Format(0).Branch??new(Taper:true);
+                var rootStroke=BranchStyle(0);
                 float reach=rib?Map.Nodes[id].Children.Where(Visible)
                     .Select(n=>(float)Math.Abs(Local(n).Y-baseline)).DefaultIfEmpty(Math.Abs(y-baseline)).Min():0;
                 DrawBranch(canvas,Point(baseX-reach*MapStructures.FishSlope,baseline+Math.Sign(y-baseline)*reach),
@@ -133,8 +133,7 @@ internal sealed partial class AnswerMapScene
         }
     }
 
-    internal MapStroke BranchStyle(int parent)=>State.Format(parent).Branch??
-        (parent==0?new(Taper:true):State.Format(0).Branch is {} basis?basis with{Taper=false}:new());
+    internal MapStroke BranchStyle(int parent)=>State.ResolveBranch(parent,Map.Nodes)??new(Taper:parent==0);
 
     // A timeline column and a list share a stem. Only the short final arm
     // changes shape. Work in list coordinates so axes and mirrors agree with layout.

@@ -289,7 +289,7 @@ public sealed partial class AnswerMap
                 MoveBranches(copy,nodes,new("reparent",id,0));
                 copy.Floating[id]=new(edit.X,edit.Y);break;
             case "include":copy.Excluded.Clear();break;
-            case "appearance" or "format" or "format-level" or "link-format" or "region-format" or "reset-style" or "theme":
+            case "appearance" or "format" or "branch-shape" or "format-level" or "link-format" or "region-format" or "reset-style" or "theme":
                 EditDesign(copy,nodes,edit);break;
             case "child" or "sibling" or "floating":
                 if(nodes.Count>=Limit)throw new IOException("Достигнут предел числа узлов.");

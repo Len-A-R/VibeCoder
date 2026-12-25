@@ -21,11 +21,33 @@ public sealed record LinkDesign(MapStroke Stroke,MapText Text)
     public static readonly LinkDesign Default=new(new(Dash:1,Start:1,End:2),new(Align:2));
 }
 public sealed record TopicDesign(int Shape=0,int Fill=0,string FillColor="",int Border=0,string BorderColor="",
-    int BorderWidth=0,int Width=0,MapText? Text=null,MapStroke? Branch=null,int Structure=0,int Numbering=0,int Preset=0,MapStroke? Brace=null);
+    int BorderWidth=0,int Width=0,MapText? Text=null,MapStroke? Branch=null,int Structure=0,int Numbering=0,int Preset=0,MapStroke? Brace=null)
+{
+    // Older maps store explicit shapes as 0..3, including 0 for a curve.
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool InheritBranchShape {get;init;}
+}
 
 public sealed partial class MapState
 {
     public TopicDesign Format(int id)=>Styles.GetValueOrDefault(id)?.Design??new();
+    public MapStroke? ResolveBranch(int id,IReadOnlyList<MapNode> nodes)
+    {
+        var local=Styles.GetValueOrDefault(id)?.Design;
+        if(local is {Branch:{} own,InheritBranchShape:false})return own;
+        // Only shape follows the current parent chain. Other properties retain
+        // their local values, or the existing map-wide defaults.
+        var stroke=local?.Branch;
+        if(stroke==null&&id!=0&&Styles.GetValueOrDefault(0)?.Design?.Branch is {} root)
+            stroke=root with{Taper=false};
+        for(int p=id;p>0;)
+        {
+            p=nodes[p].Parent;
+            if(Styles.GetValueOrDefault(p)?.Design is {Branch:{} source,InheritBranchShape:false})
+                return (stroke??new()) with{Shape=source.Shape};
+        }
+        return stroke==null?null:stroke with{Shape=0};
+    }
     public int BranchStructure(int parent,IReadOnlyList<MapNode> nodes)
     {
         for(int p=parent;p>0;p=nodes[p].Parent)
@@ -126,11 +148,21 @@ public sealed partial class AnswerMap
         int[] selected=edit.Selection??[edit.Node];
         if(selected.Length is 0 or >Limit||selected.Any(i=>(uint)i>=nodes.Count||nodes[i].Omitted))
             throw new IOException("Недоступный узел.");
+        if(edit.Action=="branch-shape"&&edit.Target is < -1 or >3)
+            throw new IOException("Недопустимая форма ответвлений.");
         var seed=state.Styles.GetValueOrDefault(edit.Node)??new();
         if(edit.Action=="format-level")selected=nodes.Where(n=>n.Depth==nodes[edit.Node].Depth&&!n.Omitted).Select(n=>n.Id).ToArray();
         foreach(int id in selected)
         {
             var style=state.Styles.GetValueOrDefault(id)??new();
+            if(edit.Action=="branch-shape")
+            {
+                var design=style.Design??new();
+                var stroke=design.Branch??state.ResolveBranch(id,nodes)??new(Taper:id==0);
+                state.Styles[id]=style with{Design=design with{
+                    InheritBranchShape=edit.Target==-1,Branch=stroke with{Shape=Math.Max(0,edit.Target)}}};
+                continue;
+            }
             state.Styles[id]=edit.Action switch
             {
                 "reset-style"=>style with{Design=null,Color=0},

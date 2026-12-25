@@ -670,6 +670,20 @@ internal static partial class SelfTest
         await Option("Размер шрифта",17);await Click("По центру");
         Check(scene.State.Format(0).Text is {Size:24,Align:2},"root typography");
         await Capture(w,"map-root-style");
+        const string shapeField="Форма · Ответвления";
+        Check(LinkChoice(shapeField).Items.Cast<string>().SequenceEqual(["Как у родителя","Кривая","Прямая","Ступени","Угол"]),
+            "branch shape selector offers inheritance and all four explicit shapes");
+        await Option(shapeField,4);
+        scene.Select(risk);await Layout();
+        await Option(shapeField,1);
+        Check(scene.BranchStyle(risk).Shape==0&&!scene.State.Format(risk).InheritBranchShape,"choose explicit curve");
+        await Option(shapeField,0);
+        await Option("Толщина · Ответвления",5);
+        Check(LinkChoice(shapeField).SelectedIndex==0&&scene.BranchStyle(risk) is {Shape:3,Width:5},
+            "branch thickness change preserves shape inheritance");
+        LinkChoice(shapeField).BringIntoView();await Layout();
+        await Capture(w,"map-inherited-shape");
+        await scene.Undo();await scene.Undo();await scene.Undo();await scene.Undo();await Layout();
         scene.Select(risk);await Layout();await Option("Нумерация",1);
         await Click("Применить к элементам того же уровня");
         Check(scene.State.Format(selectedPair[1]).Numbering==1,"apply numbering to same level");

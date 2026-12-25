@@ -17,6 +17,26 @@ static class BoardChecks
         check(lists.Nodes[1].Markup?.Runs.First().Mark==TopicMark.Bold&&lists.Nodes[1].EditTitle.StartsWith("**Материал М2**"),"preserve Markdown emphasis on source nodes");
         var rich=AnswerMap.ParseTitle("**Важно** _курсив_ `PN14598-M2-FREE` ~~нет~~ [ссылка](https://example.org)");
         check(rich!=null&&rich.Text=="Важно курсив PN14598-M2-FREE нет ссылка"&&rich.Runs.Any(r=>r.Mark==TopicMark.Code)&&rich.Runs.Last().Url=="https://example.org","parse formatted topic runs");
+        var branches=lists.Apply(new(),new("branch-shape",0,2));
+        branches=lists.Apply(branches,new("branch-shape",1,3));
+        MapStroke? LineOf(int id)=>branches.ResolveBranch(id,lists.Edited(branches).Nodes);
+        check(LineOf(3)?.Shape==3&&LineOf(5)?.Shape==2,"inherit closest branch shape through multiple levels");
+        var customLine=new MapStroke(0,2,End:2,Width:5,Color:"#88CCFF",Taper:true);
+        branches=lists.Apply(branches,new("format",2,Topic:new(Width:213,Branch:customLine)));
+        check(LineOf(3)?.Shape==0,"explicit curve overrides inherited angle");
+        branches=lists.Apply(branches,new("branch-shape",2,-1));
+        check(LineOf(2)==customLine with{Shape=3}&&branches.Format(2).Width==213,"inheriting shape keeps local stroke and node properties");
+        branches=System.Text.Json.JsonSerializer.Deserialize<MapState>(System.Text.Json.JsonSerializer.Serialize(branches))!;
+        branches=lists.Apply(branches,new("branch-shape",1,1));
+        check(LineOf(2)==customLine with{Shape=1}&&LineOf(3)?.Shape==1,"inherited shape follows parent changes after reload");
+        branches=lists.Apply(branches,new("reparent",2,5));
+        check(LineOf(2)==customLine with{Shape=2}&&LineOf(3)?.Shape==2,"moving an inheriting subtree uses its new parent");
+        branches=lists.Apply(branches,new("branch-shape",2,0,Selection:[2,5]));
+        check(LineOf(2)==customLine&&LineOf(5)?.Width==0&&LineOf(3)?.Shape==0,"batch branch shape keeps individual stroke settings");
+        branches=lists.Apply(branches,new("branch-shape",2,-1,Selection:[2,5]));
+        check(LineOf(3)?.Shape==2&&LineOf(2)?.Width==5,"batch inheritance follows the root");
+        branches=lists.Apply(branches,new("branch-shape",0,-1));
+        check(LineOf(3)?.Shape==0&&LineOf(1)?.Shape==1,"root falls back to default without changing explicit descendants");
         var detachedTopic=lists.Apply(new(),new("detach",2,X:-200,Y:140));
         check(lists.Edited(detachedTopic).Nodes[2].Parent==0&&lists.Layout(detachedTopic)[2]==new MapPoint(-200,140),
             "detach a source topic without losing its anchor");

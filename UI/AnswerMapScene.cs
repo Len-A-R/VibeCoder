@@ -675,7 +675,8 @@ internal sealed partial class AnswerMapScene
                        ty+Math.Min(parentBox.Top,childBox.Top)*Scale > height+24)continue;
                 }
                 var inherited=State.BranchStructure(a,Map.Nodes);
-                var stroke=BranchStyle(a);
+                var configured=State.ResolveBranch(a,Map.Nodes);
+                var stroke=configured??new(Taper:a==0);
                 if(inherited==5||inherited==0&&!independent.Contains(id)&&
                    (State.Arrangement=="outline"||State.Arrangement=="auto"&&compact||
                     a!=0&&State.Arrangement is "timeline" or "grid"))
@@ -687,7 +688,7 @@ internal sealed partial class AnswerMapScene
                 var tint=ColorFor(n);
                 paint.Color=Resolve(stroke.Color,tint);paint.StrokeWidth=stroke.Width==0?1.7f:stroke.Width;
                 if(!independent.Contains(id)&&inherited==0&&
-                   (n.Depth==1&&State.Arrangement is "timeline" or "fishbone"||State.Format(a).Branch==null&&State.Format(0).Branch==null)&&
+                   (n.Depth==1&&State.Arrangement is "timeline" or "fishbone"||configured==null)&&
                    StructureEdge(canvas,paint,id,
                     (float)from.X,(float)from.Y,(float)to.X,(float)to.Y))continue;
                 var axes=State.Orientation(compact);

@@ -87,7 +87,11 @@ internal sealed partial class AnswerMapPane
             else form.Children.Add(SelectValue("Структура ветки",["Как у родителя","Слева направо","Справа налево","Сверху вниз",
                 "Снизу вверх","Список","В обе стороны"],value.Structure,i=>Set(value with{Structure=i})));
         }
-        StrokeFields(form,"Ответвления",value.Branch??Scene.BranchStyle(id),s=>Set(value with{Branch=s}));
+        bool inherit=value.InheritBranchShape||id!=0&&value.Branch==null;
+        StrokeFields(form,"Ответвления",Scene.BranchStyle(id),
+            s=>Set(value with{Branch=s,InheritBranchShape=inherit}),inherit:inherit,branchShape:shape=>{
+                if(!Blocked&&Scene.State==state)_=Scene.Edit(new("branch-shape",id,shape,Selection:selection));
+            });
         if(kind=="root")Switch(form,"Цветные ответвления",state.Design.Colored,v=>Appearance(state.Design with{Colored=v}));
         if(kind is "node" or "multi")
         {
@@ -129,12 +133,25 @@ internal sealed partial class AnswerMapPane
         form.Children.Add(choices);
     }
 
-    void StrokeFields(StackPanel form,string title,MapStroke line,Action<MapStroke> change,bool edge=false,bool brace=false)
+    void StrokeFields(StackPanel form,string title,MapStroke line,Action<MapStroke> change,bool edge=false,bool brace=false,
+        bool inherit=false,Action<int>? branchShape=null)
     {
         Section(form,title);
-        Row(form,"Форма",SelectValue("Форма · "+title,brace?["Дуга","Прямая","Скобка","Фигурная"]:
-            edge?["Кривая","Прямая","Ступени","Угол","Скруглённые ступени"]:
-            ["Кривая","Прямая","Ступени","Угол"],line.Shape,i=>change(line with{Shape=i})));
+        var shape=branchShape!=null
+            ?SelectValue("Форма · "+title,["Как у родителя","Кривая","Прямая","Ступени","Угол"],
+                inherit?0:line.Shape+1,i=>branchShape(i-1))
+            :SelectValue("Форма · "+title,brace?["Дуга","Прямая","Скобка","Фигурная"]:
+                ["Кривая","Прямая","Ступени","Угол","Скруглённые ступени"],line.Shape,i=>change(line with{Shape=i}));
+        if(branchShape!=null&&Scene.Selected==0)
+        {
+            const string hint="Для корня «Как у родителя» возвращает стандартную форму карты.";
+#if WINDOWS
+            shape.ToolTip=hint;
+#else
+            ToolTip.SetTip(shape,hint);
+#endif
+        }
+        Row(form,"Форма",shape);
         string[] markers=["Нет","Точка","Стрелка","Ромб","Квадрат"];
         var dash=SelectValue("Линия · "+title,["Сплошная","Штрихи","Точки","Штрих-точка"],line.Dash,i=>change(line with{Dash=i}));
         if(brace)Row(form,"Линия",dash);
