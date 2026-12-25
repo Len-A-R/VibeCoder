@@ -42,7 +42,7 @@ internal partial class GitPanel
                     if(meta)
                     {
                         if(name.EndsWith(".lock",StringComparison.OrdinalIgnoreCase))return;
-                        if(name=="index")Schedule(FilesChanged);
+                        if(name is "index" or "MERGE_HEAD" or "MERGE_MSG")Schedule(FilesChanged);
                         else if(name is "HEAD" or "packed-refs" or "config"||name.StartsWith("refs\\",StringComparison.OrdinalIgnoreCase))
                             Schedule(RefsChanged);
                         return;
@@ -97,7 +97,7 @@ internal partial class GitPanel
         var token=Begin(ref checking);
         try
         {
-            var next=await Task.Run(()=>ReadGitStatus(root,token),token);
+            var next=await Task.Run(()=>ReadGitStatus(root,token,gitDir),token);
             if(token.IsCancellationRequested)return;
             if(busy||host.GitRunning){Schedule(reason|PreviewChanged);return;}
             bool refs=next.Head!=status.Head||next.Branch!=status.Branch||next.Tracking!=status.Tracking||(reason&RefsChanged)!=0;
@@ -121,7 +121,8 @@ internal partial class GitPanel
         status=next;
         Branch.Text=(host.RepositoryLabel==""?"":host.RepositoryLabel+"   /   ")+status.Branch+(status.Tracking==""?"":"   ·   "+status.Tracking);
         Branch.ToolTip=root+"\n"+Branch.Text;
-        if(Amend.IsChecked==true&&amendHead!=status.Head)RestoreDraft();
+        if(Amend.IsChecked==true&&(amendHead!=status.Head||next.Merge!=null))RestoreDraft();
+        UpdateMergeDraft(next.Merge);
         if(next.Truncated)Warn("Список файлов неполный. Операции со всем индексом отключены.");
     }
 }

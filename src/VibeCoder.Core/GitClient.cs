@@ -7,9 +7,34 @@ internal static class GitClient
 {
     internal enum GitGroup { Conflict, Staged, Working, Untracked }
     internal record GitChange(GitGroup Group,char Code,string Path,string? From=null);
-    internal record GitStatus(string Branch,List<GitChange> Changes,bool Truncated,string Head,string Tracking,string Index);
+    internal sealed record MergeMessage(string Parents,string Subject,string Body)
+    {
+        public string Text=>Body.Length==0?Subject:Subject+"\n\n"+Body;
+    }
+    internal record GitStatus(string Branch,List<GitChange> Changes,bool Truncated,string Head,string Tracking,string Index,MergeMessage? Merge=null);
 
-    internal static async Task<GitStatus> ReadGitStatus(string folder,CancellationToken cancel)
+    // MERGE_MSG can survive other Git operations. Only use it with a live MERGE_HEAD
+    // from this worktree, including when .git is a pointer to a separate directory.
+    internal static MergeMessage? ReadMergeMessage(string directory)
+    {
+        string Read(string name)
+        {
+            var file=new FileInfo(Path.Combine(directory,name));
+            if(!file.Exists||file.Length>1024*1024||file.Attributes.HasFlag(FileAttributes.ReparsePoint))return "";
+            return File.ReadAllText(file.FullName,Encoding.UTF8).ReplaceLineEndings("\n").TrimEnd();
+        }
+        try
+        {
+            var parents=Read("MERGE_HEAD");
+            if(parents=="")return null;
+            var text=Read("MERGE_MSG").TrimStart('\n');
+            int split=text.IndexOf('\n');
+            return split<0?new(parents,text,""):new(parents,text[..split],text[(split+1)..].TrimStart('\n'));
+        }
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException){return null;}
+    }
+
+    internal static async Task<GitStatus> ReadGitStatus(string folder,CancellationToken cancel,string? gitDir=null)
     {
         var output=await GitRead(folder,cancel,"status","--porcelain=v2","--branch","-z","--untracked-files=all","--",".");
         var records=output.Split('\0');
@@ -46,7 +71,7 @@ internal static class GitClient
             if(xy[1]!='.')changes.Add(new(GitGroup.Working,xy[1],path,xy[1] is 'R' or 'C'?from:null));
         }
         return new(branch=="(detached)"?"HEAD без ветки":branch,changes,records[^1].Length>0,
-            head=="(initial)"?"":head,(upstream+"  "+ahead).Trim(),index.ToString());
+            head=="(initial)"?"":head,(upstream+"  "+ahead).Trim(),index.ToString(),gitDir==null?null:ReadMergeMessage(gitDir));
     }
 
     internal static Task<string> GitRead(string folder,CancellationToken cancel,params string[] command)=>

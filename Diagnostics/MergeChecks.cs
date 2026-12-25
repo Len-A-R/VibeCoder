@@ -214,6 +214,25 @@ internal static partial class SelfTest
         await WaitForRepo(()=>Dialog()==null&&!w.GitRunning,"long comparison accepted",cancel);
         Check(File.ReadAllText(PathOf("long.txt")).Contains("Local 12\nServer 12\nText 13")&&
             File.ReadAllText(PathOf("long.txt")).Contains("Server 122\nText 123"),"retain all other lines and LF endings");
+        await Git("checkout","--ours","--","binary.dat");
+        await Git("add","--","binary.dat");
+        await WaitForRepo(()=>panel.Idle&&panel.Commit.IsEnabled,"merge draft ready after resolving the final conflict",cancel);
+        var template=File.ReadAllText(PathOf(".git/MERGE_MSG")).ReplaceLineEndings("\n").TrimEnd();
+        Check(template.StartsWith(panel.Subject.Text+"\n")&&panel.Subject.Text.Contains("feature")&&
+            panel.Description.Text.Contains("Conflicts:")&&panel.Description.Text.Contains(name)&&!panel.Amend.IsEnabled,
+            "merge title and original conflict list populated from Git");
+        var remote=await Runtime.Repository.Execute(root,new("git"),true,cancel);
+        Check(remote.Repo?.MergeMessage==template,"linked Git client receives merge template");
+        await Capture(w,"git-merge-draft");
+        var subject=panel.Subject.Text;
+        panel.Description.Text="Примечание к слиянию\r\n\r\n"+panel.Description.Text;
+        panel.Reload();
+        await WaitForRepo(()=>panel.Idle&&panel.Commit.IsEnabled,"refresh of resolved merge",cancel);
+        Check(panel.Description.Text.StartsWith("Примечание"),"refresh preserves a manually edited merge message");
+        await panel.CommitIndex(false);
+        await WaitForRepo(()=>panel.Idle&&panel.Subject.Text==""&&panel.Description.Text=="","merge draft cleared on commit",cancel);
+        var message=(await Git("log","-1","--format=%B")).TrimEnd().ReplaceLineEndings("\n");
+        Check(message==subject+"\n\nПримечание к слиянию","Git omits generated conflict comments from the final commit");
         w.Pref.Dark=oldTheme;w.ApplyTheme();
     }
 }

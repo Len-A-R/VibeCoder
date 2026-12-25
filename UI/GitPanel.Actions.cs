@@ -6,14 +6,29 @@ internal partial class GitPanel
 {
     string amendHead="";
     (string Subject,string Description) draft;
-    internal sealed record DraftState(string Subject,string Description,string Filter,GitChange? File,bool Whole);
+    GitClient.MergeMessage? mergeDraft;
+    internal sealed record DraftState(string Subject,string Description,string Filter,GitChange? File,bool Whole,GitClient.MergeMessage? Merge=null);
+
+    void UpdateMergeDraft(GitClient.MergeMessage? next)
+    {
+        if(mergeDraft==next)return;
+        // Update only fields still owned by Git. User edits (including clearing a
+        // field) survive index refreshes and switching repositories.
+        bool untouched=mergeDraft==null?Subject.Text==""&&Description.Text=="":
+            Subject.Text==mergeDraft.Subject&&Description.Text.ReplaceLineEndings("\n")==mergeDraft.Body;
+        if(untouched||mergeDraft!=null&&Subject.Text==mergeDraft.Subject)Subject.Text=next?.Subject??"";
+        if(untouched||mergeDraft!=null&&Description.Text.ReplaceLineEndings("\n")==mergeDraft.Body)
+            Description.Text=next?.Body.ReplaceLineEndings(Environment.NewLine)??"";
+        mergeDraft=next;
+    }
     internal DraftState CaptureDraft()
     {
         var text=Amend.IsChecked==true?draft:(Subject.Text,Description.Text);
-        return new(text.Item1,text.Item2,Filter.Text,requested??Selection,Diff.Whole);
+        return new(text.Item1,text.Item2,Filter.Text,requested??Selection,Diff.Whole,mergeDraft);
     }
     internal void RestoreDraftState(DraftState saved)
     {
+        mergeDraft=saved.Merge;
         Subject.Text=saved.Subject;Description.Text=saved.Description;Filter.Text=saved.Filter;
         Diff.Whole=saved.Whole;
         requested=saved.File;
@@ -36,11 +51,11 @@ internal partial class GitPanel
         StageAll.IsEnabled=full&&Working.HasItems;
         UnstageAll.IsEnabled=full&&Staged.HasItems;
         Subject.IsEnabled=Description.IsEnabled=!busy;
-        Amend.IsEnabled=full&&status!.Head!="";
+        Amend.IsEnabled=full&&status!.Head!=""&&status.Merge==null;
         Commit.Content=Amend.IsChecked==true?"Изменить коммит":"Коммит";
         Commit.IsEnabled=full&&!string.IsNullOrWhiteSpace(Subject.Text)&&
             !status!.Changes.Any(c=>c.Group==GitGroup.Conflict)&&
-            (Amend.IsChecked==true?amendHead==status.Head:status.Changes.Any(c=>c.Group==GitGroup.Staged));
+            (Amend.IsChecked==true?amendHead==status.Head:status.Merge!=null||status.Changes.Any(c=>c.Group==GitGroup.Staged));
     }
 
     void SubjectChanged(object sender,TextChangedEventArgs e)
@@ -136,8 +151,8 @@ internal partial class GitPanel
         Warn("Создание коммита…");
         try
         {
-            var current=await ReadGitStatus(root,lifetime);
-            if(current.Truncated||current.Index!=status.Index||current.Head!=status.Head||current.Branch!=status.Branch||
+            var current=await ReadGitStatus(root,lifetime,gitDir);
+            if(current.Truncated||current.Merge!=status.Merge||current.Index!=status.Index||current.Head!=status.Head||current.Branch!=status.Branch||
                current.Changes.Any(f=>f.Group==GitGroup.Conflict))
             {
                 Warn("Ветка или индекс изменились. Обновите список и проверьте файлы перед коммитом.");
@@ -147,6 +162,7 @@ internal partial class GitPanel
             if(!string.IsNullOrWhiteSpace(Description.Text))message+="\n\n"+Description.Text.Trim().ReplaceLineEndings("\n");
             List<string> args=["commit","--file=-"];
             if(amend)args.Add("--amend");
+            if(current.Merge!=null)args.Add("--cleanup=strip");
             var result=await GitRun(root,CancellationToken.None,message+"\n",false,args.ToArray());
             if(amend)RestoreDraft();
             else {Subject.Clear();Description.Clear();}

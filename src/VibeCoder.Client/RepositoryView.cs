@@ -64,7 +64,7 @@ public sealed partial class WorkspaceView
         if(repo is {CanWrite:true})
         {
             void Command(string name,string label,string field="",string hint="")=>
-                controls.Children.Add(Mini(label,()=>ConfirmGit(label,new(name,repo.Version),field,hint)));
+                controls.Children.Add(Mini(label,()=>ConfirmGit(label,new(name,repo.Version),field,hint,name=="commit"?repo.MergeMessage:"")));
             if(repo.Servers.Length!=0)
             {
                 Command("fetch","Fetch");Command("pull","Pull","","Обновить из отслеживаемой ветки только в режиме fast-forward.");
@@ -193,9 +193,9 @@ public sealed partial class WorkspaceView
             info.Children.Add(Item(file.Path,file.Group,()=>_=Run(()=>ShowPatch(file,repo,rev))));
         Display("Коммит "+rev.Hash,info);
     }
-    void ConfirmGit(string title,GitAction action,string field="",string hint="")
+    void ConfirmGit(string title,GitAction action,string field="",string hint="",string initial="")
     {
-        var box=Field(field);
+        var box=action.Action=="commit"?Multiline(field,initial):Field(field);
         var body=Stack(Text(state?.Project??"",16,Accent,true),Text(hint,14,Muted),Paragraph(action.Path!=""?action.Path:action.Value));
         if(field!="")body.Children.Add(box);
         var button=Click("Подтвердить",()=>{},true);

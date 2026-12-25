@@ -8,7 +8,7 @@ internal partial class GitPanel : UserControl
 {
     readonly MainWindow host;
     readonly CancellationToken lifetime;
-    string root="";
+    string root="",gitDir="";
     internal string Repository=>root;
     GitStatus? status;
     GitChange? requested;
@@ -85,8 +85,9 @@ internal partial class GitPanel : UserControl
             root=Path.GetFullPath(directories[0]);
             if(host.CurrentRepository==null||!SameFolder(root,host.CurrentRepository.Root))
                 throw new IOException("Репозиторий изменился. Обновите список в панели «Контроль версий».");
+            gitDir=directories[1];
             Watch(directories);
-            var snapshot=await Task.Run(()=>ReadGitStatus(root,token),token);
+            var snapshot=await Task.Run(()=>ReadGitStatus(root,token,gitDir),token);
             if(token.IsCancellationRequested)return;
             Warn("");SetStatus(snapshot);
             BuildTrees(requested??Selection);

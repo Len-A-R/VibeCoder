@@ -52,7 +52,7 @@ public sealed record GitAction(string Action,string Version,string Path="",strin
     string[]? Decisions=null,string Encoding="UTF-8",int Context=5);
 public sealed record MergePart(string Left,string Right,string Draft,int FirstLine);
 public sealed record ConflictView(string Token,string Encoding,bool LeftDeleted,bool RightDeleted,MergePart[] Parts,string Result,int[] Starts,int[] Lengths);
-public sealed record RepoInfo(string Version,string[] Local,string[] Remote,string[] Tags,string[] Stashes,string[] Servers,bool CanWrite,string Tracking,string Operation);
+public sealed record RepoInfo(string Version,string[] Local,string[] Remote,string[] Tags,string[] Stashes,string[] Servers,bool CanWrite,string Tracking,string Operation,string MergeMessage="");
 public sealed record Tool(string Agent,bool Cli,bool Api);
 public sealed record Snapshot(string Project,string Version,Tool[] Tools,Conversation[] Chats,Note[] Notes,
     bool AllowChanges,bool Jira,bool Mobile,bool Observer,bool GitWrite=false,bool Browse=false,ChatLibrary? Library=null,BoardInfo[]? Boards=null);

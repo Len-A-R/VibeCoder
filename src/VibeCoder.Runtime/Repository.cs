@@ -11,7 +11,7 @@ public static class Repository
     public static bool Handles(string action)=>action is "git" or "diff" or "change" or "resolve" or "history" or "commit-files" or "commit-diff";
     static string Version(string root,GitStatus status)
     {
-        string input=string.Join('\0',root,status.Branch,status.Head,status.Index,status.Tracking,
+        string input=string.Join('\0',root,status.Branch,status.Head,status.Index,status.Tracking,status.Merge?.Parents,status.Merge?.Text,
             string.Join('\0',status.Changes.Select(x=>$"{x.Group}:{x.Code}:{x.Path}")));
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input)));
     }
@@ -36,6 +36,8 @@ public static class Repository
                 return new(Revisions:matches.Select(Project).ToArray());
             }
             var status=await ReadGitStatus(folder,cancel);
+            var checkout=status.Head!=""&&(mutation||request.Action=="git")?await GitCheckout.Read(folder,cancel):null;
+            if(checkout?.Operation=="merge")status=status with{Merge=ReadMergeMessage(checkout.GitDir)};
             string version=Version(folder,status);
             if(request.Action=="git"&&request.Version==version)return new();
             var git=request.Git;
@@ -99,9 +101,9 @@ public static class Repository
             var tags=Lines(await GitRead(folder,cancel,"tag","--list"));
             var stashes=Lines(await GitRead(folder,cancel,"stash","list","--format=%H %gs"));
             var servers=Lines(await GitRead(folder,cancel,"remote"));
-            string operation=status.Head==""?"":(await GitCheckout.Read(folder,cancel)).Operation??"";
+            string operation=checkout?.Operation??"";
             return new(Branch:status.Branch,Changes:status.Changes.Select(f=>new Change(f.Group.ToString(),f.Path)).ToArray(),
-                Revisions:history.Take(GitHistory.Batch).Select(Project).ToArray(),Repo:new(version,local,remote,tags,stashes,servers,write&&!status.Truncated,status.Tracking,operation));
+                Revisions:history.Take(GitHistory.Batch).Select(Project).ToArray(),Repo:new(version,local,remote,tags,stashes,servers,write&&!status.Truncated,status.Tracking,operation,write?status.Merge?.Text??"":""));
         }
         catch(Exception ex) when(ex is IOException or ArgumentException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {return new(Error:GitOperations.Error(ex).Short(500));}
@@ -150,7 +152,10 @@ public static class Repository
                 !status.Changes.Any(f=>f.Group==GitGroup.Staged)&&state?.Operation!="merge")
                 throw new IOException("Проверьте заголовок, индекс и оставшиеся конфликты.");
             if(state?.Operation is not (null or "merge"))throw new IOException("Сначала завершите начатую операцию.");
-            await GitRun(root,cancel,value+"\n",false,"commit","-F","-");return;
+            if(state?.Operation=="merge")
+                await GitRun(root,cancel,value+"\n",false,"commit","--cleanup=strip","-F","-");
+            else await GitRun(root,cancel,value+"\n",false,"commit","-F","-");
+            return;
         }
         if(action.Action=="fetch"){await GitOperations.Fetch(root,cancel);return;}
         if(state==null)throw new IOException("В репозитории пока нет коммитов.");
