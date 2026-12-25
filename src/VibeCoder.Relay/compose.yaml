@@ -1,0 +1,28 @@
+name: vibecoder-relay
+services:
+  relay:
+    build: .
+    restart: unless-stopped
+    environment:
+      VIBECODER_RELAY_TOKEN: "${VIBECODER_RELAY_TOKEN:?Set the host token in .env}"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  edge:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [relay]
+    environment:
+      RELAY_DOMAIN: "${RELAY_DOMAIN:?Set the DNS name in .env}"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - config:/config
+volumes:
+  certificates:
+  config:
