@@ -25,10 +25,13 @@ internal sealed class FileEncodingPicker:ComboBox
         };
     }
 
+    static string KeyFor(string path)=>"viewer/encoding/"+Path.GetFullPath(path).ToUpperInvariant();
+    internal static int Saved(Store store,string path)=>int.TryParse(store.Get(KeyFor(path)),out int saved)&&
+        choices.Any(e=>e.CodePage==saved)?saved:0;
     internal int ForFile(string path)
     {
-        key="viewer/encoding/"+Path.GetFullPath(path).ToUpperInvariant();
-        int.TryParse(store.Get(key),out int saved);
+        key=KeyFor(path);
+        int saved=Saved(store,path);
         updating=true;
         try{SelectedItem=choices.FirstOrDefault(e=>e.CodePage==saved)??choices[0];}
         finally{updating=false;}

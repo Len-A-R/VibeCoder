@@ -10,6 +10,31 @@ public sealed partial record SourceLink(string Path,int First=0,int Last=0)
     private static partial Regex Anchor();
     [GeneratedRegex(@"(?:строк[аиуе]?|lines?|#L)\s*(?<first>[0-9]+)(?:\s*[-–—]\s*L?(?<last>[0-9]+))?",RegexOptions.IgnoreCase)]
     private static partial Regex RangeInTitle();
+    public bool IsMap=>System.IO.Path.GetExtension(Path).ToLowerInvariant() is ".vmap" or ".xmind" or ".mm";
+    public static Uri? External(string? value)
+    {
+        if(string.IsNullOrWhiteSpace(value)||value.Length>8192||value.Contains('\\')||value.Any(char.IsControl)||
+            !Uri.TryCreate(value,UriKind.Absolute,out var uri))return null;
+        if(uri.Scheme is "http" or "https")return uri.Host!=""&&uri.UserInfo==""?uri:null;
+        if(uri.Scheme!="mailto"||uri.Host==""||uri.UserInfo==""||uri.UserInfo.Contains(':')||
+            uri.Fragment!=""||Uri.UnescapeDataString(value).Any(char.IsControl))return null;
+        return uri;
+    }
+    public static (string Document,string Sheet,string Anchor)? SheetAddress(string? text)
+    {
+        if(text==null||text.Length>400||!text.StartsWith("vibecoder://sheet/",StringComparison.OrdinalIgnoreCase))return null;
+        var parts=text.Split('/');
+        if(parts.Length is not (5 or 6)||parts[3].Length==0||parts[4].Length==0||
+            parts.Skip(3).Any(p=>p.Any(c=>!char.IsAsciiLetterOrDigit(c)&&c!='-'&&c!='_'))||
+            parts.Length==6&&!Guid.TryParseExact(parts[5],"N",out _))return null;
+        return (parts[3],parts[4],parts.Length==6?parts[5]:"");
+    }
+    public static string? IssueKey(Uri uri)
+    {
+        if(uri.Scheme is not ("http" or "https"))return null;
+        var match=Regex.Match(uri.AbsolutePath,@"/browse/([A-Za-z][A-Za-z0-9_]*-\d+)/?$",RegexOptions.IgnoreCase);
+        return match.Success?match.Groups[1].Value.ToUpperInvariant():null;
+    }
     public bool IsPicture=>System.IO.Path.GetExtension(Path).ToLowerInvariant() is
         ".png" or ".jpg" or ".jpeg" or ".gif" or ".webp" or ".bmp" or ".tif" or ".tiff";
     public bool IsFolder=>Path.EndsWith('/');
@@ -54,7 +79,7 @@ public sealed partial record SourceLink(string Path,int First=0,int Last=0)
     private static partial Regex FileName();
     // Without a line `Unit.pas` looks like `TRZPVar.Execute`. Only usual file types count as a file name.
     static readonly HashSet<string> FileTypes=new(StringComparer.OrdinalIgnoreCase){
-        "png","jpg","jpeg","webp","gif","bmp","tif","tiff","pdf","mp4","webm","mov","mp3","wav","ogg",
+        "vmap","xmind","zip","7z","rar","doc","docx","xls","xlsx","ppt","pptx","png","jpg","jpeg","webp","gif","bmp","tif","tiff","pdf","mp4","webm","mov","mp3","wav","ogg",
         "pas","dpr","dpk","dproj","dfm","fmx","inc","lpr","lfm","cs","csproj","sln","slnx","props","targets","xaml","axaml","vb","vbproj",
         "fs","fsproj","razor","cshtml","resx","sql","md","txt","log","csv","json","jsonc","xml","xsd","xsl","yaml","yml","ini","cfg","conf","config",
         "toml","env","js","mjs","cjs","ts","tsx","jsx","vue","svelte","css","scss","less","html","htm","py","ipynb","ps1","psm1","psd1","sh","bash",

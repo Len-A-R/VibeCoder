@@ -76,6 +76,40 @@ internal sealed class SideFiles : DockPanel
             if(source.IsLoaded)source.ScrollToLine(Math.Max(0,location.First-5));
         },System.Windows.Threading.DispatcherPriority.Loaded);
     }
+    void ShowMap(MapDocument document)
+    {
+        var panel=new DockPanel();
+        var tools=new WrapPanel();
+        var view=new Border();
+        var sheets=document.Sheets??[new MapSheetData("",document.Title,document.State)];
+        var choose=new ComboBox{ItemsSource=sheets.Select(s=>s.Title).ToArray(),MaxWidth=190};
+        AnswerMapScene? scene=null;
+        if(sheets.Length>1)tools.Children.Add(choose);
+        tools.Children.Add(Btn("−",()=>scene?.Zoom(1/1.2),"","Уменьшить"));
+        tools.Children.Add(Btn("+",()=>scene?.Zoom(1.2),"","Увеличить"));
+        tools.Children.Add(Btn("Вписать",()=>scene?.FitMap()));
+        tools.Children.Add(Btn("Открыть копию в редакторе",async ()=>{
+            try{await host.ImportBoardDocument(folder,document);}
+            catch(Exception ex){host.Info(ex.Message.Short());}
+        }));
+        choose.SelectionChanged+=(_,_)=>{
+            if(choose.SelectedIndex<0)return;
+            var sheet=sheets[choose.SelectedIndex];
+            scene=new AnswerMapScene(AnswerMap.Project(sheet.Title,[],[]),sheet.State,false,_=>throw new NotSupportedException());
+            scene.OpenProjectLink=link=>{if(ParentWorkspace() is {} workspace)workspace.OpenSource?.Invoke(link);};
+            var canvas=new AnswerMapCanvas(scene,()=>host.Pref.Dark);
+            canvas.Loaded+=(_,_)=>scene.FitMap();
+            view.Child=canvas;
+        };
+        panel.Place(tools);panel.Children.Add(view);stage.Children.Add(panel);
+        choose.SelectedIndex=0;
+    }
+    SideWorkspace? ParentWorkspace()
+    {
+        for(DependencyObject? p=this;p!=null;p=VisualTreeHelper.GetParent(p))
+            if(p is SideWorkspace workspace)return workspace;
+        return null;
+    }
     void Cancel(){loading?.Cancel();loading?.Dispose();loading=null;}
     async void Reload()
     {
@@ -91,6 +125,13 @@ internal sealed class SideFiles : DockPanel
             if(!Results.InDirectory(path,folder))throw new IOException("Путь недоступен.");
             if(preview&&query=="")
             {
+                if(new SourceLink(path).IsMap&&tab.FirstLine==0)
+                {
+                    await using var stream=File.OpenRead(path);
+                    var document=await AnswerMapPane.ReadDocument(stream,path);
+                    if(!token.IsCancellationRequested)ShowMap(document);
+                    return;
+                }
                 var media=Results.Local(path,folder);
                 if(media is {Picture:true} photo)
                 {
@@ -107,7 +148,7 @@ internal sealed class SideFiles : DockPanel
                     encoding.Decoded(actual);
                     if(tab.FirstLine>0)ShowRange(new(tab.RelativeFile,tab.FirstLine,tab.LastLine),text);
                     else if(Path.GetExtension(path).Equals(".md",StringComparison.OrdinalIgnoreCase))
-                        stage.Children.Add(new MarkdownView(text){Margin=new Thickness(15)});
+                        stage.Children.Add(new MarkdownView(text,openSource:ParentWorkspace()?.OpenSource){Margin=new Thickness(15)});
                     else stage.Children.Add(MainWindow.SourcePreview(path,text));
                 }
                 return;

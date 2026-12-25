@@ -280,12 +280,13 @@ internal sealed partial class MarkdownView : RichTextBox
                         var full=target.Caption(caption);
                         if(full.Length>caption.Length)local.Inlines.Add(new Run(full[caption.Length..]));
                         BindChatLink(local,_=>OpenSource?.Invoke(target));
+                        BindSourceMenu(local,target,caption);
                         inline=local;
                     }
                     else inline=Link(name,link.Url);
                     if(VisualEditing&&link.Url!=null)inline.Tag=new LinkReference(link.Url,link.IsImage);
                     break;
-                case AutolinkInline auto:inline=Link(new Run(auto.Url),auto.Url);break;
+                case AutolinkInline auto:inline=Link(new Run(auto.Url),auto.IsEmail?"mailto:"+auto.Url:auto.Url);break;
                 case ContainerInline nested:Inlines(result,nested);break;
                 default:inline=new Run(part.ToString());break;
             }
@@ -305,6 +306,7 @@ internal sealed partial class MarkdownView : RichTextBox
         link.MouseEnter+=(_,_)=>link.TextDecorations=TextDecorations.Underline;
         link.MouseLeave+=(_,_)=>link.TextDecorations=null;
         BindChatLink(link,_=>OpenSource?.Invoke(target));
+        BindSourceMenu(link,target,text.Text);
         return link;
     }
     void BindChatLink(Hyperlink link,Action<ChatPane> navigate)
@@ -333,9 +335,7 @@ internal sealed partial class MarkdownView : RichTextBox
     {
         // Opening the side pane can reflow thousands of lines above the link.
         // Anchor to the text itself, not the old pixel offset of the whole reply.
-        DependencyObject? parent=VisualTreeHelper.GetParent(this);
-        while(parent!=null&&parent is not ChatPane)parent=VisualTreeHelper.GetParent(parent);
-        if(parent is not ChatPane chat)return;
+        if(ParentChat() is not {} chat)return;
         if(!IsVisible){navigate(chat);return;}
         var viewport=chat.ConversationScroll;
         var document=Document;
@@ -363,18 +363,33 @@ internal sealed partial class MarkdownView : RichTextBox
 
     Inline Link(Inline label,string? url)
     {
-        if(!Uri.TryCreate(url,UriKind.Absolute,out var uri)||uri.Scheme is not ("http" or "https")||
-            uri.Host==""||uri.UserInfo!=""||url.Contains('\\')||url.Any(char.IsControl))return label;
-        if(OpenSource!=null)
+        if(OpenSource!=null&&SourceLink.SheetAddress(url) is {} sheet)
+        {
+            var linked=new Hyperlink(label){Tag=url,ToolTip=url,Foreground=Paint("Brand")};
+            void Open()=>NavigateChatLink(linked,chat=>chat.OpenSheetAddress(sheet));
+            BindChatLink(linked,chat=>chat.OpenSheetAddress(sheet));
+            BindMenu(linked,()=>{
+                var menu=new LinkMenuItems(ParentChat());
+                menu.Add(sheet.Anchor==""?"Открыть лист карты":"Перейти к узлу карты","\uE8F1",Open);
+                menu.Copy("Копировать ссылку",url!);
+                menu.Copy("Копировать текст ссылки",new TextRange(linked.ContentStart,linked.ContentEnd).Text);
+                return menu.Menu;
+            });
+            return linked;
+        }
+        if(SourceLink.External(url) is not {} uri)return label;
+        if(OpenSource!=null&&uri.Scheme!="mailto")
         {
             // A chat click has one destination. Do not also trigger WPF's NavigateUri handler.
             var web=new Hyperlink(label){Tag=uri,Foreground=Paint("Brand"),
                 ToolTip=uri.AbsoluteUri+"\nОткрыть справа · Ctrl + щелчок — во внешнем браузере"};
             BindChatLink(web,chat=>chat.OpenWeb(uri,Keyboard.Modifiers,OpenExternal));
+            BindUrlMenu(web,uri);
             return web;
         }
         var link=new Hyperlink(label){NavigateUri=uri,ToolTip=uri.AbsoluteUri,Foreground=Paint("Brand")};
         link.RequestNavigate+=(_,e)=>{e.Handled=true;OpenExternal(uri);};
+        if(!VisualEditing)BindUrlMenu(link,uri);
         return link;
     }
 }

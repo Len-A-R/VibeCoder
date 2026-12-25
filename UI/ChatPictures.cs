@@ -150,6 +150,17 @@ internal sealed class ChatThumbnail : Button
             BorderBrush=selected?Paint("Brand"):Brushes.Transparent,BorderThickness=new Thickness(2),Padding=new Thickness(1)};
         RenderOptions.SetBitmapScalingMode(tile,BitmapScalingMode.HighQuality);
         Click+=(_,_)=>open(Picture);
+        ContextMenuOpening+=(_,e)=>{
+            if(size!=96||Picture.File.Location=="")return;
+            for(DependencyObject? p=this;p!=null;p=VisualTreeHelper.GetParent(p))
+                if(p is ChatPane chat)
+                {
+                    e.Handled=true;
+                    var menu=chat.SourceMenu(new(Picture.File.Location),"",()=>open(Picture),Picture);
+                    menu.PlacementTarget=this;menu.IsOpen=true;
+                    return;
+                }
+        };
         Loaded+=Load;
         Unloaded+=(_,_)=>{loading?.Cancel();loading?.Dispose();loading=null;};
     }

@@ -113,7 +113,7 @@ public partial class MainWindow
             return open.GetValueOrDefault(id)?.Content as BoardPanel;
         }};
 
-    void OpenIssue(string key,string title)
+    internal void OpenIssue(string key,string title)
     {
         if(Pref.Jira==""){Info("Jira не настроена для этого проекта.");return;}
         var page=ProjectPages.FirstOrDefault(p=>p.Kind==Kind.Issue&&p.Site==Pref.Jira&&p.Ticket.Equals(key,StringComparison.OrdinalIgnoreCase));

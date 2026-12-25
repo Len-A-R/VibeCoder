@@ -44,7 +44,12 @@ internal sealed partial class AnswerMapPane
         string name=file.Name;
         await using var stream=await file.OpenReadAsync();
 #endif
-        return await Task.Run(async ()=>{
+        return await ReadDocument(stream,name);
+    }
+
+    internal static Task<MapDocument> ReadDocument(Stream stream,string name)
+    {
+        return Task.Run(async ()=>{
             var document=MapFiles.Load(MapFiles.ReadBounded(stream),System.IO.Path.GetExtension(name),out var data);
             if(data.Count==0)return document;
             var files=new Dictionary<string,MapAsset>();

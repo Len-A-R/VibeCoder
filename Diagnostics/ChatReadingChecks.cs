@@ -90,6 +90,7 @@ internal static partial class SelfTest
             "a different file has its own side tab and Markdown preview");
         await Capture(w,"reading-markdown");
         await LongAnswerLinks(w,folder,file,cancel);
+        await CheckChatLinkMenus(w,folder,cancel);
     }
 
     static async Task LongAnswerLinks(MainWindow w,string folder,string sql,CancellationToken cancel)
