@@ -98,6 +98,10 @@ internal sealed partial class AnswerMapPane
             i=>Scene.SetRelations(view:(RelationView)i)));
         Row(form,"Линии",SelectValue("Прокладка связей",["Авто","Скруглённые","Кривые"],(int)Scene.Routing,
             i=>Scene.SetRelations(routing:(RelationRouting)i)));
+        Row(form,"У края",SelectValue("Подсказки у края карты",["Авто","При наведении","Скрыть"],(int)Scene.Options.EdgeHints,i=>{
+            Scene.Options.EdgeHints=(MapEdgeHints)i;Scene.Options.Save();
+            Scene.PointerGone();UpdateInspector(true);
+        }));
         Section(form,"Фильтры");
         Row(form,"Направление",SelectValue("Направление относительно выбранного узла",["Оба направления","Входящие","Исходящие"],(int)Scene.Flow,
             i=>Scene.SetRelations(flow:(RelationFlow)i)));

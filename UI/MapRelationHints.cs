@@ -2,6 +2,12 @@ using SkiaSharp;
 
 namespace VibeCoder;
 
+internal enum MapEdgeHints { Auto, Hover, Off }
+internal sealed partial class MapNavigationOptions
+{
+    public MapEdgeHints EdgeHints {get;set;}
+}
+
 internal sealed partial class AnswerMapScene
 {
     internal sealed record DestinationHint(int Node,MapLink Link,SKRect Bounds,string Text);
@@ -153,16 +159,19 @@ internal sealed partial class AnswerMapScene
             canvas.DrawRoundRect(b,9,9,paint);paint.Style=SKPaintStyle.Fill;
         }
         var shown=new HashSet<int>();
-        List<(SKPoint Start,SKPoint End,SKColor Color)> leaders=[];
+        bool showNearby=Options.EdgeHints==MapEdgeHints.Auto&&Relations==RelationView.Selected&&
+            SelectionCount==1&&Scale>=.65f;
+        var active=HighlightedEdge??EdgeSelection;
         var occupied=new List<SKRect>();
         SKRect Project(SKRect rect)
         {
             var pt=Screen(new(rect.Left,rect.Top));
             return Pad(SKRect.Create(pt.X,pt.Y,rect.Width*Scale,rect.Height*Scale),4);
         }
-        if(!HideMinorLinks&&pressed is null or -5 or -8)
-        foreach(var link in ShownLinks.OrderByDescending(l=>l.From==Selected||l.To==Selected))
+        if(Options.EdgeHints!=MapEdgeHints.Off&&!HideMinorLinks&&pressed is null or -5 or -8)
+        foreach(var link in ShownLinks.Where(l=>showNearby||l==active).OrderByDescending(l=>l==active))
         {
+            if(hints.Count>=3)break;
             bool src=OnScreen(link.From),dst=OnScreen(link.To);
             if(src==dst)continue;
             int id=src?link.To:link.From;
@@ -187,29 +196,17 @@ internal sealed partial class AnswerMapScene
             float y=side==1?top:side==3?bottom-h:Math.Clamp(anchor.Y-h/2,top,Math.Max(top,bottom-h));
             bool low=side is 1 or 3;
             SKRect? slot=null;
-            for(int row=0;row<3&&slot==null;row++)
             for(int attempt=0;attempt<(low?width:height)/5+2;attempt++)
             {
                 int n=(attempt+1)/2*(attempt%2==0?1:-1);
-                var b=SKRect.Create(x+(low?n*10:row*(w+6)*(side==2?-1:1)),y+(low?row*(h+6)*(side==3?-1:1):n*10),w,h);
+                var b=SKRect.Create(x+(low?n*10:0),y+(low?0:n*10),w,h);
                 if(b.Left<left-1||b.Right>right+1||b.Top<top-1||b.Bottom>bottom+1)continue;
                 if(occupied.Any(r=>r.IntersectsWith(b)))continue;
                 slot=b;break;
             }
             if(slot is not {} chosen)continue;
-            var tone=src?OutTone(dark):InTone(dark);
             occupied.Add(Pad(chosen,4));
             hints.Add(new(id,link,chosen,name));
-            if(!folded&&!chosen.Contains(anchor.X,anchor.Y))
-            {
-                leaders.Add((anchor,new SKPoint(Math.Clamp(anchor.X,chosen.Left+6,chosen.Right-6),Math.Clamp(anchor.Y,chosen.Top+5,chosen.Bottom-5)),tone));
-            }
-        }
-        paint.Style=SKPaintStyle.Stroke;paint.StrokeWidth=1.2f;
-        foreach(var leader in leaders)
-        {
-            paint.Color=leader.Color.WithAlpha(165);
-            canvas.DrawLine(leader.Start,leader.End,paint);
         }
         foreach(var hint in hints)
         {

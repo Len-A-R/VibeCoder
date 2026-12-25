@@ -70,8 +70,12 @@ internal static partial class SelfTest
                 Check(hits==0&&labels.Count>0,$"{view.State.Arrangement} · {labels.Count} captions clear of each other and cards, {hits} routes through nodes");
             }
             Geometry(scene);
+            Check(scene.DestinationHints.Count==0,"all-links view has no idle destination labels");
             Check(scene.PathFor(state.Links[0])!.D!=scene.PathFor(state.Links[4])!.D,"distinct endpoint slots on one side of a card");
             Click("Связи выбранного узла");await Layout();
+            scene.Travel(scene.Viewport with{Zoom=.43f},animate:false);await Layout();
+            Check(scene.DestinationHints.Count==0,"no destination labels over the zoomed-out map");
+            scene.Travel(scene.Viewport with{Zoom=1},animate:false);await Layout();
             var active=state.Links[1];
             var midpoint=scene.Screen(scene.PathFor(active)!.At(.5f));
             // Simulate the short line crossings of a fast horizontal pointer sweep.
