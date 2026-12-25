@@ -60,6 +60,7 @@ public partial class MainWindow : Window
             StateChanged+=(_,_)=>TrayIcon?.RememberState();
             Closed+=(_,_)=>TrayIcon?.Dispose();
             ApplyTheme();BuildCategories();LoadProject(true);InitializeLimits();
+            if(shared==null&&!testing)_=RestoreDeviceAccess();
             if(shared==null&&!testing&&Environment.GetCommandLineArgs().Contains("--import-history"))_=ImportLocalHistory();
         };
     }

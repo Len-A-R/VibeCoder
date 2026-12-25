@@ -36,12 +36,26 @@ public sealed partial class WorkspaceView
         await UpdateProjects(remote,await remote.Call(new("list")));
         if(service!=second||state?.Project!="SecondProject")throw new IOException("Failed to leave closed project");
         access.Revoke(deviceId);
-        await UpdateProjects(second,await second.Call(new("list")));
+        // An in-flight UI refresh may process the revocation and dispose this HTTP client first.
+        try{await UpdateProjects(second,await second.Call(new("list")));}
+        catch(Exception ex) when((ex is TimeoutException or ObjectDisposedException)&&!connections.Any(c=>c.Service==remote)){}
         if(service!=local||connections.Any(x=>x.Service is RemoteWorkspace))throw new IOException("Revocation did not sign out");
         await Local(primaryFolder);
         if(!sharing.Running)throw new IOException("Relay stopped while switching folders");
         await using var another=new RemoteWorkspace(access.Invite(0));
         if((await another.Call(new("list"))).Projects?.Length!=2)throw new IOException("Failed to link a new device");
+        connections.Add((another,"Проверка"));
+        await Use(another);
+        // Recreate the client from its data directory with no in-memory credentials.
+        computers=null;
+        await RemoveComputer(another,"Перезапуск клиента");
+        nextRetry=default;
+        RestoreDevices();
+        for(int i=0;i<100&&restoring;i++)await Task.Delay(50);
+        if(service is not RemoteWorkspace restored||restored==another||restored.Projects?.Length!=2)
+            throw new IOException("Saved computer was not reopened automatically");
+        await RemoveComputer(restored,"Отключение");
+        if(new SavedComputers(data).All.Any())throw new IOException("Saved computer was not forgotten");
         Navigate(4);Show("share");
     }
 }

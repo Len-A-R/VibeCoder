@@ -9,14 +9,55 @@ namespace VibeCoder.Client;
 public sealed partial class WorkspaceView
 {
     string? listenAddress;
-    async Task Share(string address,int mode,bool git,int port=58439,bool files=false)
+    DevicePairing? pairing;
+    SavedComputers? computers;
+    RemoteWorkspace? reconnect;
+    DateTime nextRetry;
+    bool restoring;
+
+    void RestoreDevices()
+    {
+        try
+        {
+            if(!device)pairing=new DevicePairing(data);
+            computers=new SavedComputers(data);
+            foreach(var (remote,label) in computers.All)connections.Add((remote,label));
+            reconnect=computers.Active;
+            if(section==4)DrawList();
+            RetryDevices();
+        }
+        catch(Exception){Notice("Не удалось загрузить привязки устройств.",true);}
+    }
+
+    void RetryDevices()
+    {
+        if(restoring||DateTime.UtcNow<nextRetry)return;
+        nextRetry=DateTime.UtcNow.AddSeconds(12);
+        if(!device&&sharing==null&&pairing is {Enabled:true,Address:{} ip}&&DeviceAddress.Available().Any(a=>a.Ip==ip))
+            _=Run(()=>Share(ip,0,false,resume:true));
+        if(reconnect is not {} target||service!=null&&tab!=HomePage)return;
+        restoring=true;
+        _=Run(async ()=>{
+            try
+            {
+                var reply=await target.Call(new("list"));
+                if(disposed||reconnect!=target||service!=null&&tab!=HomePage)return;
+                await Use(target,reply);
+            }
+            catch(HttpRequestException){if(reconnect==target)Notice("Компьютер пока недоступен. Повторяю подключение…");}
+            catch(TimeoutException){if(reconnect==target)Notice("Ожидание сети или VPN…");}
+            finally{restoring=false;}
+        });
+    }
+    async Task Share(string address,int mode,bool git,int port=58439,bool files=false,bool resume=false)
     {
         if(sharing!=null)return;
+        if(pairing==null)throw new IOException("Хранилище привязок недоступно.");
         sharedProjects=new ProjectDirectory(()=>folders.Keys.ToArray(),()=>project,
             (folder,request,observer,cancel)=>request.Action is "work-watch" or "work-control"?
                 Task.FromResult(AnswerMapPane.WorkRequest(folder,request,observer)):request.Action=="presentation"?
                 Task.FromResult(MapPitch.Remote(folder,request,observer)):folders[folder].Execute(request,observer,cancel));
-        var relay=new DesktopRelay(sharedProjects,address,mode>0,port){InitialMode=mode,InitialGit=git,InitialFiles=files};
+        var relay=new DesktopRelay(sharedProjects,address,mode>0,port,pairing){Resume=resume,InitialMode=mode,InitialGit=git,InitialFiles=files};
         sharing=relay;listenAddress=address;
         void RefreshAccess()
         {
@@ -34,11 +75,11 @@ public sealed partial class WorkspaceView
 
     void DeviceManager(StackPanel fields)
     {
-        var access=sharing?.Devices;
+        var access=sharing?.Devices??pairing?.Offline;
         fields.Children.Add(DetailHeading("Диспетчер устройств"));
         fields.Children.Add(Text((sharing==null?"Доступ выключен":"●  Доступ включён")+"   ·   Открытых проектов "+folders.Count,14,Accent,true));
-        fields.Children.Add(Text("Устройства видят все открытые локальные проекты. Переключение проектов и закрытие этой панели сохраняют связь.",13,Muted));
-        var active=sharing==null?null:listenAddress;
+        fields.Children.Add(Text("Устройства видят все открытые локальные проекты. После перезапуска и обновления привязки и права сохраняются.",13,Muted));
+        var active=sharing==null?pairing?.Address:listenAddress;
         var networks=DeviceAddress.Available(active);
         var address=Select(networks.Select(n=>n.Label),Math.Max(0,Array.FindIndex(networks,n=>n.Ip==active)));
         address.IsEnabled=sharing==null;
@@ -61,7 +102,9 @@ public sealed partial class WorkspaceView
             });
             return Stack(role,files,Columns("*,Auto",git,button));
         }
-        if(access?.Pending is {} pending)
+        if(sharing==null&&pairing?.Address!=null)
+            fields.Children.Add(Click("Возобновить доступ",()=>_=Run(()=>Share(networks[address.SelectedIndex].Ip,0,false,resume:true)),true));
+        else if(access?.Pending is {} pending)
         {
             fields.Children.Add(Text("Одно приглашение · "+levels[pending.Mode]+(pending.Git?" · Git и Push":"")+(pending.Files?" · Файлы":""),14,Ink,true));
             var buttons=new WrapPanel();
@@ -85,12 +128,17 @@ public sealed partial class WorkspaceView
             clock.Tick+=(_,_)=>status.Text=entry.Status;
             status.AttachedToVisualTree+=(_,_)=>clock.Start();
             status.DetachedFromVisualTree+=(_,_)=>clock.Stop();
-            var remove=Click("Отозвать",()=>access!.Revoke(entry.Id));remove.Foreground=Warn;
+            var remove=Click("Отозвать",()=>_=Run(()=>{
+                access!.Revoke(entry.Id);if(sharing==null)DrawDetail();return Task.CompletedTask;
+            }));remove.Foreground=Warn;
             var caption=Stack(Text(entry.Name+"  ·  "+entry.Address+"  ·  "+entry.Id[..6],14,Ink,true),status);
             fields.Children.Add(Box(Stack(Columns("*,Auto",caption,remove),Rights(entry.Rights,"Применить",(level,git,files)=>{
                 access!.Change(entry.Id,level,git,files);Notice("Права устройства обновлены");return Task.CompletedTask;
             }))));
         }
-        if(sharing is {} relay)fields.Children.Add(Click("Отключить всех и выключить доступ",relay.Dispose));
+        if(sharing!=null||pairing?.Enabled==true)
+            fields.Children.Add(Click("Приостановить доступ",()=>_=Run(()=>{
+                pairing?.Pause();sharing?.Dispose();DrawList();DrawDetail();return Task.CompletedTask;
+            })));
     }
 }

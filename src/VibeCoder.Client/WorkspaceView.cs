@@ -162,7 +162,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
             }
             if(initial!=""&&Directory.Exists(initial))await Local(initial);
             else {tab=HomePage;section=4;Compose();}
-            timer.Start();ready.TrySetResult();
+            RestoreDevices();timer.Start();ready.TrySetResult();
         };
     }
 
@@ -196,6 +196,12 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
                 if(key!=remote.ProjectId){await Use(remote.Select(key));return;}
             }
             Notice(initial.Error,true);return;
+        }
+        if(host==this)
+        {
+            reconnect=null;
+            try{computers?.Select(next as RemoteWorkspace,initial.State.Project);}
+            catch(Exception){Notice("Не удалось сохранить подключение. Проверьте доступ к данным приложения.",true);return;}
         }
         bool change=service!=next;
         bool resumeAlerts=subscription!=null&&service!=null&&Computer(service)==Computer(next)&&change;
@@ -238,7 +244,9 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     }
     async Task Refresh()
     {
-        if(busy||service==null||disposed)return;
+        if(disposed||busy)return;
+        if(host==this)RetryDevices();
+        if(service==null)return;
         var target=service;
         busy=true;
         try

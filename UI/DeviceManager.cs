@@ -5,6 +5,32 @@ namespace VibeCoder;
 
 public partial class MainWindow
 {
+    async Task RestoreDeviceAccess()
+    {
+        try{session.Pairing??=new(App.DataDir);}
+        catch(Exception){session.PairingError="Не удалось прочитать сохранённые привязки устройств.";return;}
+        var token=session.AgentsLifetime.Token;
+        while(!token.IsCancellationRequested)
+        {
+            if(link==null&&session.Pairing is {Enabled:true,Address:{} ip} pairing)
+            {
+                try
+                {
+                    if(WindowsComponents.VersionOf(ComponentKind.Sharing)==null)
+                        throw new IOException("Требуется компонент подключения устройств.");
+                    if(!DeviceAddress.Available().Any(a=>a.Ip==ip))
+                        throw new IOException("Ожидание сети или VPN · "+ip);
+                    var item=new DeviceLink(session.Main,ip,false,false,pairing:pairing,resume:true);
+                    link=item;await item.Start();
+                    session.PairingError="";
+                    foreach(var window in session.Windows)window.QueueNav();
+                }
+                catch(Exception ex){session.PairingError=ex.Message.Short(150);}
+            }
+            try{await Task.Delay(15000,token);}catch(OperationCanceledException){return;}
+        }
+    }
+
     internal void DeviceDialog()
     {
         const string title="Диспетчер устройств";
@@ -22,9 +48,10 @@ public partial class MainWindow
         body.Children.Add(heading);
         var scope=Text("Доступ ко всем открытым проектам · "+Pref.OpenProjects.Count,14,"Ink",true);
         scope.Margin=new Thickness(0,12,0,3);body.Children.Add(scope);
-        var summary=Text("Новые проекты появятся на устройствах автоматически. Закрытие этого окна сохраняет связь до выхода из VibeCoder или отключения доступа.",13,"Muted");
+        var summary=Text("Приглашение нужно один раз. После перезапуска и обновления доступ восстановится автоматически. Чтобы забыть устройство, отзовите доступ.",13,"Muted");
         body.Children.Add(summary);
-        var addresses=DeviceAddress.Available(link?.Address);
+        var pairing=session.Pairing;
+        var addresses=DeviceAddress.Available(link?.Address??pairing?.Address);
         var address=new ComboBox{ItemsSource=addresses,DisplayMemberPath=nameof(DeviceAddress.Label),SelectedIndex=0};
         Field(body,"IP-адрес компьютера в локальной сети или VPN",address);
         var hint=Text("",12,"Warning");
@@ -39,15 +66,21 @@ public partial class MainWindow
         body.Children.Add(roster);
         var actions=new DockPanel{Margin=new Thickness(0,15,0,0)};
         actions.Place(Btn("Закрыть",dialog.Close,"Tile"),System.Windows.Controls.Dock.Right);
-        var stop=Btn("Отключить всех и выключить доступ",()=>{});
+        var stop=Btn("Приостановить доступ",()=>{});
         stop.Foreground=Paint("Error");stop.HorizontalAlignment=HorizontalAlignment.Left;
         actions.Children.Add(stop);body.Children.Add(actions);
         string[] levels=["Только просмотр","Управление и ответы","Правки с подтверждением"];
         var labels=new List<(LinkedDevice Device,TextBlock Text)>();
         bool starting=false;
         string stamp="";
-        stop.Click+=(_,_)=>{link?.Dispose();Message("");Refresh();};
-        string Stamp()=>link?.Devices is {} d?d.Pending+"|"+string.Join(",",d.Devices.Select(x=>x.Id+x.Rights)):"off";
+        void Apply(Action action)
+        {
+            try{action();}catch(Exception){Message("Не удалось сохранить привязки. Проверьте доступ к каталогу данных.",true);}
+        }
+        stop.Click+=(_,_)=>Apply(()=>{
+            pairing?.Pause();link?.Dispose();session.PairingError="";Message("Доступ выключен. Привязки сохранены.");Refresh();
+        });
+        string Stamp()=>link?.Devices is {} d?d.Pending+"|"+string.Join(",",d.Devices.Select(x=>x.Id+x.Rights)):link!=null?"starting":"off"+session.PairingError;
         void Rights(Panel parent,DeviceRights rights,string caption,Action<int,bool,bool> apply)
         {
             var row=new DockPanel{Margin=new Thickness(0,8,0,2)};
@@ -58,7 +91,7 @@ public partial class MainWindow
                 git.IsEnabled=role.SelectedIndex>0;
                 if(!git.IsEnabled)git.IsChecked=false;
             };
-            var button=Btn(caption,()=>apply(role.SelectedIndex,git.IsChecked==true,files.IsChecked==true),caption=="Применить"?"Tile":"Solid");
+            var button=Btn(caption,()=>Apply(()=>apply(role.SelectedIndex,git.IsChecked==true,files.IsChecked==true)),caption=="Применить"?"Tile":"Solid");
             row.Place(button,System.Windows.Controls.Dock.Right);row.Place(git,System.Windows.Controls.Dock.Right);
             row.Place(files,System.Windows.Controls.Dock.Right);row.Children.Add(role);parent.Children.Add(row);
         }
@@ -67,7 +100,7 @@ public partial class MainWindow
             feedback.Text=value;
             feedback.Foreground=Paint(error?"Error":"Brand");
         }
-        async Task Enable(int mode,bool git,bool files)
+        async Task Enable(int mode,bool git,bool files,bool resume=false)
         {
             if(starting||address.SelectedItem is not DeviceAddress network)return;
             if(!ComponentSetup.Ensure(dialog,ComponentKind.Sharing))return;
@@ -76,11 +109,12 @@ public partial class MainWindow
             {
                 if(link==null)
                 {
-                    var item=new DeviceLink(this,network.Ip,mode>0,mode==2,git:git,files:files);
+                    var item=new DeviceLink(this,network.Ip,mode>0,mode==2,git:git,files:files,pairing:pairing,resume:resume);
                     link=item;await item.Start();
                     foreach(var window in session.Windows)window.QueueNav();
                 }
-                else link.Devices?.Invite(mode,git,files);
+                else if(!resume)link.Devices?.Invite(mode,git,files);
+                session.PairingError="";
                 Message("");
             }
             catch(Exception ex){Message(ex.Message.Short(160),true);}
@@ -89,15 +123,21 @@ public partial class MainWindow
         void Refresh()
         {
             stamp=Stamp();invite.Children.Clear();roster.Children.Clear();labels.Clear();
-            var access=link?.Devices;
-            bool enabled=link?.Running==true&&access!=null;
-            status.Text=enabled?"●  Доступ включён":"Доступ выключен";
+            var access=link?.Devices??pairing?.Offline;
+            bool enabled=link?.Running==true&&link.Devices!=null;
+            bool waiting=link!=null&&!enabled;
+            invite.IsEnabled=roster.IsEnabled=!waiting&&(pairing!=null||testing);
+            stop.IsEnabled=!waiting;
+            if(!enabled&&session.PairingError!="")Message(session.PairingError,true);
+            status.Text=enabled?"●  Доступ включён":waiting?"Запуск…":pairing?.Enabled==true?"Ожидание сети":"Доступ выключен";
             status.Foreground=Paint(enabled?"Brand":"Muted");
-            stop.Visibility=enabled?Visibility.Visible:Visibility.Collapsed;
-            address.IsEnabled=!enabled&&!starting;
+            stop.Visibility=enabled||pairing?.Enabled==true?Visibility.Visible:Visibility.Collapsed;
+            address.IsEnabled=!enabled&&!starting&&!waiting;
             if(enabled)address.SelectedItem=addresses.FirstOrDefault(a=>a.Ip==link!.Address);
-            else if(!starting)address.SelectedIndex=0;
-            if(access?.Pending is {} policy)
+            else if(pairing?.Address is {} ip)address.SelectedItem=addresses.FirstOrDefault(a=>a.Ip==ip);
+            if(!enabled&&pairing?.Address!=null)
+                invite.Children.Add(Btn("Возобновить доступ",()=>_=Enable(0,false,false,true),"Solid"));
+            else if(access?.Pending is {} policy)
             {
                 invite.Children.Add(Text("Приглашение на одно устройство",15,"Ink",true));
                 invite.Children.Add(Text(levels[policy.Mode]+(policy.Git?"  ·  Git и Push":"")+(policy.Files?"  ·  Чтение файлов":""),13,"Muted"));
@@ -123,7 +163,7 @@ public partial class MainWindow
             {
                 var card=new StackPanel();
                 var row=new DockPanel();
-                var remove=Btn("Отозвать доступ",()=>{access!.Revoke(device.Id);Message("Доступ устройства отозван.");Refresh();});
+                var remove=Btn("Отозвать доступ",()=>Apply(()=>{access!.Revoke(device.Id);Message("Доступ устройства отозван.");Refresh();}));
                 remove.Foreground=Paint("Error");
                 row.Place(remove,System.Windows.Controls.Dock.Right);
                 var info=new StackPanel();

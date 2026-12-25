@@ -13,6 +13,8 @@ public partial class MainWindow
         internal readonly ChatCatalog Catalog;
         internal readonly List<MainWindow> Windows=[];
         internal DeviceLink? Devices;
+        internal Runtime.DevicePairing? Pairing;
+        internal string PairingError="";
         internal long DeviceRevision;
         internal readonly Dictionary<string,FrameworkElement> SideViews=[];
         internal ProjectDrag? Drag;

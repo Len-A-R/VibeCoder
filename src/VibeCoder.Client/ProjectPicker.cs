@@ -76,7 +76,13 @@ public sealed partial class WorkspaceView
     }
     async Task RemoveComputer(IWorkspace target,string message)
     {
-        if(target is RemoteWorkspace remote)target=remote.Connection;
+        if(target is RemoteWorkspace remote)
+        {
+            target=remote.Connection;
+            if(reconnect==target)reconnect=null;
+            try{computers?.Forget(remote);}
+            catch(Exception){Notice("Не удалось удалить сохранённую привязку компьютера.",true);}
+        }
         if(connections.RemoveAll(x=>x.Service==target)==0)return;
         useVersion++;
         if(service!=null&&Computer(service)==target)

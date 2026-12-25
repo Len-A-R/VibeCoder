@@ -56,17 +56,18 @@ public sealed partial class WorkspaceView
             bool here=c.Service is WorkspaceService;
             bool active=service!=null&&Computer(service)==c.Service;
             string label=active&&state!=null?state.Project:c.Label;
-            var item=Item(label,here?"На этом устройстве":"Компьютер",()=>{
+            var item=Item(label,c.Service is RemoteWorkspace computer?"Компьютер · "+computer.Host:"На этом устройстве",()=>{
+                reconnect=null;
                 if(active&&c.Service is RemoteWorkspace {Projects:not null})ChooseProject();
                 else _=Run(()=>Use(c.Service));
             },active);
             if(here&&device){devices.Children.Add(item);continue;}
-            var forget=Click("×",()=>_=Run(async ()=>{
+            var forget=Click(here?"×":"Забыть",()=>_=Run(async ()=>{
                 if(here&&(await c.Service.Call(new("list"))).State!.Chats.Any(x=>x.Busy))
                 {Notice("Дождитесь завершения активных агентов.",true);return;}
                 await RemoveComputer(c.Service,here?"Проект закрыт":"Компьютер отключён");
             }));
-            ToolTip.SetTip(forget,here?"Закрыть проект":"Отключить компьютер и забыть ключ сеанса");
+            ToolTip.SetTip(forget,here?"Закрыть проект":"Отключить компьютер и удалить сохранённую привязку");
             devices.Children.Add(Columns("*,Auto",item,forget));
         }
         devices.Children.Add(Click("Подключить компьютер",()=>OpenSettings("server"),true));
@@ -87,7 +88,7 @@ public sealed partial class WorkspaceView
             devices.Children.Add(Text("Вопросы и завершение задач на выбранном устройстве.",12,Muted));
         }
         if(!device&&(local!=null||sharing!=null))devices.Children.Add(Click(sharing==null?"Диспетчер устройств":"Устройства · доступ включён",()=>OpenSettings("share")));
-        devices.Children.Add(Text("Ключи и строки подключения хранятся в памяти до выхода.",12,Muted));
+        devices.Children.Add(Text("Привязки к компьютерам сохраняются после обновления. Последнее активное подключение восстанавливается автоматически.",12,Muted));
         list.Child=Scroll(devices);
     }
     void Setup()
@@ -129,7 +130,7 @@ public sealed partial class WorkspaceView
         else
         {
             fields.Children.Add(DetailHeading("Подключить компьютер"));
-            fields.Children.Add(Heading("Ваши проекты рядом","Скопируйте приглашение в диспетчере устройств на компьютере и вставьте его сюда."));
+            fields.Children.Add(Heading("Ваши проекты рядом","Один раз вставьте приглашение из диспетчера устройств на компьютере. В следующий раз подключение восстановится автоматически."));
             fields.Children.Add(Text("Через Wi-Fi подключитесь к одной сети с компьютером. Через мобильный интернет включите VPN и выберите на ПК адрес, доступный через него.",13,Muted));
             var address=Field("https://адрес:порт | отпечаток | ключ",secret:true);
             fields.Children.Add(address);
@@ -145,6 +146,8 @@ public sealed partial class WorkspaceView
                     remote=new RemoteWorkspace(address.Text??"");
                     var reply=await remote.Call(new("list"));
                     if(reply.State==null)throw new IOException(reply.Error);
+                    if(computers==null)throw new IOException("Хранилище подключений недоступно.");
+                    computers.Select(remote,reply.State.Project);
                     connections.Add((remote,reply.State.Project));
                     address.Text="";
                     await Use(remote,reply);remote=null;
@@ -163,7 +166,7 @@ public sealed partial class WorkspaceView
             fields.Children.Add(connect);
             fields.Children.Add(feedback);
             fields.Children.Add(Box(Stack(Text("Что останется на компьютере",15,Accent,true),
-                Text("Агенты, репозиторий и ключи подключений. При обрыве связи выполнение продолжится. Повторно подключитесь, чтобы увидеть результат.",14,Muted)),Panel,17));
+                Text("Агенты, репозиторий и ключи подключений. При обрыве связи выполнение продолжится. Приложение повторит подключение автоматически.",14,Muted)),Panel,17));
             if(!device)fields.Children.Add(Click("Открыть папку на этом устройстве",()=>_=Run(async ()=>{
                 var path=await TopLevel.GetTopLevel(this)!.StorageProvider.OpenFolderPickerAsync(new(){Title="Папка проекта"});
                 if(path.FirstOrDefault()?.TryGetLocalPath() is {} dir)await Local(dir);
