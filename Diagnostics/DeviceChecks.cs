@@ -111,6 +111,7 @@ internal static partial class SelfTest
             },DispatcherPriority.ApplicationIdle);
             w.DeviceDialog();
         });
+        await CheckSavedDevices(w,cancel);
         await Manager("devices");
         Check(w.link==null,"dialog stays offline until explicitly enabled");
         using var link=w.link=new MainWindow.DeviceLink(w,"127.0.0.1",true,true,0);

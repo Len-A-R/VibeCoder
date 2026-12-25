@@ -12,7 +12,7 @@ public sealed record DeviceRights(int Mode,bool Git,bool Files=false)
 public sealed class LinkedDevice
 {
     internal string Session {get;set;}="";
-    public string Id {get;}=Guid.NewGuid().ToString("N");
+    public string Id {get;internal init;}=Guid.NewGuid().ToString("N");
     public string Name {get;internal set;}="";
     public string Address {get;internal set;}="";
     public DateTime LastSeen {get;internal set;}
@@ -28,7 +28,16 @@ public sealed class DeviceAccess
     readonly Dictionary<string,LinkedDevice> grants=[];
     readonly string transport;
     string pending="";
-    internal DeviceAccess(string transport)=>this.transport=transport;
+    readonly Action<SavedGrant[]>? persist;
+    internal DeviceAccess(string transport,SavedGrant[]? saved=null,Action<SavedGrant[]>? persist=null)
+    {
+        this.transport=transport;this.persist=persist;
+        foreach(var item in saved??[])
+            grants.Add(item.Invitation,new LinkedDevice{Id=item.Id,Name=item.Name,Address=item.Address,
+                Session=item.Session,LastSeen=item.LastSeen,Rights=item.Rights});
+    }
+    void Save()=>persist?.Invoke(grants.Where(p=>p.Value.Session!="").Select(p=>
+        new SavedGrant(p.Key,p.Value.Session,p.Value.Id,p.Value.Name,p.Value.Address,p.Value.LastSeen,p.Value.Rights)).ToArray());
     public string Code=>pending==""?"":transport+"|"+pending;
     public LinkedDevice[] Devices=>grants.Values.Where(x=>x.Session!="").ToArray();
     public DeviceRights? Pending=>grants.GetValueOrDefault(pending)?.Rights;
@@ -49,14 +58,17 @@ public sealed class DeviceAccess
     public void Change(string id,int mode,bool git,bool files=false)
     {
         if(Devices.FirstOrDefault(x=>x.Id==id) is not {} device)return;
+        var old=device.Rights;
         device.Rights=Rights(mode,git,files);
+        try{Save();}catch{device.Rights=old;throw;}
         Changed?.Invoke();
     }
     public void Revoke(string id)
     {
         var key=grants.FirstOrDefault(x=>x.Value.Id==id).Key;
         if(key==null)return;
-        grants.Remove(key);
+        var old=grants[key];grants.Remove(key);
+        try{Save();}catch{grants.Add(key,old);throw;}
         if(pending==key)pending="";
         Changed?.Invoke();
     }
@@ -74,7 +86,12 @@ public sealed class DeviceAccess
         else if(entry.Session!=claim.Session)return null;
         entry.Address=claim.Address;
         entry.LastSeen=DateTime.UtcNow;
-        if(first)Changed?.Invoke();
+        if(first)
+        {
+            try{Save();}
+            catch{entry.Session="";pending=claim.Invitation;throw;}
+            Changed?.Invoke();
+        }
         return entry;
     }
     internal void Clear(){grants.Clear();pending="";Changed?.Invoke();}

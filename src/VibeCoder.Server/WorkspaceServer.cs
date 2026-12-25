@@ -18,15 +18,28 @@ public sealed class WorkspaceServer : IAsyncDisposable
     public string Connection(bool readOnly=false)=>web.Urls.Single()+"|"+pin+"|"+Convert.ToHexString(readOnly?observer:controller);
     public Task Wait(CancellationToken token=default)=>web.WaitForShutdownAsync(token);
 
-    public WorkspaceServer(IProjectEndpoint service,IPAddress bind,int port)
+    internal DesktopIdentity? Identity {get;}
+    static byte[] Issue(IPAddress bind,bool paired)
     {
         using var rsa=RSA.Create(2048);
         var cert=new CertificateRequest("CN=VibeCoder",rsa,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
         var names=new SubjectAlternativeNameBuilder();names.AddIpAddress(bind);cert.CertificateExtensions.Add(names.Build());
         cert.CertificateExtensions.Add(new X509BasicConstraintsExtension(false,false,0,true));
         cert.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature|X509KeyUsageFlags.KeyEncipherment,true));
-        using var issued=cert.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-2),DateTimeOffset.UtcNow.AddDays(90));
-        certificate=X509CertificateLoader.LoadPkcs12(issued.Export(X509ContentType.Pfx),null);
+        using var issued=cert.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-2),paired?DateTimeOffset.UtcNow.AddYears(25):DateTimeOffset.UtcNow.AddDays(90));
+        return issued.Export(X509ContentType.Pfx);
+    }
+
+    public WorkspaceServer(IProjectEndpoint service,IPAddress bind,int port,DesktopIdentity? identity=null,bool paired=false)
+    {
+        var pfx=identity?.Certificate??Issue(bind,paired);
+        certificate=X509CertificateLoader.LoadPkcs12(pfx,null);
+        if(paired)
+        {
+            if(identity!=null)controller=identity.Controller;
+            if(controller.Length!=32||!certificate.HasPrivateKey)throw new InvalidDataException("Ошибка данных привязки.");
+            Identity=new(){Certificate=pfx,Controller=controller};
+        }
         pin=Convert.ToHexString(SHA256.HashData(certificate.RawData));
         var builder=WebApplication.CreateEmptyBuilder(new WebApplicationOptions{ContentRootPath=AppContext.BaseDirectory});
         builder.Logging.ClearProviders();

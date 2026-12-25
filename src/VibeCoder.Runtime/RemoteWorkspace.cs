@@ -23,7 +23,11 @@ public sealed class RemoteWorkspace : IWorkspace
         if(id=="")return new RemoteWorkspace(this,id);
         return projects.GetOrAdd(id,key=>new RemoteWorkspace(this,key));
     }
-    public RemoteWorkspace(string connection)
+    internal string? Invitation {get;}
+    internal string? Session {get;}
+    public string Host=>http.BaseAddress!.Host;
+    public RemoteWorkspace(string connection):this(connection,null){}
+    internal RemoteWorkspace(string connection,string? session)
     {
         Connection=this;projects=[];
         string[] fields=connection.Trim().Split('|',StringSplitOptions.TrimEntries);
@@ -38,8 +42,11 @@ public sealed class RemoteWorkspace : IWorkspace
         http=new HttpClient(handler){BaseAddress=address,Timeout=TimeSpan.FromSeconds(45),MaxResponseContentBufferSize=32*1024*1024};
         if(fields.Length==4)
         {
+            Invitation=string.Join("|",fields);
+            Session=session??Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            if(Session.Length!=64||!Session.All(Uri.IsHexDigit))throw new InvalidDataException("Ошибка ключа устройства.");
             http.DefaultRequestHeaders.Add("X-VC-Invitation",fields[3]);
-            http.DefaultRequestHeaders.Add("X-VC-Session",Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
+            http.DefaultRequestHeaders.Add("X-VC-Session",Session);
             http.DefaultRequestHeaders.Add("X-VC-Platform",OperatingSystem.IsAndroid()?"Android":OperatingSystem.IsIOS()?"iOS":
                 OperatingSystem.IsMacOS()?"macOS":OperatingSystem.IsLinux()?"Linux":"Windows");
         }

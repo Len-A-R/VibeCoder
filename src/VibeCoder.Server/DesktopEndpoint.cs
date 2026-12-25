@@ -5,13 +5,16 @@ using VibeCoder.Runtime;
 namespace VibeCoder.Server;
 
 // One request at a time over redirected streams owned by the launching desktop.
-// EOF on the parent channel tears down the listener and invalidates both tokens.
+// The parent owns persistent device grants and passes the TLS identity only through this pipe.
 internal sealed class DesktopEndpoint : IProjectEndpoint
 {
     readonly SemaphoreSlim gate=new(1);
     readonly StreamWriter output=new(Console.OpenStandardOutput(),new UTF8Encoding(false)){AutoFlush=true};
     readonly StreamReader input=new(Console.OpenStandardInput(),Encoding.UTF8);
     volatile TaskCompletionSource<Reply>? pending;
+
+    internal async Task<DesktopIdentity?> ReadIdentity()=>
+        JsonSerializer.Deserialize<DesktopIdentity>(await input.ReadLineAsync()??throw new EndOfStreamException());
 
     internal async Task Pump(Runtime.ConnectionInfo info)
     {

@@ -5,11 +5,14 @@ using System.Text.Json;
 
 namespace VibeCoder.Runtime;
 
-// The desktop service is optional. Only explicit user action can start the companion executable.
+// Autostart is only requested for a previously enabled pairing.
 public sealed class DesktopRelay : IDisposable
 {
     readonly IProjectEndpoint endpoint;
     readonly bool control;
+    readonly string address;
+    readonly DevicePairing? pairing;
+    public bool Resume {get;init;}
     readonly Process server;
     readonly CancellationTokenSource stop=new();
     public event Action? Closed;
@@ -20,15 +23,16 @@ public sealed class DesktopRelay : IDisposable
     public bool Running=>!stop.IsCancellationRequested&&!server.HasExited;
     public string Code=>Devices?.Code??"";
 
-    public DesktopRelay(IProjectEndpoint endpoint,string address,bool control,int port=58439)
+    public DesktopRelay(IProjectEndpoint endpoint,string address,bool control,int port=58439,DevicePairing? pairing=null)
     {
-        this.endpoint=endpoint;this.control=control;
+        this.endpoint=endpoint;this.control=control;this.address=address;this.pairing=pairing;
         var executable=Path.Combine(AppContext.BaseDirectory,"Server",OperatingSystem.IsWindows()?"VibeCoder.Server.exe":"VibeCoder.Server");
         if(!File.Exists(executable))throw new IOException("Служба не установлена. Нужна папка Server рядом с VibeCoder.exe.");
         var info=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Path.GetDirectoryName(executable)!,
             RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardInputEncoding=new UTF8Encoding(false),
             StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};
         info.ArgumentList.Add("--desktop");info.ArgumentList.Add(IPAddress.Parse(address).ToString());info.ArgumentList.Add(port.ToString());
+        if(pairing!=null)info.ArgumentList.Add("--paired");
         server=Process.Start(info)??throw new IOException("Не удалось запустить службу.");
         server.ErrorDataReceived+=(_,_)=>{};server.BeginErrorReadLine();
     }
@@ -37,12 +41,14 @@ public sealed class DesktopRelay : IDisposable
     {
         try
         {
+            if(pairing!=null)
+                await server.StandardInput.WriteLineAsync(JsonSerializer.Serialize(pairing.Identity));
             var response=await server.StandardOutput.ReadLineAsync(stop.Token).AsTask().WaitAsync(TimeSpan.FromSeconds(15));
             if(response==null)throw new IOException("Служба не запустилась. Проверьте адрес и порт 58439.");
             var access=JsonSerializer.Deserialize<ConnectionInfo>(response)??throw new IOException("Нет данных подключения.");
             stop.Token.ThrowIfCancellationRequested();
-            Devices=new DeviceAccess(access.Control);
-            Devices.Invite(InitialMode<0?(control?2:0):InitialMode,InitialGit,InitialFiles);
+            Devices=pairing?.Attach(address,access)??new DeviceAccess(access.Control);
+            if(!Resume)Devices.Invite(InitialMode<0?(control?2:0):InitialMode,InitialGit,InitialFiles);
             _=Pump();
         }
         catch{Dispose();throw;}

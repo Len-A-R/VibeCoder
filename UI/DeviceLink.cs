@@ -35,13 +35,13 @@ public partial class MainWindow
         internal bool CanAnswer(PageState page)=>session.OwnerOf(page.Folder)!=null&&
             page.Access is AgentAccess.ReadOnly or AgentAccess.Ask;
         internal bool Running=>relay.Running;
-        internal DeviceLink(MainWindow owner,string address,bool control,bool edit,int port=58439,bool git=false,bool files=false)
+        internal DeviceLink(MainWindow owner,string address,bool control,bool edit,int port=58439,bool git=false,bool files=false,DevicePairing? pairing=null,bool resume=false)
         {
             session=owner.session;Address=address;
             directory=new ProjectDirectory(()=>session.Main.Pref.OpenProjects.Where(p=>session.OwnerOf(p)!=null).ToArray(),
                 ()=>session.Main.Pref.Folder,Dispatch);
             this.control=control;this.edit=edit&&control;
-            relay=new DesktopRelay(this,address,control,port){InitialMode=Mode,InitialGit=git,InitialFiles=files};
+            relay=new DesktopRelay(this,address,control,port,pairing){Resume=resume,InitialMode=Mode,InitialGit=git,InitialFiles=files};
             relay.Closed+=()=>{
                 mapJobs.Dispose();Prompts.Clear();
                 if(session.Devices==this)session.Devices=null;

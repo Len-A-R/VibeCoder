@@ -18,11 +18,13 @@ try
     if(args is ["--map-mcp",var pipe])return await MapMcp.Relay(pipe);
     if(args[0]=="--desktop")
     {
-        if(!Console.IsInputRedirected||!Console.IsOutputRedirected||args.Length!=3)return 2;
+        bool paired=args is [_,_,_,"--paired"];
+        if(!Console.IsInputRedirected||!Console.IsOutputRedirected||!paired&&args.Length!=3)return 2;
         var endpoint=new DesktopEndpoint();
-        await using var relay=new WorkspaceServer(endpoint,IPAddress.Parse(args[1]),int.Parse(args[2]));
+        var identity=paired?await endpoint.ReadIdentity():null;
+        await using var relay=new WorkspaceServer(endpoint,IPAddress.Parse(args[1]),int.Parse(args[2]),identity,paired);
         await relay.Start();
-        await endpoint.Pump(new(relay.Connection(),relay.Connection(true)));
+        await endpoint.Pump(new(relay.Connection(),relay.Connection(true),relay.Identity));
         return 0;
     }
     var ip=IPAddress.Parse(Option("--listen","127.0.0.1"));

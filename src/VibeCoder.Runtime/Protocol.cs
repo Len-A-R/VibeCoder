@@ -68,7 +68,7 @@ public interface IProjectEndpoint
 }
 
 public sealed record LocalCommand(Request Command,bool Observer);
-public sealed record ConnectionInfo(string Control,string View);
+public sealed record ConnectionInfo(string Control,string View,DesktopIdentity? Identity=null);
 
 public interface IWorkspace : IAsyncDisposable
 {

@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="9.0.11" />
     <ProjectReference Include="../VibeCoder.Core/VibeCoder.Core.csproj" />
     <InternalsVisibleTo Include="VibeCoder.Tests" />
     <InternalsVisibleTo Include="VibeCoder" />
