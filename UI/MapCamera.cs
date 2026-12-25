@@ -42,6 +42,7 @@ internal sealed partial class MapNavigationOptions
     static string FileName=>Path.Combine(Platform.DataDirectory,"MapNavigation.json");
     public bool Motion {get;set;}=true;
     public bool Smooth {get;set;}=true;
+    public bool FoldMotion {get;set;}=true;
     public bool ZoomMotion {get;set;}=true;
     public bool Highlight {get;set;}=true;
     public bool Center {get;set;}=true;
@@ -73,9 +74,9 @@ internal sealed partial class AnswerMapScene
     internal MapViewport Destination=>flight?.To??Viewport;
     sealed record Flight(MapViewport From,MapViewport To,long Start,double Duration,bool Far,int Target);
     Flight? flight;
-    internal bool Animating=>flight!=null;
+    internal bool Animating=>flight!=null||Folding;
     internal event Action? RequestFrame;
-    internal void StopMotion(){flight=null;flashNode=previewTopic=-1;ClearRelationHover();ClearComment();}
+    internal void StopMotion(){flight=null;foldTransition=null;flashNode=previewTopic=-1;ClearRelationHover();ClearComment();}
     void Place(MapViewport v)
     {
         Scale=v.Zoom;tx=width/2-v.X*Scale;ty=height/2-v.Y*Scale;
@@ -101,11 +102,12 @@ internal sealed partial class AnswerMapScene
         }
         Notify();
     }
-    internal bool AdvanceCamera()
+    internal bool AdvanceCamera(long? timestamp=null)
     {
+        var now=timestamp??Stopwatch.GetTimestamp();
         if(flight is {} f)
         {
-            float t=(float)(Stopwatch.GetElapsedTime(f.Start).TotalMilliseconds/f.Duration);
+            float t=(float)(Stopwatch.GetElapsedTime(f.Start,now).TotalMilliseconds/f.Duration);
             if(t>=1)
             {
                 flight=null;Place(f.To);
@@ -114,10 +116,20 @@ internal sealed partial class AnswerMapScene
             }
             else Place(f.From.Towards(f.To,t,f.Far));
         }
+        if(foldTransition is {} motion)
+        {
+            var elapsed=Stopwatch.GetElapsedTime(motion.Start,now).TotalMilliseconds;
+            if(!Options.Animate||!Options.FoldMotion||elapsed>=motion.Duration)
+            {
+                foldTransition=null;
+                Notify();
+            }
+            else motion.Progress=(float)Math.Max(0,elapsed/motion.Duration);
+        }
         if(DateTime.UtcNow>=flashEnd)flashNode=-1;
         bool relationFrame=AdvanceRelationHover(Environment.TickCount64);
         Redraw?.Invoke();
-        return flight!=null||flashNode>=0||AgentAnimating||relationFrame;
+        return Animating||flashNode>=0||AgentAnimating||relationFrame;
     }
     internal void FitMap()
     {
@@ -240,6 +252,7 @@ internal sealed partial class AnswerMapPane
         }
         Flag("Разрешить анимации",options.Motion,x=>options.Motion=x);
         Flag("Плавные переходы",options.Smooth,x=>options.Smooth=x);
+        Flag("Анимация раскрытия и сворачивания ветвей",options.FoldMotion,x=>options.FoldMotion=x);
         Flag("Анимация масштаба",options.ZoomMotion,x=>options.ZoomMotion=x);
         Flag("Центрировать при переходе стрелками",options.Center,x=>options.Center=x);
         Flag("Семантическое масштабирование",options.SemanticZoom,x=>options.SemanticZoom=x);

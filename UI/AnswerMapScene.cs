@@ -204,6 +204,7 @@ internal sealed partial class AnswerMapScene
     {
         if(Saving||preview!=null&&edit.Action is not ("accept" or "accept-all"))return;
         if(!Writable&&edit.Action is not ("fold" or "expand" or "toggle"))return;
+        var beforeFold=edit.Action is "fold" or "expand"?CaptureFold():null;
         bool insertedTopic=false,reorient=false;
         StopMotion();Saving=true;
         try
@@ -291,6 +292,7 @@ internal sealed partial class AnswerMapScene
             else if(fit)Frame(fitAll);
             else Notify();
         }
+        if(Error=="")AnimateFold(beforeFold);
         if(Error==""&&Writable)
         {
             if(insertedTopic&&edit.Action is "child" or "sibling" or "summary" or "floating" or "create")
@@ -376,6 +378,10 @@ internal sealed partial class AnswerMapScene
     }
     internal void Press(double x,double y,bool toggle=false,bool shift=false,bool pan=false,bool touch=false)
     {
+        if(!pan&&!toggle&&!shift&&MovingFoldAt(x,y) is >=0 and var movingFold)
+        {
+            pressed=-9;pressedFold=movingFold;down=new(x,y);dragged=false;return;
+        }
         previewTopic=-1;StopMotion();
         if(!pan&&!Linking&&HintAt(x,y) is {} hint){downHint=hint;pressed=-8;return;}
         if(pan){Manual();pressed=-5;dragged=false;down=new(x,y);origin=new(tx,ty);return;}
@@ -415,7 +421,7 @@ internal sealed partial class AnswerMapScene
     internal void Move(double x,double y)
     {
         if(pressed is not int id)return;
-        if(id is -6 or -8)return;
+        if(id is -6 or -8 or -9)return;
         if(id==-7){MovePicked(x,y);return;}
         if(id==-5)
         {
@@ -455,6 +461,11 @@ internal sealed partial class AnswerMapScene
     {
         if(pressed is not int id)return;
         pressed=null;
+        if(id==-9)
+        {
+            if(Visible(pressedFold)&&Math.Abs(x-down.X)+Math.Abs(y-down.Y)<5)ToggleBranch(pressedFold);
+            return;
+        }
         if(id==-8)
         {
             if(downHint is {} hint&&HintAt(x,y)?.Node==hint.Node){Manual();_=Reveal(hint.Node);}
@@ -533,10 +544,7 @@ internal sealed partial class AnswerMapScene
             if(run.Url is {} url&&Uri.TryCreate(url,UriKind.Absolute,out var uri)&&uri.Scheme is "http" or "https")
             {OpenMarkdownLink?.Invoke(url);return;}
         }
-        if(!Linking&&!Simplified(id)&&Map.Nodes[id].Children.Count>0&&Distance(World(x,y),new(TitleBox(id).Right-17,TitleBox(id).MidY))<=14)
-        {
-            ResetTarget(true);Selected=id;ResetSelection();LocalFold(id);return;
-        }
+        if(!Linking&&FoldButton(id,World(x,y))){ToggleBranch(id);return;}
         Select(id);
     }
     internal void Step(int delta,bool extend=false)
@@ -561,6 +569,10 @@ internal sealed partial class AnswerMapScene
     internal Action<int>? Painted {get;set;}
     internal void Paint(SKCanvas canvas,float density,bool dark)
     {
+        if(foldTransition is {} motion&&!exporting&&!Transient)
+        {
+            PaintFold(canvas,density,dark,motion);return;
+        }
         if(effect==null||Phase>=1||previousPositions==null||Interacting||effect.Tool.Contains("delete"))
         {PaintFrame(canvas,density,dark);return;}
         var current=centers;
@@ -657,7 +669,7 @@ internal sealed partial class AnswerMapScene
                 if(!vertical&&ShapeFor(Map.Nodes[a],State.Format(a))==6)start.Y=Box(a).Bottom;
                 if(!vertical&&ShapeFor(n,State.Format(id))==6)finish.Y=Box(id).Bottom;
                 if(Appearing(id))finish=new(start.X+(finish.X-start.X)*Phase,start.Y+(finish.Y-start.Y)*Phase);
-                DrawBranch(canvas,start,finish,stroke,tint,n.Depth,vertical,id);
+                DrawBranch(canvas,FoldPort(a,start),FoldPort(id,finish),stroke,tint,n.Depth,vertical,id);
             }
         }
         if(silhouetteMode)PaintSilhouette(canvas,dark,palette,paper);
@@ -668,6 +680,11 @@ internal sealed partial class AnswerMapScene
         }
         using var small=new SKPaint{IsAntialias=true};
         void Node(int id)
+        {
+            if(foldOpacity!=null&&foldOpacity.TryGetValue(id,out float opacity))FoldCard(canvas,id,opacity,DrawNode);
+            else DrawNode(id);
+        }
+        void DrawNode(int id)
         {
             CardBody(id);
             if(!exporting&&!Transient&&Scale>.34f&&State.Protection.Count>0&&State.Guard(Map.Nodes,id)!=MapProtection.None)

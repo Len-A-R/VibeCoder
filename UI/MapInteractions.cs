@@ -126,11 +126,11 @@ internal sealed partial class AnswerMapScene
     {
         if(id<0||!centers.ContainsKey(id)||ZoneMode||Linking||EdgeSelection!=null)return false;
         var p=World(x,y);
-        return TitleBox(id).Contains(p.X,p.Y);
+        return !FoldButton(id,p)&&MovingFoldAt(x,y)<0&&TitleBox(id).Contains(p.X,p.Y);
     }
     internal bool Interactive(double x,double y)
     {
-        if(ZoneMode||TargetPress(x,y,true))return true;
+        if(ZoneMode||MovingFoldAt(x,y)>=0||TargetPress(x,y,true))return true;
         var p=World(x,y);
         if(ChosenZone is {} chosen&&Grip(ZoneRect(chosen),p)>=0)return true;
         if(SelectedArt is {} art&&Grip(InsideBox(Selected,art.Box),p)>=0)return true;

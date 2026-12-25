@@ -74,7 +74,7 @@ internal sealed partial class AnswerMapScene
                 if(operation.Tool=="map_show_branch"){Travel(Fitted(Branch(id)),id);return;}
                 if(operation.Tool=="map_focus"){Travel(Fitted([id]),id);return;}
                 if(operation.Tool=="map_expand"&&Folds.Contains(id)||operation.Tool=="map_collapse"&&!Folds.Contains(id))
-                    LocalFold(id);
+                    {LocalFold(id,followAgent:true);return;}
             }
             FollowAgent(Watch);
         }

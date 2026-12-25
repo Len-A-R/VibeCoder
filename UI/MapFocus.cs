@@ -154,19 +154,24 @@ internal sealed partial class AnswerMapScene
         if(FocusRoot==0&&only==null)return false;
         ExitFocus();return true;
     }
-    internal void LocalFold(int id)
+    internal void LocalFold(int id,bool followAgent=false)
     {
         if(!Valid(id))return;
+        var before=CaptureFold();
+        StopMotion();
         var folds=LocalFolds();
         if(searchTarget is int hit&&Ancestors(hit).Skip(1).Contains(id))folds.Add(id);
         else if(!folds.Add(id))folds.Remove(id);
         searchTarget=null;centers=Layout();RepairSelection();SelectionVersion++;
-        if(fit)Frame(fitAll);else Notify();
+        if(followAgent)FollowAgent(Watch);
+        else if(fit)Frame(fitAll,false);
+        AnimateFold(before);Notify();
     }
     internal int Levels(int id)=>Subtree(id).Max(i=>Map.Nodes[i].Depth)-Map.Nodes[id].Depth;
     internal void Depth(int id,int level)
     {
         if(!Valid(id))return;
+        var before=CaptureFold();
         var folds=LocalFolds();searchTarget=null;only=null;
         if(id==0){FocusRoot=0;beforeFocus=null;}
         OpenPath(id,folds);
@@ -175,11 +180,12 @@ internal sealed partial class AnswerMapScene
         foreach(int child in branch)
             if(Map.Nodes[child].Children.Count>0&&Map.Nodes[child].Depth-Map.Nodes[id].Depth>=level)folds.Add(child);
         centers=Layout();RepairSelection();SelectionVersion++;
-        Travel(Fitted(branch),id);
+        Travel(Fitted(branch),id);AnimateFold(before);
     }
     internal void ShowPart(int id,string kind)
     {
         if(!Valid(id))return;
+        var before=kind is "others" or "next"?CaptureFold():null;
         var folds=LocalFolds();
         searchTarget=null;only=null;
         if(kind=="next")
@@ -208,6 +214,7 @@ internal sealed partial class AnswerMapScene
         }
         centers=Layout();RepairSelection();SelectionVersion++;
         Travel(Fitted(only??(kind=="next"?Branch(id):centers.Keys.ToHashSet())),id);
+        AnimateFold(before);
     }
     internal void StartStudy(int id)
     {

@@ -138,7 +138,7 @@ internal sealed partial class AnswerMapScene
     void PaintHints(SKCanvas canvas,float density,SKColor paper,SKColor ink)
     {
         hints.Clear();RelationTooltip=default;
-        if(exporting||Transient||Linking||preview!=null||width<165||height<128||Relations==RelationView.Hidden)return;
+        if(exporting||Transient||Folding||Linking||preview!=null||width<165||height<128||Relations==RelationView.Hidden)return;
         canvas.Save();canvas.Scale(density);
         float left=Reserve>0?Reserve+9:8,right=width-9,top=10,bottom=height-62;
         if(right-left<120)left=8;

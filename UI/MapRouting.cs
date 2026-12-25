@@ -12,6 +12,8 @@ internal sealed partial class AnswerMapScene
     readonly Dictionary<MapLink,Curve> routes=new();
     internal Curve? PathFor(MapLink link)
     {
+        if(foldOpacity!=null)
+            return foldOpacity.ContainsKey(link.From)||foldOpacity.ContainsKey(link.To)?null:BasicPath(link);
         if(link==dragEdge||link==preview||!ShowRelation(link)||pressed>=0&&dragged)return BasicPath(link);
         if(centers!=routedCenters||State!=routedState||SelectionVersion!=routedSelection||exporting!=routedExport)
         {

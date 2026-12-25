@@ -145,7 +145,7 @@ internal sealed partial class AnswerMapScene
 
     Curve AvoidCards(Curve curve,int child,bool vertical)
     {
-        if(child<0||pressed!=null)return curve;
+        if(child<0||pressed!=null||foldOpacity!=null)return curve;
         if(!ReferenceEquals(routedLayout,centers))
         {
             routedLayout=centers;branchRoutes.Clear();
@@ -198,6 +198,11 @@ internal sealed partial class AnswerMapScene
         float width=style.Width!=0?style.Width:State.Design.Thickness!=0?State.Design.Thickness:
             depth==1?3.6f:1.75f;
         color=Resolve(style.Color,color);
+        if(foldOpacity!=null&&foldOpacity.TryGetValue(child,out var amount))
+        {
+            if(amount<.03f)return;
+            color=color.WithAlpha((byte)(color.Alpha*amount));
+        }
         using var paint=new SKPaint{Color=color,IsAntialias=true,Style=SKPaintStyle.Stroke,StrokeJoin=SKStrokeJoin.Round,StrokeWidth=width,StrokeCap=SKStrokeCap.Round};
         float midX=(start.X+finish.X)*.5f,midY=(start.Y+finish.Y)*.5f;
         var curve=new Curve(start,vertical?new(start.X,midY):new(midX,start.Y),

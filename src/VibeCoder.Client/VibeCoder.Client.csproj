@@ -58,6 +58,7 @@
     <Compile Include="../../UI/MapStructureDrawing.cs" Link="MapStructureDrawing.cs" />
     <Compile Include="../../UI/MapCamera.cs" Link="MapCamera.cs" />
     <Compile Include="../../UI/MapFocus.cs" Link="MapFocus.cs" />
+    <Compile Include="../../UI/MapFoldMotion.cs" Link="MapFoldMotion.cs" />
     <Compile Include="../../UI/MapBookmarks.cs" Link="MapBookmarks.cs" />
     <Compile Include="../../UI/MapScreen.cs" Link="MapScreen.cs" />
     <Compile Include="../../UI/MapPitch.cs" Link="MapPitch.cs" />
