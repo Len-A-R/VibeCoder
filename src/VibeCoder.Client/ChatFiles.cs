@@ -123,7 +123,15 @@ public sealed partial class WorkspaceView
 
     Button MaterialButton(string id,Material file,Material[] all,int view,bool inline)
     {
-        var open=Click(Single(file.Name,13,Accent),()=>OpenMaterial(id,all,Array.IndexOf(all,file)));
+        void Show()=>OpenMaterial(id,all,Array.IndexOf(all,file));
+        var open=Click(Single(file.Name,13,Accent),Show);
+        async Task<byte[]> ContentBytes()=>(await Call(new("material",Id:id,Text:file.Key)))?.Data??
+            throw new IOException("Материал недоступен.");
+        var menu=LinkMenu(open);
+        LinkItem(menu,Picture(file)?"Открыть изображение":"Открыть материал",()=>{Show();return Task.CompletedTask;});
+        LinkItem(menu,"Сохранить как…",async ()=>await SaveLink(file.Name,await ContentBytes()));
+        if(!Picture(file))LinkItem(menu,"Копировать содержимое",async ()=>await CopyLink(Encoding.UTF8.GetString(await ContentBytes())));
+        LinkItem(menu,"Копировать имя",()=>CopyLink(file.Name));
         open.Margin=new Thickness(0,4,6,0);open.MaxWidth=inline?760:240;
         if(inline)
         {

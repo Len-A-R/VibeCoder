@@ -9,6 +9,21 @@ public static class ProjectFiles
         !name.Equals(".git",StringComparison.OrdinalIgnoreCase)&&name.IndexOfAny(['\\',':','\0'])<0&&
         (!OperatingSystem.IsWindows()||!name.EndsWith('.')&&!name.EndsWith(' '));
 
+    public static Task<string> LocalPath(string root,SourceLink link)=>Task.Run(()=>{
+        string path=Path.GetFullPath(link.Path,root);
+        if(!link.IsFolder&&link.Bare&&!File.Exists(path))
+        {
+            var found=SourceLink.Find(root,link.Path);
+            if(found.Count!=1)throw new IOException("Не удалось однозначно определить файл проекта.");
+            path=found[0];
+        }
+        path=Path.TrimEndingDirectorySeparator(path);
+        if(!Results.InDirectory(path,root)||!(link.IsFolder?Directory.Exists(path):File.Exists(path))||
+           !Path.GetRelativePath(root,path).Split(Path.DirectorySeparatorChar).All(Segment))
+            throw new IOException("Объект недоступен в этом проекте.");
+        return path;
+    });
+
     public static Task<Reply> Read(string root,Request command,bool allowed,CancellationToken cancel)
     {
         if(!allowed)return Task.FromResult(new Reply(Error:"На компьютере отключено чтение файлов проекта."));
@@ -46,6 +61,11 @@ public static class ProjectFiles
                 if(!File.Exists(current)||File.GetAttributes(current).HasFlag(FileAttributes.System))return new(Error:"Файл недоступен.");
                 var info=new FileInfo(current);
                 if(info.Length>1_000_000||info.Attributes.HasFlag(FileAttributes.Device))return new(Error:"Просмотр доступен для файлов до 1 МБ.");
+                if(command.Action=="read-reference"&&command.Title=="download")
+                {
+                    using var input=File.OpenRead(current);
+                    return new(Data:MapFiles.ReadBounded(input,1_000_000));
+                }
                 if(Results.Format(current) is "png" or "jpg" or "gif" or "webp")
                 {
                     var bytes=File.ReadAllBytes(current);

@@ -263,6 +263,10 @@ try
         Check((await host.Call(new("read-reference",Text:name))).Live.Contains("after")&&
             (await host.Call(new("read-reference",Text:Path.Combine(root,"other.md")))).Error!=""&&
             (await observer.Call(new("read-reference",Text:name))).Error!="","chat links respect the file grant and project boundary");
+        var download=new Request("read-reference",Text:name,Title:"download");
+        Check((await host.Call(download)).Data is {} fileBytes&&fileBytes.SequenceEqual(File.ReadAllBytes(name))&&
+            (await observer.Call(download)).Data==null&&(await host.Call(download with{Text=Path.Combine(root,"other.md")})).Data==null,
+            "chat file download preserves bytes and enforces the project file grant");
         var progress="Проверяю файлы.\n\n";
         var projected=Materials.Messages([new Entry("Codex",progress+"Ответ\n:codex-file-citation{path=\"notes.md\"}",DateTime.Now)
             {AnswerStart=progress.Length}],folder).Single();

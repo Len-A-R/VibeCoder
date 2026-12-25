@@ -13,31 +13,51 @@ namespace VibeCoder.Client;
 
 public sealed partial class WorkspaceView
 {
-    static readonly MarkdownPipeline markdown=new MarkdownPipelineBuilder().UsePreciseSourceLocation().DisableHtml().Build();
-    static Control RichText(LeafBlock block,double size=14,bool heading=false,Action<SourceLink>? jump=null,SourceLinkContext? citations=null)
+    static readonly MarkdownPipeline markdown=new MarkdownPipelineBuilder().UsePreciseSourceLocation().UseAutoLinks().DisableHtml().Build();
+    Control RichText(LeafBlock block,double size=14,bool heading=false,Action<SourceLink>? jump=null,SourceLinkContext? citations=null)
     {
         if(heading)citations?.NextSection();
         var label=new SelectableTextBlock{Foreground=Ink,FontSize=size,LineHeight=size*1.52,TextWrapping=TextWrapping.Wrap};
         void Add(Markdig.Syntax.Inlines.Inline node,bool bold=false,bool italic=false,bool link=false)
         {
-            if(jump!=null&&node is LinkInline {IsImage:false} reference)
+            void Insert(Button button)
+            {
+                button.MinHeight=0;button.Padding=new Thickness(0);button.MaxWidth=compact?290:460;
+                label.Inlines!.Add(new InlineUIContainer{Child=button});
+            }
+            if(node is LinkInline {IsImage:false} reference)
             {
                 var name=string.Concat(reference.Descendants().Select(x=>x switch{LiteralInline l=>l.Content.ToString(),CodeInline c=>c.Content,_=>""}));
-                if(SourceLink.Parse(reference.Url,name) is {} target)
+                if(jump!=null&&SourceLink.Parse(reference.Url,name) is {} target)
                 {
                     target=citations?.Resolve(target)??target;
-                    var button=ToolButton(Text("↗ "+target.Caption(name),size,Accent,true),target.Path,()=>jump(target));
-                    button.MinHeight=0;button.Padding=new Thickness(0);button.MaxWidth=460;
-                    label.Inlines!.Add(new InlineUIContainer{Child=button});return;
+                    Insert(FileLinkButton(target,target.Caption(name),size,jump));return;
                 }
+                if(ExternalButton(reference.Url,name,size) is {} external){Insert(external);return;}
             }
-            // Some agents cite `Source/Unit.pas:42` as code instead of a Markdown link.
+            if(node is AutolinkInline auto&&ExternalButton(auto.IsEmail?"mailto:"+auto.Url:auto.Url,auto.Url,size) is {} button)
+            {Insert(button);return;}
             if(jump!=null&&!link&&node is CodeInline code&&SourceLink.FromText(code.Content) is {} cited)
             {
-                cited=citations?.Resolve(cited)??cited;
-                var button=ToolButton(Text("↗ "+code.Content,size,Accent,true),cited.Path,()=>jump(cited));
-                button.MinHeight=0;button.Padding=new Thickness(0);button.MaxWidth=460;
-                label.Inlines!.Add(new InlineUIContainer{Child=button});return;
+                Insert(FileLinkButton(citations?.Resolve(cited)??cited,code.Content,size,jump));return;
+            }
+            if(jump!=null&&!link&&node is LiteralInline literal)
+            {
+                string text=literal.Content.ToString();
+                int start=0;
+                foreach(var (index,length,found) in SourceLink.InText(text))
+                {
+                    if(index>start)label.Inlines!.Add(new Avalonia.Controls.Documents.Run(text[start..index]){
+                        FontWeight=bold||heading?FontWeight.SemiBold:FontWeight.Normal,FontStyle=italic?FontStyle.Italic:FontStyle.Normal});
+                    Insert(FileLinkButton(citations?.Resolve(found)??found,text.Substring(index,length),size,jump));
+                    start=index+length;
+                }
+                if(start>0)
+                {
+                    if(start<text.Length)label.Inlines!.Add(new Avalonia.Controls.Documents.Run(text[start..]){
+                        FontWeight=bold||heading?FontWeight.SemiBold:FontWeight.Normal,FontStyle=italic?FontStyle.Italic:FontStyle.Normal});
+                    return;
+                }
             }
             if(node is ContainerInline group)
             {

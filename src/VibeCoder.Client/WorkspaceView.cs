@@ -319,6 +319,18 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     internal async Task PreviewSection(string name)
     {
         if(name.EndsWith("-dark")){ApplyPalette(true);name=name[..^5];}
+        if(name=="link-menus")
+        {
+            tab=HomePage;showDetail=true;
+            var content=Formatted("[Файл](docs/test.md) · [Папка](docs/) · [Строки](test.cs#L2-L4)\n\n"+
+                "[Сайт](https://example.org) · [Почта](mailto:qa@example.org) · [Карта](test.vmap)",ShowReference);
+            detail.Child=content;
+            await Dispatcher.UIThread.InvokeAsync(()=>{},DispatcherPriority.Background);
+            var menus=Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(content).OfType<Button>()
+                .Select(b=>b.ContextMenu).OfType<ContextMenu>().ToArray();
+            if(menus.Length!=6||menus.Any(m=>m.Items.Count<3))throw new IOException("Не назначены меню ссылок: "+menus.Length);
+            return;
+        }
         if(name=="map-touch"){AnswerMapCanvas.CheckMapTouches();name="answer-map";}
         if(name is "manager" or "manager-focus")
         {

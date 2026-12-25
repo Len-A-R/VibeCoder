@@ -86,7 +86,7 @@ public sealed partial class WorkspaceView
         ToolTip.SetTip(title,target.Path);
         filePane.Child=Rows("Auto,*",Columns("*,Auto",title,close),panel);
         filePane.IsVisible=true;ArrangeReading();
-        var reply=await Call(new("read-reference",Text:target.Path));
+        var reply=await Call(new("read-reference",Text:target.Path,Title:target.IsMap?"download":""));
         if(disposed||request!=fileRequest)return;
         if(reply==null){panel.Child=Text(host.notice.Text??"Файл недоступен.",14,Warn);return;}
         var ext=Path.GetExtension(target.Path).TrimStart('.').ToLowerInvariant();
@@ -100,6 +100,17 @@ public sealed partial class WorkspaceView
                 list.Children.Add(ToolButton(Single(name,13,Ink),item.Path,()=>ShowReference(new(item.Path+(item.Directory?"/":"")))));
             }
             panel.Child=Scroll(list);
+        }
+        else if(target.IsMap)
+        {
+            try
+            {
+                if(reply.Data==null)throw new IOException("Обновите VibeCoder на компьютере для просмотра карт.");
+                using var input=new MemoryStream(reply.Data,false);
+                var document=await AnswerMapPane.ReadDocument(input,target.Path);
+                if(!disposed&&request==fileRequest)panel.Child=MapReferencePreview(document);
+            }
+            catch(Exception e){panel.Child=Text(e.Message,14,Warn);}
         }
         else if(reply.Data!=null)
         {
