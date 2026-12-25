@@ -1,4 +1,4 @@
-# VibeCoder 0.47.2 · Linux, macOS и мобильные устройства
+# VibeCoder 0.48.0 · Linux, macOS и мобильные устройства
 
 ## Фоновые задачи Claude Code
 
