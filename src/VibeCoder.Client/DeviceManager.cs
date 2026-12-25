@@ -106,13 +106,13 @@ public sealed partial class WorkspaceView
             fields.Children.Add(Click("Возобновить доступ",()=>_=Run(()=>Share(networks[address.SelectedIndex].Ip,0,false,resume:true)),true));
         else if(access?.Pending is {} pending)
         {
-            fields.Children.Add(Text("Одно приглашение · "+levels[pending.Mode]+(pending.Git?" · Git и Push":"")+(pending.Files?" · Файлы":""),14,Ink,true));
+            fields.Children.Add(Text("Приглашение сохранено до подключения или отмены · "+levels[pending.Mode]+(pending.Git?" · Git и Push":"")+(pending.Files?" · Файлы":""),14,Ink,true));
             var buttons=new WrapPanel();
             buttons.Children.Add(Click("Копировать строку",()=>_=Run(async ()=>{
                 if(TopLevel.GetTopLevel(this)?.Clipboard is not {} clipboard||access.Code=="")return;
                 await clipboard.SetTextAsync(access.Code);Notice("Строка приглашения скопирована");
             }),true));
-            buttons.Children.Add(Click("Отменить",access.Cancel));
+            buttons.Children.Add(Click("Отменить",()=>_=Run(()=>{access.Cancel();return Task.CompletedTask;})));
             fields.Children.Add(buttons);
         }
         else fields.Children.Add(Box(Rights(new(0,false),sharing==null?"Включить доступ":"Добавить устройство",async (level,git,files)=>{

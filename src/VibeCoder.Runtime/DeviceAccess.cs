@@ -33,27 +33,46 @@ public sealed class DeviceAccess
     {
         this.transport=transport;this.persist=persist;
         foreach(var item in saved??[])
+        {
+            if(item.Session=="")
+            {
+                if(pending!="")throw new InvalidDataException("Сохранено несколько приглашений.");
+                pending=item.Invitation;
+            }
             grants.Add(item.Invitation,new LinkedDevice{Id=item.Id,Name=item.Name,Address=item.Address,
                 Session=item.Session,LastSeen=item.LastSeen,Rights=item.Rights});
+        }
     }
-    void Save()=>persist?.Invoke(grants.Where(p=>p.Value.Session!="").Select(p=>
+    void Save()=>persist?.Invoke(grants.Select(p=>
         new SavedGrant(p.Key,p.Value.Session,p.Value.Id,p.Value.Name,p.Value.Address,p.Value.LastSeen,p.Value.Rights)).ToArray());
-    public string Code=>pending==""?"":transport+"|"+pending;
+    public string Code=>pending==""||transport==""?"":transport+"|"+pending;
     public LinkedDevice[] Devices=>grants.Values.Where(x=>x.Session!="").ToArray();
     public DeviceRights? Pending=>grants.GetValueOrDefault(pending)?.Rights;
     public event Action? Changed;
     static DeviceRights Rights(int mode,bool git,bool files)=>new(Math.Clamp(mode,0,2),mode>0&&git,files);
     public string Invite(int mode,bool git=false,bool files=false)
     {
-        if(pending!="")grants.Remove(pending);
-        pending=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        grants[pending]=new LinkedDevice{Rights=Rights(mode,git,files)};
-        Changed?.Invoke();
+        ReplacePending(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)),Rights(mode,git,files));
         return Code;
     }
     public void Cancel()
     {
-        grants.Remove(pending);pending="";Changed?.Invoke();
+        if(pending!="")ReplacePending("",null);
+    }
+    void ReplacePending(string next,DeviceRights? rights)
+    {
+        var previous=pending;
+        grants.Remove(previous,out var old);
+        pending=next;
+        if(rights!=null)grants.Add(next,new LinkedDevice{Rights=rights});
+        try{Save();}
+        catch
+        {
+            grants.Remove(next);pending=previous;
+            if(old!=null)grants.Add(previous,old);
+            throw;
+        }
+        Changed?.Invoke();
     }
     public void Change(string id,int mode,bool git,bool files=false)
     {

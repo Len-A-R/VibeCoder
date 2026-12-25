@@ -11,14 +11,32 @@ internal static partial class SelfTest
         var client=Path.Combine(App.DataDir,"TestClient");
         string invitation,deviceId,unused;
         int port;
+        string cancelledCode;
         using(var relay=new MainWindow.DeviceLink(owner,address,true,true,0,pairing:new(host)))
         {
             await relay.Start();
-            invitation=relay.Code;
-            port=new Uri(invitation.Split('|')[0]).Port;
+            cancelledCode=relay.Code;
+            port=new Uri(cancelledCode.Split('|')[0]).Port;
+            Check(new DevicePairing(host).Enabled,"first invitation enables automatic restart before a phone connects");
+        }
+        using(var relay=new MainWindow.DeviceLink(owner,address,false,false,port,pairing:new(host),resume:true))
+        {
+            await relay.Start();
+            Check(relay.Code==cancelledCode&&relay.Devices!.Pending==new DeviceRights(2,false),"restart preserves exact unused invitation and rights");
+            relay.Devices!.Cancel();
+            Check(!new DevicePairing(host).Enabled,"cancelling the only invitation persists");
+            invitation=relay.Devices.Invite(2);
+        }
+        using(var relay=new MainWindow.DeviceLink(owner,address,false,false,port,pairing:new(host),resume:true))
+        {
+            await relay.Start();
+            await using var cancelled=new RemoteWorkspace(cancelledCode);
+            Check((await cancelled.Call(new("list"),cancel)).Revoked,"cancelled invitation cannot return after restart");
+            Check(relay.Code==invitation,"replacement invitation survives restart");
             await using var phone=new RemoteWorkspace(invitation);
             var first=await phone.Call(new("list"),cancel);
             Check(first.State!=null,"first invitation connects to the desktop");
+            Check(relay.Code==""&&new DevicePairing(host).Offline!.Pending==null,"first claim atomically consumes the saved invitation");
             new SavedComputers(client).Select(phone,first.State!.Project);
             var access=relay.Devices!;
             deviceId=access.Devices.Single().Id;
@@ -29,6 +47,7 @@ internal static partial class SelfTest
                 Check(!File.ReadAllText(Path.Combine(client,"Devices","computers.v1")).Contains(invitation),"saved client credential is protected");
         }
         var restarted=new DevicePairing(host);
+        Check(restarted.Offline!.Pending==new DeviceRights(2,true,true),"additional invitation survives with existing devices");
         restarted.Pause();
         var paused=new DevicePairing(host);
         Check(!paused.Enabled&&paused.Offline!.Devices.Single().Id==deviceId,"pausing persists without deleting the device");
@@ -40,7 +59,7 @@ internal static partial class SelfTest
         {
             await relay.Start();
             var access=relay.Devices!;
-            Check(access.Pending==null&&relay.Code=="","restart does not issue or restore an unused invitation");
+            Check(access.Pending==null&&relay.Code=="","explicit pause cancels the invitation across restarts");
             var list=await restored.Call(new("list"),cancel);
             var entry=access.Devices.Single();
             Check(list.State?.Observer==true&&entry.Id==deviceId&&entry.Rights==new DeviceRights(0,false,true),

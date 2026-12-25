@@ -74,7 +74,8 @@ public sealed class DevicePairing
     }
     public void Pause()
     {
-        if(saved!=null)Save(saved with{Enabled=false});
+        // Explicit pause invalidates outstanding invitations. Ordinary shutdown does not.
+        if(saved!=null)Save(saved with{Enabled=false,Grants=saved.Grants.Where(g=>g.Session!="").ToArray()});
     }
     internal DeviceAccess Attach(string address,ConnectionInfo access)
     {

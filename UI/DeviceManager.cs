@@ -139,7 +139,7 @@ public partial class MainWindow
                 invite.Children.Add(Btn("Возобновить доступ",()=>_=Enable(0,false,false,true),"Solid"));
             else if(access?.Pending is {} policy)
             {
-                invite.Children.Add(Text("Приглашение на одно устройство",15,"Ink",true));
+                invite.Children.Add(Text("Одноразовое приглашение · сохранено до подключения или отмены",15,"Ink",true));
                 invite.Children.Add(Text(levels[policy.Mode]+(policy.Git?"  ·  Git и Push":"")+(policy.Files?"  ·  Чтение файлов":""),13,"Muted"));
                 var line=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,8,0,6)};
                 line.Children.Add(Btn("Копировать строку",()=>{
@@ -147,7 +147,7 @@ public partial class MainWindow
                     try{Clipboard.SetText(access.Code);Message("Скопировано. Вставьте строку в «Связь → Подключить компьютер».");}
                     catch(System.Runtime.InteropServices.COMException){Message("Буфер обмена занят.",true);}
                 },"Solid"));
-                line.Children.Add(Btn("Отменить приглашение",()=>{access.Cancel();Message("");Refresh();}));
+                line.Children.Add(Btn("Отменить приглашение",()=>Apply(()=>{access.Cancel();Message("");Refresh();})));
                 invite.Children.Add(line);
             }
             else
