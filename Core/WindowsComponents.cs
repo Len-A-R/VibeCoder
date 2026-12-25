@@ -38,6 +38,28 @@ internal static class WindowsComponents
     };
 
     static string Cache=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VibeCoder.Cache");
+#if VIBE_LIGHT
+    [UnmanagedFunctionPointer(CallingConvention.Winapi,CharSet=CharSet.Unicode)]
+    delegate bool ExtractHost(string folder);
+#endif
+    internal static string? DeviceHostDirectory()
+    {
+#if VIBE_LIGHT
+        var root=Path.Combine(Cache,"DeviceHost");
+        var folder=Path.Combine(root,"Server");
+        Directory.CreateDirectory(folder);
+        if(new DirectoryInfo(root).Attributes.HasFlag(FileAttributes.ReparsePoint)||
+           new DirectoryInfo(folder).Attributes.HasFlag(FileAttributes.ReparsePoint))
+            throw new IOException("Недопустимый каталог службы устройств.");
+        var extract=NativeLibrary.GetExport(NativeLibrary.GetMainProgramHandle(),"PrepareDeviceHost");
+        if(!Marshal.GetDelegateForFunctionPointer<ExtractHost>(extract)(root))
+            throw new IOException("Не удалось обновить службу устройств. Дождитесь завершения предыдущего запуска.");
+        return folder;
+#else
+        return null;
+#endif
+    }
+
     static string LocalGit=>Path.Combine(Cache,"MinGit-"+GitBuild);
     internal static void Prepare()
     {

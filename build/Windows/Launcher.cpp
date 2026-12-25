@@ -92,6 +92,19 @@ static BOOL extract(const wchar_t* root,const Asset* item,DECOMPRESSOR_HANDLE un
     return ok;
 }
 
+// Firewall rules are tied to the executable path. Materialize the listener at
+// a stable per-user path only when sharing starts. Keep map helpers versioned.
+extern "C" __declspec(dllexport) BOOL WINAPI PrepareDeviceHost(const wchar_t* root)
+{
+    DECOMPRESSOR_HANDLE unpack=NULL;
+    if(!CreateDecompressor(COMPRESS_ALGORITHM_LZMS,NULL,&unpack))return FALSE;
+    BOOL ok=TRUE;
+    for(size_t i=0;i<ARRAYSIZE(assets)&&ok;i++)
+        if(wcsncmp(assets[i].name,L"Server\\",7)==0)ok=extract(root,&assets[i],unpack);
+    CloseDecompressor(unpack);
+    return ok;
+}
+
 static BOOL prepare(wchar_t* app,size_t capacity)
 {
     PWSTR local=NULL;

@@ -41,7 +41,7 @@ public partial class MainWindow
             directory=new ProjectDirectory(()=>session.Main.Pref.OpenProjects.Where(p=>session.OwnerOf(p)!=null).ToArray(),
                 ()=>session.Main.Pref.Folder,Dispatch);
             this.control=control;this.edit=edit&&control;
-            relay=new DesktopRelay(this,address,control,port,pairing){Resume=resume,InitialMode=Mode,InitialGit=git,InitialFiles=files};
+            relay=new DesktopRelay(this,address,control,port,pairing,WindowsComponents.DeviceHostDirectory()){Resume=resume,InitialMode=Mode,InitialGit=git,InitialFiles=files};
             relay.Closed+=()=>{
                 mapJobs.Dispose();Prompts.Clear();
                 if(session.Devices==this)session.Devices=null;

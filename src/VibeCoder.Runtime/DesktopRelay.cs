@@ -23,10 +23,10 @@ public sealed class DesktopRelay : IDisposable
     public bool Running=>!stop.IsCancellationRequested&&!server.HasExited;
     public string Code=>Devices?.Code??"";
 
-    public DesktopRelay(IProjectEndpoint endpoint,string address,bool control,int port=58439,DevicePairing? pairing=null)
+    public DesktopRelay(IProjectEndpoint endpoint,string address,bool control,int port=58439,DevicePairing? pairing=null,string? serverDirectory=null)
     {
         this.endpoint=endpoint;this.control=control;this.address=address;this.pairing=pairing;
-        var executable=Path.Combine(AppContext.BaseDirectory,"Server",OperatingSystem.IsWindows()?"VibeCoder.Server.exe":"VibeCoder.Server");
+        var executable=Path.Combine(serverDirectory??Path.Combine(AppContext.BaseDirectory,"Server"),OperatingSystem.IsWindows()?"VibeCoder.Server.exe":"VibeCoder.Server");
         if(!File.Exists(executable))throw new IOException("Служба не установлена. Нужна папка Server рядом с VibeCoder.exe.");
         var info=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Path.GetDirectoryName(executable)!,
             RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardInputEncoding=new UTF8Encoding(false),
