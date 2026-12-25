@@ -66,7 +66,7 @@ public sealed partial class WorkspaceView
             if(service==local&&device&&!state.Tools.Any(x=>x.Api))
             {
                 var setup=Stack(Text("Работайте с проектами компьютера",15,Ink,true),
-                    Text("Откройте диспетчер устройств на компьютере и скопируйте приглашение. На телефоне доступны также заметки и прямой API.",13,Muted),
+                    Text("Откройте диспетчер устройств на компьютере. Отсканируйте QR-код и подтвердите подключение на компьютере.",13,Muted),
                     Click("Подключить компьютер",()=>OpenSettings("server"),true));
                 content.Children.Add(Frame(Box(setup,BackgroundColor,15)));
             }

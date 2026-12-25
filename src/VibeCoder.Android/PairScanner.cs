@@ -34,13 +34,14 @@ public sealed class PairScanner : Activity,ISurfaceHolderCallback,Camera.IPrevie
         if(pending==null){Finish();return;}
         var body=new LinearLayout(this){Orientation=Orientation.Vertical};
         var title=new TextView(this){Text="Наведите камеру на QR-код VibeCoder",TextSize=18,Gravity=GravityFlags.Center};
-        title.SetPadding(24,60,24,24);
+        title.SetPadding(24,24,24,24);
         var view=new SurfaceView(this);
         view.Holder!.AddCallback(this);
         var cancel=new Button(this){Text="Отмена"};
         cancel.Click+=(_,_)=>Finish();
         body.AddView(title);body.AddView(view,new LinearLayout.LayoutParams(-1,0,1));body.AddView(cancel);
-        body.SetPadding(0,0,0,72);SetContentView(body);
+        if(OperatingSystem.IsAndroidVersionAtLeast(35))body.SetOnApplyWindowInsetsListener(new PreviewActivity.Insets());
+        SetContentView(body);
         if(CheckSelfPermission(PermissionName)!=Permission.Granted)RequestPermissions([PermissionName],74);
     }
     public override void OnRequestPermissionsResult(int code,string[] permissions,Permission[] results)

@@ -50,6 +50,12 @@ public sealed class MainActivity : AvaloniaMainActivity<PortableApp>
     protected override void OnCreate(global::Android.OS.Bundle? savedInstanceState)
     {
         PortableApp.MapAnimations=()=>!OperatingSystem.IsAndroidVersionAtLeast(26)||global::Android.Animation.ValueAnimator.AreAnimatorsEnabled();
+        PortableApp.SystemBars=()=>{
+            if(!OperatingSystem.IsAndroidVersionAtLeast(35)||Window?.DecorView.RootWindowInsets is not {} insets)return default;
+            var bars=insets.GetInsets(WindowInsets.Type.SystemBars()|WindowInsets.Type.DisplayCutout());
+            double scale=Resources?.DisplayMetrics?.Density??1;
+            return new Thickness(bars.Left/scale,bars.Top/scale,bars.Right/scale,bars.Bottom/scale);
+        };
         PortableApp.Portrait=()=>Resources?.Configuration?.Orientation!=global::Android.Content.Res.Orientation.Landscape;
         if(OperatingSystem.IsAndroidVersionAtLeast(30))PortableApp.KeyboardHeight=()=>{
             if(!OperatingSystem.IsAndroidVersionAtLeast(30)||Window?.DecorView.RootWindowInsets is not {} insets||

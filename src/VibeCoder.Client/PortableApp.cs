@@ -18,6 +18,7 @@ public sealed class PortableApp : Application
     public static string[] Arguments {get;set;}=[];
     public static Func<bool,Task<bool>>? Notifications {get;set;}
     public static Action<Runtime.AgentEvent>? Alert {get;set;}
+    public static Func<Thickness>? SystemBars {get;set;}
     public static Func<double>? KeyboardHeight {get;set;}
     public static void EndInput()
     {

@@ -90,7 +90,8 @@ public sealed partial class WorkspaceView
                 double offset=height>0?height+4:0;
                 if(keyboardOpen&&offset==0)keyboardClosed=Environment.TickCount64;
                 keyboardOpen=offset>0;
-                root.Margin=new Thickness(0,0,0,Math.Min(offset,Math.Max(0,Bounds.Height-110)));
+                var bars=PortableApp.SystemBars?.Invoke()??default;
+                root.Margin=new Thickness(bars.Left,bars.Top,bars.Right,bars.Bottom+Math.Min(offset,Math.Max(0,Bounds.Height-110)));
                 bool shortView=keyboardOpen&&Bounds.Height-offset<330;
                 phoneBar.IsVisible=phone&&!keyboardOpen;
                 bottomBar.IsVisible=!keyboardOpen;

@@ -39,7 +39,7 @@ public sealed class PreviewActivity : Activity
         body.SetOnApplyWindowInsetsListener(new Insets());
         viewer.LoadDataWithBaseURL(null,html,"text/html","utf-8",null);
     }
-    sealed class Insets:Java.Lang.Object,View.IOnApplyWindowInsetsListener
+    internal sealed class Insets:Java.Lang.Object,View.IOnApplyWindowInsetsListener
     {
         public WindowInsets OnApplyWindowInsets(View? v,WindowInsets? insets)
         {
