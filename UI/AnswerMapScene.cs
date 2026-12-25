@@ -120,10 +120,41 @@ internal sealed partial class AnswerMapScene
     internal void Zoom(double factor,double? x=null,double? y=null)
     {
         StopMotion();
-        Manual();float cx=(float)(x??width/2),cy=(float)(y??height/2);
-        float scale=Math.Clamp((float)(Scale*factor),Math.Min(.01f,Scale),4f);
-        tx=cx-(cx-tx)*scale/Scale;ty=cy-(cy-ty)*scale/Scale;
-        Scale=scale;fit=false;Notify();
+        Manual();
+        var center=new MapPoint(x??width/2,y??height/2);
+        TransformView(Scale*factor,Scale,MapAnchor(center),center);Notify();
+    }
+    MapPoint MapAnchor(MapPoint screen)=>new((screen.X-tx)/Scale,(screen.Y-ty)/Scale);
+    // Keep the map point under the fingers anchored, even at the zoom limits.
+    void TransformView(double target,float initial,MapPoint anchor,MapPoint center)
+    {
+        Scale=Math.Clamp((float)target,Math.Min(.01f,initial),4f);
+        tx=(float)(center.X-anchor.X*Scale);
+        ty=(float)(center.Y-anchor.Y*Scale);
+        fit=false;
+    }
+    internal bool Pinching {get;private set;}
+    MapPoint pinchAnchor;
+    float pinchScale;
+    double pinchSpan;
+    static MapPoint Midpoint(MapPoint a,MapPoint b)=>new((a.X+b.X)/2,(a.Y+b.Y)/2);
+    static double FingerSpan(MapPoint a,MapPoint b)=>Math.Max(8,double.Hypot(a.X-b.X,a.Y-b.Y));
+    internal void BeginPinch(MapPoint a,MapPoint b)
+    {
+        if(pressed!=null)CancelDrag();
+        StopMotion();Manual();Pinching=true;
+        pinchScale=Scale;pinchAnchor=MapAnchor(Midpoint(a,b));pinchSpan=FingerSpan(a,b);
+    }
+    internal void Pinch(MapPoint a,MapPoint b)
+    {
+        if(!Pinching)return;
+        TransformView(pinchScale*FingerSpan(a,b)/pinchSpan,pinchScale,pinchAnchor,Midpoint(a,b));
+        Redraw?.Invoke();
+    }
+    internal void EndPinch()
+    {
+        if(!Pinching)return;
+        Pinching=false;Notify();
     }
     internal void Select(int id,bool center=false)
     {

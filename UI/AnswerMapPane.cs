@@ -54,7 +54,7 @@ internal sealed partial class AnswerMapPane:Grid
         var stage=sheetStage=new Grid();stage.Children.Add(CanvasView);stage.Children.Add(inlineLayer);
         scene.Redraw+=()=>{
             positionField?.Invoke();
-            if(scene.Animating)zoom.Content=Scene.Scale<.01?"<1%":Math.Round(Scene.Scale*100)+"%";
+            if(scene.Animating||scene.Pinching)zoom.Content=Scene.Scale<.01?"<1%":Math.Round(Scene.Scale*100)+"%";
         };
         var surface=new Border{BorderBrush=color("Edge"),BorderThickness=new Thickness(0,1,0,1),Child=stage,ClipToBounds=true};
         SetRow(surface,1);Children.Add(surface);

@@ -96,34 +96,54 @@ internal sealed partial class AnswerMapCanvas:FrameworkElement
 #else
         SizeChanged+=(_,e)=>scene.Resize(e.NewSize.Width,e.NewSize.Height);
         Holding+=(_,e)=>{
-            if(e.HoldingState!=HoldingState.Started||right)return;
+            if(e.HoldingState!=HoldingState.Started||right||touchGesture)return;
+            if(touches.Count>0)touchGesture=true;
             down=false;scene.CancelDrag();scene.ContextAt(e.Position.X,e.Position.Y);e.Handled=true;
         };
         PointerPressed+=(_,e)=>{
-            if(down)return;
-            var p=e.GetPosition(this);Focus();e.Handled=true;
+            var p=e.GetPosition(this);
+            if(e.Pointer.Type==PointerType.Touch)
+            {
+                if(down)return;
+                e.Handled=true;Focus();
+                TouchStart(e.Pointer.Id,p,e.ClickCount,e.KeyModifiers);
+                e.Pointer.Capture(this);
+                return;
+            }
+            if(down||touches.Count>0)return;
+            Focus();e.Handled=true;
             var props=e.GetCurrentPoint(this).Properties;
             if(props.IsXButton1Pressed||props.IsXButton2Pressed){scene.Browse(props.IsXButton1Pressed?-1:1);return;}
             right=props.IsRightButtonPressed;
-            if(!right&&e.ClickCount==2&&e.KeyModifiers==KeyModifiers.None&&scene.PreviewImage(p.X,p.Y))return;
-            if(!right&&e.ClickCount==2&&e.KeyModifiers==KeyModifiers.None&&scene.Hit(p.X,p.Y)<0&&!scene.Interactive(p.X,p.Y)&&scene.LinkAt(p.X,p.Y)==null)
-            {scene.AddFloating(p.X,p.Y);return;}
-            if(!right&&e.ClickCount==2&&e.KeyModifiers==KeyModifiers.None&&!scene.SelectionMode&&scene.Hit(p.X,p.Y) is int target&&scene.CanRename(target,p.X,p.Y))
-            {scene.QuickTitle(target);return;}
+            if(!right&&e.ClickCount==2&&e.KeyModifiers==KeyModifiers.None&&DoubleTap(p))return;
             e.Pointer.Capture(this);down=true;
-            scene.Press(p.X,p.Y,(e.KeyModifiers&(KeyModifiers.Control|KeyModifiers.Meta))!=0,e.KeyModifiers.HasFlag(KeyModifiers.Shift),right,e.Pointer.Type==PointerType.Touch);
+            scene.Press(p.X,p.Y,(e.KeyModifiers&(KeyModifiers.Control|KeyModifiers.Meta))!=0,e.KeyModifiers.HasFlag(KeyModifiers.Shift),right);
         };
         PointerMoved+=(_,e)=>{
             var p=e.GetPosition(this);
+            if(e.Pointer.Type==PointerType.Touch)
+            {
+                TouchMove(e.Pointer.Id,p);e.Handled=true;return;
+            }
+            if(touches.Count>0)return;
             if(!down){scene.Hover(p.X,p.Y);return;}
             if(e.Pointer.Captured==this)scene.Move(p.X,p.Y);
         };
-        PointerExited+=(_,_)=>scene.PointerGone();
+        PointerExited+=(_,_)=>{if(touches.Count==0)scene.PointerGone();};
         PointerReleased+=(_,e)=>{
+            if(e.Pointer.Type==PointerType.Touch)
+            {
+                TouchEnd(e.Pointer.Id,e.GetPosition(this));
+                if(e.Pointer.Captured==this)e.Pointer.Capture(null);
+                e.Handled=true;return;
+            }
             if(!down||e.Pointer.Captured!=this)return;
             var p=e.GetPosition(this);down=false;e.Pointer.Capture(null);scene.Release(p.X,p.Y);e.Handled=true;
         };
-        PointerCaptureLost+=(_,_)=>{if(down){down=false;scene.CancelDrag();}};
+        PointerCaptureLost+=(_,e)=>{
+            if(e.Pointer.Type==PointerType.Touch){TouchEnd(e.Pointer.Id,null);return;}
+            if(down){down=false;scene.CancelDrag();}
+        };
         PointerWheelChanged+=(_,e)=>{
             var p=e.GetPosition(this);
             if((e.KeyModifiers==KeyModifiers.None&&scene.ScrollComment(p.X,p.Y,e.Delta.Y))||scene.MiniZoom(p.X,p.Y,e.Delta.Y)){e.Handled=true;return;}
@@ -131,7 +151,7 @@ internal sealed partial class AnswerMapCanvas:FrameworkElement
             else scene.Pan(e.Delta.X*46,e.Delta.Y*46);
             e.Handled=true;
         };
-        DetachedFromVisualTree+=(_,_)=>{scene.ReleaseImages();pixels?.Dispose();pixels=null;};
+        DetachedFromVisualTree+=(_,_)=>{ResetTouches();scene.ReleaseImages();pixels?.Dispose();pixels=null;};
 #endif
         KeyDown+=(_,e)=>{
 #if WINDOWS

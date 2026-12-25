@@ -319,6 +319,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
     internal async Task PreviewSection(string name)
     {
         if(name.EndsWith("-dark")){ApplyPalette(true);name=name[..^5];}
+        if(name=="map-touch"){AnswerMapCanvas.CheckMapTouches();name="answer-map";}
         if(name is "manager" or "manager-focus")
         {
             OpenManager();
