@@ -12,6 +12,7 @@
     <string>UIInterfaceOrientationLandscapeLeft</string>
     <string>UIInterfaceOrientationLandscapeRight</string>
   </array>
+  <key>NSCameraUsageDescription</key><string>Сканирование QR-кода для подключения к компьютеру.</string>
   <key>NSLocalNetworkUsageDescription</key><string>Подключение к выбранному компьютеру с VibeCoder.</string>
 </dict>
 </plist>

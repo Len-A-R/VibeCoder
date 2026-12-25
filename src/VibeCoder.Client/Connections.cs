@@ -130,21 +130,36 @@ public sealed partial class WorkspaceView
         else
         {
             fields.Children.Add(DetailHeading("Подключить компьютер"));
-            fields.Children.Add(Heading("Ваши проекты рядом","Один раз вставьте приглашение из диспетчера устройств на компьютере. В следующий раз подключение восстановится автоматически."));
+            fields.Children.Add(Heading("Ваши проекты рядом","Отсканируйте QR-код или вставьте приглашение из диспетчера устройств. Сверьте код и подтвердите подключение на компьютере."));
             fields.Children.Add(Text("Через Wi-Fi подключитесь к одной сети с компьютером. Через мобильный интернет включите VPN и выберите на ПК адрес, доступный через него.",13,Muted));
             var address=Field("https://адрес:порт | отпечаток | ключ",secret:true);
-            fields.Children.Add(address);
             var feedback=Text("",13,Warn);
             var connect=Click("Подключиться",()=>{},true);
-            connect.Click+=(_,_)=>_=Run(async ()=>{
-                if(!connect.IsEnabled)return;
-                connect.IsEnabled=false;
+            var scan=Click("Сканировать QR-код",()=>{},true);
+            var abort=Click("Отменить подключение",()=>{});
+            abort.IsVisible=false;
+            CancellationTokenSource? connecting=null;
+            abort.Click+=(_,_)=>connecting?.Cancel();
+            fields.DetachedFromVisualTree+=(_,_)=>connecting?.Cancel();
+            async Task Connect(bool camera)
+            {
+                if(connecting!=null)return;
+                connect.IsEnabled=scan.IsEnabled=false;
+                using var stop=connecting=new CancellationTokenSource();
                 RemoteWorkspace? remote=null;
                 try
                 {
+                    string value=address.Text??"";
+                    if(camera)
+                    {
+                        if(PortableApp.ScanInvitation==null||await PortableApp.ScanInvitation() is not {} result)return;
+                        value=PairingQr.Parse(result);
+                    }
+                    stop.Token.ThrowIfCancellationRequested();
+                    abort.IsVisible=true;
                     feedback.Text="Проверяю подключение…";
-                    remote=new RemoteWorkspace(address.Text??"");
-                    var reply=await remote.Call(new("list"));
+                    remote=new RemoteWorkspace(value);
+                    var reply=await remote.Pair(code=>feedback.Text="Код "+code+" · Сверьте и подтвердите в диспетчере устройств на компьютере.",stop.Token);
                     if(reply.State==null)throw new IOException(reply.Error);
                     if(computers==null)throw new IOException("Хранилище подключений недоступно.");
                     computers.Select(remote,reply.State.Project);
@@ -159,11 +174,16 @@ public sealed partial class WorkspaceView
                         connections.RemoveAll(x=>x.Service==remote);
                         await remote.DisposeAsync();
                     }
-                    feedback.Text=ex.Message;
+                    feedback.Text=stop.IsCancellationRequested?"Подключение отменено.":ex.Message;
                 }
-                finally{connect.IsEnabled=true;}
-            });
+                finally{connecting=null;abort.IsVisible=false;connect.IsEnabled=scan.IsEnabled=true;}
+            }
+            scan.Click+=(_,_)=>_=Run(()=>Connect(true));
+            connect.Click+=(_,_)=>_=Run(()=>Connect(false));
+            if(PortableApp.ScanInvitation!=null)fields.Children.Add(scan);
+            fields.Children.Add(address);
             fields.Children.Add(connect);
+            fields.Children.Add(abort);
             fields.Children.Add(feedback);
             fields.Children.Add(Box(Stack(Text("Что останется на компьютере",15,Accent,true),
                 Text("Агенты, репозиторий и ключи подключений. При обрыве связи выполнение продолжится. Приложение повторит подключение автоматически.",14,Muted)),Panel,17));

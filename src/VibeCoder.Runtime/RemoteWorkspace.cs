@@ -71,6 +71,19 @@ public sealed class RemoteWorkspace : IWorkspace
         }
     }
 
+    public async Task<Reply> Pair(Action<string> showCode,CancellationToken cancel)
+    {
+        string? code=null;
+        while(true)
+        {
+            var result=await Call(new("list"),cancel);
+            if(result.PairingCode is not {} current)return result;
+            if(code==null){code=current;showCode(code);}
+            else if(current!=code)throw new IOException("Срок подтверждения истёк. Повторите подключение.");
+            await Task.Delay(1000,cancel);
+        }
+    }
+
     public async Task<Reply> Call(Request command,CancellationToken cancel=default)
     {
         if(command.ProjectId=="")command=command with {ProjectId=ProjectId};

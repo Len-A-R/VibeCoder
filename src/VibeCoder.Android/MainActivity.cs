@@ -89,6 +89,7 @@ public sealed class MainActivity : AvaloniaMainActivity<PortableApp>
             StartActivity(new Intent(this,typeof(PreviewActivity)));
             return Task.CompletedTask;
         };
+        PortableApp.ScanInvitation=()=>PairScanner.Scan(this);
         PortableApp.Notifications=Notifications;
         PortableApp.Alert=Droid.NotificationService.Alert;
         return base.CustomizeAppBuilder(builder).WithInterFont();

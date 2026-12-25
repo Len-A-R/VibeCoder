@@ -9,6 +9,8 @@ public sealed record DeviceRights(int Mode,bool Git,bool Files=false)
     public bool Edit=>Mode==2;
 }
 
+public sealed record JoinRequest(string Name,string Address,string Code,DateTime Expires);
+
 public sealed class LinkedDevice
 {
     internal string Session {get;set;}="";
@@ -49,6 +51,35 @@ public sealed class DeviceAccess
     public LinkedDevice[] Devices=>grants.Values.Where(x=>x.Session!="").ToArray();
     public DeviceRights? Pending=>grants.GetValueOrDefault(pending)?.Rights;
     public event Action? Changed;
+    public event Action<JoinRequest>? Requested;
+    DeviceClaim? candidate;
+    JoinRequest? review;
+    public JoinRequest? Review=>review?.Expires>DateTime.UtcNow?review:null;
+    internal Reply? RequestAccess(DeviceClaim? claim,string action)
+    {
+        if(pending==""||claim==null||claim.Invitation!=pending||action!="list")return null;
+        if(Review==null)
+        {
+            candidate=claim;
+            review=new(claim.Platform,claim.Address,RandomNumberGenerator.GetInt32(100000,1000000).ToString(),
+                DateTime.UtcNow.AddMinutes(2));
+            Requested?.Invoke(review);Changed?.Invoke();
+        }
+        if(candidate?.Session!=claim.Session)return new(Error:"Другое устройство уже ожидает подтверждения.");
+        return new(Error:"Подтвердите подключение в диспетчере устройств на компьютере.",PairingCode:review!.Code);
+    }
+    public void Approve(JoinRequest expected,int mode,bool git,bool files)
+    {
+        if(!ReferenceEquals(Review,expected)||candidate is not {} claim||!grants.TryGetValue(pending,out var entry))
+            throw new InvalidOperationException("Срок запроса истёк. Повторите подключение.");
+        var previous=entry.Rights;
+        entry.Rights=Rights(mode,git,files);
+        try{Authorize(claim,"list");}catch{entry.Rights=previous;throw;}
+    }
+    public void Reject(JoinRequest expected)
+    {
+        if(ReferenceEquals(review,expected))Cancel();
+    }
     static DeviceRights Rights(int mode,bool git,bool files)=>new(Math.Clamp(mode,0,2),mode>0&&git,files);
     public string Invite(int mode,bool git=false,bool files=false)
     {
@@ -72,7 +103,7 @@ public sealed class DeviceAccess
             if(old!=null)grants.Add(previous,old);
             throw;
         }
-        Changed?.Invoke();
+        review=null;candidate=null;Changed?.Invoke();
     }
     public void Change(string id,int mode,bool git,bool files=false)
     {
@@ -109,9 +140,10 @@ public sealed class DeviceAccess
         {
             try{Save();}
             catch{entry.Session="";pending=claim.Invitation;throw;}
+            candidate=null;review=null;
             Changed?.Invoke();
         }
         return entry;
     }
-    internal void Clear(){grants.Clear();pending="";Changed?.Invoke();}
+    internal void Clear(){grants.Clear();pending="";candidate=null;review=null;Changed?.Invoke();}
 }

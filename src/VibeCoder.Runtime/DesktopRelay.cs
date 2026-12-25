@@ -12,6 +12,7 @@ public sealed class DesktopRelay : IDisposable
     readonly bool control;
     readonly string address;
     readonly DevicePairing? pairing;
+    public bool RequireConfirmation {get;init;}=true;
     public bool Resume {get;init;}
     readonly Process server;
     readonly CancellationTokenSource stop=new();
@@ -67,7 +68,8 @@ public sealed class DesktopRelay : IDisposable
                     var command=JsonSerializer.Deserialize<LocalCommand>(line)!;
                     var request=command.Command;
                     var denied=new Reply(Error:"Доступ отозван или приглашение уже использовано. Получите новую строку.",Revoked:true);
-                    if(Devices?.Authorize(request.Device,request.Action) is not {} device)reply=denied;
+                    if(RequireConfirmation&&Devices?.RequestAccess(request.Device,request.Action) is {} waiting)reply=waiting;
+                    else if(Devices?.Authorize(request.Device,request.Action) is not {} device)reply=denied;
                     else
                     {
                         var rights=device.Rights;

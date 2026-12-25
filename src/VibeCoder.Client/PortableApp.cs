@@ -23,6 +23,7 @@ public sealed class PortableApp : Application
     {
         if(mobileView!=null&&mobileView.TryGetTarget(out var view))TopLevel.GetTopLevel(view)?.FocusManager?.ClearFocus();
     }
+    public static Func<Task<string?>>? ScanInvitation {get;set;}
     public static Func<bool>? Portrait {get;set;}
     static WeakReference<WorkspaceView>? mobileView;
     public static bool Back()=>MapBack?.Invoke()??(mobileView!=null&&mobileView.TryGetTarget(out var view)&&view.GoBack());

@@ -523,7 +523,7 @@ try
         var executable=Path.Combine(AppContext.BaseDirectory,"Server",OperatingSystem.IsWindows()?"VibeCoder.Server.exe":"VibeCoder.Server");
         if(File.Exists(executable))
         {
-            using var relay=new DesktopRelay(host,"127.0.0.1",false,0);
+            using var relay=new DesktopRelay(host,"127.0.0.1",false,0){RequireConfirmation=false};
             await relay.Start();
             await using var remote=new RemoteWorkspace(relay.Code);
             Check((await remote.Call(new("list"))).State!.Notes.Single().Id==noteId,"desktop shares the live store");

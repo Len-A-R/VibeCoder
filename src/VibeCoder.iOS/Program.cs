@@ -55,6 +55,7 @@ public sealed class AppDelegate : AvaloniaAppDelegate<PortableApp>
             return ()=>{player.Stop();player.Dispose();};
         };
         PortableApp.MapAnimations=()=>!UIKit.UIAccessibility.IsReduceMotionEnabled;
+        PortableApp.ScanInvitation=PairScanner.Scan;
         PortableApp.Preview=Preview;
         PortableApp.Notifications=async on=>{
             var center=UNUserNotificationCenter.Current;

@@ -4,11 +4,40 @@ namespace VibeCoder;
 
 internal static partial class SelfTest
 {
+    static async Task CheckDeviceApproval(MainWindow owner,CancellationToken cancel)
+    {
+        using var relay=new MainWindow.DeviceLink(owner,"127.0.0.1",false,false,0,confirm:true);
+        await relay.Start();
+        var access=relay.Devices!;
+        var qr=PairingQr.Draw(relay.Code);
+        var decoded=new ZXing.BarcodeReaderGeneric().Decode(qr.Pixels,qr.Size,qr.Size,ZXing.RGBLuminanceSource.BitmapFormat.BGRA32);
+        var code=PairingQr.Parse(decoded.Text);
+        Check(code==relay.Code,"QR round trip without clipboard or web service");
+        await using var waiting=new RemoteWorkspace(code);
+        var first=await waiting.Call(new("list"),cancel);
+        var request=access.Review!;
+        Check(first.State==null&&first.Projects==null&&first.PairingCode==request.Code&&access.Devices.Length==0,"pending client receives only a verification code");
+        await using var other=new RemoteWorkspace(code);
+        Check((await other.Call(new("list"),cancel)) is {State:null,PairingCode:null}&&request==access.Review,"another phone cannot replace the pending request");
+        Check((await waiting.Call(new("note",Title:"x"),cancel)).Revoked,"writes denied before confirmation");
+        access.Reject(request);
+        Check((await waiting.Call(new("list"),cancel)).Revoked,"reject invalidates the invitation");
+        await using var phone=new RemoteWorkspace(access.Invite(2,true,true));
+        var reply=await phone.Pair(value=>{
+            var join=access.Review!;
+            Check(join.Code==value,"same confirmation code at both ends");
+            access.Approve(join,0,false,false);
+        },cancel);
+        Check(reply.State?.Observer==true&&access.Devices.Single().Rights==new DeviceRights(0,false)&&access.Code=="","only approved rights are granted");
+        Check((await phone.Call(new("list"),cancel)).State!=null&&access.Review==null,"paired phone reconnects without confirmation");
+    }
+
     static async Task CheckSavedDevices(MainWindow owner,CancellationToken cancel)
     {
         const string address="127.0.0.1";
         var host=Path.Combine(App.DataDir,"TestHost");
         var client=Path.Combine(App.DataDir,"TestClient");
+        await CheckDeviceApproval(owner,cancel);
         string invitation,deviceId,unused;
         int port;
         string cancelledCode;

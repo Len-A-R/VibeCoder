@@ -35,13 +35,13 @@ public partial class MainWindow
         internal bool CanAnswer(PageState page)=>session.OwnerOf(page.Folder)!=null&&
             page.Access is AgentAccess.ReadOnly or AgentAccess.Ask;
         internal bool Running=>relay.Running;
-        internal DeviceLink(MainWindow owner,string address,bool control,bool edit,int port=58439,bool git=false,bool files=false,DevicePairing? pairing=null,bool resume=false)
+        internal DeviceLink(MainWindow owner,string address,bool control,bool edit,int port=58439,bool git=false,bool files=false,DevicePairing? pairing=null,bool resume=false,bool confirm=false)
         {
             session=owner.session;Address=address;
             directory=new ProjectDirectory(()=>session.Main.Pref.OpenProjects.Where(p=>session.OwnerOf(p)!=null).ToArray(),
                 ()=>session.Main.Pref.Folder,Dispatch);
             this.control=control;this.edit=edit&&control;
-            relay=new DesktopRelay(this,address,control,port,pairing,WindowsComponents.DeviceHostDirectory()){Resume=resume,InitialMode=Mode,InitialGit=git,InitialFiles=files};
+            relay=new DesktopRelay(this,address,control,port,pairing,WindowsComponents.DeviceHostDirectory()){RequireConfirmation=!owner.testing||confirm,Resume=resume,InitialMode=Mode,InitialGit=git,InitialFiles=files};
             relay.Closed+=()=>{
                 mapJobs.Dispose();Prompts.Clear();
                 if(session.Devices==this)session.Devices=null;
@@ -49,7 +49,17 @@ public partial class MainWindow
             };
         }
 
-        internal Task Start()=>relay.Start();
+        internal async Task Start()
+        {
+            await relay.Start();
+            if(relay.Devices is {} access)
+                access.Requested+=request=>{
+                    if(session.Windows.Count==0||session.Main.testing)return;
+                    var main=session.Main;
+                    if(!session.Windows.Any(w=>w.OwnedWindows.Cast<Window>().Any(d=>d.Title=="Диспетчер устройств")))
+                        main.TrayIcon?.Notify("Запрос подключения",request.Name+" · Откройте диспетчер устройств для подтверждения.",main.DeviceDialog);
+                };
+        }
 
         public Task<Reply> Execute(Request request,bool observer,CancellationToken cancel)=>
             directory.Execute(request,observer,cancel);

@@ -57,7 +57,7 @@ public sealed partial class WorkspaceView
             (folder,request,observer,cancel)=>request.Action is "work-watch" or "work-control"?
                 Task.FromResult(AnswerMapPane.WorkRequest(folder,request,observer)):request.Action=="presentation"?
                 Task.FromResult(MapPitch.Remote(folder,request,observer)):folders[folder].Execute(request,observer,cancel));
-        var relay=new DesktopRelay(sharedProjects,address,mode>0,port,pairing){Resume=resume,InitialMode=mode,InitialGit=git,InitialFiles=files};
+        var relay=new DesktopRelay(sharedProjects,address,mode>0,port,pairing){RequireConfirmation=port!=0,Resume=resume,InitialMode=mode,InitialGit=git,InitialFiles=files};
         sharing=relay;listenAddress=address;
         void RefreshAccess()
         {
@@ -69,7 +69,10 @@ public sealed partial class WorkspaceView
         };
         await relay.Start();
         if(relay.Devices is {} access)
+        {
             access.Changed+=()=>Dispatcher.UIThread.Post(()=>{if(sharing==relay)RefreshAccess();});
+            access.Requested+=join=>Notice(join.Name+" ожидает подтверждения в диспетчере устройств");
+        }
         RefreshAccess();
     }
 
@@ -104,8 +107,27 @@ public sealed partial class WorkspaceView
         }
         if(sharing==null&&pairing?.Address!=null)
             fields.Children.Add(Click("Возобновить доступ",()=>_=Run(()=>Share(networks[address.SelectedIndex].Ip,0,false,resume:true)),true));
+        else if(access?.Review is {} join&&access.Pending is {} suggested)
+        {
+            fields.Children.Add(Text("Запрос подключения · "+join.Name+" · "+join.Address,16,Ink,true));
+            fields.Children.Add(Text(join.Code,28,Accent,true));
+            fields.Children.Add(Text("Сверьте код с телефоном перед подтверждением.",13,Muted));
+            fields.Children.Add(Rights(suggested,"Подтвердить",(mode,git,files)=>{
+                access.Approve(join,mode,git,files);return Task.CompletedTask;
+            }));
+            fields.Children.Add(Click("Отклонить и отменить приглашение",()=>_=Run(()=>{access.Reject(join);return Task.CompletedTask;})));
+        }
         else if(access?.Pending is {} pending)
         {
+            var qr=PairingQr.Draw(access.Code);
+            var bitmap=new Avalonia.Media.Imaging.WriteableBitmap(new PixelSize(qr.Size,qr.Size),new Vector(96,96),
+                Avalonia.Platform.PixelFormat.Bgra8888,Avalonia.Platform.AlphaFormat.Opaque);
+            using(var pixels=bitmap.Lock())
+                for(int y=0;y<qr.Size;y++)System.Runtime.InteropServices.Marshal.Copy(qr.Pixels,y*qr.Size*4,pixels.Address+y*pixels.RowBytes,qr.Size*4);
+            var picture=new Image{Source=bitmap,Width=240,Height=240};
+            picture.DetachedFromVisualTree+=(_,_)=>bitmap.Dispose();
+            fields.Children.Add(picture);
+            fields.Children.Add(Text("В VibeCoder на телефоне выберите «Подключения → Подключить компьютер → Сканировать QR-код».",13,Muted));
             fields.Children.Add(Text("Приглашение сохранено до подключения или отмены · "+levels[pending.Mode]+(pending.Git?" · Git и Push":"")+(pending.Files?" · Файлы":""),14,Ink,true));
             var buttons=new WrapPanel();
             buttons.Children.Add(Click("Копировать строку",()=>_=Run(async ()=>{

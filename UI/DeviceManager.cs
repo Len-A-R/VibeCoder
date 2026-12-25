@@ -80,7 +80,7 @@ public partial class MainWindow
         stop.Click+=(_,_)=>Apply(()=>{
             pairing?.Pause();link?.Dispose();session.PairingError="";Message("Доступ выключен. Привязки сохранены.");Refresh();
         });
-        string Stamp()=>link?.Devices is {} d?d.Pending+"|"+string.Join(",",d.Devices.Select(x=>x.Id+x.Rights)):link!=null?"starting":"off"+session.PairingError;
+        string Stamp()=>link?.Devices is {} d?d.Review?.Code+"|"+d.Pending+"|"+string.Join(",",d.Devices.Select(x=>x.Id+x.Rights)):link!=null?"starting":"off"+session.PairingError;
         void Rights(Panel parent,DeviceRights rights,string caption,Action<int,bool,bool> apply)
         {
             var row=new DockPanel{Margin=new Thickness(0,8,0,2)};
@@ -137,18 +137,37 @@ public partial class MainWindow
             else if(pairing?.Address is {} ip)address.SelectedItem=addresses.FirstOrDefault(a=>a.Ip==ip);
             if(!enabled&&pairing?.Address!=null)
                 invite.Children.Add(Btn("Возобновить доступ",()=>_=Enable(0,false,false,true),"Solid"));
+            else if(access?.Review is {} join&&access.Pending is {} suggested)
+            {
+                invite.Children.Add(Text("Запрос подключения · "+join.Name+" · "+join.Address,16,"Ink",true));
+                invite.Children.Add(Text(join.Code,30,"Brand",true));
+                invite.Children.Add(Text("Сверьте код на телефоне. Подтверждайте только своё устройство.",13,"Muted"));
+                Rights(invite,suggested,"Подтвердить",(mode,git,files)=>{
+                    access.Approve(join,mode,git,files);Message("Устройство подключено.");Refresh();
+                });
+                invite.Children.Add(Btn("Отклонить и отменить приглашение",()=>Apply(()=>{access.Reject(join);Refresh();})));
+            }
             else if(access?.Pending is {} policy)
             {
-                invite.Children.Add(Text("Одноразовое приглашение · сохранено до подключения или отмены",15,"Ink",true));
-                invite.Children.Add(Text(levels[policy.Mode]+(policy.Git?"  ·  Git и Push":"")+(policy.Files?"  ·  Чтение файлов":""),13,"Muted"));
-                var line=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,8,0,6)};
+                var panel=new DockPanel{Margin=new Thickness(0,6,0,8)};
+                var qr=PairingQr.Draw(access.Code);
+                var bitmap=System.Windows.Media.Imaging.BitmapSource.Create(qr.Size,qr.Size,96,96,
+                    System.Windows.Media.PixelFormats.Bgra32,null,qr.Pixels,qr.Size*4);
+                bitmap.Freeze();
+                var picture=new System.Windows.Controls.Image{Source=bitmap,Width=220,Height=220,Margin=new Thickness(0,0,18,0)};
+                System.Windows.Media.RenderOptions.SetBitmapScalingMode(picture,System.Windows.Media.BitmapScalingMode.NearestNeighbor);
+                panel.Place(picture,System.Windows.Controls.Dock.Left);
+                var line=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
+                line.Children.Add(Text("Подключить телефон",17,"Ink",true));
+                line.Children.Add(Text("В VibeCoder на телефоне откройте «Подключения → Подключить компьютер → Сканировать QR-код». Затем сверьте код здесь.",13,"Muted"));
+                line.Children.Add(Text(levels[policy.Mode]+(policy.Git?"  ·  Git и Push":"")+(policy.Files?"  ·  Чтение файлов":""),13,"Brand"));
                 line.Children.Add(Btn("Копировать строку",()=>{
                     if(access.Code=="")return;
                     try{Clipboard.SetText(access.Code);Message("Скопировано. Вставьте строку в «Связь → Подключить компьютер».");}
                     catch(System.Runtime.InteropServices.COMException){Message("Буфер обмена занят.",true);}
                 },"Solid"));
                 line.Children.Add(Btn("Отменить приглашение",()=>Apply(()=>{access.Cancel();Message("");Refresh();})));
-                invite.Children.Add(line);
+                panel.Children.Add(line);invite.Children.Add(panel);
             }
             else
             {
