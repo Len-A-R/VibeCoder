@@ -233,6 +233,18 @@ internal static partial class SelfTest
         await WaitForRepo(()=>panel.Idle&&panel.Subject.Text==""&&panel.Description.Text=="","merge draft cleared on commit",cancel);
         var message=(await Git("log","-1","--format=%B")).TrimEnd().ReplaceLineEndings("\n");
         Check(message==subject+"\n\nПримечание к слиянию","Git omits generated conflict comments from the final commit");
+        await Git("switch","-c","another");
+        Write("new.txt","second");await Git("add","new.txt");await Git("commit","-qm","Next");
+        await Git("switch","main");
+        panel.Subject.Text="Свой заголовок";
+        await Git("merge","--no-ff","--no-commit","another");
+        File.WriteAllText(PathOf(".git/MERGE_MSG"),"Merge branch 'another'\n\nПодготовленное описание\n");
+        panel.Reload();
+        await WaitForRepo(()=>panel.Idle&&panel.Description.Text=="Подготовленное описание","fill only the empty field of a partial draft",cancel);
+        Check(panel.Subject.Text=="Свой заголовок","merge preserves existing draft subject");
+        await Git("merge","--abort");
+        await WaitForRepo(()=>panel.Idle&&panel.Description.Text=="","abort removes automatic merge text on refresh",cancel);
+        Check(panel.Subject.Text=="Свой заголовок","abort preserves a manual subject");
         w.Pref.Dark=oldTheme;w.ApplyTheme();
     }
 }

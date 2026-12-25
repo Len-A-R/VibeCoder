@@ -11,13 +11,12 @@ internal partial class GitPanel
 
     void UpdateMergeDraft(GitClient.MergeMessage? next)
     {
+        Description.Height=next==null?51:Math.Clamp(16+18*(1+next.Body.Count(c=>c=='\n')),51,142);
         if(mergeDraft==next)return;
-        // Update only fields still owned by Git. User edits (including clearing a
-        // field) survive index refreshes and switching repositories.
-        bool untouched=mergeDraft==null?Subject.Text==""&&Description.Text=="":
-            Subject.Text==mergeDraft.Subject&&Description.Text.ReplaceLineEndings("\n")==mergeDraft.Body;
-        if(untouched||mergeDraft!=null&&Subject.Text==mergeDraft.Subject)Subject.Text=next?.Subject??"";
-        if(untouched||mergeDraft!=null&&Description.Text.ReplaceLineEndings("\n")==mergeDraft.Body)
+        // Treat each field independently. A custom subject need not hide Git's
+        // conflict list, and a refresh must not replace the user's edits.
+        if(Subject.Text==(mergeDraft?.Subject??""))Subject.Text=next?.Subject??"";
+        if(Description.Text.ReplaceLineEndings("\n")==(mergeDraft?.Body??""))
             Description.Text=next?.Body.ReplaceLineEndings(Environment.NewLine)??"";
         mergeDraft=next;
     }
