@@ -63,6 +63,7 @@ public partial class MainWindow
         var roster=new StackPanel();
         body.Children.Add(invite);
         var feedback=Text("",13,"Brand");body.Children.Add(feedback);
+        var inspect=AddNetworkChecks(dialog,body,address);
         body.Children.Add(roster);
         var actions=new DockPanel{Margin=new Thickness(0,15,0,0)};
         actions.Place(Btn("Закрыть",dialog.Close,"Tile"),System.Windows.Controls.Dock.Right);
@@ -78,7 +79,7 @@ public partial class MainWindow
             try{action();}catch(Exception){Message("Не удалось сохранить привязки. Проверьте доступ к каталогу данных.",true);}
         }
         stop.Click+=(_,_)=>Apply(()=>{
-            pairing?.Pause();link?.Dispose();session.PairingError="";Message("Доступ выключен. Привязки сохранены.");Refresh();
+            pairing?.Pause();link?.Dispose();session.PairingError="";Message("Доступ выключен. Привязки сохранены.");Refresh();_=inspect(false);
         });
         string Stamp()=>link?.Devices is {} d?d.Review?.Code+"|"+d.Pending+"|"+string.Join(",",d.Devices.Select(x=>x.Id+x.Rights)):link!=null?"starting":"off"+session.PairingError;
         void Rights(Panel parent,DeviceRights rights,string caption,Action<int,bool,bool> apply)
@@ -109,8 +110,11 @@ public partial class MainWindow
             {
                 if(link==null)
                 {
+                    await inspect(true);
+                    if(!dialog.IsVisible||link!=null)return;
                     var item=new DeviceLink(this,network.Ip,mode>0,mode==2,git:git,files:files,pairing:pairing,resume:resume);
                     link=item;await item.Start();
+                    _=inspect(false);
                     foreach(var window in session.Windows)window.QueueNav();
                 }
                 else if(!resume)link.Devices?.Invite(mode,git,files);

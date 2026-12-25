@@ -37,6 +37,9 @@ internal static partial class SelfTest
         const string address="127.0.0.1";
         var host=Path.Combine(App.DataDir,"TestHost");
         var client=Path.Combine(App.DataDir,"TestClient");
+        Check(DeviceFirewall.Subnet("10.8.0.6",24)=="10.8.0.0/24"&&DeviceFirewall.Subnet("192.168.4.119",26)=="192.168.4.64/26","firewall scope respects actual network prefix");
+        Check(DeviceFirewall.Subnet("0.0.0.0",0)==null&&DeviceFirewall.Subnet("172.15.0.1",24)==null&&
+            DeviceFirewall.Subnet("192.168.44.2",8)==null&&DeviceFirewall.Subnet("10.0.0.1;exit",24)==null,"no public or unbounded firewall exceptions");
         await CheckDeviceApproval(owner,cancel);
         string invitation,deviceId,unused;
         int port;
