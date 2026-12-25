@@ -328,7 +328,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
             await Dispatcher.UIThread.InvokeAsync(()=>{},DispatcherPriority.Background);
             var menus=Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(content).OfType<Button>()
                 .Select(b=>b.ContextMenu).OfType<ContextMenu>().ToArray();
-            if(menus.Length!=6||menus.Any(m=>m.Items.Count<3))throw new IOException("Не назначены меню ссылок: "+menus.Length);
+            if(menus.Length!=6||menus.Any(m=>m.Items.OfType<MenuItem>().Count(i=>i.Header as string=="Копировать"&&i.Items.Count>0)!=1))throw new IOException("Не назначены меню ссылок: "+menus.Length);
             return;
         }
         if(name=="map-touch"){AnswerMapCanvas.CheckMapTouches();name="answer-map";}

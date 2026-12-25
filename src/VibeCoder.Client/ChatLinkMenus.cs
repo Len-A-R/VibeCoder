@@ -21,7 +21,14 @@ public sealed partial class WorkspaceView
         return menu;
     }
 
-    void LinkItem(ContextMenu menu,string caption,Func<Task> run)
+    static MenuItem LinkCopies(ContextMenu menu)
+    {
+        var copies=new MenuItem{Header="Копировать"};
+        menu.Items.Add(copies);
+        return copies;
+    }
+
+    void LinkItem(ItemsControl menu,string caption,Func<Task> run)
     {
         var item=new MenuItem{Header=caption};
         item.Click+=(_,_)=>_=Run(run);
@@ -80,18 +87,20 @@ public sealed partial class WorkspaceView
                 if(item==null||!await top.Launcher.LaunchFileAsync(item))throw new IOException("Не удалось открыть выбранный объект.");
             });
         }
-        if(!file.IsFolder&&state?.Browse==true)
+        bool readable=!file.IsFolder&&state?.Browse==true;
+        if(readable)LinkItem(menu,"Сохранить как…",async ()=>await SaveLink(file.Path,await Bytes()));
+        var copies=LinkCopies(menu);
+        LinkItem(copies,"Путь",()=>CopyLink(file.Path));
+        if(readable)
         {
-            LinkItem(menu,"Сохранить как…",async ()=>await SaveLink(file.Path,await Bytes()));
-            if(!file.IsPicture)LinkItem(menu,"Копировать содержимое файла",async ()=>await CopyLink(await Content()));
-            if(file.First>0)LinkItem(menu,"Копировать указанные строки",async ()=>{
+            if(!file.IsPicture)LinkItem(copies,"Содержимое файла",async ()=>await CopyLink(await Content()));
+            if(file.First>0)LinkItem(copies,"Указанные строки",async ()=>{
                 var text=await Content();
                 if(file.Selection(text) is not {} range)throw new IOException("Указанные строки не найдены.");
                 await CopyLink(text.Substring(range.Start,range.Length));
             });
         }
-        LinkItem(menu,"Копировать путь",()=>CopyLink(file.Path));
-        LinkItem(menu,"Копировать текст ссылки",()=>CopyLink(title));
+        LinkItem(copies,"Текст ссылки",()=>CopyLink(title));
         return button;
     }
 
@@ -114,10 +123,11 @@ public sealed partial class WorkspaceView
         var menu=LinkMenu(link);
         LinkItem(menu,target!=null?target.Value.Anchor==""?"Открыть лист карты":"Перейти к узлу карты":
             uri!.Scheme=="mailto"?"Написать письмо":"Открыть в браузере",Open);
-        if(uri!=null&&SourceLink.IssueKey(uri) is {} key)LinkItem(menu,"Копировать ключ задачи",()=>CopyLink(key));
-        if(uri?.Scheme=="mailto")LinkItem(menu,"Копировать адрес почты",()=>CopyLink(uri.GetLeftPart(UriPartial.Path)["mailto:".Length..]));
-        LinkItem(menu,"Копировать ссылку",()=>CopyLink(uri?.AbsoluteUri??address!));
-        LinkItem(menu,"Копировать текст ссылки",()=>CopyLink(title));
+        var copies=LinkCopies(menu);
+        if(uri!=null&&SourceLink.IssueKey(uri) is {} key)LinkItem(copies,"Ключ задачи",()=>CopyLink(key));
+        if(uri?.Scheme=="mailto")LinkItem(copies,"Адрес почты",()=>CopyLink(uri.GetLeftPart(UriPartial.Path)["mailto:".Length..]));
+        LinkItem(copies,"Ссылку",()=>CopyLink(uri?.AbsoluteUri??address!));
+        LinkItem(copies,"Текст ссылки",()=>CopyLink(title));
         return link;
     }
 

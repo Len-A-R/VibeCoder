@@ -130,8 +130,9 @@ public sealed partial class WorkspaceView
         var menu=LinkMenu(open);
         LinkItem(menu,Picture(file)?"Открыть изображение":"Открыть материал",()=>{Show();return Task.CompletedTask;});
         LinkItem(menu,"Сохранить как…",async ()=>await SaveLink(file.Name,await ContentBytes()));
-        if(!Picture(file))LinkItem(menu,"Копировать содержимое",async ()=>await CopyLink(Encoding.UTF8.GetString(await ContentBytes())));
-        LinkItem(menu,"Копировать имя",()=>CopyLink(file.Name));
+        var copies=LinkCopies(menu);
+        if(!Picture(file))LinkItem(copies,"Содержимое",async ()=>await CopyLink(Encoding.UTF8.GetString(await ContentBytes())));
+        LinkItem(copies,"Имя",()=>CopyLink(file.Name));
         open.Margin=new Thickness(0,4,6,0);open.MaxWidth=inline?760:240;
         if(inline)
         {

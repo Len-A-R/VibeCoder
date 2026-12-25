@@ -48,7 +48,7 @@ internal sealed partial class MarkdownView
         if(uri.Scheme=="mailto")
         {
             menu.Add("Написать письмо","\uE715",()=>OpenExternal(uri));
-            menu.Copy("Копировать адрес почты",uri.GetLeftPart(UriPartial.Path)["mailto:".Length..]);
+            menu.Copy("Адрес почты",uri.GetLeftPart(UriPartial.Path)["mailto:".Length..]);
         }
         else
         {
@@ -58,12 +58,11 @@ internal sealed partial class MarkdownView
             if(SourceLink.IssueKey(uri) is {} key)
             {
                 if(chat?.MatchesJira(uri)==true)menu.Add("Открыть задачу "+key,"\uE8FD",()=>chat.ShowIssue(key));
-                menu.Copy("Копировать ключ задачи",key);
+                menu.Copy("Ключ задачи",key);
             }
         }
-        menu.Separate();
-        menu.Copy("Копировать ссылку",uri.AbsoluteUri);
-        menu.Copy("Копировать текст ссылки",new TextRange(link.ContentStart,link.ContentEnd).Text);
+        menu.Copy("Ссылку",uri.AbsoluteUri);
+        menu.Copy("Текст ссылки",new TextRange(link.ContentStart,link.ContentEnd).Text);
         return menu.Menu;
     });
 }
@@ -91,9 +90,11 @@ internal sealed class LinkMenuItems(ChatPane? chat)
         (parent??Menu).Items.Add(item);
         return item;
     }
+    MenuItem? copies;
+    internal MenuItem Copies=>copies??=Add("Копировать","\uE8C8",()=>{});
     internal void Copy(string label,string text)
     {
-        if(!string.IsNullOrEmpty(text))Add(label,"\uE8C8",()=>Clipboard.SetText(text));
+        if(!string.IsNullOrEmpty(text))Add(label,"",()=>Clipboard.SetText(text),Copies);
     }
 }
 
@@ -169,34 +170,35 @@ internal sealed partial class ChatPane
                 await SaveLinkedFile(source,picker.FileName);
             });
         }
-        FileAction("Копировать путь","\uE8C8",Clipboard.SetText);
-        if(image==null)FileAction("Копировать относительный путь","",p=>Clipboard.SetText(Path.GetRelativePath(project,p)));
+        var copies=menu.Copies;
+        FileAction("Путь","\uE8C8",Clipboard.SetText,copies);
+        if(image==null)FileAction("Относительный путь","",p=>Clipboard.SetText(Path.GetRelativePath(project,p)),copies);
         if(target.First>0)
         {
-            FileAction("Копировать путь со строкой","",path=>Clipboard.SetText(path+"#L"+target.First+
-                (target.Last>target.First?"-L"+target.Last:"")));
-            menu.Async("Копировать указанные строки","\uE8C8",async ()=>{
+            FileAction("Путь со строкой","",path=>Clipboard.SetText(path+"#L"+target.First+
+                (target.Last>target.First?"-L"+target.Last:"")),copies);
+            menu.Async("Указанные строки","\uE8C8",async ()=>{
                 var text=await LinkedText(await FileName());
                 if(target.Selection(text) is not {} span)throw new IOException("Указанные строки не найдены.");
                 Clipboard.SetText(text.Substring(span.Start,span.Length));
-            });
+            },copies);
         }
         if(!target.IsFolder)
         {
             if(target.IsPicture)
-                menu.Async("Копировать изображение","\uEB9F",async ()=>{
+                menu.Async("Изображение","\uEB9F",async ()=>{
                     var file=await FileName();
                     var photo=image?.File??Results.Local(file,project)??throw new IOException("Изображение недоступно.");
                     Clipboard.SetImage(await ChatPicture.Read(photo,false,CancellationToken.None));
-                });
-            else menu.Async("Копировать содержимое файла","\uE8C8",async ()=>{
+                },copies);
+            else menu.Async("Содержимое файла","\uE8C8",async ()=>{
                 var file=await FileName();
                 var text=target.IsMap?await Task.Run(()=>MapAsText(file)):await LinkedText(file);
                 Clipboard.SetText(text);
-            });
-            FileAction("Копировать файл","",p=>Clipboard.SetFileDropList(new(){p}));
+            },copies);
+            FileAction("Файл","",p=>Clipboard.SetFileDropList(new(){p}),copies);
         }
-        menu.Copy("Копировать текст ссылки",caption);
+        menu.Copy("Текст ссылки",caption);
         menu.Separate();
         FileAction("Открыть в Проводнике","\uE8B7",path=>{
             var args=target.IsFolder?new[]{path}:new[]{"/select,",path};

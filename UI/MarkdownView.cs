@@ -371,8 +371,8 @@ internal sealed partial class MarkdownView : RichTextBox
             BindMenu(linked,()=>{
                 var menu=new LinkMenuItems(ParentChat());
                 menu.Add(sheet.Anchor==""?"Открыть лист карты":"Перейти к узлу карты","\uE8F1",Open);
-                menu.Copy("Копировать ссылку",url!);
-                menu.Copy("Копировать текст ссылки",new TextRange(linked.ContentStart,linked.ContentEnd).Text);
+                menu.Copy("Ссылку",url!);
+                menu.Copy("Текст ссылки",new TextRange(linked.ContentStart,linked.ContentEnd).Text);
                 return menu.Menu;
             });
             return linked;

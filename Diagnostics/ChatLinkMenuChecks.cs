@@ -39,21 +39,29 @@ internal static partial class SelfTest
             if(!click.Handled||link.ContextMenu is not {IsOpen:true} menu)throw new IOException("Missing link context menu");
             return menu;
         }
-        static MenuItem? Find(ContextMenu m,string caption)=>m.Items.OfType<MenuItem>().FirstOrDefault(i=>i.Header as string==caption);
-        string[] wanted=["Сохранить как…","Открыть копию в редакторе карт","Открыть папку","Копировать указанные строки",
-            "Копировать ключ задачи","Копировать адрес почты","Открыть лист карты","Открыть копию в редакторе карт","Открыть во внешнем браузере"];
+        static MenuItem? Find(ItemsControl m,string caption)=>m.Items.OfType<MenuItem>().FirstOrDefault(i=>i.Header as string==caption);
+        string[] wanted=["Сохранить как…","Открыть копию в редакторе карт","Открыть папку","Указанные строки",
+            "Ключ задачи","Адрес почты","Открыть лист карты","Открыть копию в редакторе карт","Открыть во внешнем браузере"];
         for(int i=0;i<links.Count;i++)
         {
             var menu=await Open(links[i]);
             try
             {
-                Check(Find(menu,wanted[i])!=null,"link action · "+wanted[i]);
+                var copies=Find(menu,"Копировать")??throw new IOException("Нет подменю копирования.");
+                Check(copies.HasItems&&menu.Items.OfType<MenuItem>().Count(item=>item.Header.ToString()!.StartsWith("Копировать"))==1&&
+                    Find(copies,"Текст ссылки")!=null,"one copy submenu · "+i);
+                Check(Find(menu,wanted[i])!=null||Find(copies,wanted[i])!=null,"link action · "+wanted[i]);
                 if(i==0)
                 {
-                    Check(Find(menu,"Открыть с помощью")?.Items.Count>=2&&Find(menu,"Копировать путь")!=null&&
-                        Find(menu,"Копировать содержимое файла")!=null&&Find(menu,"Открыть в Проводнике")!=null,"file actions and Open With submenu");
+                    Check(Find(menu,"Открыть с помощью")?.Items.Count>=2&&Find(copies,"Путь")!=null&&
+                        Find(copies,"Содержимое файла")!=null&&Find(menu,"Открыть в Проводнике")!=null,"file actions and Open With submenu");
                     await Task.Delay(180,cancel);
                     CaptureElement(menu,"link-file-menu");
+                    copies.IsSubmenuOpen=true;
+                    await Task.Delay(180,cancel);
+                    if(copies.Template.FindName("PART_Popup",copies) is System.Windows.Controls.Primitives.Popup {Child:FrameworkElement child})
+                        CaptureElement(child,"link-copy-menu");
+                    copies.IsSubmenuOpen=false;
                 }
                 if(i==2)Check(Find(menu,"Сохранить как…")==null,"no file-only actions for folders");
                 if(i==4)Check(Find(menu,"Открыть в боковом браузере")!=null,"web destinations are explicit");
