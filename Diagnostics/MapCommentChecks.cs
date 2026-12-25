@@ -6,6 +6,7 @@ internal static partial class SelfTest
 {
     static async Task CheckMapComments(CancellationToken cancel)
     {
+        CheckOutlineSpacing();
         CheckBranchDirections();
         var map=AnswerMap.Project("Потребности",[],[]);
         var state=map.Initial();

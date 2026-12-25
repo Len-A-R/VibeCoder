@@ -225,6 +225,39 @@ static class BoardChecks
                 Math.Abs(a.Value.Y-b.Value.Y)<AnswerMap.Height-.01));
             check(forward&&!overlap&&coords.Count==plan.Nodes.Count,$"oriented layout {mode} {direction}");
         }
+        foreach(var direction in new[]{MapDirection.Right,MapDirection.Left})
+        {
+            var columns=new MapState{Arrangement="outline",Design=new(Direction:direction)};
+            int AddColumnItem(int parent,int width=182,int structure=0)
+            {
+                columns.Parents.Add(parent);
+                int id=columns.Parents.Count;
+                columns.Styles[id]=new("Тема "+id,Design:new(Width:width,Structure:structure));
+                return id;
+            }
+            int firstColumn=AddColumnItem(0,structure:5);
+            int next=AddColumnItem(firstColumn);
+            AddColumnItem(next,340);
+            int secondColumn=AddColumnItem(0,structure:5);
+            AddColumnItem(secondColumn);
+            double DistanceToNext()
+            {
+                var layout=empty.Layout(columns);
+                var model=empty.Edited(columns).Nodes;
+                var cards=MapCard.Measure(model,columns);
+                int sign=direction==MapDirection.Right?1:-1;
+                double Outer(int i)=>sign*layout[i].X+cards[i].Width/2;
+                var edge=layout.Keys.Where(i=>i>0&&i<secondColumn).Max(Outer);
+                return layout.Keys.Where(i=>i>=secondColumn).Min(i=>sign*layout[i].X-cards[i].Width/2)-edge;
+            }
+            double spacing=DistanceToNext();
+            double position=empty.Layout(columns)[secondColumn].X;
+            for(int i=0;i<20;i++)AddColumnItem(secondColumn);
+            check(spacing is >=10 and <=35&&Math.Abs(DistanceToNext()-spacing)<.01,$"{direction} list packs measured subtree widths");
+            columns.Folded.Add(next);
+            check(Math.Abs(position-empty.Layout(columns)[secondColumn].X)>100&&Math.Abs(DistanceToNext()-spacing)<.01,
+                $"{direction} list releases the width of a hidden wide grandchild");
+        }
         var palette=new MapDesign("Рассвет","#ED4561,#F27867,#ECC665,#27B899,#72C5DF,#9967D5",1,
             Background:"#F5F5FF",Font:"Roboto",Notes:true,Compact:true,Colored:true,Order:1);
         var designed=team.Apply(grouped,new("appearance",Design:palette));

@@ -70,6 +70,33 @@ public sealed partial class AnswerMap
             return positiveOnly||b<=-a?b:a;
         }
 
+        // The initial outline walks every descendant in order. A local structure
+        // can subsequently move all those rows onto another axis. Repack the list
+        // from the final subtree bounds, including wide cards and group headers.
+        Bounds PackList(int id,Bounds own,int[] children,Dictionary<int,Bounds> subtrees,bool horizontal,bool reverse,bool local)
+        {
+            double Start(Bounds b)=>horizontal?(reverse?-b.Right:b.Left):(reverse?-b.Bottom:b.Top);
+            double End(Bounds b)=>horizontal?(reverse?-b.Left:b.Right):(reverse?-b.Top:b.Bottom);
+            double sign=reverse?-1:1;
+            var bounds=own;
+            double cursor=End(own);
+            double indent=(local?32:30)*(state.Design.Compact?(horizontal?.93:.91):1);
+            foreach(int child in children)
+            {
+                var branch=subtrees[child];
+                var offset=state.Offsets.GetValueOrDefault(child);
+                double extra=sign*(horizontal?offset.X:offset.Y);
+                double along=sign*(cursor+gap+Math.Max(0,extra)-Start(branch));
+                double dx=horizontal?along:points[id].X-cards[id].Width/2+indent+offset.X+cards[child].Width/2-points[child].X;
+                double dy=horizontal?points[id].Y-cards[id].Height/2+indent+offset.Y+cards[child].Height/2-points[child].Y:along;
+                ShiftBranch(child,dx,dy);
+                var moved=branch.Shift(dx,dy);
+                bounds=bounds.Include(moved);
+                cursor=End(moved);
+            }
+            return bounds;
+        }
+
         Bounds Pack(int id,bool attached)
         {
             var own=Box(id);
@@ -85,6 +112,8 @@ public sealed partial class AnswerMap
             var bounds=own;
             bool lanes=!list&&(layout>0||mode is not ("timeline" or "fishbone"));
             var subtrees=children.ToDictionary(child=>child,child=>Pack(child,attached));
+            if(layout==5||layout==0&&!attached&&outline)
+                return PackList(id,own,children,subtrees,layout==0&&axes.Swap,layout==0&&axes.Reverse,layout==5);
             bool Positive(int child)=>vertical?points[child].Y>=points[id].Y:points[child].X>=points[id].X;
             double Along(int child)=>vertical?points[child].X:points[child].Y;
             // Each side keeps its original order. Make room for a change of axis
