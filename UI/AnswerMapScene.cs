@@ -189,7 +189,7 @@ internal sealed partial class AnswerMapScene
         if(Saving||state.Revision<=State.Revision)return;
         StopMotion();pressed=null;
         undo.Clear();redo.Clear();preview=null;searchTarget=null;Linking=false;ResetSelection();ClearEdge();ClearObject();ResetTarget(HasTopic);
-        if(state.Arrangement!=State.Arrangement)fit=fitAll=true;
+        if(state.Arrangement!=State.Arrangement||state.Design.Direction!=State.Design.Direction)fit=fitAll=true;
         if(state.Parents.Count<State.Parents.Count)RepairAfterRemoval(state);
         State=state;Map=Map.Original.Edited(state);centers=Layout();
         if(Selected>=Map.Nodes.Count)Selected=0;
@@ -204,7 +204,7 @@ internal sealed partial class AnswerMapScene
     {
         if(Saving||preview!=null&&edit.Action is not ("accept" or "accept-all"))return;
         if(!Writable&&edit.Action is not ("fold" or "expand" or "toggle"))return;
-        bool insertedTopic=false;
+        bool insertedTopic=false,reorient=false;
         StopMotion();Saving=true;
         try
         {
@@ -246,6 +246,7 @@ internal sealed partial class AnswerMapScene
             if(edit.Action=="expand")localFolds=null;
             if(edit.Action=="restore-version")ResetTransient();
             else if(next.Parents.Count<State.Parents.Count)RepairAfterRemoval(next);
+            reorient=next.Design.Direction!=State.Design.Direction;
             ClearObject();State=next;Map=Map.Original.Edited(next);AfterLinkChange(edit);
             if(edit.Action is "change-zone" or "draw-zone")ZoneSelection=edit.Zone?.Id;
             if(edit.Action=="metadata"&&edit.Item>0&&Selected==edit.Node)ArtIndex=edit.Item-1;
@@ -281,7 +282,7 @@ internal sealed partial class AnswerMapScene
             centers=Layout();
             RepairSelection();
             others.RemoveWhere(i=>!centers.ContainsKey(i)||i==Selected);
-            if(edit.Action is "layout" or "arrange" or "restore-version")Frame();
+            if(edit.Action is "layout" or "arrange" or "restore-version"||reorient)Frame();
             else if(edit.Action is "create" or "child" or "sibling" or "floating" or "summary" or "paste" or "reparent"&&Error=="")
             {
                 if(fit)Frame(fitAll);
@@ -607,7 +608,7 @@ internal sealed partial class AnswerMapScene
         if(!exporting&&State.Design.Background==""&&State.Design.Variant==0)for(float x=tx%21;x<width;x+=21)for(float y=ty%21;y<height;y+=21)canvas.DrawCircle(x,y,.9f,paint);
         canvas.Translate(tx,ty);canvas.Scale(Scale);
         PaintZones(canvas,dark,ink,palette[0]);
-        if(!silhouetteMode&&!Isolated&&MapStructures.Special(State.Arrangement))Structure(canvas,ink,bg,ColorFor,independent);
+        if(!silhouetteMode&&MapStructures.Special(State.Arrangement))Structure(canvas,ink,bg,ColorFor,independent);
         DrawRegions(canvas,dark,ink);
         paint.Style=SKPaintStyle.Stroke;paint.StrokeCap=SKStrokeCap.Round;
         var detached=State.Summaries.Select(s=>s.Topic).Concat(State.Floating.Keys).ToHashSet();
@@ -632,17 +633,25 @@ internal sealed partial class AnswerMapScene
                 var stroke=State.Format(a).Branch??(a==0?new(Taper:true):State.Format(0).Branch is {} basis?basis with{Taper=false}:new());
                 var tint=ColorFor(n);
                 paint.Color=Resolve(stroke.Color,tint);paint.StrokeWidth=stroke.Width==0?1.7f:stroke.Width;
-                if(!Isolated&&!independent.Contains(id)&&inherited==0&&
+                if(!independent.Contains(id)&&inherited==0&&
                    (n.Depth==1&&State.Arrangement is "timeline" or "fishbone"||State.Format(a).Branch==null&&State.Format(0).Branch==null)&&
                    StructureEdge(canvas,paint,id,
                     (float)from.X,(float)from.Y,(float)to.X,(float)to.Y))continue;
-                bool vertical=inherited is 3 or 4||inherited==0&&Math.Abs(to.X-from.X)<W*.75&&Math.Abs(to.Y-from.Y)>H;
+                var axes=State.Orientation(compact);
+                bool vertical=inherited is 3 or 4||inherited==0&&(!independent.Contains(id)&&
+                    State.Arrangement is "tree" or "vertical" or "mind" or "auto" or "fishbone"?axes.Vertical:
+                    Math.Abs(to.X-from.X)<W*.75&&Math.Abs(to.Y-from.Y)>H);
                 int side=vertical?(to.Y>from.Y?3:1):(to.X>from.X?2:4);
                 var start=Port(a,side);var finish=Port(id,(side+1)%4+1);
                 if(inherited==5||inherited==0&&!independent.Contains(id)&&(State.Arrangement=="outline"||State.Arrangement=="auto"&&compact))
                 {
-                    start=new(Box(a).Left+8,Box(a).Bottom);finish=new(Box(id).Left,Box(id).MidY);
-                    if(stroke.Shape==0)stroke=stroke with{Shape=3};vertical=true;
+                    var parent=Box(a);var child=Box(id);
+                    vertical=inherited==5||axes.Vertical;
+                    bool reverse=inherited==0&&axes.Reverse;
+                    start=vertical?new(parent.Left+8,reverse?parent.Top:parent.Bottom):
+                        new(reverse?parent.Left:parent.Right,parent.Top+8);
+                    finish=vertical?new(child.Left,child.MidY):new(child.MidX,child.Top);
+                    if(stroke.Shape==0)stroke=stroke with{Shape=3};
                 }
                 if(!vertical&&ShapeFor(Map.Nodes[a],State.Format(a))==6)start.Y=Box(a).Bottom;
                 if(!vertical&&ShapeFor(n,State.Format(id))==6)finish.Y=Box(id).Bottom;

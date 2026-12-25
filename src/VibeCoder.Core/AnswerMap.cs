@@ -396,7 +396,8 @@ public sealed partial class AnswerMap
         }
         if(MapStructures.Special(state.Arrangement))return PositionTopics(MapStructures.Arrange(nodes,state),state,nodes,false,measured);
         compact=state.Arrangement=="outline"||compact&&state.Arrangement=="auto";
-        bool vertical=state.Arrangement=="vertical";
+        var axes=state.Orientation(compact);
+        bool vertical=axes.Vertical;
         var centers=new Dictionary<int,MapPoint>();
         double row=0;
         bool regions=state.Styles.Values.Any(s=>s.Region!="");
@@ -407,8 +408,9 @@ public sealed partial class AnswerMap
             if(compact)
             {
                 var top=row;
-                centers[node.Id]=new(node.Depth*30+delta.X,row+delta.Y);
-                row+=Height+gutter;
+                var point=axes.World(node.Depth*30,row);
+                centers[node.Id]=new(point.X+delta.X,point.Y+delta.Y);
+                row+=axes.Row+gutter;
                 if(!state.Folded.Contains(node.Id))foreach(int child in node.Children)Place(nodes[child]);
                 return top;
             }
@@ -423,8 +425,9 @@ public sealed partial class AnswerMap
                 foreach(int child in node.Children.Skip(1))last=Place(nodes[child]);
                 y=(first+last)/2;
             }
-            centers[node.Id]=vertical?new(y+delta.X,node.Depth*(Height+64)+delta.Y):
-                new(node.Depth*(Width+44)+delta.X,y+delta.Y);
+            double depth=node.Depth*(axes.Reverse?-1:1);
+            centers[node.Id]=vertical?new(y+delta.X,depth*(Height+64)+delta.Y):
+                new(depth*(Width+44)+delta.X,y+delta.Y);
             return y;
         }
         Place(nodes[0]);return PositionTopics(centers,state,nodes,compact,measured);

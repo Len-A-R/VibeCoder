@@ -38,8 +38,8 @@ internal sealed partial class AnswerMapScene
             paths.Add(link,p);
             if(Pinned(link))continue;
             int first=Side(p.A,p.B),last=Side(p.D,p.C);
-            if(State.Arrangement=="outline"&&link.JiraRoot=="")first=last=2;
-            else if(first==last&&Box(link.From).Bottom+30<Box(link.To).Top&&State.Arrangement=="vertical")
+            if(State.Arrangement=="outline"&&link.JiraRoot=="")first=last=State.Orientation(compact).Vertical?2:3;
+            else if(first==last&&Box(link.From).Bottom+30<Box(link.To).Top&&(State.Arrangement is "tree" or "vertical")&&State.Orientation(compact).Vertical)
             {first=3;last=1;}
             endpoints.Add(new(link,true,link.From,first,link.To));
             endpoints.Add(new(link,false,link.To,last,link.From));

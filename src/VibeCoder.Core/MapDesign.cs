@@ -4,7 +4,7 @@ namespace VibeCoder;
 public sealed record MapDesign(string Theme="VibeCoder",string Palette="",int Variant=0,string Background="",
     string Font="",string Cjk="",int Thickness=0,bool Colored=true,string BranchColor="",bool Balance=true,
     bool Compact=false,bool Uniform=false,bool Notes=false,bool AutoFloat=true,bool ThemedLinks=false,
-    bool Free=false,bool Flexible=true,bool Overlap=true,int Order=0,bool AutoSize=true);
+    bool Free=false,bool Flexible=true,bool Overlap=true,int Order=0,bool AutoSize=true,MapDirection Direction=MapDirection.Auto);
 
 public sealed record MapText(string Font="",int Size=0,int Weight=0,bool Italic=false,bool Strike=false,
     bool Underline=false,int Case=0,int Align=0,string Color="")
@@ -74,7 +74,7 @@ public sealed partial class AnswerMap
         p.Start is >=0 and <=4&&p.End is >=0 and <=4&&p.Width is >=0 and <=10&&ColorValue(p.Color);
     public static bool ThemeValid(MapDesign d)=>d!=null&&Line(d.Theme,60)&&Family(d.Font)&&Family(d.Cjk)&&
         d.Variant is >=0 and <6&&ColorValue(d.Background)&&ColorValue(d.BranchColor)&&d.Thickness is >=0 and <=10&&
-        d.Order is >=0 and <=2&&(d.Palette==""||d.Palette is {Length:47}&&d.Palette.Split(',') is {Length:6} colors&&
+        Enum.IsDefined(d.Direction)&&d.Order is >=0 and <=2&&(d.Palette==""||d.Palette is {Length:47}&&d.Palette.Split(',') is {Length:6} colors&&
             colors.All(c=>c.Length==7&&ColorValue(c)));
 
     void ValidateDesign(MapState s)

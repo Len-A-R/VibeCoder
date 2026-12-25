@@ -43,7 +43,8 @@ internal sealed partial class AnswerMapScene
                 else b.Append('#').Append((int)c).Append(';');
             return b.ToString();
         }
-        if(mermaid)output.AppendLine(State.Arrangement=="vertical"?"flowchart TD":"flowchart LR");
+        if(mermaid)output.AppendLine("flowchart "+(State.Orientation().Direction switch
+        {MapDirection.Left=>"RL",MapDirection.Down=>"TD",MapDirection.Up=>"BT",_=>"LR"}));
         var attached=State.Summaries.Select(s=>s.Topic).ToHashSet();
         void Write(MapNode node,bool summary=false)
         {

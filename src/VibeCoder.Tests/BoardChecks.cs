@@ -213,6 +213,18 @@ static class BoardChecks
             if(layout=="timeline")check(plan.Nodes[0].Children.Select(id=>points[id].X).SequenceEqual(plan.Nodes[0].Children.Select(id=>points[id].X).Order()),"timeline follows source order");
             check(plan.Layout(plan.Apply(data,new("fold",0))).Count==1,layout+" folded root");
         }
+        foreach(string mode in new[]{"auto","mind","tree","vertical","outline","two-sided","table","grid","timeline","fishbone"})
+        foreach(var direction in new[]{MapDirection.Right,MapDirection.Left,MapDirection.Down,MapDirection.Up})
+        {
+            var oriented=plan.Apply(new(){Arrangement=mode},new("appearance",Design:new(Direction:direction)));
+            var coords=plan.Layout(oriented);
+            var primaryPoint=coords[plan.Nodes[0].Children[0]];
+            bool forward=direction switch{MapDirection.Right=>primaryPoint.X>0,MapDirection.Left=>primaryPoint.X<0,
+                MapDirection.Up=>primaryPoint.Y<0,_=>primaryPoint.Y>0};
+            bool overlap=coords.Any(a=>coords.Any(b=>a.Key<b.Key&&Math.Abs(a.Value.X-b.Value.X)<AnswerMap.Width-.01&&
+                Math.Abs(a.Value.Y-b.Value.Y)<AnswerMap.Height-.01));
+            check(forward&&!overlap&&coords.Count==plan.Nodes.Count,$"oriented layout {mode} {direction}");
+        }
         var palette=new MapDesign("Рассвет","#ED4561,#F27867,#ECC665,#27B899,#72C5DF,#9967D5",1,
             Background:"#F5F5FF",Font:"Roboto",Notes:true,Compact:true,Colored:true,Order:1);
         var designed=team.Apply(grouped,new("appearance",Design:palette));
@@ -292,11 +304,12 @@ static class BoardChecks
         mixedLayout.Offsets[10]=new(17,26);
         foreach(string layout in new[]{"auto","mind","tree","vertical","outline","two-sided","table","grid","timeline","fishbone"})
         {
+            foreach(var axis in Enum.GetValues<MapDirection>())
             for(int outer=1;outer<=6;outer++)
             for(int inner=1;inner<=6;inner++)
             {
                 var sample=mixedLayout.Copy();sample.Arrangement=layout;
-                sample.Design=sample.Design with{Compact=outer%2==0,Uniform=inner%3==0};
+                sample.Design=sample.Design with{Compact=outer%2==0,Uniform=inner%3==0,Direction=axis};
                 sample.Styles[1]=sample.Styles[1] with{Design=new(Structure:outer)};
                 sample.Styles[3]=sample.Styles[3] with{Design=new(Structure:inner,Width:304)};
                 sample.Styles[5]=sample.Styles[5] with{Design=new(Structure:inner)};
@@ -311,7 +324,7 @@ static class BoardChecks
                 foreach(var (b,q) in points)
                     if(a<b&&Math.Abs(p.X-q.X)<(cards[a].Width+cards[b].Width)/2+5&&
                        Math.Abs(p.Y-q.Y)<(cards[a].Height+cards[b].Height)/2+5)
-                        throw new Exception($"Collision {layout} {outer}/{inner} nodes {a}/{b}");
+                        throw new Exception($"Collision {layout} {axis} {outer}/{inner} nodes {a}/{b}");
                 if(sample.Offsets.Count!=1||sample.Offsets[10]!=new MapPoint(17,26))
                     throw new Exception("Layout changed manual offsets");
             }

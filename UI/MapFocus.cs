@@ -68,6 +68,7 @@ internal sealed partial class AnswerMapScene
         foreach(var s in State.Summaries)
             if(Ancestors(id).Contains(s.Topic)&&s.Members.Length>0)OpenPath(s.Members[0],folds,seen);
     }
+    MapPoint layoutRoot;
     Dictionary<int,MapPoint> ProjectLayout()
     {
         var cards=MeasureCards();
@@ -83,6 +84,7 @@ internal sealed partial class AnswerMapScene
             if(searchTarget is int id&&Valid(id))OpenPath(id,state.Folded);
         }
         var result=Map.Layout(state,compact,cards);
+        layoutRoot=result[0];
         if(restrict&&(Isolated||only!=null))
         {
             foreach(int id in result.Keys.ToArray())

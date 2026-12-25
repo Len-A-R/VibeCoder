@@ -10,42 +10,72 @@ internal sealed partial class AnswerMapScene
         if(centers.Count<2)return;
         var mode=State.Arrangement;
         using var paint=new SKPaint{IsAntialias=true,StrokeWidth=2,StrokeCap=SKStrokeCap.Round};
-        var root=centers[0];
+        var axes=State.Orientation(compact);
+        MapPoint Local(int id)
+        {
+            var p=centers[id];return axes.Local(p.X,p.Y);
+        }
+        SKPoint Point(double x,double y)
+        {
+            var p=axes.World(x,y);return new((float)p.X,(float)p.Y);
+        }
+        void Line(float x,float y,float a,float b)=>canvas.DrawLine(Point(x,y),Point(a,b),paint);
+        SKRect LocalBox(int id)
+        {
+            var p=Local(id);var c=Card(id);
+            float w=(float)(axes.Swap?c.Height:c.Width),h=(float)(axes.Swap?c.Width:c.Height);
+            return SKRect.Create((float)p.X-w/2,(float)p.Y-h/2,w,h);
+        }
+        var root=Local(VisibleRoot);
         float baseline=(float)root.Y;
-        var branches=Map.Nodes[0].Children.Where(id=>centers.ContainsKey(id)&&!independent.Contains(id)).ToArray();
+        var branches=Map.Nodes[VisibleRoot].Children.Where(id=>centers.ContainsKey(id)&&!independent.Contains(id)).ToArray();
         if(branches.Length==0)return;
         if(mode is "fishbone" or "timeline")
         {
+            bool rib=Isolated&&mode=="fishbone"&&Map.Nodes[VisibleRoot].Depth==1;
+            if(Isolated&&!rib)return;
+            if(rib)
+            {
+                baseline=(float)axes.Local(layoutRoot.X,layoutRoot.Y).Y;
+                branches=[VisibleRoot];
+            }
             bool fish=mode=="fishbone";
             float Head(MapPoint p)=>(float)(p.X+Math.Abs(p.Y-baseline)*MapStructures.FishSlope);
-            float start=fish?branches.Min(id=>Head(centers[id]))-38:(float)root.X+W/2;
-            float end=fish?(float)root.X-W/2:branches.Max(id=>(float)centers[id].X)+66;
-            paint.Color=Mix(bg,ink,.58f);paint.StrokeWidth=3;
-            canvas.DrawLine(start,baseline,end,baseline,paint);
-            canvas.DrawLine(end,baseline,end-10,baseline-6,paint);
-            canvas.DrawLine(end,baseline,end-10,baseline+6,paint);
-            if(fish)
+            float start=fish?branches.Min(id=>Head(Local(id)))-38:LocalBox(VisibleRoot).Right;
+            float end=fish?LocalBox(VisibleRoot).Left:branches.Max(id=>(float)Local(id).X)+66;
+            if(!rib)
             {
-                canvas.DrawLine(start,baseline,start-14,baseline-10,paint);
-                canvas.DrawLine(start,baseline,start-14,baseline+10,paint);
+                paint.Color=Mix(bg,ink,.58f);paint.StrokeWidth=3;
+                Line(start,baseline,end,baseline);
+                Line(end,baseline,end-10,baseline-6);
+                Line(end,baseline,end-10,baseline+6);
+                if(fish)
+                {
+                    Line(start,baseline,start-14,baseline-10);
+                    Line(start,baseline,start-14,baseline+10);
+                }
             }
             int order=0;
             foreach(int id in branches)
             {
-                var point=centers[id];float x=(float)point.X,y=(float)point.Y;
+                var point=Local(id);float x=(float)point.X,y=(float)point.Y;
                 float baseX=fish?Head(point):x;
                 paint.Color=Mix(bg,color(Map.Nodes[id]),.85f);paint.StrokeWidth=2.6f;
                 var rootStroke=State.Format(0).Branch??new(Taper:true);
-                DrawBranch(canvas,new(baseX,baseline),new(x,y),rootStroke with{Shape=1},paint.Color,1);
+                float reach=rib?branches.SelectMany(n=>Map.Nodes[n].Children).Where(Visible)
+                    .Select(n=>(float)Math.Abs(Local(n).Y-baseline)).DefaultIfEmpty(Math.Abs(y-baseline)).Min():0;
+                DrawBranch(canvas,Point(baseX-reach*MapStructures.FishSlope,baseline+Math.Sign(y-baseline)*reach),
+                    Point(x,y),rootStroke with{Shape=1},paint.Color,1);
                 if(fish&&State.BranchStructure(id,Map.Nodes)==0)
                 {
                     foreach(int child in Map.Nodes[id].Children)
                     {
-                        if(!centers.TryGetValue(child,out var p))continue;
+                        if(!Visible(child))continue;
+                        var p=Local(child);
                         float cy=(float)p.Y,join=baseX-Math.Abs(cy-baseline)*(float)MapStructures.FishSlope;
                         paint.StrokeWidth=1.6f;
-                        canvas.DrawLine((float)p.X+W/2,cy,join,cy,paint);
-                        canvas.DrawCircle(join,cy,2.7f,paint);
+                        Line(LocalBox(child).Right,cy,join,cy);
+                        canvas.DrawCircle(Point(join,cy),2.7f,paint);
                     }
                 }
                 else if(!fish)
@@ -53,8 +83,9 @@ internal sealed partial class AnswerMapScene
                     string label=(++order).ToString();
                     paint.TextSize=12;paint.Typeface=bold.Value;
                     float r=Math.Max(12,paint.MeasureText(label)*.5f+6);
-                    canvas.DrawCircle(baseX,baseline,r,paint);
-                    paint.Color=bg;canvas.DrawText(label,baseX-paint.MeasureText(label)*.5f,baseline+4,paint);
+                    var dot=Point(baseX,baseline);
+                    canvas.DrawCircle(dot,r,paint);
+                    paint.Color=bg;canvas.DrawText(label,dot.X-paint.MeasureText(label)*.5f,dot.Y+4,paint);
                 }
             }
         }
@@ -62,10 +93,11 @@ internal sealed partial class AnswerMapScene
         {
             float pitch=(float)MapStructures.RowPitch(State);
             bool uniform=State.Styles.Values.All(s=>s.Design?.Structure is null or 0);
-            float end=centers.Keys.Where(i=>!independent.Contains(i)).Max(i=>Box(i).Right)+14;
+            float end=centers.Keys.Where(i=>!independent.Contains(i)).Select(i=>LocalBox(i).Right)
+                .DefaultIfEmpty(LocalBox(VisibleRoot).Right).Max()+14;
             (float Top,float Bottom) Cell(int id)
             {
-                var actual=Box(id);
+                var actual=LocalBox(id);
                 float margin=(pitch-H)/2,top=actual.Top-margin,bottom=actual.Bottom+margin;
                 bool leaf=true;
                 bool local=State.Format(id).Structure!=0;
@@ -75,13 +107,15 @@ internal sealed partial class AnswerMapScene
                     var span=Cell(child);leaf=false;
                     top=Math.Min(top,span.Top);bottom=Math.Max(bottom,span.Bottom);
                 }
-                var box=new SKRect(actual.Left-14,top,leaf&&uniform?end:actual.Right+14,bottom);
+                var start=Point(actual.Left-14,top);var finish=Point(leaf&&uniform?end:actual.Right+14,bottom);
+                var box=new SKRect(Math.Min(start.X,finish.X),Math.Min(start.Y,finish.Y),
+                    Math.Max(start.X,finish.X),Math.Max(start.Y,finish.Y));
                 paint.Style=SKPaintStyle.Fill;paint.Color=color(Map.Nodes[id]).WithAlpha((byte)(id==0?22:10));
                 canvas.DrawRect(box,paint);paint.Style=SKPaintStyle.Stroke;paint.Color=ink.WithAlpha(65);paint.StrokeWidth=1;
                 canvas.DrawRect(box,paint);
                 return(top,bottom);
             }
-            Cell(0);
+            Cell(VisibleRoot);
         }
         else if(mode=="grid")
         {
@@ -106,14 +140,28 @@ internal sealed partial class AnswerMapScene
         if(mode=="table"||mode=="fishbone"&&depth<=2||mode is "timeline" or "grid"&&depth==1)return true;
         if(mode=="two-sided")
         {
-            if(depth==1)DrawBranch(canvas,new(x,y),new(a,b),new(Shape:3,Taper:true),paint.Color,1,true);
-            else {canvas.DrawLine(x,y,x,b,paint);canvas.DrawLine(x,b,a,b,paint);}
+            bool vertical=State.Orientation(compact).Vertical;
+            if(depth==1)DrawBranch(canvas,new(x,y),new(a,b),new(Shape:3,Taper:true),paint.Color,1,vertical);
+            else
+            {
+                var joint=vertical?new SKPoint(x,b):new SKPoint(a,y);
+                canvas.DrawLine(new(x,y),joint,paint);canvas.DrawLine(joint,new(a,b),paint);
+            }
             return true;
         }
         if(mode is "grid" or "timeline")
         {
-            float spine=x-W/2+7;
-            canvas.DrawLine(spine,y,spine,b,paint);canvas.DrawLine(spine,b,a,b,paint);
+            var parent=Box(Map.Nodes[child].Parent);
+            if(State.Orientation(compact).Swap)
+            {
+                float spine=parent.Top+7;
+                canvas.DrawLine(x,spine,a,spine,paint);canvas.DrawLine(a,spine,a,b,paint);
+            }
+            else
+            {
+                float spine=parent.Left+7;
+                canvas.DrawLine(spine,y,spine,b,paint);canvas.DrawLine(spine,b,a,b,paint);
+            }
             return true;
         }
         if(mode=="mind")paint.StrokeWidth=depth==1?3.5f:2;

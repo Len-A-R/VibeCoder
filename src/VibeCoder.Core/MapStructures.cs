@@ -20,18 +20,21 @@ public static class MapStructures
             levels[i]=children[i].Length==0?0:1+children[i].Max(c=>levels[c]);
         }
         var roots=children[0];
-        double dy=RowPitch(state);
+        var axes=state.Orientation();
+        double column=axes.Column;
+        double dy=RowPitch(state)-H+axes.Row;
         void Put(int id,double x,double y)
         {
             var d=state.Offsets.GetValueOrDefault(id);
-            result[id]=new(x+d.X,y+d.Y);
+            var p=axes.World(x,y);
+            result[id]=new(p.X+d.X,p.Y+d.Y);
         }
         void Across(int id,double x,double start,int side)
         {
             Put(id,x,(start+(leaves[id]-1)*.5)*dy);
             foreach(int child in children[id])
             {
-                Across(child,x+side*(W+58),start,side);
+                Across(child,x+side*(column+58),start,side);
                 start+=leaves[child];
             }
         }
@@ -62,7 +65,7 @@ public static class MapStructures
                     double start=-.5*(count-1);
                     foreach(int child in branch)
                     {
-                        Across(child,sign*(W+68),start,sign);
+                        Across(child,sign*(column+68),start,sign);
                         start+=leaves[child];
                     }
                 }
@@ -78,7 +81,7 @@ public static class MapStructures
                 {
                     var kids=children[i];
                     double h=dy+22;
-                    lhs[i]=rhs[i]=W/2;
+                    lhs[i]=rhs[i]=column/2;
                     for(int j=0;j<kids.Length;j+=2)
                     {
                         int a=kids[j],b=j+1<kids.Length?kids[j+1]:a;
@@ -109,7 +112,7 @@ public static class MapStructures
             case "table":
                 void Cells(int id,int first)
                 {
-                    Put(id,nodes[id].Depth*TableColumn,(first+(leaves[id]-1)*.5)*dy);
+                    Put(id,nodes[id].Depth*(column+28),(first+(leaves[id]-1)*.5)*dy);
                     foreach(int child in children[id]){Cells(child,first);first+=leaves[child];}
                 }
                 Cells(0,0);
@@ -117,7 +120,7 @@ public static class MapStructures
             case "grid":
                 int cols=Math.Min(4,(int)Math.Ceiling(Math.Sqrt(roots.Length)));
                 if(roots.Length==3)cols=3;
-                double pitch=W+58+19*roots.Max(c=>levels[c]),top=dy+26;
+                double pitch=column+58+19*roots.Max(c=>levels[c]),top=dy+26;
                 for(int start=0;start<roots.Length;start+=cols)
                 {
                     int rows=0;
@@ -127,16 +130,16 @@ public static class MapStructures
                 }
                 break;
             case "timeline":
-                double at=W+60;
+                double at=column+60;
                 for(int i=0;i<roots.Length;i++)
                 {
                     int topic=roots[i],sign=i%2==0?-1:1;
                     Lane(topic,at,sign*dy,sign);
-                    at+=W+54+19*levels[topic];
+                    at+=column+54+19*levels[topic];
                 }
                 break;
             case "fishbone":
-                double baseX=-W/2-52;
+                double baseX=-column/2-52;
                 for(int i=0;i<roots.Length;i+=2)
                 {
                     double next=baseX;
@@ -149,11 +152,11 @@ public static class MapStructures
                         foreach(int child in children[topic])
                         {
                             double center=(first+(leaves[child]-1)*.5)*dy;
-                            double x=baseX-center*FishSlope-W/2-34;
+                            double x=baseX-center*FishSlope-column/2-34;
                             Across(child,x,sign>0?first:-(first+leaves[child]-1),-1);
                             first+=leaves[child];
                         }
-                        next=Math.Min(next,baseX-reach*FishSlope-W-60-Math.Max(0,levels[topic]-1)*(W+58));
+                        next=Math.Min(next,baseX-reach*FishSlope-column-60-Math.Max(0,levels[topic]-1)*(column+58));
                     }
                     baseX=next;
                 }

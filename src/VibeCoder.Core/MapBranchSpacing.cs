@@ -78,7 +78,9 @@ public sealed partial class AnswerMap
             var layout=state.BranchStructure(id,nodes);
             var mode=attached?"tree":state.Arrangement;
             bool list=layout==5||layout==0&&(!attached&&outline||mode is "grid" or "two-sided"||id!=0&&mode=="timeline");
-            bool vertical=layout is 3 or 4||layout==0&&(mode=="vertical"||id==0&&mode=="timeline");
+            var axes=state.Orientation(outline);
+            bool vertical=layout is 3 or 4||layout==0&&!attached&&
+                (list?axes.Swap:mode=="timeline"?!axes.Vertical:axes.Vertical);
             var placed=new List<Bounds>(children.Length+1){own};
             var bounds=own;
             bool lanes=!list&&(layout>0||mode is not ("timeline" or "fishbone"));

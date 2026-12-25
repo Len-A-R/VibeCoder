@@ -80,6 +80,7 @@ internal sealed partial class AnswerMapPane
             {
                 form.Children.Add(SelectValue("Вид карты",Structures.Select(s=>s.Title).ToArray(),
                     Array.FindIndex(Structures,s=>s.Key==state.Arrangement),i=>_=SelectStructure(Structures[i].Key,false)));
+                DirectionField(form);
                 form.Children.Add(SelectValue("Порядок ветвей",["Поочерёдно","По часовой стрелке","Против часовой стрелки"],
                     state.Design.Order,i=>Appearance(state.Design with{Order=i})));
             }

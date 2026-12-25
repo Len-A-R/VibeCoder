@@ -219,7 +219,7 @@ public sealed class MapCard
                     {
                         int parent=nodes[id].Parent;
                         int local=state.BranchStructure(parent,nodes);
-                        bool vertical=local is 3 or 4||local==0&&state.Arrangement=="vertical";
+                        bool vertical=local is 3 or 4||local==0&&(outline?state.Orientation(true).Swap:state.Orientation().Vertical);
                         bool tree=local!=0||outline||state.Arrangement is "tree" or "mind" or "auto" or "vertical" or "table"||
                             parent!=0&&state.Arrangement is "grid" or "timeline";
                         // Expand the column by its widest card, then pin each incoming

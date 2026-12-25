@@ -65,7 +65,7 @@ internal sealed partial class AnswerMapScene
                 if(moving.ContainsKey(candidate))continue;
                 var r=Box(candidate);
                 bool upDown=State.BranchStructure(candidate,Map.Nodes) is 3 or 4||
-                    State.BranchStructure(candidate,Map.Nodes)==0&&State.Arrangement=="vertical";
+                    State.BranchStructure(candidate,Map.Nodes)==0&&State.Orientation(compact).Vertical;
                 float dx=Math.Max(0,Math.Abs(cursor.X-r.MidX)-r.Width/2);
                 float dy=Math.Max(0,Math.Abs(cursor.Y-r.MidY)-r.Height/2);
                 float extra=Math.Clamp(1/Scale,.7f,1.7f);
@@ -78,7 +78,7 @@ internal sealed partial class AnswerMapScene
         var box=Box(hit);
         int parent=Map.Nodes[hit].Parent;
         bool horizontal=parent>=0&&(State.BranchStructure(parent,Map.Nodes) is 3 or 4||
-            State.BranchStructure(parent,Map.Nodes)==0&&State.Arrangement=="vertical");
+            State.BranchStructure(parent,Map.Nodes)==0&&State.Orientation(compact).Vertical);
         float pos=horizontal?(cursor.X-box.Left)/box.Width:(cursor.Y-box.Top)/box.Height;
         string mode=hit==VisibleRoot||!Visible(parent)||State.Floating.ContainsKey(hit)||State.Summaries.Any(s=>s.Topic==hit)?"inside":
             pos<.23f?"before":pos>.77f?"after":"inside";
@@ -132,9 +132,15 @@ internal sealed partial class AnswerMapScene
         }
         var parent=Box(drop.Parent);
         int layout=State.BranchStructure(drop.Parent,Map.Nodes);
-        bool vertical=layout is 3 or 4||layout==0&&State.Arrangement=="vertical";
-        bool reverse=layout==2||layout==4||layout is 0 or 6&&
-            (drop.Mode=="inside"?parent.MidX<Box(VisibleRoot).MidX:b.MidX<parent.MidX)&&!vertical;
+        var axes=State.Orientation(compact);
+        bool vertical=layout is 3 or 4||layout==0&&axes.Vertical;
+        bool reverse=layout is 2 or 4||layout==0&&axes.Reverse;
+        if(layout==6||layout==0&&State.Arrangement=="mind")
+        {
+            var a=drop.Mode=="inside"?Box(VisibleRoot):parent;
+            var z=drop.Mode=="inside"?parent:b;
+            reverse=vertical?z.MidY<a.MidY:z.MidX<a.MidX;
+        }
         float dir=reverse?-1:1;
         var from=vertical?new SKPoint(parent.MidX,reverse?parent.Top:parent.Bottom):
             new SKPoint(reverse?parent.Left:parent.Right,parent.MidY);

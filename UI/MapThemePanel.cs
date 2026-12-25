@@ -28,6 +28,13 @@ internal sealed partial class AnswerMapPane
     {
         if(!Blocked&&Scene.State.Design!=design)_=Scene.Edit(new("appearance",Design:design));
     }
+    void DirectionField(StackPanel form)
+    {
+        var design=Scene.State.Design;
+        Row(form,"Направление",SelectValue("Направление ветвей",
+            ["По структуре","Слева направо","Справа налево","Сверху вниз","Снизу вверх"],
+            (int)design.Direction,i=>Appearance(design with{Direction=(MapDirection)i})));
+    }
     void MapOptions(StackPanel form)
     {
         var d=Scene.State.Design;
@@ -41,6 +48,7 @@ internal sealed partial class AnswerMapPane
         var caption=Label(mode.Title,"Ink",true);caption.VerticalAlignment=VerticalAlignment.Center;
         choose.Content=Columns((structure,0),(caption,1),(Label(galleryOpen?"▴":"▾","Ink"),0));
         form.Children.Add(choose);
+        DirectionField(form);
         if(galleryOpen)AddGallery(form,floatingInspector);
 
         Section(form,"Цветовая тема");
