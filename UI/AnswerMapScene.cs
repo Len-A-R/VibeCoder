@@ -659,6 +659,7 @@ internal sealed partial class AnswerMapScene
         bool highlight=FocusRoot!=0&&Dim&&preview==null;
         void Branches(bool front)
         {
+            HashSet<int>? lists=null;
             foreach(int id in centers.Keys)
             {
                 if(id==0||detached.Contains(id)||highlight&&(focused.Contains(id)&&id!=FocusRoot)!=front)continue;
@@ -674,7 +675,15 @@ internal sealed partial class AnswerMapScene
                        ty+Math.Min(parentBox.Top,childBox.Top)*Scale > height+24)continue;
                 }
                 var inherited=State.BranchStructure(a,Map.Nodes);
-                var stroke=State.Format(a).Branch??(a==0?new(Taper:true):State.Format(0).Branch is {} basis?basis with{Taper=false}:new());
+                var stroke=BranchStyle(a);
+                if(inherited==5||inherited==0&&!independent.Contains(id)&&
+                   (State.Arrangement=="outline"||State.Arrangement=="auto"&&compact||
+                    a!=0&&State.Arrangement is "timeline" or "grid"))
+                {
+                    if((lists??=[]).Add(a))
+                        DrawListBranches(canvas,a,stroke,inherited==5,ColorFor,detached);
+                    continue;
+                }
                 var tint=ColorFor(n);
                 paint.Color=Resolve(stroke.Color,tint);paint.StrokeWidth=stroke.Width==0?1.7f:stroke.Width;
                 if(!independent.Contains(id)&&inherited==0&&
@@ -687,16 +696,6 @@ internal sealed partial class AnswerMapScene
                     Math.Abs(to.X-from.X)<W*.75&&Math.Abs(to.Y-from.Y)>H);
                 int side=vertical?(to.Y>from.Y?3:1):(to.X>from.X?2:4);
                 var start=Port(a,side);var finish=Port(id,(side+1)%4+1);
-                if(inherited==5||inherited==0&&!independent.Contains(id)&&(State.Arrangement=="outline"||State.Arrangement=="auto"&&compact))
-                {
-                    var parent=Box(a);var child=Box(id);
-                    vertical=inherited==5||axes.Vertical;
-                    bool reverse=inherited==0&&axes.Reverse;
-                    start=vertical?new(parent.Left+8,reverse?parent.Top:parent.Bottom):
-                        new(reverse?parent.Left:parent.Right,parent.Top+8);
-                    finish=vertical?new(child.Left,child.MidY):new(child.MidX,child.Top);
-                    if(stroke.Shape==0)stroke=stroke with{Shape=3};
-                }
                 if(!vertical&&ShapeFor(Map.Nodes[a],State.Format(a))==6)start.Y=Box(a).Bottom;
                 if(!vertical&&ShapeFor(n,State.Format(id))==6)finish.Y=Box(id).Bottom;
                 if(Appearing(id))finish=new(start.X+(finish.X-start.X)*Phase,start.Y+(finish.Y-start.Y)*Phase);

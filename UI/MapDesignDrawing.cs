@@ -195,6 +195,15 @@ internal sealed partial class AnswerMapScene
 
     void DrawBranch(SKCanvas canvas,SKPoint start,SKPoint finish,MapStroke style,SKColor color,int depth,bool vertical=false,int child=-1)
     {
+        float midX=(start.X+finish.X)*.5f,midY=(start.Y+finish.Y)*.5f;
+        var curve=new Curve(start,vertical?new(start.X,midY):new(midX,start.Y),
+            vertical?new(finish.X,midY):new(midX,finish.Y),finish,style.Shape);
+        curve=AvoidCards(curve,child,vertical);
+        PaintBranch(canvas,curve,style,color,depth,child);
+    }
+
+    void PaintBranch(SKCanvas canvas,Curve curve,MapStroke style,SKColor color,int depth,int child)
+    {
         float width=style.Width!=0?style.Width:State.Design.Thickness!=0?State.Design.Thickness:
             depth==1?3.6f:1.75f;
         color=Resolve(style.Color,color);
@@ -204,13 +213,9 @@ internal sealed partial class AnswerMapScene
             color=color.WithAlpha((byte)(color.Alpha*amount));
         }
         using var paint=new SKPaint{Color=color,IsAntialias=true,Style=SKPaintStyle.Stroke,StrokeJoin=SKStrokeJoin.Round,StrokeWidth=width,StrokeCap=SKStrokeCap.Round};
-        float midX=(start.X+finish.X)*.5f,midY=(start.Y+finish.Y)*.5f;
-        var curve=new Curve(start,vertical?new(start.X,midY):new(midX,start.Y),
-            vertical?new(finish.X,midY):new(midX,finish.Y),finish,style.Shape);
-        curve=AvoidCards(curve,child,vertical);
         PaintCurve(canvas,curve,paint,style,1);
-        Marker(canvas,start,curve.At(.035f),style.Start,color,1);
-        Marker(canvas,finish,curve.At(.965f),style.End,color,1);
+        Marker(canvas,curve.A,curve.At(.035f),style.Start,color,1);
+        Marker(canvas,curve.D,curve.At(.965f),style.End,color,1);
     }
 
     static void PaintCurve(SKCanvas canvas,Curve curve,SKPaint paint,MapStroke stroke,float scale)

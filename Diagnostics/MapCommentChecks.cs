@@ -6,6 +6,7 @@ internal static partial class SelfTest
 {
     static async Task CheckMapComments(CancellationToken cancel)
     {
+        CheckBranchLines();
         CheckOutlineSpacing();
         CheckBranchDirections();
         CheckPitchRelations();
