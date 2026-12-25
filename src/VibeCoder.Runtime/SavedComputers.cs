@@ -29,7 +29,7 @@ public sealed class SavedComputers
     {
         remote=remote?.Connection;
         if(remote?.Invitation==null)remote=null;
-        if(remote==Active)return;
+        if(remote==Active&&remote?.RouteChanged!=true)return;
         bool added=remote!=null&&computers.TryAdd(remote,label);
         try{Save(remote);}
         catch{if(added)computers.Remove(remote!);throw;}
@@ -41,10 +41,15 @@ public sealed class SavedComputers
         try{Save(Active==remote?null:Active);}
         catch{computers.Add(remote,label);throw;}
     }
+    public void Refresh(RemoteWorkspace remote)
+    {
+        if(remote.Connection.RouteChanged&&computers.ContainsKey(remote.Connection))Save(Active);
+    }
     void Save(RemoteWorkspace? active)
     {
         file.Write(computers.Count==0?null:computers.Select(p=>new Entry{Invitation=p.Key.Invitation!,
             Session=p.Key.Session!,Label=p.Value,Active=p.Key==active}).ToArray());
+        foreach(var remote in computers.Keys)remote.RouteChanged=false;
         Active=active;
     }
 }

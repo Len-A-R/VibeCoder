@@ -47,7 +47,9 @@ public sealed class DeviceAccess
     }
     void Save()=>persist?.Invoke(grants.Select(p=>
         new SavedGrant(p.Key,p.Value.Session,p.Value.Id,p.Value.Name,p.Value.Address,p.Value.LastSeen,p.Value.Rights)).ToArray());
-    public string Code=>pending==""||transport==""?"":transport+"|"+pending;
+    internal RelayRoute? Route {get;set;}
+    public string Code=>pending==""||transport==""?"":transport+"|"+pending+
+        (Route==null?"":"|"+Route.Server+"|"+Route.Room);
     public LinkedDevice[] Devices=>grants.Values.Where(x=>x.Session!="").ToArray();
     public DeviceRights? Pending=>grants.GetValueOrDefault(pending)?.Rights;
     public event Action? Changed;

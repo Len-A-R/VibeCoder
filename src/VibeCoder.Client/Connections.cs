@@ -56,7 +56,7 @@ public sealed partial class WorkspaceView
             bool here=c.Service is WorkspaceService;
             bool active=service!=null&&Computer(service)==c.Service;
             string label=active&&state!=null?state.Project:c.Label;
-            var item=Item(label,c.Service is RemoteWorkspace computer?"Компьютер · "+computer.Host:"На этом устройстве",()=>{
+            var item=Item(label,c.Service is RemoteWorkspace computer?(computer.ViaRelay?"Через Relay":"Компьютер · "+computer.Host):"На этом устройстве",()=>{
                 reconnect=null;
                 if(active&&c.Service is RemoteWorkspace {Projects:not null})ChooseProject();
                 else _=Run(()=>Use(c.Service));
@@ -131,7 +131,7 @@ public sealed partial class WorkspaceView
         {
             fields.Children.Add(DetailHeading("Подключить компьютер"));
             fields.Children.Add(Heading("Ваши проекты рядом","Отсканируйте QR-код или вставьте приглашение из диспетчера устройств. Сверьте код и подтвердите подключение на компьютере."));
-            fields.Children.Add(Text("Через Wi-Fi подключитесь к одной сети с компьютером. Через мобильный интернет включите VPN и выберите на ПК адрес, доступный через него.",13,Muted));
+            fields.Children.Add(Text("Вне домашней сети используйте VPN или настройте Relay на компьютере. Если прямой адрес недоступен, приложение попробует Relay.",13,Muted));
             var address=Field("https://адрес:порт | отпечаток | ключ",secret:true);
             var feedback=Text("",13,Warn);
             var connect=Click("Подключиться",()=>{},true);

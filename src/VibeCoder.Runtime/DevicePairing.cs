@@ -55,6 +55,14 @@ public sealed class DevicePairing
 {
     sealed record SavedHost(DesktopIdentity Identity,string Address,bool Enabled,SavedGrant[] Grants);
     readonly PairingFile<SavedHost> file;
+    readonly PairingFile<RelaySettings> relayFile;
+    public RelaySettings? Relay {get;private set;}
+    public void SetRelay(string server,string token)
+    {
+        var next=string.IsNullOrWhiteSpace(server)?null:RelaySettings.Create(server.Trim(),token.Trim(),Relay);
+        relayFile.Write(next);
+        Relay=next;
+    }
     SavedHost? saved;
     public string? Address=>saved?.Address;
     public bool Enabled=>saved?.Enabled==true;
@@ -65,6 +73,9 @@ public sealed class DevicePairing
     {
         file=new(directory,"desktop.v1");
         saved=file.Read();
+        relayFile=new(directory,"relay.v1");
+        if(relayFile.Read() is {} settings)
+            Relay=RelaySettings.Create(settings.Route.Server,settings.Token,settings);
     }
     void Save(SavedHost next)
     {

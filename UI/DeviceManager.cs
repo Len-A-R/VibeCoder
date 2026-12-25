@@ -78,6 +78,40 @@ public partial class MainWindow
         {
             try{action();}catch(Exception){Message("Не удалось сохранить привязки. Проверьте доступ к каталогу данных.",true);}
         }
+        var relayState=Text("",13,"Muted");
+        void RelayState()=>relayState.Text=pairing?.Relay==null?"Relay не настроен":
+            pairing.Relay.Route.Server+"  ·  "+(link?.RelayStatus??"Ожидание запуска службы");
+        if(pairing!=null)
+        {
+            var options=new StackPanel{Margin=new Thickness(8)};
+            options.Children.Add(relayState);
+            var url=new TextBox{Text=pairing.Relay?.Route.Server??"",MaxLength=250};
+            Field(options,"HTTPS-адрес вашего сервера Relay",url);
+            options.Children.Add(Text("Ключ сервера · оставьте пустым, чтобы сохранить текущий",12,"Muted"));
+            var secret=new PasswordBox{MaxLength=64,Margin=new Thickness(0,4,0,6)};
+            options.Children.Add(secret);
+            var controls=new WrapPanel();
+            void Set(bool clear)
+            {
+                if(!clear&&string.IsNullOrWhiteSpace(url.Text)){Message("Введите адрес Relay.",true);return;}
+                try
+                {
+                    pairing.SetRelay(clear?"":url.Text,secret.Password);
+                    if(clear)url.Clear();
+                    secret.Clear();link?.ReloadRelay();
+                    RelayState();Refresh();
+                    Message(clear?"Relay отключён.":"Relay настроен. Подключённые устройства получат адрес при следующем обновлении.");
+                }
+                catch(ArgumentException e){Message(e.Message,true);}
+                catch(Exception){Message("Не удалось сохранить настройки Relay.",true);}
+            }
+            controls.Children.Add(Btn("Сохранить",()=>Set(false),"Solid"));
+            controls.Children.Add(Btn("Отключить Relay",()=>Set(true)));
+            options.Children.Add(controls);
+            options.Children.Add(Text("Для работы только через Relay выберите 127.0.0.1 до включения доступа. С адресом локальной сети Relay будет запасным способом подключения.",12,"Muted"));
+            body.Children.Insert(body.Children.IndexOf(roster),new Expander{Header="Подключение через интернет · Relay",Content=options,Margin=new Thickness(0,4,0,8)});
+            RelayState();
+        }
         stop.Click+=(_,_)=>Apply(()=>{
             pairing?.Pause();link?.Dispose();session.PairingError="";Message("Доступ выключен. Привязки сохранены.");Refresh();_=inspect(false);
         });
@@ -203,6 +237,7 @@ public partial class MainWindow
         }
         var poll=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
         poll.Tick+=(_,_)=>{
+            RelayState();
             if(starting)return;
             if(stamp!=Stamp()){Message("");Refresh();return;}
             foreach(var (device,label) in labels)

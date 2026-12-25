@@ -32,6 +32,8 @@ public partial class MainWindow
             if(session.OwnerOf(page.Folder)!=null)For(page.Folder).Publish(page,question);
         }
         internal string Code=>relay.Code;
+        internal string RelayStatus=>relay.RelayStatus;
+        internal void ReloadRelay()=>relay.ReloadRelay();
         internal bool CanAnswer(PageState page)=>session.OwnerOf(page.Folder)!=null&&
             page.Access is AgentAccess.ReadOnly or AgentAccess.Ask;
         internal bool Running=>relay.Running;

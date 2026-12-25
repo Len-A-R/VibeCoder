@@ -111,6 +111,7 @@ public sealed partial class WorkspaceView
             await RemoveComputer(target,reply.Error);
             return false;
         }
+        computers?.Refresh(target);
         if(reply.Projects is not {} choices)return true;
         if(!displayedProjects.SequenceEqual(choices))
         {

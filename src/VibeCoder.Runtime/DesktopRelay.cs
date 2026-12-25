@@ -23,6 +23,20 @@ public sealed class DesktopRelay : IDisposable
     public bool InitialGit {get;init;}
     public bool Running=>!stop.IsCancellationRequested&&!server.HasExited;
     public string Code=>Devices?.Code??"";
+    RelayTunnel? tunnel;
+    IPEndPoint? target;
+    public string RelayStatus=>tunnel?.Status??"Отключён";
+    public void ReloadRelay()
+    {
+        tunnel?.Dispose();tunnel=null;
+        if(Devices==null||target==null||stop.IsCancellationRequested)return;
+        Devices.Route=pairing?.Relay?.Route;
+        if(pairing?.Relay is {} options)
+        {
+            tunnel=new RelayTunnel(options,target);
+            tunnel.Start();
+        }
+    }
 
     public DesktopRelay(IProjectEndpoint endpoint,string address,bool control,int port=58439,DevicePairing? pairing=null,string? serverDirectory=null)
     {
@@ -50,7 +64,8 @@ public sealed class DesktopRelay : IDisposable
             stop.Token.ThrowIfCancellationRequested();
             Devices=pairing?.Attach(address,access)??new DeviceAccess(access.Control);
             if(!Resume)Devices.Invite(InitialMode<0?(control?2:0):InitialMode,InitialGit,InitialFiles);
-            _=Pump();
+            target=new IPEndPoint(IPAddress.Parse(address),new Uri(access.Control.Split('|')[0]).Port);
+            ReloadRelay();_=Pump();
         }
         catch{Dispose();throw;}
     }
@@ -82,6 +97,7 @@ public sealed class DesktopRelay : IDisposable
                             reply=await endpoint.Execute(scoped,command.Observer||rights.Observer,stop.Token);
                             if(Devices?.Devices.Contains(device)!=true)reply=denied;
                             else if(device.Rights!=rights)reply=new(Error:"Права доступа изменились. Обновите данные.");
+                            else if(request.Action=="list")reply=reply with{RelayKnown=true,Relay=Devices.Route};
                         }
                     }
                 }
@@ -97,7 +113,7 @@ public sealed class DesktopRelay : IDisposable
     public void Dispose()
     {
         if(stop.IsCancellationRequested)return;
-        stop.Cancel();Devices?.Clear();Devices=null;
+        stop.Cancel();tunnel?.Dispose();Devices?.Clear();Devices=null;
         try{server.StandardInput.Close();}catch(IOException){}
         _=Task.Run(async ()=>{
             try

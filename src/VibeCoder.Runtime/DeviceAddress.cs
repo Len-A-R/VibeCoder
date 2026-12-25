@@ -8,8 +8,8 @@ public sealed record DeviceAddress(string Ip,string Adapter,string Hint)
 {
     public string Label=>Ip+"  ·  "+Adapter;
     internal int Priority {get;init;}
-    static readonly DeviceAddress Local=new("127.0.0.1","Только этот компьютер",
-        "Для телефона выберите адрес компьютера в локальной сети или общем VPN."){Priority=1};
+    static readonly DeviceAddress Local=new("127.0.0.1","Локально или только через Relay",
+        "Для подключения телефона в этом режиме настройте Relay. Входящие подключения из сети отключены."){Priority=1};
 
     public static DeviceAddress[] Available(string? active=null)
     {

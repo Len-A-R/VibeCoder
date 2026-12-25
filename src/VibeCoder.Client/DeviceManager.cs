@@ -125,7 +125,7 @@ public sealed partial class WorkspaceView
             using(var pixels=bitmap.Lock())
                 for(int y=0;y<qr.Size;y++)System.Runtime.InteropServices.Marshal.Copy(qr.Pixels,y*qr.Size*4,pixels.Address+y*pixels.RowBytes,qr.Size*4);
             var picture=new Image{Source=bitmap,Width=240,Height=240};
-            picture.DetachedFromVisualTree+=(_,_)=>bitmap.Dispose();
+            Avalonia.Media.RenderOptions.SetBitmapInterpolationMode(picture,Avalonia.Media.Imaging.BitmapInterpolationMode.None);
             fields.Children.Add(picture);
             fields.Children.Add(Text("В VibeCoder на телефоне выберите «Подключения → Подключить компьютер → Сканировать QR-код».",13,Muted));
             fields.Children.Add(Text("Приглашение сохранено до подключения или отмены · "+levels[pending.Mode]+(pending.Git?" · Git и Push":"")+(pending.Files?" · Файлы":""),14,Ink,true));
@@ -141,6 +141,32 @@ public sealed partial class WorkspaceView
             if(access!=null)access.Invite(level,git,files);
             else if(address.SelectedIndex>=0)await Share(networks[address.SelectedIndex].Ip,level,git,files:files);
         })));
+        if(pairing!=null)
+        {
+            var url=Field("https://relay.example.org",pairing.Relay?.Route.Server??"");
+            var token=Field("Ключ сервера · оставьте пустым, чтобы сохранить",secret:true);
+            token.MaxLength=64;
+            var status=Text("",13,Muted);
+            void Update()=>status.Text=pairing.Relay==null?"Не настроен":sharing?.RelayStatus??"Ожидание запуска службы";
+            var tick=new DispatcherTimer{Interval=TimeSpan.FromSeconds(2)};
+            tick.Tick+=(_,_)=>Update();
+            status.AttachedToVisualTree+=(_,_)=>{Update();tick.Start();};
+            status.DetachedFromVisualTree+=(_,_)=>tick.Stop();
+            void Set(bool clear)
+            {
+                if(!clear&&string.IsNullOrWhiteSpace(url.Text)){Notice("Введите адрес Relay.",true);return;}
+                try
+                {
+                    pairing.SetRelay(clear?"":url.Text!,token.Text??"");
+                    token.Text="";sharing?.ReloadRelay();DrawDetail();
+                    Notice(clear?"Relay отключён":"Настройки Relay сохранены");
+                }
+                catch(Exception e){Notice(e.Message,true);}
+            }
+            fields.Children.Add(new Expander{Header="Подключение через интернет · Relay",Content=Stack(status,url,token,
+                Text("Выберите 127.0.0.1 для доступа только через Relay. С адресом локальной сети Relay будет запасным способом подключения.",12,Muted),
+                Click("Сохранить",()=>Set(false),true),Click("Отключить Relay",()=>Set(true)))});
+        }
         var devices=access?.Devices??[];
         fields.Children.Add(Text("Подключённые устройства · "+devices.Length,16,Ink,true));
         foreach(var entry in devices)

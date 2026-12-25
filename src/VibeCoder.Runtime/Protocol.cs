@@ -60,7 +60,7 @@ public sealed record ConversationHit(string Chat,string Text,DateTime At);
 public sealed record ProjectChoice(string Id,string Name);
 public sealed record Reply(string Id="",string Error="",Snapshot? State=null,Message[]? Messages=null,string Live="",
     string Branch="",Change[]? Changes=null,Revision[]? Revisions=null,Issue[]? Issues=null,string Diff="",ModelInfo[]? Models=null,
-    AgentEvent[]? Events=null,RepoInfo? Repo=null,ConflictView? Conflict=null,byte[]? Data=null,ProjectChoice[]? Projects=null,string ProjectId="",bool Revoked=false,ProjectEntry[]? Entries=null,ConversationHit[]? Hits=null,InputList? Inputs=null,string Usage="",MapState? Map=null,MapSuggestion[]? Suggestions=null,BoardView? Board=null,BoardOption[]? Options=null,BoardInfo[]? Boards=null,MapVersionInfo[]? Versions=null,MapResponse? MapResponse=null,LinkReply? Link=null,PitchStatus? Pitch=null,MapBuildEvent? BuildEvent=null,MapAudit[]? Operations=null,MapFeed? Feed=null,string? PairingCode=null);
+    AgentEvent[]? Events=null,RepoInfo? Repo=null,ConflictView? Conflict=null,byte[]? Data=null,ProjectChoice[]? Projects=null,string ProjectId="",bool Revoked=false,ProjectEntry[]? Entries=null,ConversationHit[]? Hits=null,InputList? Inputs=null,string Usage="",MapState? Map=null,MapSuggestion[]? Suggestions=null,BoardView? Board=null,BoardOption[]? Options=null,BoardInfo[]? Boards=null,MapVersionInfo[]? Versions=null,MapResponse? MapResponse=null,LinkReply? Link=null,PitchStatus? Pitch=null,MapBuildEvent? BuildEvent=null,MapAudit[]? Operations=null,MapFeed? Feed=null,string? PairingCode=null,RelayRoute? Relay=null,bool RelayKnown=false);
 
 public interface IProjectEndpoint
 {

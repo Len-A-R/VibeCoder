@@ -41,6 +41,8 @@ internal static partial class SelfTest
         Check(DeviceFirewall.Subnet("0.0.0.0",0)==null&&DeviceFirewall.Subnet("172.15.0.1",24)==null&&
             DeviceFirewall.Subnet("192.168.44.2",8)==null&&DeviceFirewall.Subnet("10.0.0.1;exit",24)==null,"no public or unbounded firewall exceptions");
         await CheckDeviceApproval(owner,cancel);
+        if(Environment.GetEnvironmentVariable("VIBECODER_TEST_RELAY") is {} server)
+            await CheckRelay(owner,server,cancel);
         string invitation,deviceId,unused;
         int port;
         string cancelledCode;

@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
+using System.Net.WebSockets;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 
@@ -23,7 +25,12 @@ public sealed class RemoteWorkspace : IWorkspace
         if(id=="")return new RemoteWorkspace(this,id);
         return projects.GetOrAdd(id,key=>new RemoteWorkspace(this,key));
     }
-    internal string? Invitation {get;}
+    readonly string? direct;
+    volatile RelayRoute? route;
+    internal string? Invitation=>direct==null?null:direct+(route is {} via?"|"+via.Server+"|"+via.Room:"");
+    public bool ViaRelay=>Connection.relayActive;
+    volatile bool relayActive;
+    internal bool RouteChanged;
     internal string? Session {get;}
     public string Host=>http.BaseAddress!.Host;
     public RemoteWorkspace(string connection):this(connection,null){}
@@ -31,7 +38,7 @@ public sealed class RemoteWorkspace : IWorkspace
     {
         Connection=this;projects=[];
         string[] fields=connection.Trim().Split('|',StringSplitOptions.TrimEntries);
-        if(fields.Length is not (3 or 4)||fields.Length==4&&(fields[3].Length!=64||!fields[3].All(Uri.IsHexDigit))||!Uri.TryCreate(fields[0],UriKind.Absolute,out var address)||
+        if(fields.Length is not (3 or 4 or 6)||fields.Length>=4&&(fields[3].Length!=64||!fields[3].All(Uri.IsHexDigit))||!Uri.TryCreate(fields[0],UriKind.Absolute,out var address)||
             address.Scheme!=Uri.UriSchemeHttps||address.UserInfo!=""||address.AbsolutePath!="/"||address.Query!=""||address.Fragment!=""||
             fields[1].Length!=64||fields[2].Length!=64||!fields[1].All(Uri.IsHexDigit)||!fields[2].All(Uri.IsHexDigit))
             throw new ArgumentException("Нужна строка подключения, выданная службой VibeCoder.");
@@ -39,10 +46,16 @@ public sealed class RemoteWorkspace : IWorkspace
         var handler=new SocketsHttpHandler{AllowAutoRedirect=false,UseProxy=false,UseCookies=false,ConnectTimeout=TimeSpan.FromSeconds(7)};
         handler.SslOptions.RemoteCertificateValidationCallback=(_,cert,_,_)=>cert!=null&&
             CryptographicOperations.FixedTimeEquals(pin,SHA256.HashData(cert.GetRawCertData()));
-        http=new HttpClient(handler){BaseAddress=address,Timeout=TimeSpan.FromSeconds(45),MaxResponseContentBufferSize=32*1024*1024};
-        if(fields.Length==4)
+        if(fields.Length==6)route=RelayRoute.Parse(fields[4],fields[5]);
+        if(fields.Length>=4&&!OperatingSystem.IsBrowser())
         {
-            Invitation=string.Join("|",fields);
+            handler.ConnectTimeout=TimeSpan.FromSeconds(18);
+            handler.ConnectCallback=OpenStream;
+        }
+        http=new HttpClient(handler){BaseAddress=address,Timeout=TimeSpan.FromSeconds(45),MaxResponseContentBufferSize=32*1024*1024};
+        if(fields.Length>=4)
+        {
+            direct=string.Join("|",fields.Take(4));
             Session=session??Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             if(Session.Length!=64||!Session.All(Uri.IsHexDigit))throw new InvalidDataException("Ошибка ключа устройства.");
             http.DefaultRequestHeaders.Add("X-VC-Invitation",fields[3]);
@@ -52,10 +65,35 @@ public sealed class RemoteWorkspace : IWorkspace
         }
         http.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",fields[2]);
     }
+    async ValueTask<Stream> OpenStream(SocketsHttpConnectionContext context,CancellationToken cancel)
+    {
+        var via=route;
+        var endpoint=context.DnsEndPoint;
+        if(via==null||!http.BaseAddress!.IsLoopback)
+        {
+            var tcp=new Socket(SocketType.Stream,ProtocolType.Tcp){NoDelay=true};
+            try
+            {
+                using var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancel);
+                timeout.CancelAfter(TimeSpan.FromSeconds(via==null?7:2));
+                await tcp.ConnectAsync(endpoint,timeout.Token).ConfigureAwait(false);
+                relayActive=false;return new NetworkStream(tcp,true);
+            }
+            catch(Exception e)
+            {
+                tcp.Dispose();
+                if(via==null||cancel.IsCancellationRequested||e is not (SocketException or OperationCanceledException))throw;
+            }
+        }
+        var socket=await via.Connect(null,cancel).ConfigureAwait(false);
+        relayActive=true;
+        return WebSocketStream.Create(socket,WebSocketMessageType.Binary,true);
+    }
     async Task<HttpResponseMessage> Send(Request command,CancellationToken cancel)
     {
         var host=http.BaseAddress!.Host;
-        const string hint="Проверьте доступ на ПК и адрес в приглашении. Вне домашней сети нужен VPN с доступом к компьютеру.";
+        var hint=Connection.route==null?"Проверьте доступ и диагностику сети на ПК. Вне домашней сети нужен VPN или Relay.":
+            "Проверьте доступ к проектам на ПК и состояние Relay в диспетчере устройств.";
         try{return await http.PostAsJsonAsync(Protocol.Route,command,cancel).ConfigureAwait(false);}
         catch(OperationCanceledException ex) when(!cancel.IsCancellationRequested)
         {
@@ -91,6 +129,11 @@ public sealed class RemoteWorkspace : IWorkspace
         if(response.StatusCode==HttpStatusCode.Unauthorized)return new(Error:"Доступ отклонён. Получите новую строку на компьютере.",Revoked:true);
         response.EnsureSuccessStatusCode();
         var result=await response.Content.ReadFromJsonAsync<Reply>(cancel).ConfigureAwait(false)??throw new IOException("Служба вернула пустой ответ.");
+        if(command.Action=="list"&&result.RelayKnown&&!result.Revoked&&result.Relay!=Connection.route)
+        {
+            Connection.route=result.Relay is {} via?RelayRoute.Parse(via.Server,via.Room):null;
+            Connection.RouteChanged=true;
+        }
         if(command.Action=="list"&&result.Projects!=null)
         {
             Projects=result.Projects;
