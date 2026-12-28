@@ -145,7 +145,7 @@ internal sealed partial class ChatPane : Grid
         model.LostKeyboardFocus+=(_,_)=>{if(model.IsEditable)d.Model=model.Text.Trim();};
         effort.SelectionChanged+=(_,_)=>{if(!setting&&effort.SelectedItem is string level)d.Effort=level=="Авто"?"":level;};
         access=new AccessPicker(d);
-        InstallOptions(controls);
+        InstallOptions(controls);InstallAnalysis(controls);
         controls.Children.Add(Tokens);
         send=Btn("↑",async ()=>{
             if(!d.Busy)await Submit();
@@ -353,6 +353,8 @@ internal sealed partial class ChatPane : Grid
     }
     void Changed(object? s,PropertyChangedEventArgs e)
     {
+        if(e.PropertyName=="OpenResearch")ShowAnalysis();
+        if(e.PropertyName==nameof(PageState.AnalysisMode))RefreshAnalysis();
         if(MaterialsPopup.IsOpen&&e.PropertyName is "Attachment" or "ExtraAttachments")ReloadMaterials();
         if(e.PropertyName is "Draft" or "Attachment" or "ExtraAttachments"){ReloadDraft();UpdateSubmit();}
         if(e.PropertyName==nameof(PageState.SideOpen)&&d.MainChat==null)UpdateSide(true);

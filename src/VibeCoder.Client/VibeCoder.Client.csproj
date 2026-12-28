@@ -15,6 +15,7 @@
     <PackageReference Include="Avalonia" Version="11.3.22" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.22" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.22" />
+    <Compile Include="../../UI/AnalysisPanel.cs" Link="AnalysisPanel.cs" />
     <Compile Include="../../UI/CodeTokens.cs" Link="CodeTokens.cs" />
     <Compile Include="../../UI/MapMedia.cs" Link="MapMedia.cs" />
     <Compile Include="../../UI/MapAnswerPictures.cs" Link="MapAnswerPictures.cs" />

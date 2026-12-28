@@ -23,7 +23,7 @@ internal sealed partial class ChatPane
         controls.Children.Add(trigger);
         controls.SizeChanged+=(_,_)=>{
             double available=controls.ActualWidth;
-            bool small=available<(d.MainChat==null?550:325);
+            bool small=available<(d.MainChat==null?585:355);
             bool overflow=trigger.Visibility==Visibility.Visible;
             if(small!=overflow)
             {
@@ -44,8 +44,8 @@ internal sealed partial class ChatPane
             }
             if(small)
             {
-                trigger.Content=available>280&&d.MainChat==null?"Параметры  ▴":"⋯";
-                trigger.Width=available>280&&d.MainChat==null?108:30;
+                trigger.Content=available>315&&d.MainChat==null?"Параметры  ▴":"⋯";
+                trigger.Width=available>315&&d.MainChat==null?108:30;
             }
         };
     }

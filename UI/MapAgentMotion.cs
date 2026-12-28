@@ -30,6 +30,7 @@ internal sealed partial class AnswerMapScene
     }
     void Manual()
     {
+        if(AnalysisCamera!=null)AnalysisCamera();
         if(agentName==""||Watch==WatchMode.Free||FollowingHeld)return;
         FollowingHeld=true;ManualCamera?.Invoke();
     }

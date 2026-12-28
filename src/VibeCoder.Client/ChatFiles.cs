@@ -95,7 +95,7 @@ public sealed partial class WorkspaceView
         var paste=ToolButton(pasteIcon,"Из буфера",()=>_=Run(Paste));ToolTip.SetTip(paste,"Вставить изображение из буфера обмена");
         var tools=Formatting(editor,singleRow:true);tools.IsVisible=false;
         var style=ToolButton(Text("Aa",13,Ink,true),"Форматирование",()=>tools.IsVisible=!tools.IsVisible);
-        var actions=Columns("Auto,Auto,Auto,*,Auto",style,pick,paste,status,send);actions.ColumnSpacing=3;
+        var actions=Columns("Auto,Auto,Auto,Auto,*,Auto",style,pick,paste,ResearchButton(editor),status,send);actions.ColumnSpacing=3;
         var selected=new ScrollViewer{Content=strip,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility=ScrollBarVisibility.Disabled};
         editor.BorderThickness=new Thickness(0);editor.Background=Brushes.Transparent;editor.Padding=new Thickness(6,5);

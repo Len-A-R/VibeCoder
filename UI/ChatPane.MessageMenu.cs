@@ -7,6 +7,8 @@ internal sealed partial class ChatPane
     LinkMenuItems MessageMenu(Entry entry,Func<string> selection)
     {
         var menu=new LinkMenuItems(this);
+        if(d.Research?.LastOrDefault(e=>e.Item.Message==entry.At) is {} found)
+            menu.Add("Карта анализа","\uE8FD",()=>ShowAnalysis(found.Item));
         if(IsAction(entry))
         {
             menu.Add("Объяснить","\uE946",()=>ExplainAction(entry));

@@ -172,6 +172,10 @@ internal sealed partial class SideWorkspace : DockPanel
             case SideKind.Chat:
                 var chat=host.CreateSideChat(owner,tab);
                 return new ChatPane(host,chat){DataContext=chat,ParentFile=OpenSource,ParentPage=ShowPage,ParentWorkspace=this};
+            case SideKind.Analysis:
+                var source=owner.Id==tab.MapChat?owner:owner.SideChats.FirstOrDefault(c=>c.Id==tab.MapChat);
+                if(source?.Research!=null&&MainPane!=null)return MainPane.AnalysisView(source);
+                return Text("История анализа недоступна.");
             case SideKind.AnswerMap:return BuildMap(tab);
             case SideKind.Browser when tab.Address!="":
                 var browser=(SideBrowser)host.LiveSide(tab,()=>new SideBrowser(tab));
@@ -238,6 +242,7 @@ internal sealed partial class SideWorkspace : DockPanel
             question:"Боковой чат",
         SideKind.Terminal=>"PowerShell",
         SideKind.Files=>tab.RelativeFile==""?"Файлы":Path.GetFileName(tab.RelativeFile),
+        SideKind.Analysis=>"Карта анализа",
         SideKind.AnswerMap=>tab.Caption==""?"Карта ответа":tab.Caption,
         SideKind.Browser=>tab.Caption,
         _=>"Новая вкладка"

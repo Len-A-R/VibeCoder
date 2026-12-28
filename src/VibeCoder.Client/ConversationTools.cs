@@ -194,6 +194,8 @@ public sealed partial class WorkspaceView
             bubble.ContextMenu=menu;
             if(operation)AddExplanation(menu,m);
             void Action(string title,Action run)=>LinkItem(menu,title,()=>{run();return Task.CompletedTask;});
+            if(research?.Events.LastOrDefault(e=>e.Item.Message==m.At) is {} finding)
+                Action("Карта анализа",()=>ShowResearch(finding.Item));
             LinkItem(menu,"Копировать",()=>CopyLink(m.Text));
             if(m.Role==agent&&!m.Commentary)
             {
@@ -227,6 +229,7 @@ public sealed partial class WorkspaceView
             tools.Children.Add(more);
         }
         bubble.Margin=new Thickness(me?(compact?12:28):0,0,me?0:6,0);
+        researchMessages[m.At]=(m,bubble);
         if(me)turns.Add((m.Text.ReplaceLineEndings(" ").Short(112),bubble));
         return bubble;
     }

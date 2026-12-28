@@ -372,7 +372,7 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
             ]);
         }
         else if(name=="drawer"){section=0;drawerOpen=true;DrawList();DrawShell();}
-        else if(name is "reading" or "reading-source" or "answer-map" or "map-review" or "map-focus" or "map-scenario" or "map-build")
+        else if(name is "analysis" or "analysis-chat" or "reading" or "reading-source" or "answer-map" or "map-review" or "map-focus" or "map-scenario" or "map-build")
         {
             if(state==null)throw new IOException("Откройте проект для проверки.");
             var sample=new Runtime.Conversation("preview","Codex","Авто","Анализ проекта","Ответ готов","",false,false,false,DateTime.Now,null);
@@ -386,6 +386,16 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
                     Progress:"Изучаю структуру проекта.")],sample.Id,revision,[]);
             SetTokenUsage("184235 / 828400 токенов");
             Notice("Локальный проект");
+            if(name is "analysis" or "analysis-chat")
+            {
+                var at=DateTime.UtcNow;
+                var start=new Finding("job","job","task","Проверить структуру проекта",at,Status:"В работе");
+                var file=new Finding("read","job","source","Readme.md",at);
+                var fact=new Finding("rule","job","fact","Инструкция запуска устарела",at,Links:[new("read","основано на")]);
+                research=new(AnalysisMode.Standard,[new(1,at,start),new(2,at.AddSeconds(12),file),new(3,at.AddSeconds(20),fact)]);
+                researchMode=research.Mode;StyleResearch();
+                if(name=="analysis")ShowResearch();
+            }
             if(name=="reading-source")ShowReference(new("Readme.md",2,3));
             if(name is "answer-map" or "map-review" or "map-focus" or "map-scenario" or "map-build")
             {

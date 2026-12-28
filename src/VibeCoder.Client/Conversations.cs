@@ -31,6 +31,7 @@ public sealed partial class WorkspaceView
         if(state==null||state.Tools.Length==0)return;
         galleryItems=[];turns.Clear();mapBodies.Clear();message=null;activity=null;submit=null;
         var active=state.Chats.FirstOrDefault(x=>x.Id==selected);
+        ResetResearch(active);
         if(active!=null){agent=active.Agent;direct=active.Direct;}
         else if(state.Mobile)direct=true;
         host.DrawTabs();
@@ -153,15 +154,16 @@ public sealed partial class WorkspaceView
                         await BuildFromChat(draftKey,map,box.Text.Trim(),new(agent,active?.Model??model?.Text??"",direct),effort?.Text??"");
                         return;
                     }
-                    var reply=await Call(new("send",Id:id,Agent:agent,Text:box.Text,Model:model?.Text??"",
+                    var reply=await Call(new("send",Id:id,Analysis:active==null?researchMode:null,Agent:agent,Text:box.Text,Model:model?.Text??"",
                         Effort:effort?.Text??"",Direct:direct,Edit:edit?.IsChecked==true&&!direct,
                         Images:pictures.Count==0?null:pictures.ToArray(),ChatGroup:id==""?draftFolder:"",Ticket:id==""?draftTicket:""));
                     if(reply==null)return;
                     drafts.Remove(key);attachments.Remove(draftKey);box.Text="";
+                    if(active==null)draftResearch=AnalysisMode.Off;
                     var update=await Call(new("list"));
                     if(update?.State==null)return;
                     state=update.State;version=state.Version;
-                    if(view==revision)Show(reply.Id);
+                    if(view==revision){Show(reply.Id);opening=state.Chats.Any(c=>c.Id==reply.Id&&c.Analysis!=AnalysisMode.Off);}
                 }
                 finally{sending=false;}
             }
@@ -205,6 +207,7 @@ public sealed partial class WorkspaceView
         var reply=await Call(new("chat",Id:current.Id));
         if(reply==null||view!=revision||panel!=chatPanel)return;
         bool end=scroll.Extent.Height-scroll.Viewport.Height-scroll.Offset.Y<64&&!panel.Children.OfType<Expander>().Any(e=>e.IsExpanded);
+        ReadResearch(current,reply);
         panel.Children.Clear();turns.Clear();mapBodies.Clear();
         var all=galleryItems=(reply.Messages??[]).SelectMany(m=>m.Files??[]).ToArray();
         answerPictures.Clear();

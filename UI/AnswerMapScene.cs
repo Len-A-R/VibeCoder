@@ -164,6 +164,7 @@ internal sealed partial class AnswerMapScene
             if(Selected!=id)_=FinishLink(id);
             Notify();return;
         }
+        AnalysisCamera?.Invoke();
         ClearEdge();ClearObject();ResetSelection();ResetTarget(true);Selected=id;Error="";
         if(center)
         {
@@ -382,6 +383,7 @@ internal sealed partial class AnswerMapScene
     }
     internal void Choose(IEnumerable<int> ids,int lead=-1)
     {
+        AnalysisCamera?.Invoke();
         ClearPicks();ClearObject();ClearEdge();var set=ids.Where(centers.ContainsKey).ToHashSet();
         if(set.Count==0){ClearSelection();return;}
         ResetTarget(true);Selected=set.Contains(lead)?lead:set.Min();
@@ -712,7 +714,13 @@ internal sealed partial class AnswerMapScene
         using var small=new SKPaint{IsAntialias=true};
         void Node(int id)
         {
-            if(foldOpacity!=null&&foldOpacity.TryGetValue(id,out float opacity))FoldCard(canvas,id,opacity,DrawNode);
+            if(Proof!=null&&!Proof.Contains(id))
+            {
+                using var faded=new SKPaint{Color=SKColors.White.WithAlpha(72)};
+                canvas.SaveLayer(faded);
+                try{DrawNode(id);}finally{canvas.Restore();}
+            }
+            else if(foldOpacity!=null&&foldOpacity.TryGetValue(id,out float opacity))FoldCard(canvas,id,opacity,DrawNode);
             else DrawNode(id);
         }
         void DrawNode(int id)

@@ -26,7 +26,7 @@ public sealed record ModelInfo(string Id, string Name, string[] Efforts, string 
     public override string ToString() => Name;
 }
 
-public enum SideKind { Start, Chat, Browser, Files, Terminal, AnswerMap }
+public enum SideKind { Start, Chat, Browser, Files, Terminal, AnswerMap, Analysis }
 
 public sealed class SideTab
 {
