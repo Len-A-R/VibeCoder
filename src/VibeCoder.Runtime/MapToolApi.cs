@@ -36,6 +36,10 @@ internal static class MapToolApi
             using var response=await (transport??Api.Http).SendAsync(request,HttpCompletionOption.ResponseHeadersRead,cancel);
             if(!response.IsSuccessStatusCode)throw new IOException($"API {agent} · HTTP {(int)response.StatusCode}. Проверьте поддержку инструментов и выбранную модель.");
             using var reader=new StreamReader(await response.Content.ReadAsStreamAsync(cancel));
+            void Chunk(string fragment)
+            {
+                if(turn.Analyzing&&fragment.Length>0)turn.Append(fragment);
+            }
             var text=new StringBuilder();var reasoning=new StringBuilder();
             var blocks=new JsonArray();var results=new JsonArray();
             var chunks=new SortedDictionary<int,JsonObject>();var inputs=new Dictionary<int,StringBuilder>();
@@ -71,9 +75,11 @@ internal static class MapToolApi
                 if(e["error"]!=null||type is "response.failed" or "response.incomplete")throw new IOException("Прерван поток "+agent+".");
                 if(open)
                 {
-                    if(type=="response.output_text.delta")text.Append(e.Str("delta"));
+                    if(type=="response.output_text.delta"){text.Append(e.Str("delta"));Chunk(e.Str("delta"));}
                     if(type=="response.output_item.done"&&e["item"] is JsonObject item)
                     {
+                        if(turn.Analyzing&&item.Str("type")=="image_generation_call")
+                            Results.Record(turn.Doc,Results.Binary("image/png",item.Str("result")));
                         blocks.Add(item.DeepClone());
                         if(item.Str("type")=="function_call")await Invoke(item.Str("call_id"),item.Str("name"),item.Str("arguments"));
                     }
@@ -84,6 +90,7 @@ internal static class MapToolApi
                     int i=e["index"]?.GetValue<int>()??0;
                     if(type=="content_block_start")
                     {
+                        if(turn.Analyzing)Results.Block(turn.Doc,e["content_block"]);
                         chunks[i]=e["content_block"]!.AsObject();inputs[i]=new();
                     }
                     if(type=="content_block_delta")
@@ -94,7 +101,7 @@ internal static class MapToolApi
                             inputs[i].Append(delta.Str("partial_json"));
                             if(inputs[i].Length>MapTools.Limit)throw new InvalidDataException();
                         }
-                        else if(delta.Str("type")=="text_delta"){text.Append(delta.Str("text"));chunks[i]["text"]=chunks[i].Str("text")+delta.Str("text");}
+                        else if(delta.Str("type")=="text_delta"){text.Append(delta.Str("text"));Chunk(delta.Str("text"));chunks[i]["text"]=chunks[i].Str("text")+delta.Str("text");}
                         else if(delta.Str("type")=="thinking_delta")chunks[i]["thinking"]=chunks[i].Str("thinking")+delta.Str("thinking");
                         else if(delta.Str("type")=="signature_delta")chunks[i]["signature"]=delta.Str("signature");
                     }
@@ -113,7 +120,14 @@ internal static class MapToolApi
                 else
                 {
                     var choice=e.Items("choices").FirstOrDefault();var delta=choice?["delta"];
-                    text.Append(delta.Str("content"));reasoning.Append(delta.Str("reasoning_content"));
+                    if(turn.Analyzing&&delta?["content"] is JsonArray parts)
+                    {
+                        foreach(var part in parts.OfType<JsonObject>())
+                            if(part.Str("type")=="text"){text.Append(part.Str("text"));Chunk(part.Str("text"));}
+                            else Results.Block(turn.Doc,part);
+                    }
+                    else {text.Append(delta.Str("content"));Chunk(delta.Str("content"));}
+                    reasoning.Append(delta.Str("reasoning_content"));
                     foreach(var piece in delta.Items("tool_calls").OfType<JsonObject>())
                     {
                         int i=piece["index"]!.GetValue<int>();

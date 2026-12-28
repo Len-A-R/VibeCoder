@@ -98,7 +98,7 @@ public static class MapTools
         Tool("show_selection show_all",read,"Suggest showing the selection or fitting the map.");
         return tools;
     }
-    static JsonObject Fields(string spec)
+    internal static JsonObject Fields(string spec)
     {
         var properties=new JsonObject();var required=new JsonArray();
         foreach(var item in spec.Split(' ',StringSplitOptions.RemoveEmptyEntries))

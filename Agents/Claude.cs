@@ -39,7 +39,7 @@ public sealed class Claude : IAgent
             "--include-partial-messages","--permission-prompts","host","--permission-mode",PermissionMode(d?.Access??AgentAccess.ReadOnly)};
         if(turn?.MapContext!=null||turn?.MapOutput!=null||turn?.MapServer!=null)
         {
-            args.AddRange(["--strict-mcp-config","--tools",""]);
+            if(!turn.Analyzing)args.AddRange(["--strict-mcp-config","--tools",""]);
             if(turn.MapServer!=null)args.AddRange(["--mcp-config",turn.MapServer.ClaudeConfig,"--allowedTools","mcp__vibecoder"]);
         }
         if(d==null||turn?.ExplainOnly==true)args.Add("--no-session-persistence");
@@ -161,7 +161,7 @@ public sealed class Claude : IAgent
                                 var output=item["content"] is JsonArray content?
                                     string.Join("\n",content.Where(x=>x.Str("type")=="text").Select(x=>x.Str("text"))):item.Str("content");
                                 var pictures=item["content"] is JsonArray parts?t.ToolFiles(parts):null;
-                                t.ToolDone(item.Str("tool_use_id"),output:output,pictures:pictures);
+                                t.ToolDone(item.Str("tool_use_id"),output:output,pictures:pictures,status:item.Str("is_error").Equals("true",StringComparison.OrdinalIgnoreCase)?"Ошибка":"Завершено");
                                 if(item.Str("is_error")!="true"&&files.Remove(item.Str("tool_use_id"),out var path))
                                     Results.Record(d,Results.Local(path,d.Folder));
                             }

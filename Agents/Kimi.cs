@@ -57,7 +57,7 @@ public sealed class Kimi : IAgent
                     if(u.Str("status") is "completed" or "failed")
                     {
                         var pictures=t.ToolFiles(u.Items("content").OfType<JsonObject>().Select(p=>p["content"]));
-                        t.ToolDone(u.Str("toolCallId"),output:string.Join("\n",u.Items("content").Select(p=>p?["content"].Str("text"))),pictures:pictures);
+                        t.ToolDone(u.Str("toolCallId"),output:string.Join("\n",u.Items("content").Select(p=>p?["content"].Str("text"))),pictures:pictures,status:u.Str("status")=="failed"?"Ошибка":"Завершено");
                     }
                     else foreach(var part in u.Items("content").OfType<JsonObject>())Results.Block(d,part["content"]);
                     if(u.Str("status")=="completed"&&files.Remove(u.Str("toolCallId"),out var paths))

@@ -129,6 +129,7 @@ internal static class AsyncQuestions
                     {
                         if(doc.Live!=""){doc.Add(doc.Agent,doc.Live);doc.Live="";}
                         doc.History.Add(correction.Message());
+                        doc.ResearchRun?.Correction(doc.History[^1]);
                         turn.AnswerStart=0;
                         doc.AcceptCorrection();correction=null;
                     }

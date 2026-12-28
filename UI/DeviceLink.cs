@@ -74,6 +74,8 @@ public partial class MainWindow
             bool Permitted(PageState page)=>CanAnswer(page)&&(edit||page.Access==AgentAccess.ReadOnly);
             var pages=window.Pages.Where(p=>SameFolder(p.Folder,folder));
             if(observer&&!Protocol.ReadAction(request.Action))return new(Error:"Доступно только чтение.");
+            if(request.Analysis is {} mode&&(!Enum.IsDefined(mode)||!rights.Files&&mode!=AnalysisMode.Off))
+                return new(Error:"Проверьте режим и разрешение на чтение файлов.");
             if(MapJobs.BuildAction(request.Action))return mapJobs.Build(request,window.Pref.ForFolder(folder),observer,store:window.Db);
             if(request.Action is "work-watch" or "work-control")return AnswerMapPane.WorkRequest(folder,request,observer);
             if(request.Action=="presentation")return MapPitch.Remote(folder,request,observer);
@@ -110,7 +112,7 @@ public partial class MainWindow
                         Credentials.Read(Api.Key(name))!="")).ToArray();
                     var conversations=chats.OrderByDescending(c=>c.Updated).Select(c=>new Conversation(c.Id,c.Agent,c.Model,c.Title,
                         c.Status,c.Activity,c.Busy,c.Direct,c.Access==AgentAccess.Ask,c.Updated,
-                        observer||!Permitted(c)?null:Prompts.GetValueOrDefault(c.Id).Request??Prompt.From(c),window.Catalog.Describe(c),c.BackgroundWork)).ToArray();
+                        observer||!Permitted(c)?null:Prompts.GetValueOrDefault(c.Id).Request??Prompt.From(c),window.Catalog.Describe(c),c.BackgroundWork,c.AnalysisMode)).ToArray();
                     var notes=pages.Where(p=>p.Kind==Kind.Note).OrderByDescending(p=>p.Updated)
                         .Select(p=>new Runtime.Note(p.Id,p.Title,p.Body,p.Updated.Ticks.ToString())).ToArray();
                     return new(State:new Snapshot(Path.GetFileName(folder),version,tools,conversations,notes,
@@ -127,9 +129,12 @@ public partial class MainWindow
                             active.Workspace?.UpdateMap(doc.Id,request.Text,updated);
                     }
                     return mapResult;
+                case "analysis" when doc!=null&&Permitted(doc)&&!doc.ReadOnlyHistory&&request.Analysis is {} next:
+                    doc.SetAnalysis(next);window.Changed(doc);window.Flush();
+                    return new(doc.Id,Research:doc.AnalysisSnapshot(rights.Files));
                 case "chat" when doc!=null:
                     var timeline=Materials.Chat(doc.History.TakeLast(200).ToArray(),folder,doc.Agent,doc.Live);
-                    return new(doc.Id,Messages:timeline.Entries,Live:timeline.Live,Usage:doc.Usage,
+                    return new(doc.Id,Messages:timeline.Entries,Live:timeline.Live,Usage:doc.Usage,Research:doc.AnalysisSnapshot(rights.Files),
                         Inputs:observer||!Permitted(doc)?null:InputList.From(doc));
                 case "input" when doc!=null&&Permitted(doc):
                     if(request.Input?.Action=="resume")
@@ -222,6 +227,7 @@ public partial class MainWindow
                     if(doc.Direct&&Credentials.Read(Api.Key(doc.Agent))=="")return new(Error:"На компьютере нет ключа API.");
                     if(doc.Access!=AgentAccess.ReadOnly&&chats.Any(c=>c.Busy&&c.Access!=AgentAccess.ReadOnly))
                         return new(Error:"С проектом уже работает агент с правом изменений.");
+                    if(request.Analysis is {} level)doc.SetAnalysis(level);
                     doc.SetImages(pictures);
                     doc.Draft=request.Text;
                     _=window.Send(doc);

@@ -125,11 +125,28 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         {
             cancel.ThrowIfCancellationRequested();
             if(observer&&!Protocol.ReadAction(request.Action))return new(Error:"Подключение доступно только для просмотра.");
-            if(request.Rights is {Edit:false}&&request.Action is "answer" or "send" or "stop" or "input")
+            if(request.Analysis is {} mode&&(!Enum.IsDefined(mode)||mode!=AnalysisMode.Off&&request.Rights is {Files:false}))
+                return new(Error:"Проверьте режим и разрешение на чтение файлов.");
+            if(request.Rights is {Edit:false}&&request.Action is "analysis" or "answer" or "send" or "stop" or "input")
             {
                 lock(gate)
                     if(documents.TryGetValue(request.Id,out var doc)&&doc.Access!=AgentAccess.ReadOnly)
                         return new(Error:"На устройстве нет права управления этим агентом.");
+            }
+            if(request.Action=="analysis"&&request.Analysis is {} value)
+            {
+                PageState chat;
+                lock(gate)
+                {
+                    if(!documents.TryGetValue(request.Id,out chat!)||chat.Kind!=Kind.Chat||catalog.Trash.Contains(chat.Id)||chat.ReadOnlyHistory)
+                        return new(Error:"Диалог недоступен.");
+                }
+                chat.SetAnalysis(value);
+                lock(gate)
+                {
+                    if(!jobs.ContainsKey(chat.Id)&&documents.ContainsKey(chat.Id))store.Save(chat);
+                    Changed();return new(chat.Id,Research:chat.AnalysisSnapshot(request.Rights?.Files!=false));
+                }
             }
             if(request.Action is "map-files" or "folder" or "read-file" or "read-reference")return await ProjectFiles.Read(folder,request,!mobile&&(local||request.Rights?.Files==true),cancel);
             if(ProjectLinks.Handles(request.Action))
@@ -252,7 +269,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         var chats=documents.Values.Where(p=>p.Kind==Kind.Chat&&!catalog.Trash.Contains(p.Id)).OrderByDescending(p=>p.Updated).Select(p=>{
             var job=jobs.GetValueOrDefault(p.Id);
             return new Conversation(p.Id,p.Agent,p.Model,p.Title,job==null?p.Status:job.Waiting!=null?"Нужен ответ":"Работает",
-                job?.Activity??"",job!=null,p.Direct,p.Access==AgentAccess.Ask,p.Updated,observer||rights is {Edit:false}&&p.Access!=AgentAccess.ReadOnly?null:job?.Waiting?.Prompt??Prompt.From(p),catalog.Describe(p),job?.BackgroundWork??"");
+                job?.Activity??"",job!=null,p.Direct,p.Access==AgentAccess.Ask,p.Updated,observer||rights is {Edit:false}&&p.Access!=AgentAccess.ReadOnly?null:job?.Waiting?.Prompt??Prompt.From(p),catalog.Describe(p),job?.BackgroundWork??"",p.AnalysisMode);
         }).ToArray();
         var notes=documents.Values.Where(p=>p.Kind==Kind.Note).OrderByDescending(p=>p.Updated)
             .Select(p=>new Note(p.Id,p.Title,p.Body,Stamp(p))).ToArray();
@@ -290,7 +307,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
         }
         if(request.Action=="material")return Materials.Read(history,folder,request.Text);
         var timeline=Materials.Chat(history,folder,doc.Agent,job?.Live??"");
-        return new(id,Messages:timeline.Entries,Live:timeline.Live,Usage:doc.Usage,
+        return new(id,Messages:timeline.Entries,Live:timeline.Live,Usage:doc.Usage,Research:doc.AnalysisSnapshot(request.Rights?.Files!=false),
                 Inputs:observer||request.Rights is {Edit:false}&&doc.Access!=AgentAccess.ReadOnly?null:InputList.From(doc));
     }
 
@@ -346,6 +363,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
             catalog.AssignNew(doc,request.ChatGroup,request.Ticket);
             if(request.ChatGroup!="")catalog.Save(store);
         }
+        if(request.Analysis is {} mode)doc.SetAnalysis(mode);
         if(!survey&&!resume){doc.SetImages(pictures);doc.Draft=request.Text;}
         doc.Updated=DateTime.UtcNow;
         var job=new Job{Stop=CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token),Entries=Entries(doc)};
@@ -378,7 +396,7 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
             async questions=>{
                 var answer=await Wait("",questions.Select(Question.From).ToArray());
                 return answer.Accept?answer.Answers:null;
-            },Persist,question=>events.Publish(doc,question),_=>{},()=>{});
+            },Persist,question=>events.Publish(doc,question),_=>{},()=>{},AnalysisTools.Run);
         void OnChange(object? sender,System.ComponentModel.PropertyChangedEventArgs args)
         {
             if(args.PropertyName is not ("Live" or "Activity" or "BackgroundWork" or "PendingSurveys" or "FollowUps"))return;

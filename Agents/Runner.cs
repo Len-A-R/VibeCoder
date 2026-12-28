@@ -59,7 +59,7 @@ public partial class MainWindow
             ()=>{session.Changed(d);session.Flush();},
             question=>session.For(d).Signal(question?SignalEvent.Question:SignalEvent.Finished,d),
             message=>session.For(d).Info(message),
-            ()=>session.For(d).ShowSettings(apiAgent:d.Agent));
+            ()=>session.For(d).ShowSettings(apiAgent:d.Agent),Runtime.AnalysisTools.Run);
         return AgentExecution.Run(d,Pref,hooks,session.AgentsLifetime.Token,testAgent,surveyReply,resumeQueue);
     }
 }

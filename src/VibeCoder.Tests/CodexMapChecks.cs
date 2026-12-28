@@ -37,8 +37,8 @@ internal static class CodexMapChecks
             int index=round++;
             forbiddenListed|=tools.ToJsonString().Contains("map_delete_node",StringComparison.Ordinal);
             string response="resp_"+index;
-            var target=index<names.Length?names[index]:index==names.Length+1?names[0]:"";
-            var group=tools.FirstOrDefault(t=>t!.ToJsonString().Contains("map_get_structure"));
+            var target=index<names.Length?names[index]:index==names.Length+1?names[0]:index==names.Length+3?"map_analysis":"";
+            var group=tools.FirstOrDefault(t=>t!.ToJsonString().Contains(target==""?"map_get_structure":target));
             var member=group.Items("tools").FirstOrDefault(t=>t.Str("name").EndsWith(target,StringComparison.Ordinal));
             JsonObject item;
             if(target!="")
@@ -53,6 +53,7 @@ internal static class CodexMapChecks
                         6=>JsonSerializer.Serialize(new{path=dir,query="BuildOrder"}),
                         7=>JsonSerializer.Serialize(new{path,first=2,last=2}),
                         8=>JsonSerializer.Serialize(new{nodeId="order",target=path,first=2,last=2}),
+                        _ when target=="map_analysis"=>JsonSerializer.Serialize(new{id="entry",kind="fact",title="Test finding"}),
                         _=>"{}"}};
                 if(member!=null)item["namespace"]=group.Str("name");
             }
@@ -139,6 +140,18 @@ internal static class CodexMapChecks
             check(tokens==240,"token budget excludes previous turn: "+tokens);
             check(conversation.Page.Session==previous&&round==names.Length+3,"Codex resumes without creating another thread");
             check(bridge.Count==1&&bridge.Listed.Task.IsCompletedSuccessfully,"resumed turn calls the fresh MCP bridge");
+            var chat=new PageState{Agent="Codex",Model="gpt-5.4",Folder=root,Draft="Check",AnalysisMode=AnalysisMode.Standard};
+            var hooks=new AgentHooks(_=>false,_=>Task.FromResult<Dictionary<string,string[]>?>(null),()=>db.Save(chat),
+                _=>{},_=>{},()=>{},AnalysisTools.Run);
+            await AgentExecution.Run(chat,prefs,hooks,stop.Token);
+            check(chat.Research?.Any(e=>e.Item.Title=="Test finding")==true&&chat.Status=="Ответ готов",
+                "ordinary Codex app-server chat published a finding via stdio MCP");
+            var chatId=chat.Session;
+            chat.SetAnalysis(AnalysisMode.Off);chat.Draft="Continue";
+            var size=chat.Research!.Length;
+            await AgentExecution.Run(chat,prefs,hooks,stop.Token);
+            check(chat.Session==chatId&&chatId!=""&&chat.Research.Length==size&&chat.Status=="Ответ готов",
+                "ordinary Codex chat resumes unchanged without analysis");
         }
         finally
         {

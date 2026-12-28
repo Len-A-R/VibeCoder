@@ -6,7 +6,7 @@ internal sealed record AgentHooks(
     Action Persist,
     Action<bool> Finished,
     Action<string> Notify,
-    Action MissingKey);
+    Action MissingKey,Func<Turn,IAgent,Task>? Analyze=null);
 
 internal static class AgentExecution
 {
@@ -34,9 +34,11 @@ internal static class AgentExecution
         }
         var current=resumeQueue?d.TakeInput():null;
         if(resumeQueue&&current==null)return;
+        string? continuation=null;
         do
         {
-            var result=await RunTurn(d,prefs,hooks,lifetime,testAgent,surveyReply,current);
+            var result=await RunTurn(d,prefs,hooks,lifetime,testAgent,surveyReply,current,continuation);
+            continuation=result.Restart==null?null:result.Run;
             if(lifetime.IsCancellationRequested)return;
             surveyReply=null;
             current=result.Restart??(result.Continue?d.TakeInput():null);
@@ -46,8 +48,8 @@ internal static class AgentExecution
         hooks.Notify(d.Agent+"  ·  "+d.Status+"  ·  "+d.Title);
     }
 
-    static async Task<(bool Continue,ChatInput? Restart)> RunTurn(PageState d,Preferences prefs,AgentHooks hooks,
-        CancellationToken lifetime,IAgent? testAgent,string? surveyReply,ChatInput? queued)
+    static async Task<(bool Continue,ChatInput? Restart,string Run)> RunTurn(PageState d,Preferences prefs,AgentHooks hooks,
+        CancellationToken lifetime,IAgent? testAgent,string? surveyReply,ChatInput? queued,string? continuation)
     {
         var answering=surveyReply!=null?d.PendingSurvey:null;
         var prompt=queued?.Text??surveyReply??d.Draft.Trim();
@@ -60,7 +62,10 @@ internal static class AgentExecution
         using var cancel=CancellationTokenSource.CreateLinkedTokenSource(lifetime);d.Stop=cancel;
         d.BeginInput();d.Live="";d.Busy=true;d.Activity="Подключение…";d.Status="Работает";
         var entry=new Entry("Вы",prompt,DateTime.Now,File:images.FirstOrDefault()){ExtraImages=images.Length>1?images[1..]:null};
-        d.History.Add(entry);d.Refresh();hooks.Persist();
+        d.History.Add(entry);d.Refresh();
+        var run=d.ResearchRun=new AnalysisRun(d,entry,hooks.Persist,continuation);
+        if(run.Enabled)run.Switch(AnalysisMode.Off);
+        else hooks.Persist();
         bool offered=false;
         bool advance=false;
         int answerStart=0;
@@ -74,7 +79,8 @@ internal static class AgentExecution
                 Image=entry.File,ExtraImages=entry.ExtraImages,Context=context,Ask=hooks.Ask,
                 Offered=()=>{offered=true;hooks.Persist();hooks.Finished(true);}
             };
-            await handler.Run(turn);
+            if(run.StartedEnabled&&hooks.Analyze!=null)await hooks.Analyze(turn,handler);
+            else await handler.Run(turn);
             if(turn.AnswerStart>0&&turn.AnswerStart<d.Live.Length)answerStart=turn.AnswerStart;
             else
             {
@@ -101,7 +107,7 @@ internal static class AgentExecution
         }
         catch(Exception ex)
         {
-            if(lifetime.IsCancellationRequested)return (false,null);
+            if(lifetime.IsCancellationRequested)return (false,null,run.Id);
             d.Status=cancel.IsCancellationRequested?"Остановлен":"Ошибка";
             bool correcting=!d.NativeSteering&&d.Steering?.Task.IsCompletedSuccessfully==true;
             if(!correcting&&d.Direct&&d.Live==""&&d.History.LastOrDefault() is {Role:"Вы"} failed)
@@ -115,11 +121,15 @@ internal static class AgentExecution
         finally
         {
             var unconfirmed=d.EndInput();
+            var answered=DateTime.Now;
+            if(run.Enabled&&!cancel.IsCancellationRequested)run.Answer(answerStart,answered);
+            run.Finish(cancel.IsCancellationRequested?"Остановлен":d.Status);
+            d.ResearchRun=null;
             if(!lifetime.IsCancellationRequested)
             {
                 for(int i=d.History.Count-1;i>=0&&!ReferenceEquals(d.History[i],entry);i--)
                     if(d.History[i].RunningTool)d.History[i]=d.History[i] with{RunningTool=false};
-                if(d.Live!="")d.History.Add(new Entry(d.Agent,d.Live,DateTime.Now){AnswerStart=answerStart});
+                if(d.Live!="")d.History.Add(new Entry(d.Agent,d.Live,answered){AnswerStart=answerStart});
                 if(unconfirmed!=null)
                 {
                     if(!d.NativeSteering&&d.PendingSurvey==null)
@@ -133,6 +143,6 @@ internal static class AgentExecution
                 d.Live="";d.Stop=null;
             }
         }
-        return (advance,restart);
+        return (advance,restart,run.Id);
     }
 }

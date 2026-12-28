@@ -3,7 +3,7 @@ namespace VibeCoder.Runtime;
 // Only these projections go over the wire. The database, process settings, CLI IDs and keys stay on the host.
 public sealed record Request(string Action,string Id="",string Text="",string Title="",string Agent="Codex",
     string Model="",string Effort="",bool Direct=false,bool Edit=false,string Version="",string QuestionId="",
-    bool Accept=false,Dictionary<string,string[]>? Answers=null,GitAction? Git=null,byte[][]? Images=null,string ProjectId="",DeviceClaim? Device=null,ChatEdit? Catalog=null,string ChatGroup="",string Ticket="",InputEdit? Input=null,MapEdit? Map=null,string[]? MapKeys=null,BoardRef[]? Sources=null,string BoardId="",string MapVersion="",MapQuestion? MapQuestion=null,LinkQuery? Link=null,PitchCommand? Pitch=null,MapBuildSpec? Build=null,MapReceipt? Receipt=null,MapWatch? Work=null,MapSheetData[]? Sheets=null,MapFileQuery? SourceQuery=null)
+    bool Accept=false,Dictionary<string,string[]>? Answers=null,GitAction? Git=null,byte[][]? Images=null,string ProjectId="",DeviceClaim? Device=null,ChatEdit? Catalog=null,string ChatGroup="",string Ticket="",InputEdit? Input=null,MapEdit? Map=null,string[]? MapKeys=null,BoardRef[]? Sources=null,string BoardId="",string MapVersion="",MapQuestion? MapQuestion=null,LinkQuery? Link=null,PitchCommand? Pitch=null,MapBuildSpec? Build=null,MapReceipt? Receipt=null,MapWatch? Work=null,MapSheetData[]? Sheets=null,MapFileQuery? SourceQuery=null,AnalysisMode? Analysis=null)
 {
     [System.Text.Json.Serialization.JsonIgnore] public DeviceRights? Rights {get;init;}
 }
@@ -39,7 +39,7 @@ public sealed record Prompt(string Id,string Details,Question[] Questions)
         new(poll.Id,"",poll.Questions.Select(Question.From).ToArray()):null;
 }
 public sealed record Conversation(string Id,string Agent,string Model,string Title,string Status,string Activity,bool Busy,
-    bool Direct,bool Edit,DateTime Updated,Prompt? Prompt,ChatInfo? Info=null,string BackgroundWork="");
+    bool Direct,bool Edit,DateTime Updated,Prompt? Prompt,ChatInfo? Info=null,string BackgroundWork="",AnalysisMode Analysis=AnalysisMode.Off);
 public sealed record Note(string Id,string Title,string Body,string Version);
 public sealed record Issue(string Key,string Title,string Status,string Body,JiraMetadata? Meta=null,string Id="")
 {
@@ -60,7 +60,7 @@ public sealed record ConversationHit(string Chat,string Text,DateTime At);
 public sealed record ProjectChoice(string Id,string Name);
 public sealed record Reply(string Id="",string Error="",Snapshot? State=null,Message[]? Messages=null,string Live="",
     string Branch="",Change[]? Changes=null,Revision[]? Revisions=null,Issue[]? Issues=null,string Diff="",ModelInfo[]? Models=null,
-    AgentEvent[]? Events=null,RepoInfo? Repo=null,ConflictView? Conflict=null,byte[]? Data=null,ProjectChoice[]? Projects=null,string ProjectId="",bool Revoked=false,ProjectEntry[]? Entries=null,ConversationHit[]? Hits=null,InputList? Inputs=null,string Usage="",MapState? Map=null,MapSuggestion[]? Suggestions=null,BoardView? Board=null,BoardOption[]? Options=null,BoardInfo[]? Boards=null,MapVersionInfo[]? Versions=null,MapResponse? MapResponse=null,LinkReply? Link=null,PitchStatus? Pitch=null,MapBuildEvent? BuildEvent=null,MapAudit[]? Operations=null,MapFeed? Feed=null,string? PairingCode=null,RelayRoute? Relay=null,bool RelayKnown=false);
+    AgentEvent[]? Events=null,RepoInfo? Repo=null,ConflictView? Conflict=null,byte[]? Data=null,ProjectChoice[]? Projects=null,string ProjectId="",bool Revoked=false,ProjectEntry[]? Entries=null,ConversationHit[]? Hits=null,InputList? Inputs=null,string Usage="",MapState? Map=null,MapSuggestion[]? Suggestions=null,BoardView? Board=null,BoardOption[]? Options=null,BoardInfo[]? Boards=null,MapVersionInfo[]? Versions=null,MapResponse? MapResponse=null,LinkReply? Link=null,PitchStatus? Pitch=null,MapBuildEvent? BuildEvent=null,MapAudit[]? Operations=null,MapFeed? Feed=null,string? PairingCode=null,RelayRoute? Relay=null,bool RelayKnown=false,AnalysisFrame? Research=null);
 
 public interface IProjectEndpoint
 {

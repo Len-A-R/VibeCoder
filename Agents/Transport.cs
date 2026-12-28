@@ -151,6 +151,7 @@ internal sealed record MapServerLaunch(string File,string Session,string[] Tools
 public record Turn(PageState Doc, Preferences Settings, string Prompt, CancellationToken Cancel,
     Func<string,bool> Approve, Action<string> SaveSession)
 {
+    internal bool Analyzing {get;init;}
     internal bool ExplainOnly {get;init;}
     internal MapServerLaunch? MapServer {get;init;}
     public Action<long>? MapUsage {get;init;}
@@ -181,7 +182,7 @@ public record Turn(PageState Doc, Preferences Settings, string Prompt, Cancellat
         foreach(var file in ExtraImages??[])content.Add(file.ImageInput(Doc.Agent,false));
         return content.ToArray();
     }
-    bool RecordTools=>Doc.Busy&&MapContext==null&&MapServer==null&&MapOutput==null;
+    bool RecordTools=>Doc.Busy&&MapContext==null&&(MapServer==null||Analyzing)&&MapOutput==null;
     internal ResultFile[] ToolFiles(IEnumerable<JsonNode?> blocks)
     {
         List<ResultFile> pictures=[];
@@ -203,10 +204,11 @@ public record Turn(PageState Doc, Preferences Settings, string Prompt, Cancellat
             var entry=AtAction(new Entry(role,text,DateTime.Now,ExcludeFromApi:true){RunningTool=true});
             activeTools[id]=entry;
             Doc.History.Add(entry);
+            Doc.ResearchRun?.Action(entry,"В работе");
         }
         Doc.Activity=text.Short(180);
     }
-    internal void ToolDone(string id,string caption="",string output="",string role="Команда",ResultFile[]? pictures=null)
+    internal void ToolDone(string id,string caption="",string output="",string role="Команда",ResultFile[]? pictures=null,string status="Завершено")
     {
         if(!RecordTools)return;
         activeTools.Remove(id,out var active);
@@ -218,6 +220,7 @@ public record Turn(PageState Doc, Preferences Settings, string Prompt, Cancellat
             {ImportedPictures=pictures is {Length:>0}?pictures:null};
         int index=active==null?-1:Doc.History.IndexOf(active);
         if(index<0)Doc.History.Add(AtAction(done));else Doc.History[index]=done with{ActionOffset=active!.ActionOffset};
+        Doc.ResearchRun?.Action(done,status);
         Doc.Activity=activeTools.Values.LastOrDefault()?.Text.Short(180)??"";
     }
 }

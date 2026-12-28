@@ -5,10 +5,10 @@ using System.Text.Json.Nodes;
 
 namespace VibeCoder.Runtime;
 
-internal sealed class MapNative(MapBuildSpec spec,Func<MapCommand,CancellationToken,Task<MapReceipt>> send)
+internal sealed class MapNative(MapBuildSpec spec,Func<MapCommand,CancellationToken,Task<MapReceipt>> send,MapTool[]? catalog=null)
 {
     readonly SemaphoreSlim gate=new(1,1);
-    public readonly MapTool[] Tools=spec.Tools.Distinct().Select(k=>MapTools.All[k]).ToArray();
+    public readonly MapTool[] Tools=catalog??spec.Tools.Distinct().Select(k=>MapTools.All[k]).ToArray();
     internal MapServerLaunch Launch(string file,string token)=>new(file,token,Tools.Select(t=>t.Name).ToArray());
     public int Count {get;private set;}
     internal TaskCompletionSource Listed {get;}=new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -31,7 +31,15 @@ internal sealed class MapNative(MapBuildSpec spec,Func<MapCommand,CancellationTo
 // the private pipe of its own turn. Untrusted payloads still pass through MapCommandSession.
 public static class MapMcp
 {
-    internal static string Executable=>Path.Combine(AppContext.BaseDirectory,"Server",OperatingSystem.IsWindows()?"VibeCoder.Server.exe":"VibeCoder.Server");
+    internal static string Executable
+    {
+        get
+        {
+            string file=OperatingSystem.IsWindows()?"VibeCoder.Server.exe":"VibeCoder.Server";
+            var nested=Path.Combine(AppContext.BaseDirectory,"Server",file);
+            return File.Exists(nested)?nested:Path.Combine(AppContext.BaseDirectory,file);
+        }
+    }
     static readonly UTF8Encoding Utf8=new(false,true);
     public static async Task<int> Relay(string name)
     {

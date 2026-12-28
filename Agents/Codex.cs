@@ -162,6 +162,9 @@ public sealed class Codex : IAgent
             file==null?"Файл недоступен.":"",pictures:file==null?null:[file]);
     }
 
+    static string Outcome(JsonNode? item)=>item.Str("status") switch{
+        "failed" or "declined"=>"Ошибка","cancelled" or "canceled" or "interrupted"=>"Отменено",
+        _=>item.Str("exitCode") is "" or "0"?"Завершено":"Ошибка"};
     public async Task Run(Turn t)
     {
         var d=t.Doc;
@@ -208,10 +211,10 @@ public sealed class Codex : IAgent
                     }
                     if(item.Str("type")=="imageView")ImageViewed(t,item!);
                     if(item.Str("type")=="dynamicToolCall")
-                        t.ToolDone(item.Str("id"),item.Str("tool"),item.Str("status"),pictures:t.ToolFiles(item.Items("contentItems")));
+                        t.ToolDone(item.Str("id"),item.Str("tool"),item.Str("status"),pictures:t.ToolFiles(item.Items("contentItems")),status:Outcome(item));
                     if(item.Str("type")=="mcpToolCall")
                         t.ToolDone(item.Str("id"),item.Str("server")+" · "+item.Str("tool"),item.Str("status")+" "+item?["error"].Str("message"),
-                            pictures:t.ToolFiles(item?["result"].Items("content")??[]));
+                            pictures:t.ToolFiles(item?["result"].Items("content")??[]),status:Outcome(item));
                     if(item.Str("type")=="webSearch")t.ToolDone(item.Str("id"),"Поиск · "+item.Str("query"));
                     if(item.Str("type")=="imageGeneration")Results.Block(d,item);
                     if(item.Str("type")=="mcpToolCall"&&item?["result"]!=null)
@@ -223,7 +226,7 @@ public sealed class Codex : IAgent
                         t.ToolDone(item.Str("id"),string.Join("\n",item.Items("changes").Select(x=>x.Str("path")+"\n"+x.Str("diff"))),role:"Файлы");
                         foreach(var change in item.Items("changes"))Results.Record(d,Results.Local(change.Str("path"),d.Folder));
                     }
-                    if(item.Str("type")=="commandExecution")t.ToolDone(item.Str("id"),item.Str("command")+"\nКод завершения "+item.Str("exitCode"),item.Str("aggregatedOutput"));
+                    if(item.Str("type")=="commandExecution")t.ToolDone(item.Str("id"),item.Str("command")+"\nКод завершения "+item.Str("exitCode"),item.Str("aggregatedOutput"),status:Outcome(item));
                     break;
                 case "thread/tokenUsage/updated":
                     var u=p?["tokenUsage"];
@@ -259,13 +262,17 @@ public sealed class Codex : IAgent
         var cursor=new LocalHistory.ActionCursor();
         async Task ReadPictures()
         {
-            if(!d.Busy||t.MapContext!=null||t.MapServer!=null||t.MapOutput!=null)return;
+            if(!d.Busy||t.MapContext!=null||t.MapServer!=null&&!t.Analyzing||t.MapOutput!=null)return;
             // Custom tools can return screenshots without emitting an imageView notification.
             var history=d.History.Skip(firstEntry).ToArray();
             var until=DateTime.Now;
             var recovered=await Task.Run(()=>RecoverImages(HistoryRoot,threadId,history,t.Cancel,until,cursor),t.Cancel);
             foreach(var group in recovered.Values)
-                foreach(var action in group)d.History.Add(t.AtAction(action));
+                foreach(var action in group)
+                {
+                    d.History.Add(t.AtAction(action));
+                    d.ResearchRun?.Action(action,"Завершено");
+                }
         }
         async Task Dispatch(JsonNode message)
         {
