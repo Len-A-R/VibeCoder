@@ -62,7 +62,7 @@ public static class AnalysisTools
                 cancel.ThrowIfCancellationRequested();
                 if(run!=doc.ResearchRun)throw new IOException("Задача завершена.");
                 run.Publish(new(Key(id),run.Id,kind,title,run.RequestedAt,
-                    AnalysisRun.Safe(p.Str("note"),1000),status,links,binding,url,Parent:p.Str("parent") is {Length:>0} parent?Key(parent):""));
+                    AnalysisRun.Safe(p.Str("note")),status,links,binding,url,Parent:p.Str("parent") is {Length:>0} parent?Key(parent):""));
                 return seen[cmd.CommandId]=new(cmd.CommandId,true,cmd.Sequence,id);
             }
             catch(Exception e) when(e is not OperationCanceledException)

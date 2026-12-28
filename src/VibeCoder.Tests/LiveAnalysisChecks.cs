@@ -31,6 +31,27 @@ internal static class LiveAnalysisChecks
     }
     internal static async Task Run(string root,Action<bool,string> check)
     {
+        string sampleText="## Заголовок\r\n\r\n1. **Красная**\r\n   - _Нет_\r\n   - `Код`\r\n2. Синяя\r\n\r\n> Вывод<br>ещё строка\r\n\r\n**Ответ:** ключ в синей коробке.";
+        var rich=AnswerMap.ParseTitle(sampleText)!;
+        check(rich.Source==sampleText&&rich.Text.StartsWith("Заголовок\n\n1. Красная\n    • Нет\n    • Код\n2. Синяя")&&
+            rich.Text.Contains("Вывод\nещё строка")&&rich.Text.EndsWith("Ответ: ключ в синей коробке.")&&
+            rich.Runs.Any(r=>r.Mark==TopicMark.Italic)&&rich.Runs.Any(r=>r.Mark==TopicMark.Code),
+            "all Markdown blocks, explicit lines, nested lists and final paragraph retained");
+        var blocks=AnswerMap.ParseTitle("- [x] Готово\n- [ ] Проверить\n\n```sql\nSELECT 1\n  FROM t\n```\n\n| A | B |\n|---|---|\n| 1 | 2 |")!;
+        check(blocks.Text.Contains("[x]")&&blocks.Text.Contains("[ ]")&&blocks.Text.Contains("SELECT 1\n  FROM t")&&
+            blocks.Text.Contains("1  |  2"),"task lists, code indentation and table rows retained");
+        var model=AnswerMap.Project("Документ",[],[]);
+        var change=model.Apply(model.Initial(),new("create",0,Style:new(sampleText)));
+        check(model.Edited(change).Nodes[1].EditTitle==sampleText,"multiline title survives edit");
+        var legacy=new PageState{Agent="Kimi"};
+        var at=DateTime.Now;
+        var full=sampleText+"\n"+new string('я',2300)+"\nконец";
+        legacy.History.Add(new("Kimi",full,at));
+        legacy.Research=[new(1,at,new("reply","run","result",full.ReplaceLineEndings(" ").Short(84),at,Status:"Ответ"))];
+        legacy.RecoverAnalysis();
+        check(legacy.Research[0].Item.Title==full.ReplaceLineEndings("\n")&&AnalysisRun.Safe(full).EndsWith("конец"),
+            "restore legacy previews and preserve answers longer than 2048 characters");
+        check(AnalysisRun.Safe(full+"\npassword=hidden")=="Содержимое скрыто","redact credentials beyond old preview boundary");
         var folder=Directory.CreateDirectory(Path.Combine(root,"live")).FullName;
         using var limit=new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var ct=limit.Token;

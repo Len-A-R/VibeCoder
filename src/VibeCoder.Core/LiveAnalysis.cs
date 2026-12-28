@@ -70,6 +70,21 @@ public sealed partial class PageState
     {
         if(!Enum.IsDefined(AnalysisMode))AnalysisMode=AnalysisMode.Off;
         if(Research==null)return;
+        // Legacy snapshots flattened whitespace and kept only the first 84 characters.
+        // Match both the message and its original preview before restoring any content.
+        var messages=History.Where(e=>e.Role=="Вы"||e.Role==Agent).ToLookup(e=>e.At);
+        for(int i=0;i<Research.Length;i++)
+        {
+            var e=Research[i];var node=e.Item;
+            bool answer=node.Kind=="result"&&node.Status=="Ответ";
+            if(!answer&&node.Kind is not ("task" or "update")||node.Title.Length>85)continue;
+            var entry=messages[node.Message].FirstOrDefault(m=>m.Role==(answer?Agent:"Вы"));
+            if(entry==null)continue;
+            var text=answer?ChatText.Answer(entry):entry.Text;
+            var preview=text.Short(2048).ReplaceLineEndings(" ").Trim();
+            if(new string(preview.Select(c=>char.IsControl(c)?' ':c).ToArray()).Short(84)!=node.Title)continue;
+            Research[i]=e with{Item=node with{Title=AnalysisRun.Safe(text)}};
+        }
         foreach(var item in Research.Where(e=>e.Item.Kind is "task" or "action").GroupBy(e=>e.Item.Id).Select(g=>g.Last().Item))
             if(item.Status=="В работе")Research=[..Research,new(Research.Length+1,DateTime.UtcNow,item with{Status="Прервано"})];
     }
@@ -87,12 +102,12 @@ internal sealed class AnalysisRun(PageState doc,Entry request,Action persist,str
     readonly Dictionary<string,Finding> latest=[];
     int serial,liveFloor;
     long saved;
-    public static string Safe(string text,int limit=84)
+    public static string Safe(string text)
     {
-        var value=text.Short(2048).ReplaceLineEndings(" ").Trim();
+        var value=text.ReplaceLineEndings("\n").Trim();
         if(Regex.IsMatch(value,@"(?i)password|passwd|secret|bearer |authorization|token\s*[:=]|api[-_ ]?key|private key|sk-[\w-]{12}|парол|://[^/\s]+@|[?&]\w+="))
             return "Содержимое скрыто";
-        return new string(value.Select(c=>char.IsControl(c)?' ':c).ToArray()).Short(limit);
+        return new string(value.Select(c=>char.IsControl(c)&&c is not ('\n' or '\t')?' ':c).ToArray());
     }
     internal void Switch(AnalysisMode before)
     {
@@ -115,7 +130,7 @@ internal sealed class AnalysisRun(PageState doc,Entry request,Action persist,str
                     foreach(var e in doc.Research.Where(e=>e.Item.Run==Id))latest[e.Item.Id]=e.Item;
                 serial=doc.Research?.Length??0;
             }
-            var root=latest.GetValueOrDefault(Id)??new Finding(Id,Id,"task",Safe(request.Text)==""?"Вложение":Safe(request.Text),request.At);
+            var root=latest.GetValueOrDefault(Id)??new Finding(Id,Id,"task",string.IsNullOrWhiteSpace(request.Text)?"Вложение":Safe(request.Text),request.At);
             Record(root with{Status="В работе"},true,first);
             if(continuation!=null&&first)Correction(request);
             if(first&&!StartedEnabled)
@@ -171,7 +186,7 @@ internal sealed class AnalysisRun(PageState doc,Entry request,Action persist,str
     }
     void Result(string text,DateTime at,string status)
     {
-        lock(gate)if(Enabled&&text.Trim()!="")Record(new(Id+"/r"+(++serial),Id,"result",Safe(text),at,Status:status));
+        lock(gate)if(Enabled&&text.Trim()!="")Record(new(Id+"/r"+(++serial),Id,"result",Safe(ChatText.Clean(text)),at,Status:status));
     }
     internal void Publish(Finding node)
     {

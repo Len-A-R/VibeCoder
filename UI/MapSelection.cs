@@ -162,6 +162,7 @@ internal sealed partial class AnswerMapPane
         var node=Scene.Map.Nodes[id];
         var field=inlineName=Input("Название на карте",node.EditTitle,Math.Max(node.EditTitle.Length,8000));
         field.Margin=new Thickness(0);field.MinWidth=field.MinHeight=0;field.TextWrapping=TextWrapping.Wrap;
+        field.AcceptsReturn=true;
         field.VerticalContentAlignment=VerticalAlignment.Center;
         field.BorderThickness=new Thickness(0);
         field.Background=Brushes.Transparent;field.Foreground=color(Scene.SelectedSummary==null?"Ink":"Paper");
@@ -213,10 +214,23 @@ internal sealed partial class AnswerMapPane
             var old=Scene.State.Styles.GetValueOrDefault(id)??new();
             _=Scene.Edit(new("style",id,Style:old with{Title=title}));
         }
-        field.KeyDown+=(_,e)=>{
+#if WINDOWS
+        void HandleKey(object sender,KeyEventArgs e)
+        {
+            if(e.Key==Key.Enter&&Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))return;
+#else
+        field.AddHandler(Avalonia.Input.InputElement.KeyDownEvent,(_,e)=>{
+            if(e.Key==Key.Enter&&e.KeyModifiers.HasFlag(KeyModifiers.Shift))return;
+#endif
             if(e.Key==Key.Escape){e.Handled=true;EndInline();}
             if(e.Key==Key.Enter){e.Handled=true;Save();}
-        };
+#if WINDOWS
+        }
+        field.PreviewKeyDown+=HandleKey;
+        field.AddHandler(Keyboard.KeyDownEvent,new KeyEventHandler(HandleKey),true);
+#else
+        },Avalonia.Interactivity.RoutingStrategies.Tunnel);
+#endif
         field.LostFocus+=(_,_)=>Save();
         inlineLayer.Children.Add(field);positionField();CanvasView.InvalidateVisual();field.Focus();field.SelectAll();
     }

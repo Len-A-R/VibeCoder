@@ -171,11 +171,16 @@ internal sealed class AnalysisPanel:Grid
         Follow(false);selection=[item.Id];step=-1;Draw();
         if(Graph.Index.TryGetValue(item.Id,out int i))Scene.Select(i,true);
     }
+    string Summary(Finding item)
+    {
+        var title=Graph.Index.TryGetValue(item.Id,out int i)?Scene.Map.Nodes[i].Title:item.Title;
+        return title.ReplaceLineEndings(" ").Short(100);
+    }
     void Describe()
     {
         var e=frame.Events[(step<0?frame.Events.Length:step)-1];
         status.Text=(step<0?frame.Mode==AnalysisMode.Off?"Сбор остановлен":AnalysisFrame.Names[(int)mode]:step+" / "+frame.Events.Length)+
-            " · "+e.At.ToLocalTime().ToString("HH:mm:ss")+" · "+e.Item.Caption+" · "+e.Item.Title+
+            " · "+e.At.ToLocalTime().ToString("HH:mm:ss")+" · "+e.Item.Caption+" · "+Summary(e.Item)+
             (e.Item.Status=="Опровергнуто"?" — "+(e.Item.Note==""?"Основание не указано":e.Item.Note):"")+
             (frame.Warning==""?"":"\n"+frame.Warning);
         live.Content=step<0&&frame.Mode!=AnalysisMode.Off?"● В реальном времени":"К текущему состоянию";
@@ -232,7 +237,7 @@ internal sealed class AnalysisPanel:Grid
         buttons.Children.Add(Tool("↗ Открыть","Перейти к источнику или сообщению",()=>Open?.Invoke(item)));
         buttons.Children.Add(Tool("⋯","Действия с выбранными узлами",Menu));
         details.Children.Add(buttons);
-        details.Children.Add(new TextBlock{Text=item.Caption+" · "+item.Title+(item.Note==""?"":"\n"+item.Note),
+        details.Children.Add(new TextBlock{Text=item.Caption+" · "+Summary(item)+(item.Note==""?"":"\n"+item.Note),
             FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(6,2,6,3)});
         if(item.Kind=="hypothesis")
             foreach(var change in frame.Events.Take(step<0?frame.Events.Length:step).Where(e=>e.Item.Id==item.Id))

@@ -37,6 +37,35 @@ internal static partial class SelfTest
         }
     }
 
+    sealed class BoxesPeer:IAnalysisPeer
+    {
+        public Task Run(Turn turn)=>throw new Exception("MCP отсутствует.");
+        public async Task Run(Turn turn,MapNative tools)
+        {
+            var response=await tools.Invoke("boxes","map_analysis",new(){["kind"]="fact",["id"]="a",
+                ["title"]="**Условие**\nТолько одна надпись истинна."},turn.Cancel);
+            if(!response.Success)throw new IOException(response.Error?.Message);
+            turn.Append("""
+                Проверим все три варианта:
+
+                1. **Ключ в красной коробке**
+                   - Красная — **истина**.
+                   - Синяя — **истина**.
+                   - Зелёная — **ложь**.
+                2. **Ключ в синей коробке**
+                   - Красная — **ложь**.
+                   - Синяя — **ложь**.
+                   - Зелёная — **истина**.
+                3. **Ключ в зелёной коробке**
+                   - Красная — **ложь**.
+                   - Синяя — **истина**.
+                   - Зелёная — **истина**.
+
+                **Ответ: ключ находится в синей коробке. Единственная истинная надпись — на зелёной коробке.**
+                """);
+        }
+    }
+
     static async Task ResearchChecks(MainWindow w,CancellationToken cancel)
     {
         var folder=Directory.CreateDirectory(Path.Combine(App.DataDir,"Analysis")).FullName;
@@ -96,6 +125,25 @@ internal static partial class SelfTest
         chat.ShowAnalysis();
         Check(chat.Workspace.ActiveView==panel,"return to existing analysis tab");
         if(chat.Workspace.Expanded)chat.Workspace.ToggleMaximize();
+        var boxes=w.Add(new PageState{Agent="Kimi",Kind=Kind.Chat,Folder=folder,Title="Три коробки",SideFraction=.58,
+            Draft="Есть три коробки: красная, синяя и зелёная.\nВ одной из них находится ключ.\n\nКрасная — «Ключ здесь».\nСиняя — «Ключ не в синей».\nЗелёная — «Ключ не в красной».\n\nИстинна ровно одна надпись.\nВ какой коробке находится ключ?",
+            AnalysisMode=AnalysisMode.Detailed});
+        w.Arrange([boxes],false);
+        var boxesChat=(ChatPane)w.Dock.ActiveContent;
+        await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
+        await w.Send(boxes,new BoxesPeer());
+        var boxesPanel=(AnalysisPanel)boxesChat.Workspace!.ActiveView!;
+        await WaitForRepo(()=>boxesPanel.Graph.Nodes.Any(n=>n.Kind=="result"),"multiline answer arrived on canvas",cancel);
+        var boxesScene=boxesPanel.Scene;
+        var card=boxesPanel.Graph.Nodes.FindIndex(n=>n.Kind=="result");
+        var labels=boxesScene.Caption(card)!;
+        Check(labels.Lines.Length>=16&&labels.Lines.Count(s=>s.Contains('•'))==9&&labels.Lines.Last().EndsWith("коробке.")&&
+            labels.Lines.Any(string.IsNullOrEmpty)&&labels.Lines.All(s=>!s.Contains('…'))&&
+            boxesScene.Caption(0)!.Lines.Last()=="В какой коробке находится ключ?"&&boxesScene.Caption(1)!.Lines.Length==2&&
+            boxesScene.Card(card).Title.Height>=labels.Lines.Length*labels.Pitch&&
+            labels.Rich!.All(row=>row.Sum(p=>p.Width)<=boxesScene.Card(card).Title.Width-labels.Left-labels.Right),
+            "boxes: no clipping, 9 bullets, blank lines, rich formatting and final sentence");
+        boxesScene.Frame();await Capture(w,"analysis-boxes");
         var map=AnswerMap.Project("Документ",[],[]);
         await w.ImportBoardDocument(folder,new("Документ",map.Initial()));
         await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);

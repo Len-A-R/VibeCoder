@@ -1,5 +1,7 @@
 using Markdig;
 using Markdig.Syntax;
+using Markdig.Extensions.Tables;
+using Markdig.Extensions.TaskLists;
 using Markdig.Syntax.Inlines;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -27,32 +29,34 @@ public sealed partial class AnswerMap
         if(block is not LeafBlock {Inline:{FirstChild:{} first,LastChild:{} last}})return null;
         int from=first.Span.Start,to=last.Span.End;
         if(from<0||to<from||to>=source.Length)return null;
-        return ParseTitle(Regex.Replace(source[from..(to+1)].Trim(),@"\s+"," "));
+        return ParseTitle(source[from..(to+1)].Trim());
     }
 
-    // Only inline Markdown is interpreted here. A title like "1. Plan" must never
-    // create list items or alter the topology of a manually edited map.
+    // Blocks change only the contents of the card. They never create map nodes.
     public static TopicMarkdown? ParseTitle(string title)
     {
-        if(title.IndexOfAny(['*','_','~','+','=','`','[','<','&','\\',':'])<0)return null;
-        if(Markdown.Parse("x "+title,Pipeline).FirstOrDefault() is not ParagraphBlock {Inline:{} root})return null;
+        if(title.IndexOfAny(['*','_','~','+','=','`','[','<','&','\\',':','#','>','-','\r','\n'])<0)return null;
+        var source=title.ReplaceLineEndings("\n");
         var runs=new List<TopicRun>();
         var output=new StringBuilder();
-        void Append(string text,TopicMark mark,string? url)
+        void Append(string text,TopicMark mark=0,string? url=null)
         {
-            if(output.Length==0&&text.StartsWith("x ",StringComparison.Ordinal))text=text[2..];
             if(text.Length==0)return;
             output.Append(text);runs.Add(new(text,mark,url));
         }
-        void Visit(ContainerInline container,TopicMark mark,string? url)
+        void Visit(ContainerInline container,TopicMark mark,string? url=null)
         {
             foreach(var inline in container)
                 switch(inline)
                 {
-                    case LiteralInline s:Append(s.Content.ToString(),mark,url);break;
+                    case LiteralInline s:
+                        var literal=s.Content.ToString();
+                        if(literal.Contains('<'))literal=Regex.Replace(literal,@"<br[ \t]*/?>","\n",RegexOptions.IgnoreCase);
+                        Append(literal,mark,url);break;
                     case HtmlEntityInline entity:Append(entity.Transcoded.ToString(),mark,url);break;
                     case CodeInline code:Append(code.Content,mark|TopicMark.Code,url);break;
-                    case LineBreakInline:Append(" ",mark,url);break;
+                    case LineBreakInline:Append("\n");break;
+                    case TaskList task:Append(task.Checked?"[x] ":"[ ] ",mark|TopicMark.Bold);break;
                     case EmphasisInline em:
                         var extra=em.DelimiterChar switch{
                             '~'=>TopicMark.Strike,'+'=>TopicMark.Underline,'='=>TopicMark.Highlight,
@@ -61,10 +65,65 @@ public sealed partial class AnswerMap
                     case LinkInline link:Visit(link,mark|TopicMark.Underline,link.Url);break;
                     case AutolinkInline auto:Append(auto.Url,mark|TopicMark.Underline,auto.Url);break;
                     case ContainerInline nested:Visit(nested,mark,url);break;
+                    default:Append(inline.ToString()??"",mark,url);break;
                 }
         }
-        Visit(root,0,null);
+        int end=0;
+        void Begin(Block block,string indent)
+        {
+            if(output.Length>0)
+            {
+                int gap=block.Span.Start>end&&block.Span.Start<=source.Length?
+                    source.AsSpan(end,block.Span.Start-end).Count('\n'):1;
+                Append(new string('\n',Math.Max(1,gap)));
+            }
+            Append(indent);
+            end=Math.Clamp(block.Span.End+1,0,source.Length);
+        }
+        void Blocks(IEnumerable<Block> blocks,string indent="",string marker="",TopicMark mark=0)
+        {
+            foreach(var block in blocks)
+            {
+                switch(block)
+                {
+                    case ListBlock list:
+                        if(!int.TryParse(list.OrderedStart,out int number))number=1;
+                        foreach(var item in list.OfType<ListItemBlock>())
+                        {
+                            var bullet=list.IsOrdered?$"{number++}. ":
+                                item.FirstOrDefault() is ParagraphBlock line&&line.Inline?.FirstChild is TaskList?"":"• ";
+                            Blocks(item,indent,bullet,mark);
+                        }
+                        break;
+                    case QuoteBlock quote:Blocks(quote,indent+"│ ",marker,mark|TopicMark.Italic);break;
+                    case Table table:
+                        foreach(var row in table.OfType<TableRow>())
+                        {
+                            Begin(row,indent+marker);
+                            bool first=true;
+                            foreach(var cell in row.OfType<TableCell>())
+                            {
+                                if(!first)Append("  |  ");
+                                first=false;
+                                foreach(var leaf in cell.OfType<LeafBlock>())
+                                    if(leaf.Inline!=null)Visit(leaf.Inline,row.IsHeader?mark|TopicMark.Bold:mark);
+                            }
+                        }
+                        break;
+                    case ThematicBreakBlock:Begin(block,indent+marker);Append("────────");break;
+                    case CodeBlock code:
+                        Begin(block,indent+marker);Append(code.Lines.ToString().ReplaceLineEndings("\n").TrimEnd('\n'),mark|TopicMark.Code);break;
+                    case LeafBlock leaf when leaf.Inline!=null:
+                        Begin(block,indent+marker);
+                        Visit(leaf.Inline,block is HeadingBlock?mark|TopicMark.Bold:mark);
+                        break;
+                    case ContainerBlock children:Blocks(children,indent,marker,mark);break;
+                }
+                if(marker!=""){indent+="    ";marker="";}
+            }
+        }
+        Blocks(Markdown.Parse(source,Pipeline));
         var plain=output.ToString();
-        return string.IsNullOrWhiteSpace(plain)||plain==title&&runs.All(x=>x.Mark==0)?null:new(title,plain,runs.ToArray());
+        return string.IsNullOrWhiteSpace(plain)||plain==title&&!plain.Contains('\n')&&runs.All(x=>x.Mark==0)?null:new(title,plain,runs.ToArray());
     }
 }

@@ -24,40 +24,52 @@ internal sealed partial class AnswerMapScene
         var rows=new List<Piece[]>();
         var current=new List<Piece>();
         float used=0;
-        void Flush()
+        void Flush(bool hard=false)
         {
             while(current.Count>0&&string.IsNullOrWhiteSpace(current[^1].Run.Text))current.RemoveAt(current.Count-1);
-            if(current.Count>0)rows.Add(current.ToArray());
+            if(hard||current.Count>0)rows.Add(current.ToArray());
             current.Clear();used=0;
         }
         var runs=n.Markup!.Runs.AsEnumerable();
         string prefix=State.Number(n,Map.Nodes);
         if(prefix!="")runs=runs.Prepend(new(prefix));
+        bool start=true;
+        Piece[][] Truncate()
+        {
+            var last=rows[^1].ToList();
+            var ellipsis=new TopicRun("…");
+            RunFont(paint,n,ellipsis);
+            float dots=paint.MeasureText(ellipsis.Text);
+            while(last.Count>0&&last.Sum(p=>p.Width)+dots>width)last.RemoveAt(last.Count-1);
+            last.Add(new(ellipsis,dots));rows[^1]=last.ToArray();
+            return rows.ToArray();
+        }
         foreach(var run in runs)
         {
             RunFont(paint,n,run);
             float inset=Marked(run,TopicMark.Code)?2:0;
-            foreach(Match token in Regex.Matches(format.Transform(run.Text),@"\s+|\S+"))
+            foreach(Match token in Regex.Matches(format.Transform(run.Text),@"\n|[^\S\n]+|\S+"))
             {
                 string word=token.Value;
+                if(rows.Count>=max)return Truncate();
+                if(word=="\n"){Flush(true);start=true;continue;}
+                if(string.IsNullOrWhiteSpace(word))
+                {
+                    if(current.Count==0&&!start)continue;
+                    var space=word.Replace("\t","    ");
+                    float gap=paint.MeasureText(space);
+                    if(start)gap=Math.Min(gap,width*.55f);
+                    if(used+gap>width){Flush();continue;}
+                    current.Add(new(run with{Text=space},gap));used+=gap;
+                    continue;
+                }
+                start=false;
                 foreach(string part in WrapLabel(word,Math.Max(1,width-inset*2),paint))
                 {
-                    bool space=string.IsNullOrWhiteSpace(word);
-                    var text=space?" ":part;
-                    float w=paint.MeasureText(text)+(space?0:inset*2);
+                    float w=paint.MeasureText(part)+inset*2;
                     if(used+w>width&&current.Count!=0)Flush();
-                    if(space&&current.Count==0)continue;
-                    if(rows.Count>=max)
-                    {
-                        var last=rows[^1].ToList();
-                        var ellipsis=new TopicRun("…");
-                        RunFont(paint,n,ellipsis);
-                        float dots=paint.MeasureText(ellipsis.Text);
-                        while(last.Count>0&&last.Sum(p=>p.Width)+dots>width)last.RemoveAt(last.Count-1);
-                        last.Add(new(ellipsis,dots));rows[^1]=last.ToArray();
-                        return rows.ToArray();
-                    }
-                    current.Add(new(run with{Text=text},w));used+=w;
+                    if(rows.Count>=max)return Truncate();
+                    current.Add(new(run with{Text=part},w));used+=w;
                 }
             }
         }

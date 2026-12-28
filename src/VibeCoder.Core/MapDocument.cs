@@ -16,7 +16,7 @@ public sealed record MapDocument(string Title,MapState State,MapSheetData[]? She
         var map=original.Original.Edited(state);
         var visible=map.Nodes.Where(n=>!n.Omitted).ToArray();
         var ids=visible.Select((n,i)=>(n.Id,i)).ToDictionary(x=>x.Id,x=>x.i);
-        string name=(string.IsNullOrWhiteSpace(title)?visible[0].Title:title).Short(100).Trim();
+        string name=(string.IsNullOrWhiteSpace(title)?visible[0].Title:title).ReplaceLineEndings(" ").Replace('\t',' ').Short(100).Trim();
         if(name=="")name="Карта";
         var source=state.Copy();
         source.Parents.Clear();

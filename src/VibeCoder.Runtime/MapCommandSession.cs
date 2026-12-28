@@ -142,7 +142,7 @@ public sealed partial class MapCommandSession
         string Title(JsonObject obj)
         {
             string title=obj.Str("title").Trim();
-            if(title==""||title.Any(char.IsControl))throw new IOException("Введите однострочный заголовок.");
+            if(title==""||title.Any(c=>char.IsControl(c)&&c is not ('\r' or '\n' or '\t')))throw new IOException("Введите заголовок.");
             return title;
         }
         MapStyle Styled(MapStyle style,JsonObject? settings)

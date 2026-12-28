@@ -31,6 +31,8 @@ internal sealed partial class AnswerMapScene
     static string[] WrapLabel(string value,float width,SKPaint normal,SKPaint? selected=null)
     {
         if(value.Length==0)return [""];
+        if(value.IndexOfAny(['\n','\r'])>=0)
+            return value.ReplaceLineEndings("\n").Split('\n').SelectMany(line=>WrapLabel(line,width,normal,selected)).ToArray();
         int[] starts=StringInfo.ParseCombiningCharacters(value);
         int At(int index)=>index==starts.Length?value.Length:starts[index];
         bool Fits(int start,int end)
@@ -96,7 +98,7 @@ internal sealed partial class AnswerMapScene
                 float size=paint.TextSize;
                 float min=summaries.Contains(n.Id)?84:W;
                 float max=Math.Max(360,size*12);
-                float natural=text.Length>2048?max:Math.Max(paint.MeasureText(text),boldPaint.MeasureText(text))+left+right+5;
+                float natural=text.Length>2048?max:text.Split('\n').Max(line=>Math.Max(paint.MeasureText(line),boldPaint.MeasureText(line)))+left+right+5;
                 natural=Math.Max(natural,badgePaint.MeasureText(Badge(style?.Details))+44);
                 float requested=fmt.Width==0?Math.Clamp(MathF.Ceiling(natural),min,max):fmt.Width;
                 float padding=ShapeFor(n,fmt) switch{4=>.29f,5=>.25f,_=>0};
@@ -114,7 +116,7 @@ internal sealed partial class AnswerMapScene
                 int shape=ShapeFor(n,State.Format(id));
                 float inset=shape==4?w*.145f:shape==5?Math.Min(24,w*.15f):0;
                 float left=TextInset(style)+inset,right=(n.Children.Count>0?32:11)+inset;
-                var rows=WrapLabel(text,w-left-right-3,paint,boldPaint);
+                string[] rows;
                 var badge=Badge(style?.Details);
                 var tags=badge==""?Array.Empty<string>():WrapLabel(badge,w-44,badgePaint);
                 float pitch=MathF.Ceiling(Math.Max(paint.FontSpacing,boldPaint.FontSpacing)+1);
@@ -124,6 +126,7 @@ internal sealed partial class AnswerMapScene
                     rich=RichRows(n,paint,w-left-right-3,auto?int.MaxValue:tags.Length>0?1:2);
                     rows=rich.Select(row=>string.Concat(row.Select(p=>p.Run.Text))).ToArray();
                 }
+                else rows=WrapLabel(text,w-left-right-3,paint,boldPaint);
                 var label=captions[id]=new TopicLines(rows,left,right,pitch,auto?tags:tags.Take(1).ToArray(),rich);
                 if(!auto)continue;
                 float h=rows.Length*pitch+label.Footer+16;
