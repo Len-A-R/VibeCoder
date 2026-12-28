@@ -261,7 +261,7 @@ public sealed class Codex : IAgent
             var until=DateTime.Now;
             var recovered=await Task.Run(()=>RecoverImages(HistoryRoot,threadId,history,t.Cancel,until,cursor),t.Cancel);
             foreach(var group in recovered.Values)
-                foreach(var action in group)d.History.Add(action);
+                foreach(var action in group)d.History.Add(t.AtAction(action));
         }
         async Task Dispatch(JsonNode message)
         {

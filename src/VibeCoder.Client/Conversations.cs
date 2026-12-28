@@ -210,14 +210,13 @@ public sealed partial class WorkspaceView
         answerPictures.Clear();
         foreach(var answer in reply.Messages??[])
             if(answer.Role==current.Agent&&answer.Files!=null)answerPictures[(answer.At,answer.Text)]=answer.Files;
-        RenderChatEntries(panel,reply.Messages??[],current.Id,view,all);
+        RenderChatEntries(panel,reply.Messages??[],current.Id,view,all,reply.Live);
         if(filePane?.Child is AnswerMapPane mapPane&&filePane.IsVisible)
         {
             var update=await Call(new("map",Id:current.Id,Text:mapPane.Scene.Map.Key,MapKeys:mapPane.Scene.Map.Keys));
             if(disposed||view!=revision||panel!=chatPanel)return;
             if(update?.Map is {} stateUpdate)mapPane.Scene.UpdateState(stateUpdate);
         }
-        if(reply.Live!="")panel.Children.Add(Formatted(ChatText.Clean(reply.Live),ShowReference));
         SetTokenUsage(reply.Usage);
         if(current.Busy&&current.Prompt==null)panel.Children.Add(Row(
             new ProgressBar{IsIndeterminate=true,Width=44,Height=3,Foreground=Accent},Text(string.IsNullOrEmpty(current.BackgroundWork)?current.Agent+" работает…":current.BackgroundWork,13,Muted)));

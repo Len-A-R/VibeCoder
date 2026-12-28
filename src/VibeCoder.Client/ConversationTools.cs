@@ -68,16 +68,25 @@ public sealed partial class WorkspaceView
     }
     readonly HashSet<(string Chat,DateTime At,string Role)> expandedSteps=[];
     readonly HashSet<(string Chat,DateTime At,int Index)> expandedTools=[];
-    void RenderChatEntries(StackPanel panel,Message[] entries,string id,int view,Material[] files)
+    void RenderChatEntries(StackPanel panel,Message[] entries,string id,int view,Material[] files,string live="")
     {
         entries=entries.SelectMany(m=>m.Progress is {Length:>0} progress?
             new[]{new Message("Ход работы",progress,m.At),m}.Where(e=>e.Text!=""||e.Files?.Length>0):[m]).ToArray();
+        Expander? leading=null;
+        bool afterMessage=false;
         for(int i=0;i<entries.Length;i++)
         {
             var first=entries[i];
             if(first.Role is not ("Команда" or "Файлы" or "Ход работы"))
             {
-                panel.Children.Add(ChatEntry(first,id,view,files));continue;
+                panel.Children.Add(ChatEntry(first,id,view,files));
+                afterMessage=first.Role==agent&&leading==null;
+                if(first.Role==agent&&leading!=null)
+                {
+                    panel.Children.Remove(leading);panel.Children.Add(leading);
+                }
+                leading=null;
+                continue;
             }
             int from=i;
             while(i+1<entries.Length&&entries[i+1].Role is "Команда" or "Файлы" or "Ход работы")i++;
@@ -114,6 +123,13 @@ public sealed partial class WorkspaceView
             changes.Collapsing+=(_,_)=>expandedSteps.Remove(key);
             changes.IsExpanded=expandedSteps.Contains(key);
             panel.Children.Add(changes);
+            leading=afterMessage?null:changes;
+            afterMessage=false;
+        }
+        if(live!="")
+        {
+            panel.Children.Add(Formatted(ChatText.Clean(live),ShowReference));
+            if(leading!=null){panel.Children.Remove(leading);panel.Children.Add(leading);}
         }
     }
 
@@ -145,7 +161,7 @@ public sealed partial class WorkspaceView
             Action("Копировать",()=>_=Run(async ()=>{
                 if(TopLevel.GetTopLevel(this)?.Clipboard is {} clipboard){await clipboard.SetTextAsync(m.Text);Notice("Скопировано");}
             }));
-            if(m.Role==agent&&!string.IsNullOrWhiteSpace(m.Text))
+            if(m.Role==agent&&!m.Commentary&&!string.IsNullOrWhiteSpace(m.Text))
             {
                 var button=ToolButton(Row(Glyph(2,Accent,14),Single("Карта",12,Accent,true)),"Карта ответа",
                     ()=>_=Run(()=>OpenAnswerMap(chat,m)));

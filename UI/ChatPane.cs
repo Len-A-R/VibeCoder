@@ -37,6 +37,8 @@ internal sealed partial class ChatPane : Grid
     const int PageSize=40;
     internal ChatGallery? Gallery {get;private set;}
     readonly MarkdownView stream=new("",true);
+    int liveStart;
+    string LiveText()=>ChatText.Clean(AsyncQuestions.WithoutCard(liveStart>0?d.Live[Math.Min(liveStart,d.Live.Length)..].TrimStart():d.Live,d.PendingSurvey));
     readonly System.Windows.Threading.DispatcherTimer renderTimer=new(){Interval=TimeSpan.FromMilliseconds(150)};
     readonly StackPanel formatBar=new(){Orientation=Orientation.Horizontal,Visibility=Visibility.Collapsed,Margin=new Thickness(2,0,0,4)};
     readonly Button formatButton;
@@ -180,7 +182,7 @@ internal sealed partial class ChatPane : Grid
             if(fromEnd!=0)return;
             var nearEnd=selected<0&&scroll.VerticalOffset>=scroll.ScrollableHeight-70&&
                 !thread.Children.OfType<Expander>().Any(x=>x.IsExpanded);
-            stream.ShowMarkdown(ChatText.Clean(AsyncQuestions.WithoutCard(d.Live,d.PendingSurvey)));
+            stream.ShowMarkdown(LiveText());
             if(nearEnd)scroll.ScrollToEnd();
         };
         Loaded+=OnLoaded;Unloaded+=OnUnloaded;
@@ -395,7 +397,10 @@ internal sealed partial class ChatPane : Grid
         startIndex=start;endIndex=end;fromEnd=d.History.Count-end;
         WrapPanel? resultRow=null;
         StackPanel? steps=null;
-        Expander? details=null,liveActions=null;
+        var timeline=ChatTimeline.Build(d.History,d.Agent,d.Live,start);
+        liveStart=timeline.LiveStart;
+        bool afterMessage=false;
+        Expander? details=null,leading=null;
         StackPanel Detail(Entry owner,string header)
         {
             if(steps!=null)return steps;
@@ -403,6 +408,8 @@ internal sealed partial class ChatPane : Grid
             details=new Expander{Header=header,Content=steps,IsExpanded=expandedSteps.Contains(owner),FontSize=12,Tag=owner};
             details.Expanded+=(sender,e)=>{if(e.OriginalSource==sender)expandedSteps.Add(owner);};
             details.Collapsed+=(sender,e)=>{if(e.OriginalSource==sender)expandedSteps.Remove(owner);};
+            leading=afterMessage?null:details;
+            afterMessage=false;
             thread.Children.Add(details);
             return steps;
         }
@@ -509,7 +516,6 @@ internal sealed partial class ChatPane : Grid
             string title=ChatText.ActionTitle(entry.Text);
             if(d.Busy&&index==end-1&&fromEnd==0&&IsAction(d.History[index]))
             {
-                liveActions=details;
                 if(entry.RunningTool)details.Header=ActionLabel(summary+"    ›    "+title,true);
             }
             bool frames=pictures>0&&(entry.Text=="Просмотр снимков"||entry.Text.StartsWith("Просмотр изображения · "));
@@ -545,10 +551,21 @@ internal sealed partial class ChatPane : Grid
         for(int index=start;index<end;index++)
         {
             var entry=d.History[index];
+            if(timeline.BeforeAction.TryGetValue(index,out var update))
+            {
+                if(leading==null){steps=null;actionCount=imageCount=0;}
+                var text=Message(new Entry(d.Agent,update,entry.At){Commentary=true},index);
+                if(text!=null)
+                {
+                    if(leading!=null){thread.Children.Insert(thread.Children.IndexOf(leading),text);leading=null;}
+                    else {thread.Children.Add(text);afterMessage=true;}
+                }
+            }
             if(snapshots.TryGetValue(index,out var recovered))
                 foreach(var image in recovered)ActionItem(image,index);
-            var progress=ChatText.Progress(entry);
-            if(progress!=""&&(!entry.Commentary||d.History.Skip(index+1).TakeWhile(e=>e.Role!="Вы").Any(e=>e.Role==d.Agent&&!e.Commentary)))
+            var progress=timeline.RemainingProgress.TryGetValue(index,out var remainder)?remainder:
+                entry.Commentary?"":ChatText.Progress(entry);
+            if(progress!="")
             {
                 var previous=d.History.Take(index).LastOrDefault(e=>e.Role=="Вы");
                 var elapsed=entry.At-(previous?.At??entry.At);
@@ -556,10 +573,9 @@ internal sealed partial class ChatPane : Grid
                     $"Время работы · {(int)elapsed.TotalMinutes} мин {elapsed.Seconds} с":$"Время работы · {elapsed.Seconds} с";
                 var list=Detail(entry,label);
                 MarkdownView ProgressText()=>new(progress,true,OpenSource){Margin=new Thickness(0,7,0,4)};
-                if(actionCount>0||entry.Commentary)AddRow(list,entry,index,"Ход работы   "+ChatText.ActionTitle(progress),ProgressText);
+                if(actionCount>0)AddRow(list,entry,index,"Ход работы   "+ChatText.ActionTitle(progress),ProgressText);
                 else list.Children.Add(ProgressText());
                 details!.Header=label+(actionCount>0?$"    Действия · {actionCount}":"")+(imageCount>0?$"    Изображения · {imageCount}":"");
-                if(entry.Commentary)continue;
             }
             if(!IsAction(entry)){steps=null;actionCount=imageCount=0;}
             if(entry.Role=="Вы")displayed.Clear();
@@ -583,15 +599,22 @@ internal sealed partial class ChatPane : Grid
                 group.Margin=new Thickness(0);prompts[index]=box;thread.Children.Add(box);
             }
             else thread.Children.Add(group);
+            afterMessage=entry.Role==d.Agent&&leading==null;
+            if(entry.Role==d.Agent&&leading!=null)
+            {
+                thread.Children.Remove(leading);
+                thread.Children.Add(leading);
+            }
+            leading=null;
         }
         if(d.Busy&&fromEnd==0)
         {
-            stream.ShowMarkdown(ChatText.Clean(AsyncQuestions.WithoutCard(d.Live,d.PendingSurvey)));
+            stream.ShowMarkdown(LiveText());
             thread.Children.Add(stream);
-            if(liveActions!=null)
+            if(leading!=null)
             {
-                thread.Children.Remove(liveActions);
-                thread.Children.Add(liveActions);
+                thread.Children.Remove(leading);
+                thread.Children.Add(leading);
             }
             Working.Update(d);
             thread.Children.Add(Working);

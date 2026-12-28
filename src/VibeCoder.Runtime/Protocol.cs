@@ -27,7 +27,7 @@ public sealed record InputList(PendingInput[] Items,bool Sending)
         return new(doc.Id,Error:error,Inputs:From(doc));
     }
 }
-public sealed record Message(string Role,string Text,DateTime At,Material[]? Files=null,string? Progress=null);
+public sealed record Message(string Role,string Text,DateTime At,Material[]? Files=null,string? Progress=null,bool Commentary=false);
 public sealed record Question(string Key,string Title,string[] Options,bool Multiple,bool Secret,string Header="",string[]? Hints=null)
 {
     internal static Question From(AgentQuestion q)=>new(q.Key,q.Title,q.Choices.Select(x=>x.Label).ToArray(),

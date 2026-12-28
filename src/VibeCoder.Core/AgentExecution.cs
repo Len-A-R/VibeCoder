@@ -76,6 +76,20 @@ internal static class AgentExecution
             };
             await handler.Run(turn);
             if(turn.AnswerStart>0&&turn.AnswerStart<d.Live.Length)answerStart=turn.AnswerStart;
+            else
+            {
+                // Some providers stream no explicit final-answer boundary. Do not
+                // carry an offset across an intervening question or user response.
+                for(int i=d.History.Count-1;i>=0;i--)
+                {
+                    var item=d.History[i];
+                    if(item.Role is "Вы" or "Система"||item.Role==d.Agent)break;
+                    if(item.ActionOffset<=0)continue;
+                    if(item.ActionOffset<d.Live.Length&&!string.IsNullOrWhiteSpace(d.Live[item.ActionOffset..]))
+                        answerStart=item.ActionOffset;
+                    break;
+                }
+            }
             cancel.Token.ThrowIfCancellationRequested();
             if(context!=null&&!d.Direct&&d.Session!="")d.SharedEntries=context.End;
             // Text-only clients can ask for input in the final reply instead of emitting a tool request.

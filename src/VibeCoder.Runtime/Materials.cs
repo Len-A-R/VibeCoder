@@ -87,6 +87,23 @@ public static class Materials
         return catalog.Root==folder&&(catalog.Message.Progress!=null||ChatText.Offset(entry)==0)?catalog:Build(entry,folder);
     }
     public static Message[] Messages(Entry[] history,string folder)=>history.Select(e=>Lookup(e,folder).Message).ToArray();
+    public static (Message[] Entries,string Live) Chat(Entry[] history,string folder,string agent,string live)
+    {
+        var timeline=ChatTimeline.Build(history,agent,live);
+        var entries=new List<Message>(history.Length);
+        for(int i=0;i<history.Length;i++)
+        {
+            var entry=history[i];
+            if(timeline.BeforeAction.TryGetValue(i,out var update))
+                entries.Add(new(agent,update,entry.At,Commentary:true));
+            var message=Lookup(entry,folder).Message;
+            if(entry.Commentary)message=message with{Text=message.Progress??"",Progress=null,Commentary=true};
+            else if(timeline.RemainingProgress.TryGetValue(i,out var rest))message=message with{Progress=rest==""?null:rest};
+            entries.Add(message);
+        }
+        return (entries.ToArray(),ChatText.Clean(timeline.LiveStart>0?live[timeline.LiveStart..].TrimStart():live));
+    }
+
     public static Reply Read(Entry[] history,string folder,string key)
     {
         if(key is {Length:64})

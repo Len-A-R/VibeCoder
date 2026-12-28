@@ -69,5 +69,6 @@ internal static partial class SelfTest
             pane.Gallery!.Close();
         }
         finally{Environment.SetEnvironmentVariable("CODEX_HOME",home);}
+        await CheckActionTimeline(w,folder,cancel);
     }
 }

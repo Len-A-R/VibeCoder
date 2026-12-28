@@ -171,6 +171,7 @@ public record Turn(PageState Doc, Preferences Settings, string Prompt, Cancellat
     internal Action? Offered {get;init;}
     internal bool PendingQuestion { get; set; }
     internal int AnswerStart {get;set;}
+    internal Entry AtAction(Entry entry)=>entry with{ActionOffset=Doc.Live.Length};
     public object[] Content()
     {
         var content=new List<object>();
@@ -198,7 +199,7 @@ public record Turn(PageState Doc, Preferences Settings, string Prompt, Cancellat
         if(string.IsNullOrWhiteSpace(text))text=role;
         if(RecordTools)
         {
-            var entry=new Entry(role,text,DateTime.Now,ExcludeFromApi:true){RunningTool=true};
+            var entry=AtAction(new Entry(role,text,DateTime.Now,ExcludeFromApi:true){RunningTool=true});
             activeTools[id]=entry;
             Doc.History.Add(entry);
         }
@@ -215,7 +216,7 @@ public record Turn(PageState Doc, Preferences Settings, string Prompt, Cancellat
         var done=new Entry(active?.Role??role,text,active?.At??DateTime.Now,ExcludeFromApi:true)
             {ImportedPictures=pictures is {Length:>0}?pictures:null};
         int index=active==null?-1:Doc.History.IndexOf(active);
-        if(index<0)Doc.History.Add(done);else Doc.History[index]=done;
+        if(index<0)Doc.History.Add(AtAction(done));else Doc.History[index]=done with{ActionOffset=active!.ActionOffset};
         Doc.Activity=activeTools.Values.LastOrDefault()?.Text.Short(180)??"";
     }
 }

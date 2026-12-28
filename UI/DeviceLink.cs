@@ -128,7 +128,8 @@ public partial class MainWindow
                     }
                     return mapResult;
                 case "chat" when doc!=null:
-                    return new(doc.Id,Messages:Materials.Messages(doc.History.TakeLast(200).ToArray(),folder),Live:ChatText.Clean(doc.Live),Usage:doc.Usage,
+                    var timeline=Materials.Chat(doc.History.TakeLast(200).ToArray(),folder,doc.Agent,doc.Live);
+                    return new(doc.Id,Messages:timeline.Entries,Live:timeline.Live,Usage:doc.Usage,
                         Inputs:observer||!Permitted(doc)?null:InputList.From(doc));
                 case "input" when doc!=null&&Permitted(doc):
                     if(request.Input?.Action=="resume")

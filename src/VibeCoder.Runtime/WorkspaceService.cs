@@ -288,8 +288,9 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
             if(request.Action is "map-edit" or "map-append"&&result.Map!=null)Changed();
             return result;
         }
-        return request.Action=="material"?Materials.Read(history,folder,request.Text):
-            new(id,Messages:Materials.Messages(history,folder),Live:ChatText.Clean(job?.Live??""),Usage:doc.Usage,
+        if(request.Action=="material")return Materials.Read(history,folder,request.Text);
+        var timeline=Materials.Chat(history,folder,doc.Agent,job?.Live??"");
+        return new(id,Messages:timeline.Entries,Live:timeline.Live,Usage:doc.Usage,
                 Inputs:observer||request.Rights is {Edit:false}&&doc.Access!=AgentAccess.ReadOnly?null:InputList.From(doc));
     }
 
