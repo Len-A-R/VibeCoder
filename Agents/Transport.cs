@@ -151,6 +151,7 @@ internal sealed record MapServerLaunch(string File,string Session,string[] Tools
 public record Turn(PageState Doc, Preferences Settings, string Prompt, CancellationToken Cancel,
     Func<string,bool> Approve, Action<string> SaveSession)
 {
+    internal bool ExplainOnly {get;init;}
     internal MapServerLaunch? MapServer {get;init;}
     public Action<long>? MapUsage {get;init;}
     internal Entry[]? MapContext {get;init;}

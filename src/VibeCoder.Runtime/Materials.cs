@@ -97,6 +97,7 @@ public static class Materials
             if(timeline.BeforeAction.TryGetValue(i,out var update))
                 entries.Add(new(agent,update,entry.At,Commentary:true));
             var message=Lookup(entry,folder).Message;
+            if(entry.RunningTool)message=message with{Running=true};
             if(entry.Commentary)message=message with{Text=message.Progress??"",Progress=null,Commentary=true};
             else if(timeline.RemainingProgress.TryGetValue(i,out var rest))message=message with{Progress=rest==""?null:rest};
             entries.Add(message);

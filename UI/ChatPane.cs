@@ -545,6 +545,7 @@ internal sealed partial class ChatPane : Grid
         {
             var row=new Expander{Margin=new Thickness(0,2,0,3),Tag=index,FontSize=12,
                 Header=ActionLabel(name,entry.RunningTool),IsExpanded=false};
+            if(IsAction(entry))row.ContextMenu=MessageMenu(entry,()=>entry.Text).Menu;
             row.Expanded+=(sender,e)=>{
                 if(sender!=e.OriginalSource)return;
                 expandedActions.Add(entry);

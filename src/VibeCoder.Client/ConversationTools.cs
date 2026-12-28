@@ -111,6 +111,18 @@ public sealed partial class WorkspaceView
                         if(message.Files is {Length:>0} pictures)title=$"Изображения · {pictures.Length}    "+title;
                         var item=new Expander{Header=Single(title,12,Ink),HorizontalAlignment=HorizontalAlignment.Stretch,
                             HorizontalContentAlignment=HorizontalAlignment.Stretch};
+                        if(message.Role is "Команда" or "Файлы")
+                        {
+                            var menu=item.ContextMenu=new ContextMenu();
+                            Avalonia.Input.Gestures.SetIsHoldingEnabled(item,true);
+                            item.Holding+=(_,e)=>{
+                                if(e.HoldingState!=Avalonia.Input.HoldingState.Started)return;
+                                e.Handled=true;
+                                if(!menu.IsOpen)menu.Open(item);
+                            };
+                            AddExplanation(menu,message);
+                            LinkItem(menu,"Копировать",()=>CopyLink(message.Text));
+                        }
                         item.Expanding+=(_,_)=>{
                             expandedTools.Add(toolKey);
                             item.Content??=ChatEntry(message,id,view,files);
@@ -157,6 +169,7 @@ public sealed partial class WorkspaceView
         {
             var menu=new ContextMenu();
             bubble.ContextMenu=menu;
+            if(operation)AddExplanation(menu,m);
             void Action(string title,Action run)=>LinkItem(menu,title,()=>{run();return Task.CompletedTask;});
             LinkItem(menu,"Копировать",()=>CopyLink(m.Text));
             if(m.Role==agent&&!m.Commentary)

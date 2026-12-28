@@ -434,6 +434,26 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
         }
         else if(name=="device-projects")await CheckProjectSharing();
         else if(name=="devices"){Navigate(4);Show("share");}
+        else if(name=="chat-actions")
+        {
+            var items=Stack();
+            detail.Child=Scroll(items);
+            var stamp=DateTime.Now;
+            RenderChatEntries(items,[
+                new(agent,"Проверяю изменения.",stamp,Commentary:true),
+                new("Команда","git status --short\nКод завершения 0\n\n M Project.cs",stamp.AddSeconds(1)),
+                new(agent,"Собираю проект.",stamp.AddSeconds(2),Commentary:true),
+                new("Команда","dotnet build -c Release",stamp.AddSeconds(3)),
+                new(agent,"Сборка прошла успешно.",stamp.AddSeconds(4))],"preview",revision,[]);
+            await Dispatcher.UIThread.InvokeAsync(()=>items.UpdateLayout(),DispatcherPriority.Background);
+            if(items.Children.Count!=5||items.Children[1] is not Expander first||items.Children[3] is not Expander)
+                throw new IOException("Wrong order of messages and actions");
+            first.IsExpanded=true;
+            var action=((StackPanel)first.Content!).Children.OfType<Expander>().Single();
+            if(action.ContextMenu?.Items.OfType<MenuItem>().First().Header as string!="Объяснить")
+                throw new IOException("Missing action explanation");
+            if(items.Children[4].ContextMenu?.Items.OfType<MenuItem>().Count()!=4)throw new IOException("Missing message menu");
+        }
         else if(name=="tab-scroll")
         {
             RepeatButton[] Arrows()=>Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(tabBar)

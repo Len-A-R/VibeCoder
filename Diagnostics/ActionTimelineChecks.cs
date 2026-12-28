@@ -51,6 +51,25 @@ internal static partial class SelfTest
             Check(remote.Entries.Select(m=>m.Role).SequenceEqual(["Вы","Codex","Команда","Команда","Codex","Команда","Codex"])&&
                 remote.Entries.Count(m=>m.Commentary)==2&&remote.Entries[^1].Text=="Сборка прошла успешно."&&
                 remote.Entries.All(m=>string.IsNullOrEmpty(m.Progress)),"linked chat receives same sequence without duplicate progress");
+            var row=((StackPanel)Groups()[0].Content).Children.OfType<Expander>().First();
+            var explain=row.ContextMenu.Items.OfType<MenuItem>().Single(i=>i.Header as string=="Объяснить");
+            explain.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));await Layout();
+            var dialog=w.OwnedWindows.Cast<Window>().Single(x=>x.Title=="Объяснение действия");
+            try
+            {
+                Check(Descendants<TextBox>(dialog).Any(x=>x.Text.Contains("git status --short")&&x.Text.Contains("M  Project.cs"))&&
+                    Descendants<TextBlock>(dialog).Any(x=>x.Text.Contains("индекса Git")),"explanation describes the selected command and its output");
+                await Capture(dialog,"action-explanation");
+            }
+            finally{dialog.Close();}
+            var info=ActionExplanation.From("Команда","dotnet build -c Release --token sample-secret\nКод завершения 0\n\nBuild succeeded.");
+            Check(info.Summary.Contains("Сборка")&&info.Outcome.Contains("кодом 0")&&!info.Record.Contains("sample-secret"),"explain command, exit code and redact credentials");
+            var detailed=await info.Ask(new("Codex","",false),w.Pref,cancel,new QuestionAgent(t=>{
+                Check(t.ExplainOnly&&t.Doc.Access==AgentAccess.ReadOnly&&t.Doc.History.Count==1&&!t.Approve("test")&&
+                    t.Prompt.Contains("Build succeeded")&&!t.Prompt.Contains("sample-secret"),"separate read-only explanation uses only the chosen record");
+                t.Append("Готово.");return Task.CompletedTask;
+            }));
+            Check(detailed=="Готово."&&chat.History.Count==5,"explanation does not change chat history");
             Groups()[0].IsExpanded=false;await Layout();
             await Capture(w,"action-timeline");
             chat.Add("Вы","Ещё один запрос");

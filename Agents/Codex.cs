@@ -166,7 +166,10 @@ public sealed class Codex : IAgent
     {
         var d=t.Doc;
         int firstEntry=Math.Max(0,d.History.Count-1);
-        using var rpc=new AgentProcess("Codex",t.Settings,d.Folder,t.Cancel,t.MapServer?.CodexArgs??["app-server","--listen","stdio://"]);
+        string[] launch=t.ExplainOnly?
+            ["app-server","--listen","stdio://","-c","features.shell_tool=false","-c","features.unified_exec=false","-c","web_search=\"disabled\"","-c","mcp_servers={}"]:
+            t.MapServer?.CodexArgs??["app-server","--listen","stdio://"];
+        using var rpc=new AgentProcess("Codex",t.Settings,d.Folder,t.Cancel,launch);
         await Start(rpc);
         bool done=false;
         // Codex reports lifetime thread totals. Count only the current map task.
@@ -242,6 +245,7 @@ public sealed class Codex : IAgent
             }
         };
         var args=SessionOptions(d);
+        if(t.ExplainOnly)args["ephemeral"]=true;
         var session=await rpc.Call(d.Session==""?"thread/start":"thread/resume",args);
         VerifyAccess(session,args);
         var threadId=session["thread"].Str("id");

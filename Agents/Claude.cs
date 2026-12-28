@@ -42,7 +42,7 @@ public sealed class Claude : IAgent
             args.AddRange(["--strict-mcp-config","--tools",""]);
             if(turn.MapServer!=null)args.AddRange(["--mcp-config",turn.MapServer.ClaudeConfig,"--allowedTools","mcp__vibecoder"]);
         }
-        else if(d==null)args.Add("--no-session-persistence");
+        if(d==null||turn?.ExplainOnly==true)args.Add("--no-session-persistence");
         if(d?.Session.Length>0)args.AddRange(["--resume",d.Session]);
         if(d?.Model.Length>0 && d.Model!="default")args.AddRange(["--model",d.Model]);
         if(d?.Effort.Length>0)args.AddRange(["--effort",d.Effort]);
