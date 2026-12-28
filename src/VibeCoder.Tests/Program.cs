@@ -33,6 +33,11 @@ if(args.Length==0||args is ["agent-limits"])
     AgentLimitChecks.Run(Check);
     if(args.Length>0){Console.WriteLine($"PASS {count} · agent-limits");return;}
 }
+if(args.Length==0||args is ["timeline-spacing"])
+{
+    TimelineSpacingChecks.Run(Check);
+    if(args.Length>0){Console.WriteLine($"PASS {count} · timeline-spacing");return;}
+}
 if(args.Length==0||args is ["summary-layout"])
 {
     SummaryLayoutChecks.Run(Check);

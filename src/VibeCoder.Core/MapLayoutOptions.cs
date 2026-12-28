@@ -72,15 +72,14 @@ public sealed partial class AnswerMap
             }
         }
         var cards=measured??MapCard.Measure(nodes,state);
-        MapCard.Space(points,state,cards,nodes,outline);
+        bool timeline=state.Arrangement=="timeline";
+        if(!timeline)MapCard.Space(points,state,cards,nodes,outline);
         bool mixed=state.Styles.Any(p=>p.Value.Design?.Structure>0&&!state.Folded.Contains(p.Key)&&nodes[p.Key].Children.Count!=0);
         bool attachments=state.Floating.Count>0||state.Summaries.Count>0;
-        if(mixed||!settings.Overlap||attachments)
-        {
-            var spacing=mixed||!settings.Overlap?new BranchSpacing(points,nodes,state,cards,outline):null;
-            spacing?.Place(0);
-            if(attachments)PlaceAttachments(points,nodes,state,cards,spacing);
-        }
+        var spacing=mixed||!settings.Overlap?new BranchSpacing(points,nodes,state,cards,outline):null;
+        if(timeline||spacing!=null)
+            (spacing??new BranchSpacing(points,nodes,state,cards,outline)).Place(0);
+        if(attachments)PlaceAttachments(points,nodes,state,cards,spacing);
         foreach(var (id,delta) in state.Adjustments)
             if(points.TryGetValue(id,out var p))points[id]=new(p.X+delta.X,p.Y+delta.Y);
         return points;

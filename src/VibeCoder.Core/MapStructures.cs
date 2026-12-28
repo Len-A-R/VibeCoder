@@ -11,6 +11,18 @@ public static class MapStructures
     {
         var result=new Dictionary<int,MapPoint>();
         var children=nodes.Select(n=>state.Folded.Contains(n.Id)?Array.Empty<int>():n.Children.ToArray()).ToArray();
+        // Timeline lanes are positioned from measured card bounds in BranchSpacing.
+        // Seed only visible topics here so local structure overrides can be applied.
+        if(state.Arrangement=="timeline")
+        {
+            void Seed(int id)
+            {
+                result[id]=state.Offsets.GetValueOrDefault(id);
+                foreach(int child in children[id])Seed(child);
+            }
+            Seed(0);
+            return result;
+        }
         // A moved branch can be older than its parent. Measure children first.
         var bottomUp=nodes.OrderByDescending(n=>n.Depth).Select(n=>n.Id).ToArray();
         int[] leaves=new int[nodes.Count],levels=new int[nodes.Count];
@@ -127,15 +139,6 @@ public static class MapStructures
                     for(int col=0;col<cols&&start+col<roots.Length;col++)
                         rows=Math.Max(rows,Lane(roots[start+col],(col-(cols-1)*.5)*pitch,top,1));
                     top+=rows*dy+42;
-                }
-                break;
-            case "timeline":
-                double at=column+60;
-                for(int i=0;i<roots.Length;i++)
-                {
-                    int topic=roots[i],sign=i%2==0?-1:1;
-                    Lane(topic,at,sign*dy,sign);
-                    at+=column+54+19*levels[topic];
                 }
                 break;
             case "fishbone":

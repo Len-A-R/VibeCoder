@@ -230,10 +230,76 @@ public sealed partial class AnswerMap
             }
         }
 
+        // Each side of the time axis has its own occupied extent. In particular,
+        // rows in different stages do not share the tallest card at a given depth.
+        void PlaceTimeline()
+        {
+            var axes=state.Orientation();
+            Bounds Local(Bounds b)
+            {
+                var a=axes.Local(b.Left,b.Top);
+                var z=axes.Local(b.Right,b.Bottom);
+                return new(Math.Min(a.X,z.X),Math.Min(a.Y,z.Y),Math.Max(a.X,z.X),Math.Max(a.Y,z.Y));
+            }
+            bool free=state.Design.Overlap;
+            var home=free?state.Offsets.GetValueOrDefault(0):default;
+            double baseline=axes.Local(points[0].X-home.X,points[0].Y-home.Y).Y;
+            double first=Local(Box(0).Shift(-home.X,-home.Y)).Right+gap+20;
+            double[] ends=[first,first];
+            double previous=double.NegativeInfinity;
+            int side=0;
+            foreach(int stage in nodes[0].Children.Where(points.ContainsKey))
+            {
+                int sign=side==0?-1:1;
+                double cursor=baseline+sign*(gap+16);
+                double left=0,right=0;
+                void Stack(int id,double indent)
+                {
+                    bool custom=state.Format(id).Structure!=0;
+                    var bounds=Local(custom?Pack(id,false):Box(id));
+                    var delta=state.Offsets.GetValueOrDefault(id);
+                    var offset=free?default:axes.Local(delta.X,delta.Y);
+                    double x=indent+offset.X;
+                    double y=cursor+sign*Math.Max(0,sign*offset.Y);
+                    var shift=axes.World(x-bounds.Left,y-(sign<0?bounds.Bottom:bounds.Top));
+                    cursor=y+sign*(bounds.Bottom-bounds.Top+gap);
+                    left=Math.Min(left,x);
+                    right=Math.Max(right,x+bounds.Right-bounds.Left);
+                    if(custom)
+                    {
+                        ShiftBranch(id,shift.X,shift.Y);
+                        return;
+                    }
+                    var point=points[id];
+                    points[id]=new(point.X+shift.X,point.Y+shift.Y);
+                    foreach(int child in nodes[id].Children)
+                        if(points.ContainsKey(child))Stack(child,indent+(state.Design.Compact?22:30));
+                }
+                Stack(stage,0);
+                double anchor=axes.Local(points[stage].X,points[stage].Y).X;
+                double start=Math.Max(ends[side]-left,previous+axes.Column/2+gap-anchor);
+                var move=axes.World(start,0);
+                ShiftBranch(stage,move.X,move.Y);
+                ends[side]=start+right+gap+20;
+                previous=start+anchor;
+                side=1-side;
+            }
+            // In free placement a drag changes only the moved card. Local
+            // structures already applied their own descendants' offsets in Pack.
+            if(free)
+                foreach(var (id,delta) in state.Offsets)
+                    if(id!=0&&points.TryGetValue(id,out var p)&&state.BranchStructure(nodes[id].Parent,nodes)==0)
+                        points[id]=new(p.X+delta.X,p.Y+delta.Y);
+        }
+
         public void Place(int root)
         {
-            var area=Pack(root,root!=0);
-            if(root!=0)ShiftBranch(root,Clearance(area,occupied,true),0);
+            if(root==0&&state.Arrangement=="timeline")PlaceTimeline();
+            else
+            {
+                var area=Pack(root,root!=0);
+                if(root!=0)ShiftBranch(root,Clearance(area,occupied,true),0);
+            }
             void Reserve(int id)
             {
                 occupied.Add(Box(id));

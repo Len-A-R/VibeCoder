@@ -5,6 +5,48 @@ namespace VibeCoder;
 
 internal static partial class SelfTest
 {
+    static void CheckTimelineSpacing()
+    {
+        var events=new List<AnalysisEvent>();
+        var at=DateTime.UnixEpoch;
+        void Add(string id,string run,string kind,string text,string parent="")=>
+            events.Add(new(events.Count+1,at,new(id,run,kind,text,at,Parent:parent)));
+        Add("one","one","task","Проверить порог бесплатной доставки");
+        Add("limit","one","fact","Доставка бесплатная от 1000 ₽");
+        Add("delivery","one","result","""
+            **Проверка на границе**
+
+            | Сумма, ₽ | Было | Стало |
+            |---:|---|---|
+            | 0 | платная | платная |
+            | 999 | платная | платная |
+            | 999,99 | платная | платная |
+            | **1000** | **платная** | **бесплатная** |
+            | 1000,01 | бесплатная | бесплатная |
+            | 1001 | бесплатная | бесплатная |
+
+            Условие выполнено во всех шести случаях.
+            """);
+        Add("two","two","task","Проверить остаток");
+        Add("total","two","fact","Остаток по документам — 110 кг.");
+        Add("three","three","task","Найти маршрут из A в E");
+        Add("path","three","fact","Расстояние от A до B — 10 км");
+        Add("road","three","fact","Дорога B — C открыта");
+        Add("via","three","fact","Длина маршрута через C — 22 км");
+        Add("end","three","conclusion","Кратчайший путь — A–B–C–D–E");
+        var graph=new AnalysisGraph(new(AnalysisMode.Detailed,[..events]),-1,AnalysisMode.Detailed);
+        var scene=new AnswerMapScene(graph.Map,graph.State,false,_=>throw new NotSupportedException());
+        using var surface=SKSurface.Create(new SKImageInfo(1440,840));
+        scene.Resize(1440,840);scene.Frame();scene.ClearSelection();
+        scene.Paint(surface.Canvas,1,false);
+        using var image=surface.Snapshot();
+        using var bytes=image.Encode(SKEncodedImageFormat.Png,100);
+        File.WriteAllBytes(Path.Combine(Out,"timeline-spacing.png"),bytes.ToArray());
+        var children=scene.Map.Nodes[graph.Index["three"]].Children;
+        var gaps=children.Zip(children.Skip(1),(a,b)=>scene.Box(a).Top-scene.Box(b).Bottom).ToArray();
+        Check(gaps.All(g=>g>=8&&g<=28),"a tall Markdown table does not stretch another timeline branch: "+string.Join(", ",gaps));
+    }
+
     static void CheckBranchLines()
     {
         var map=AnswerMap.Project("План",[],[]);
