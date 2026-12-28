@@ -53,7 +53,11 @@ internal static class LiveAnalysisChecks
         var prompt=before.At(-1).Values.Single(x=>x.Kind=="question");
         check(prompt.Status==AnalysisRun.Waiting&&prompt.Title.Contains("3 — Достаточно")&&prompt.Title.Contains("- 2")&&
             prompt.Parent.EndsWith("/nrate")&&!before.At(-1).Values.Any(n=>n.Kind=="result"),"pending survey with choices under latest finding, no duplicate result");
-        page=store.Load().Single();
+        var initial=new AnalysisGraph(before,-1,AnalysisMode.Detailed);
+        int target=initial.Index[prompt.Id];
+        var saved=page.EditAnalysis(before.Events.Length,new("create",target,Style:new("Комментарий к вопросу"),Expected:0));
+        check(saved.Arrangement=="timeline"&&saved.Revision==1,"analysis editor uses chronological layout");
+        store.Save(page);page=store.Load().Single();
         await Run(t=>{t.Append("104 детали");return Task.CompletedTask;},page.PendingSurvey!.Format(new(){{"rate",["3"]}}));
         var after=page.AnalysisSnapshot()!;
         var nodes=after.At(-1);
@@ -61,6 +65,11 @@ internal static class LiveAnalysisChecks
         check(nodes.Values.Count(n=>n.Kind=="task")==1&&reply.Parent==prompt.Id&&reply.Title=="3"&&
             nodes.Values.Single(n=>n.Kind=="result").Parent==reply.Id&&after.At(before.Events.Length)[prompt.Id].Status==AnalysisRun.Waiting,
             "answer after restart and subsequent result stay in original branch, history unchanged");
+        var expanded=new AnalysisGraph(after,-1,AnalysisMode.Standard);
+        var editedMap=expanded.Map.Edited(expanded.State);
+        check(editedMap.Nodes.Last().Title=="Комментарий к вопросу"&&editedMap.Nodes.Last().Parent==expanded.Index[prompt.Id]&&
+            expanded.State.Styles[expanded.Index[prompt.Id]].Details!.Tag.Contains("Получен ответ"),
+            "manual child survives new findings without freezing the question status");
         page.Draft="Новый вопрос";
         await Run(t=>{t.Append("Выбрать цвет?\n1. Красный\n2. Синий");return Task.CompletedTask;});
         page.Draft="Синий";
@@ -68,6 +77,9 @@ internal static class LiveAnalysisChecks
         nodes=page.AnalysisSnapshot()!.At(-1);
         check(nodes.Values.Count(n=>n.Kind=="task")==2&&nodes.Values.Any(n=>n.Kind=="reply"&&n.Title=="Синий"&&nodes[n.Parent].Title.Contains("Красный")),
             "text-only choices resume on the next ordinary message");
+        var newGraph=new AnalysisGraph(page.AnalysisSnapshot()!,-1,AnalysisMode.Detailed);
+        check(newGraph.Map.Edited(newGraph.State).Nodes.Last().Parent==newGraph.Index[prompt.Id],
+            "new root for independent task keeps previous manual edits on correct branch");
         hooks=hooks with{Ask=q=>{
             check(page.AnalysisSnapshot()!.At(-1).Values.Any(n=>n.Status==AnalysisRun.Waiting&&n.Title.Contains(question)),"blocking question visible before reply");
             return Task.FromResult<Dictionary<string,string[]>?>(new(){{"rate",["2"]}});
@@ -166,6 +178,15 @@ internal static class LiveAnalysisChecks
             var frame=(await Ask(new("chat",Id:id))).Research!;
             check(first.Success&&repeat.Success&&frame.Events.Count(e=>e.Item.Kind=="conclusion")==1&&sample.Active.Doc.Session=="one","redelivery is idempotent and keeps session");
             check(!(await tools.Invoke("3","map_analysis",new(){["id"]="oops",["kind"]="source",["title"]="path",["type"]="code",["target"]="../secret.txt"},ct)).Success,"out-of-project MCP target rejected");
+            var op=new Request("analysis-edit",Id:id,Version:events.Length.ToString(),Map:new("create",0,Style:new("Моя заметка"),Expected:0));
+            check((await host.Execute(op,true,ct)).Error!=""&&(await host.Execute(op with{Rights=new(2,true,false)},false,ct)).Error!="",
+                "observer and device without files cannot edit analysis");
+            var editor=await Ask(op);
+            var device=JsonSerializer.Deserialize<AnalysisFrame>(JsonSerializer.Serialize(editor.Research))!;
+            var latest=new AnalysisGraph(device,-1,AnalysisMode.Brief);
+            check(editor.Map?.Revision==1&&latest.Map.Edited(latest.State).Nodes.Last().Title=="Моя заметка"&&
+                latest.Nodes.Any(n=>n.Kind=="conclusion")&&(await host.Call(op,ct)).Error!="",
+                "device edit on previous prefix survives live changes, stale revision rejected");
             var serialized=JsonSerializer.Serialize(frame);
             check(!serialized.Contains("private-output")&&!serialized.Contains("not-for-map"),"no raw command or output in journal");
             check((await host.Execute(new("chat",Id:id){Rights=new(0,false,false)},true,ct)).Research==null&&

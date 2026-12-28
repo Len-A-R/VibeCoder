@@ -132,6 +132,68 @@ internal static partial class SelfTest
         Check(address=="https://example.org","click inside a formatted table cell resolves its link");
     }
 
+    sealed class SurveyPeer:IAnalysisPeer
+    {
+        public Task Run(Turn turn)=>throw new Exception("MCP отсутствует.");
+        public async Task Run(Turn turn,MapNative tools)
+        {
+            async Task<MapReceipt> Send(string id,string name,object input)
+            {
+                var response=await tools.Invoke(id,name,JsonSerializer.SerializeToNode(input)!.AsObject(),turn.Cancel);
+                if(!response.Success)throw new IOException(response.Error?.Message);
+                return response;
+            }
+            await Send("1","map_analysis",new{id="first",kind="fact",title="За смену первый станок изготовит 80 деталей."});
+            var poll=await Send("2","map_ask_user",new{text="Сколько деталей в час выпускает второй станок?",options=new[]{"2 детали","3 детали","4 детали"}});
+            if(poll.Data?["answers"]?[0]?.ToString()!="3 детали")throw new IOException("Ожидался ответ.");
+            await Send("3","map_analysis",new{id="second",kind="fact",title="Второй станок изготовит 24 детали."});
+            turn.Append("Итого **104 детали**. Заказ будет выполнен.");
+        }
+    }
+
+    static async Task CheckResearchDialogue(MainWindow w,string folder,CancellationToken cancel)
+    {
+        var doc=w.Add(new PageState{Agent="Codex",Kind=Kind.Chat,Folder=folder,Title="Выпуск за смену",SideFraction=.63,
+            Draft="Успеют ли два станка изготовить 100 деталей за смену?",AnalysisMode=AnalysisMode.Standard});
+        w.Arrange([doc],false);
+        var chat=(ChatPane)w.Dock.ActiveContent;
+        await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
+        var waiting=w.Send(doc,new SurveyPeer());
+        await WaitForRepo(()=>doc.ActiveSurvey!=null&&chat.SurveyView!=null,"survey starts while research is running",cancel);
+        var panel=(AnalysisPanel)chat.Workspace!.ActiveView!;
+        await WaitForRepo(()=>panel.Graph.Nodes.Any(n=>n.Survey!=null),"question published to live graph",cancel);
+        panel.Scene.Frame();await Capture(w,"analysis-question");
+        var q=panel.Graph.Nodes.Single(n=>n.Survey!=null);
+        Check(q.Title.Contains("3 детали")&&q.Status==AnalysisRun.Waiting&&!waiting.IsCompleted,"choices displayed before answer");
+        Check(doc.ActiveSurvey!.Respond(new(){{doc.ActiveSurvey.Questions.Single().Key,["3 детали"]}}),"reply delivered to waiting MCP request");
+        await waiting.WaitAsync(TimeSpan.FromSeconds(8),cancel);
+        await WaitForRepo(()=>panel.Graph.Nodes.Any(n=>n.Kind=="result"),"reply and result displayed",cancel);
+        var reply=panel.Graph.Nodes.Single(n=>n.Kind=="reply");
+        Check(reply.Parent==q.Id&&panel.Graph.Nodes.Single(n=>n.Id.EndsWith("/nsecond")).Parent==reply.Id&&
+            panel.Graph.Nodes.Single(n=>n.Kind=="result").Parent==reply.Id&&panel.Graph.Nodes.Count(n=>n.Kind=="task")==1,
+            "no new task after survey, next MCP finding and result follow reply");
+        chat.Workspace.ToggleMaximize();await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
+        panel.Scene.Frame();await Capture(w,"analysis-resumed");
+        void Click(string caption)=>Descendants<Button>(panel).First(b=>b.Content?.ToString()==caption&&b.IsVisible)
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Click("Хронология");
+        Check(panel.Scene.State.Arrangement=="auto","switch to tree");
+        Click("Редактор");
+        await WaitForRepo(()=>panel.Editor?.IsLoaded==true,"open full research editor",cancel);
+        var canvas=panel.Editor!.Scene;
+        Check(canvas.Writable&&Descendants<Button>(panel.Editor).Any(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Связать узлы"),
+            "research editor has standard tools");
+        await canvas.Edit(new("create",panel.Graph.Index[reply.Id],Style:new("Проверить время наладки")));
+        Check(canvas.Map.Nodes.Last().Title=="Проверить время наладки","add manual child to answer");
+        canvas.Frame();await Capture(w,"analysis-editor");
+        Click("‹ К анализу");
+        Check(panel.Graph.Nodes.Any(n=>n.Kind=="manual")&&panel.Editor==null,"manual node retained on live canvas");
+        var saved=w.Db.Load().Single(p=>p.Id==doc.Id);
+        var restored=new AnalysisGraph(saved.AnalysisSnapshot()!,-1,AnalysisMode.Standard);
+        Check(restored.State.Arrangement=="auto"&&restored.Map.Edited(restored.State).Nodes.Last().Title=="Проверить время наладки",
+            "restore user additions and layout after restart");
+    }
+
     static async Task ResearchChecks(MainWindow w,CancellationToken cancel)
     {
         var folder=Directory.CreateDirectory(Path.Combine(App.DataDir,"Analysis")).FullName;
@@ -183,7 +245,10 @@ internal static partial class SelfTest
         var source=panel.Graph.All.Values.Single(n=>n.Source?.Target=="Example.pas");
         panel.Locate(source);
         Check(panel.Scene.Current.Title==source.Title&&source.Source?.First==2,"source with line range retained");
+        await WaitForRepo(()=>!panel.Scene.Animating,"source camera settled",cancel);
         await Capture(w,"analysis-source");
+        Check(panel.Scene.Current.Title==source.Title&&panel.Graph.Nodes[panel.Scene.Selected].Source==source.Source,
+            "source selection retained during camera travel: "+panel.Scene.Current.Title);
         var open=Descendants<Button>(panel).Single(b=>b.Content?.ToString()=="↗ Открыть");
         open.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await WaitForRepo(()=>chat.Workspace.Current is {Kind:SideKind.Files,FirstLine:2,LastLine:2},
@@ -211,6 +276,7 @@ internal static partial class SelfTest
             "boxes: no clipping, 9 bullets, blank lines, rich formatting and final sentence");
         boxesScene.Frame();await Capture(w,"analysis-boxes");
         await CheckTableCard(w,folder,cancel);
+        await CheckResearchDialogue(w,folder,cancel);
         var map=AnswerMap.Project("Документ",[],[]);
         await w.ImportBoardDocument(folder,new("Документ",map.Initial()));
         await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);

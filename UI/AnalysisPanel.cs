@@ -52,6 +52,11 @@ internal sealed class AnalysisPanel:Grid
     internal event Action<Finding>? Open;
     internal event Action<string,Finding[]>? Command;
     readonly StackPanel details=new();
+    readonly WrapPanel bar=new();
+    internal AnswerMapPane? Editor {get;private set;}
+    Button? editButton,layoutButton;
+    TextBlock? editorStatus;
+    int openedAt;
     readonly TextBlock status=new(){FontSize=12,MaxHeight=54,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(6,2,6,2)};
     readonly DispatcherTimer timer=new(){Interval=TimeSpan.FromMilliseconds(160)};
     readonly Button followButton,play,live;
@@ -94,7 +99,6 @@ internal sealed class AnalysisPanel:Grid
             SetRow(element,RowDefinitions.Count);RowDefinitions.Add(new RowDefinition{Height=fill?new GridLength(1,GridUnitType.Star):GridLength.Auto});
             Children.Add(element);
         }
-        var bar=new WrapPanel();
         var controls=new WrapPanel();
         controls.Children.Add(Tool("|◀","Первое событие",()=>Seek(1)));
         controls.Children.Add(Tool("‹","Предыдущее событие",()=>Step(-1)));
@@ -131,9 +135,9 @@ internal sealed class AnalysisPanel:Grid
         Scene.Changed+=Inspect;
         Scene.AnalysisCamera=()=>{if(!presenting)Follow(false);};
         Scene.MenuRequested+=Menu;
-        Scene.Jump+=n=>Open?.Invoke(Graph.Nodes[n.Id]);
+        Scene.Jump+=n=>{if(Graph.Nodes[n.Id].Run!="")Open?.Invoke(Graph.Nodes[n.Id]);};
         timer.Tick+=(_,_)=>{
-            if(Scene.Interacting)return;
+            if(Scene.Interacting||Editor!=null)return;
             if(playing&&++ticks%5==0)Step(1,true);
             else if(dirty&&step<0)Draw();
         };
@@ -143,6 +147,58 @@ internal sealed class AnalysisPanel:Grid
         AttachedToVisualTree+=(_,_)=>Start();DetachedFromVisualTree+=(_,_)=>timer.Stop();
 #endif
         void Start(){timer.Start();dirty=true;}
+    }
+    internal void EnableEditing(Func<int,MapEdit,Task<MapState>> save,Func<AnswerMapScene,AnswerMapPane> create)
+    {
+        editButton=Tool("Редактор","Показать все инструменты карты",()=>{
+            if(Editor!=null||step>=0)return;
+            Stop();
+            openedAt=frame.Events.Length;
+            var basis=new AnalysisGraph(frame,-1,AnalysisMode.Detailed);
+            var active=Selected().FirstOrDefault();
+            int version=openedAt;
+            var scene=new AnswerMapScene(basis.Map,basis.State,true,edit=>save(version,edit));
+            scene.SetRelations(RelationView.All);
+            scene.Jump+=n=>{
+                if(n.Id<basis.Map.Nodes.Count&&basis.Nodes[n.Id].Run!="")Open?.Invoke(basis.Nodes[n.Id]);
+            };
+            var sheet=Editor=create(scene);
+            if(active!=null&&basis.Index.TryGetValue(active.Id,out int id))scene.Select(id);
+            var layer=new Grid{Background=sheet.Background};
+            layer.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+            layer.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
+            var nav=new WrapPanel();
+            void Back()
+            {
+                if(scene.Saving)return;
+                if(scene.HasTopic&&scene.Selected<basis.Map.Nodes.Count)
+                    selection=[basis.Nodes[scene.Selected].Id];
+                editorStatus=null;Editor=null;
+                Children.Remove(layer);Follow(false);Draw();Scene.Frame();
+            }
+            nav.Children.Add(Tool("‹ К анализу","Вернуться к текущему состоянию карты",Back));
+            nav.Children.Add(editorStatus=new TextBlock{Text="Изменения сохраняются автоматически",FontSize=12,
+                VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(5,2,5,2)});
+            layer.Children.Add(nav);SetRow(sheet,1);layer.Children.Add(sheet);
+            SetRowSpan(layer,RowDefinitions.Count);Children.Add(layer);
+            sheet.CanvasView.Focus();
+        });
+        layoutButton=Tool("Хронология","Переключить между хронологией и деревом",()=>_=ToggleLayout());
+        async Task ToggleLayout()
+        {
+            if(step>=0||layoutButton==null)return;
+            layoutButton.IsEnabled=false;
+            try
+            {
+                await save(frame.Events.Length,new("arrange",Label:Graph.State.Arrangement=="timeline"?"auto":"timeline",
+                    Expected:Graph.State.Revision));
+                Draw();Scene.Frame();
+            }
+            catch(Exception e){status.Text=e.Message.Short(180);}
+            finally{layoutButton.IsEnabled=step<0;}
+        }
+        bar.Children.Insert(1,layoutButton);bar.Children.Insert(2,editButton);
+        Describe();
     }
     internal bool Playing=>playing;
     internal Button PlayButton=>play;
@@ -160,9 +216,11 @@ internal sealed class AnalysisPanel:Grid
     }
     internal void Update(AnalysisFrame next)
     {
-        if(frame.Events.Length==next.Events.Length&&frame.Mode==next.Mode&&frame.Warning==next.Warning&&frame.Events[^1].At==next.Events[^1].At)return;
+        if(frame.Edits?.State.Revision==next.Edits?.State.Revision&&frame.Events.Length==next.Events.Length&&frame.Mode==next.Mode&&frame.Warning==next.Warning&&frame.Events[^1].At==next.Events[^1].At)return;
         if(next.Mode!=AnalysisMode.Off)mode=next.Mode;
         frame=next;dirty=true;
+        if(editorStatus!=null&&frame.Events.Length>openedAt)
+            editorStatus.Text=$"Новых событий: {frame.Events.Length-openedAt}. Вернитесь к анализу, чтобы увидеть их.";
         if(step>=0){step=Math.Min(step,frame.Events.Length);Draw();}
     }
     internal void Locate(Finding item)
@@ -178,6 +236,12 @@ internal sealed class AnalysisPanel:Grid
     }
     void Describe()
     {
+        if(editButton!=null&&layoutButton!=null)
+        {
+            editButton.IsEnabled=layoutButton.IsEnabled=step<0;
+            layoutButton.Content=Graph.State.Arrangement=="auto"?"Дерево":
+                AnswerMapPane.Structures.FirstOrDefault(x=>x.Key==Graph.State.Arrangement).Title??"Структура";
+        }
         var e=frame.Events[(step<0?frame.Events.Length:step)-1];
         status.Text=(step<0?frame.Mode==AnalysisMode.Off?"Сбор остановлен":AnalysisFrame.Names[(int)mode]:step+" / "+frame.Events.Length)+
             " · "+e.At.ToLocalTime().ToString("HH:mm:ss")+" · "+e.Item.Caption+" · "+Summary(e.Item)+
@@ -218,6 +282,7 @@ internal sealed class AnalysisPanel:Grid
         {
             Graph=new(frame,step,step<0?mode:AnalysisMode.Detailed);
             int focus=follow?frame.Events.Take(step<0?frame.Events.Length:step).Reverse()
+                .Where(e=>e.Item.Kind!="task"||e.Item.Status=="В работе")
                 .Select(e=>Graph.Index.GetValueOrDefault(e.Item.Id,-1)).FirstOrDefault(i=>i>=0):-1;
             var ids=selection.Where(Graph.Index.ContainsKey).Select(id=>Graph.Index[id]).ToArray();
             Scene.Present(Graph,ids,focus);Describe();
@@ -234,7 +299,8 @@ internal sealed class AnalysisPanel:Grid
         if(reasons.Length>0&&!follow&&item.Kind=="conclusion")
             Scene.Proof=[Scene.Selected,..reasons.Where(x=>Graph.Index.ContainsKey(x.Id)).Select(x=>Graph.Index[x.Id])];
         var buttons=new WrapPanel();
-        buttons.Children.Add(Tool("↗ Открыть","Перейти к источнику или сообщению",()=>Open?.Invoke(item)));
+        bool waiting=step<0&&item.Survey!=null&&item.Status=="Ожидает ответа";
+        buttons.Children.Add(Tool(waiting?"Ответить в чате":"↗ Открыть","Перейти к источнику или сообщению",()=>Open?.Invoke(item)));
         buttons.Children.Add(Tool("⋯","Действия с выбранными узлами",Menu));
         details.Children.Add(buttons);
         details.Children.Add(new TextBlock{Text=item.Caption+" · "+Summary(item)+(item.Note==""?"":"\n"+item.Note),

@@ -19,7 +19,7 @@ public sealed record Finding(string Id,string Run,string Kind,string Title,DateT
         mode==AnalysisMode.Standard&&Kind is not ("action" or "result")&&Status is not ("Опровергнуто" or "Ошибка");
 }
 public sealed record AnalysisEvent(int Sequence,DateTime At,Finding Item);
-public sealed record AnalysisFrame(AnalysisMode Mode,AnalysisEvent[] Events,string Warning="")
+public sealed record AnalysisFrame(AnalysisMode Mode,AnalysisEvent[] Events,string Warning="",AnalysisEdits? Edits=null)
 {
     public static readonly string[] Names=["Без карты","Краткий","Стандартный","Подробный"];
     public static readonly string[] Relations=["подтверждает","опровергает","противоречит","основано на","уточняет","вызывает","зависит от","требует проверки"];
@@ -57,7 +57,7 @@ public sealed partial class PageState
         OnPropertyChanged(nameof(Research));
         if(open)OnPropertyChanged("OpenResearch");
     }
-    public AnalysisFrame? AnalysisSnapshot(bool permitted=true)=>!permitted||Research==null?null:new(AnalysisMode,Research,AnalysisWarning??"");
+    public AnalysisFrame? AnalysisSnapshot(bool permitted=true)=>!permitted||Research==null?null:new(AnalysisMode,Research,AnalysisWarning??"",ResearchEdits);
     public void SetAnalysis(AnalysisMode mode)
     {
         if(!Enum.IsDefined(mode)||AnalysisMode==mode)return;
@@ -68,7 +68,7 @@ public sealed partial class PageState
     }
     internal Finding? WaitingAnalysis(string survey)
     {
-        if(Research==null)return null;
+        if(Research is not {Length:>0})return null;
         var lastRun=Research[^1].Item.Run;
         var question=Research.LastOrDefault(e=>e.Item.Run==lastRun&&e.Item.Survey==survey)?.Item;
         return question?.Status==AnalysisRun.Waiting?question:null;
@@ -83,6 +83,7 @@ public sealed partial class PageState
     internal void RecoverAnalysis()
     {
         if(!Enum.IsDefined(AnalysisMode))AnalysisMode=AnalysisMode.Off;
+        if(Research is {Length:0})Research=null;
         if(Research==null)return;
         // Legacy snapshots flattened whitespace and kept only the first 84 characters.
         // Match both the message and its original preview before restoring any content.
@@ -98,6 +99,20 @@ public sealed partial class PageState
             var preview=text.Short(2048).ReplaceLineEndings(" ").Trim();
             if(new string(preview.Select(c=>char.IsControl(c)?' ':c).ToArray()).Short(84)!=node.Title)continue;
             Research[i]=e with{Item=node with{Title=AnalysisRun.Safe(text)}};
+        }
+        // Older chats stored a waiting question as an ordinary final result.
+        if(Status=="Нужен ответ"&&Research[^1].Item is {Kind:"task",Status:"Нужен ответ"} task&&
+            !Research.Any(e=>e.Item.Run==task.Run&&e.Item.Survey!=null))
+        {
+            var pending=PendingSurvey;
+            int at=Array.FindLastIndex(Research,e=>e.Item.Run==task.Run&&e.Item.Kind=="result"&&e.Item.Status=="Ответ");
+            if(at>=0&&pending?.IsSecret!=true)
+            {
+                var old=Research[at];
+                var parent=Research.Take(at).LastOrDefault(e=>e.Item.Run==task.Run&&e.Item.Kind is not ("task" or "action"))?.Item.Id??"";
+                Research[at]=old with{Item=old.Item with{Kind="question",Status=AnalysisRun.Waiting,Parent=parent,
+                    Survey=pending?.AnalysisKey??"",Title=pending==null?old.Item.Title:AnalysisRun.Safe(AgentSurvey.Markup(pending.Questions))}};
+            }
         }
         foreach(var item in Research.Where(e=>e.Item.Kind is "task" or "action").GroupBy(e=>e.Item.Id).Select(g=>g.Last().Item))
             if(item.Status=="В работе")Research=[..Research,new(Research.Length+1,DateTime.UtcNow,item with{Status="Прервано"})];
@@ -188,7 +203,7 @@ internal sealed partial class AnalysisRun(PageState doc,Entry request,Action per
         {
             if(!Enabled)return;
             var text=entry.Text.Split('\n',2)[0];
-            if(text.Contains("map_analysis",StringComparison.OrdinalIgnoreCase))return;
+            if(text.Contains("map_analysis",StringComparison.OrdinalIgnoreCase)||text.Contains("map_ask_user",StringComparison.OrdinalIgnoreCase))return;
             string title=entry.ImportedPictures?.Length>0||text.StartsWith("Просмотр изображения")?"Просмотр изображения":
                 Regex.IsMatch(text,@"(?i)\bgit\b")?"Git":Regex.IsMatch(text,@"(?i)jira")?"Jira":
                 Regex.IsMatch(text,@"(?i)\b(test|pytest|tests)\b")?"Тесты":
@@ -235,6 +250,8 @@ internal sealed partial class AnalysisRun(PageState doc,Entry request,Action per
             int depth=0;
             for(var key=node.Parent;key!="";key=latest[key].Parent)
                 if(++depth>60)throw new IOException("Слишком глубокая ветвь анализа.");
+            if(latest.GetValueOrDefault(node.Id)?.Survey!=null)
+                throw new IOException("Опрос сохранён. Для продолжения создайте новый узел.");
             if(node.Run!=Id||node.Id==Id||!node.Id.StartsWith(Id+"/n")||node.Links?.Any(l=>
                 !AnalysisFrame.Relations.Contains(l.Label)||!latest.ContainsKey(l.Target)||l.Target==node.Id)==true)
                 throw new IOException("Неизвестное основание или связь.");

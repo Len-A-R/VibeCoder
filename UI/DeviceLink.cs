@@ -129,6 +129,10 @@ public partial class MainWindow
                             active.Workspace?.UpdateMap(doc.Id,request.Text,updated);
                     }
                     return mapResult;
+                case "analysis-edit" when doc!=null&&Permitted(doc)&&rights.Files&&request.Map!=null&&int.TryParse(request.Version,out var through):
+                    var edited=doc.EditAnalysis(through,request.Map);
+                    window.Changed(doc);window.Flush();
+                    return new(doc.Id,Map:edited,Research:doc.AnalysisSnapshot());
                 case "analysis" when doc!=null&&Permitted(doc)&&!doc.ReadOnlyHistory&&request.Analysis is {} next:
                     doc.SetAnalysis(next);window.Changed(doc);window.Flush();
                     return new(doc.Id,Research:doc.AnalysisSnapshot(rights.Files));

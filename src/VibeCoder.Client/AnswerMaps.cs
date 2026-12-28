@@ -38,12 +38,13 @@ public sealed partial class WorkspaceView
             DisplayMap(chat,target,new AnswerMapScene(map,initial,!state.Observer,Save),session);
     }
 
+    IBrush MapBrush(string key)=>key switch{"Paper"=>Paper,"Ink"=>Ink,"Tint"=>Tint,"Brand"=>Accent,"Edge"=>Divider,"Error"=>Red,
+            "Code"=>CodePaper,"SyntaxKeyword"=>Keyword,"SyntaxString"=>Quoted,"SyntaxNumber" or "SyntaxConstant"=>Warn,
+            "SyntaxFunction"=>Function,"SyntaxType" or "SyntaxProperty"=>Accent,_=>Muted};
+
     void DisplayMap(string chat,IWorkspace target,AnswerMapScene scene,AnswerMapPane.AssistantSession? session=null)
     {
         if(filePane==null)return;
-        IBrush BrushFor(string key)=>key switch{"Paper"=>Paper,"Ink"=>Ink,"Tint"=>Tint,"Brand"=>Accent,"Edge"=>Divider,"Error"=>Red,
-            "Code"=>CodePaper,"SyntaxKeyword"=>Keyword,"SyntaxString"=>Quoted,"SyntaxNumber" or "SyntaxConstant"=>Warn,
-            "SyntaxFunction"=>Function,"SyntaxType" or "SyntaxProperty"=>Accent,_=>Muted};
         void Jump(MapNode node)
         {
             var answer=scene.Map.Sources[node.SourceIndex];
@@ -61,7 +62,7 @@ public sealed partial class WorkspaceView
         }
         mapExpanded=false;
         scene.OpenProjectLink=ShowReference;
-        var view=new AnswerMapPane(scene,()=>dark,BrushFor,
+        var view=new AnswerMapPane(scene,()=>dark,MapBrush,
             n=>Formatted(scene.Map.Excerpt(n),ShowReference),
             Jump,state?.Observer==false?Question:null,CloseReference,
             compact?null:()=>{mapExpanded=!mapExpanded;ArrangeReading();});

@@ -12,7 +12,9 @@ internal sealed partial class AnalysisRun
     internal static bool QuestionWithChoices(string text)
     {
         int mark=text.LastIndexOf('?');
-        if(mark<0||!text.AsSpan(mark).Contains('\n'))return false;
+        if(mark<0)return false;
+        if(text[(mark+1)..].Trim() is "**" or "__")return true;
+        if(!text.AsSpan(mark).Contains('\n'))return false;
         var lines=text[(mark+1)..].Split('\n',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries);
         if(lines.Length>0&&lines[0] is "**" or "__")lines=lines[1..];
         return lines.Length>=2&&lines.All(line=>Regex.IsMatch(line,@"^(?:[-*+•]|\d{1,3}[.)]|[а-яА-Яa-zA-Z][.)])\s+\S"));

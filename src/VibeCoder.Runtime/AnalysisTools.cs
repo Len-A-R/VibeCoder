@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using System.Text.Json.Nodes;
 
 namespace VibeCoder.Runtime;
 
@@ -9,6 +10,7 @@ public static class AnalysisTools
     const string Instructions="As you work, use map_analysis to publish concise public findings with evidence, in the user's language. "+
         "Report the first verified fact promptly, then report updates, contradictory evidence and the final conclusion. "+
         "When rejecting a hypothesis, publish why in note and connect the check with опровергает. "+
+        "When you actually need a decision, call map_ask_user with text and options. After the answer omit parent for new findings in the continuation. "+
         "Do not send hidden reasoning, secrets, command output or personal data. Continue answering in chat normally.";
     static readonly MapTool Tool=new(Name,
         "Upsert by short id (ASCII letters, digits, _, -). kind: question, open, source, fact, hypothesis, check, conflict, conclusion. "+
@@ -16,6 +18,9 @@ public static class AnalysisTools
         "targets are earlier ids. relation from this node to targets: "+string.Join(", ",AnalysisFrame.Relations)+
         " (default основано на). For references set type=code (project relative path + first,last), jira (issue key), commit (full hash and optional repo), web (https).",
         MapGrant.Read,MapTools.Fields("id kind title parent? note? status? targets?:ids relation? type? target? repo? first?:integer last?:integer"));
+    static readonly MapTool AskTool=new("map_ask_user",
+        "Ask a non-secret clarification in chat. Supply text and optionally a list of short options. Wait for the reply. Never request credentials.",
+        MapGrant.Read,MapTools.Fields("text options?:ids multiple?:boolean"));
     static MapNative Bridge(Turn turn)
     {
         var doc=turn.Doc;
@@ -28,6 +33,20 @@ public static class AnalysisTools
             {
                 if(!run.Enabled||run!=doc.ResearchRun||cmd.Sequence>4096)throw new IOException("Сбор недоступен.");
                 var p=cmd.Arguments;
+                if(cmd.Tool==AskTool.Name)
+                {
+                    MapTools.Validate(p,AskTool.Schema);
+                    var question=p.Str("text").Trim();
+                    var options=p.Items("options");
+                    if(question.Length is 0 or >2000||options.Count>20||options.Any(o=>string.IsNullOrWhiteSpace(o?.ToString())||o!.ToString().Length>500)||
+                        doc.PendingSurvey!=null||doc.ActiveSurvey!=null||turn.Ask==null)
+                        throw new IOException("Проверьте вопрос и варианты или дождитесь ответа на предыдущий вопрос.");
+                    var payload=new JsonObject{["questions"]=new JsonArray(new JsonObject{
+                        ["id"]="answer",["question"]=question,["options"]=options.DeepClone(),["multiSelect"]=p["multiple"]?.DeepClone()})};
+                    var response=await AgentQuestion.Answer(turn,payload,false);
+                    return seen[cmd.CommandId]=new(cmd.CommandId,true,cmd.Sequence,Data:System.Text.Json.JsonSerializer.SerializeToNode(
+                        new{skipped=response==null,answers=response?.GetValueOrDefault("answer")??[]}));
+                }
                 MapTools.Validate(p,Tool.Schema);
                 string id=p.Str("id"),kind=p.Str("kind"),title=AnalysisRun.Safe(p.Str("title"));
                 string Key(string value)=>Regex.IsMatch(value,@"\A[a-zA-Z0-9_-]{1,48}\z")?run.Id+"/n"+value:throw new IOException("Проверьте id.");
@@ -70,7 +89,7 @@ public static class AnalysisTools
                 return new(cmd.CommandId,false,cmd.Sequence,Error:new("INVALID",e is IOException?e.Message:"Проверьте параметры.",cmd.Sequence));
             }
         }
-        return new(new(run.Id,doc.Id,"","",[Name]),Apply,[Tool]);
+        return new(new(run.Id,doc.Id,"","",[Name,AskTool.Name]),Apply,[Tool,AskTool]);
     }
 
     public static async Task Run(Turn turn,IAgent agent)

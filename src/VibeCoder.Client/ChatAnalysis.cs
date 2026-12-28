@@ -82,6 +82,22 @@ public sealed partial class WorkspaceView
         if(analysisPanel==null)
         {
             analysisPanel=new(research,()=>dark,CloseReference);
+            if(state?.Observer==false&&service is {} target)
+            {
+                var panel=analysisPanel;
+                string chat=selected;
+                panel.EnableEditing(async (through,edit)=>{
+                    if(disposed||target!=service||selected!=chat)throw new IOException("Откройте диалог заново.");
+                    var result=await Call(new("analysis-edit",Id:chat,Map:edit,Version:through.ToString()));
+                    if(result?.Research==null||result.Map==null)throw new IOException("Не удалось сохранить карту анализа.");
+                    panel.Update(result.Research);
+                    return result.Map;
+                },scene=>{
+                    scene.OpenProjectLink=ShowReference;
+                    return new AnswerMapPane(scene,()=>dark,MapBrush,n=>Formatted(n.Text,ShowReference),_=>{},null,
+                        expand:compact?null:()=>{mapExpanded=!mapExpanded;ArrangeReading();});
+                });
+            }
             analysisPanel.Open+=node=>_=Run(()=>OpenEvidence(node));
             analysisPanel.Command+=(command,items)=>_=Run(async ()=>{
                 if(message==null)return;
@@ -99,6 +115,12 @@ public sealed partial class WorkspaceView
     }
     async Task OpenEvidence(Finding node)
     {
+        if(node.Survey!=null&&node.Status=="Ожидает ответа")
+        {
+            CloseReference();
+            if(approval?.Child!=null)approval.BringIntoView();else message?.Focus();
+            return;
+        }
         if(node.Url!="")
         {
             if(!await LinkWindow().Launcher.LaunchUriAsync(new(node.Url)))Notice("Ссылка недоступна.",true);

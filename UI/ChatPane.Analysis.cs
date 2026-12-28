@@ -37,6 +37,16 @@ internal sealed partial class ChatPane
     internal AnalysisPanel AnalysisView(PageState page)
     {
         var panel=new AnalysisPanel(page.AnalysisSnapshot()!,()=>host.Pref.Dark,()=>d.SideOpen=false);
+        if(!page.ReadOnlyHistory)panel.EnableEditing((through,edit)=>{
+            var state=page.EditAnalysis(through,edit);
+            host.Changed(page);host.Flush();
+            panel.Update(page.AnalysisSnapshot()!);
+            return Task.FromResult(state);
+        },scene=>{
+            scene.OpenProjectLink=OpenSource;
+            return new AnswerMapPane(scene,()=>host.Pref.Dark,Paint,n=>new MarkdownView(n.Text,true,OpenSource),_=>{},null,
+                expand:()=>Workspace?.ToggleMaximize()){PresentationFolder=page.Folder};
+        });
         void Change(object? sender,System.ComponentModel.PropertyChangedEventArgs args)
         {
             if(args.PropertyName==nameof(PageState.Research)&&page.AnalysisSnapshot() is {} frame)panel.Update(frame);
@@ -61,6 +71,14 @@ internal sealed partial class ChatPane
         panel.Open+=async item=>{
             try
             {
+                if(item.Survey!=null&&item.Status==AnalysisRun.Waiting&&page==d)
+                {
+                    if(Workspace?.Expanded==true)Workspace.ToggleMaximize();
+                    if(!main.IsVisible)d.SideOpen=false;
+                    if(SurveyView!=null)SurveyView.MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.First));
+                    else FocusInput();
+                    return;
+                }
                 if(item.Url!=""){d.SideOpen=true;Workspace?.ShowPage(new(item.Url));return;}
                 if(item.Source is {} source)
                 {

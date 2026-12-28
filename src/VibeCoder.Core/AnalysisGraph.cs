@@ -1,10 +1,10 @@
 namespace VibeCoder;
 
 // A view over the same journal. Hidden evidence is still reachable via Reasons.
-public sealed class AnalysisGraph
+public sealed partial class AnalysisGraph
 {
     public readonly AnswerMap Map;
-    public readonly MapState State=new();
+    public readonly MapState State=new(){Arrangement="timeline"};
     public readonly Dictionary<string,Finding> All;
     public readonly List<Finding> Nodes=[];
     public readonly Dictionary<string,int> Index=[];
@@ -14,16 +14,20 @@ public sealed class AnalysisGraph
         All=frame.At(step);
         var tasks=All.Values.Where(n=>n.Kind=="task").ToArray();
         var root=tasks.Length==1?tasks[0]:new Finding("root","","task","Анализ диалога",default);
-        Map=AnswerMap.Project(root.Title,[],[]);
+        Map=new AnswerMap(frame.Events[0].Item.Run);
         int Add(Finding n,int parent)
         {
             int id=Nodes.Count;
             Nodes.Add(n);Index[n.Id]=id;
-            if(id!=0)State.Parents.Add(parent);
+            var markup=AnswerMap.ParseTitle(n.Title);
+            var p=id==0?null:Map.Nodes[parent];
+            Map.Nodes.Add(new(id,p?.Id??-1,(p?.Depth??-1)+1,p==null?-1:parent==0?p.Children.Count:p.Group,
+                0,0,markup?.Text??n.Title,n.Title){SourceIndex=-1,Markup=markup});
+            p?.Children.Add(id);
             var color=n.Kind switch{"conflict"=>3,"fact"=>1,"hypothesis"=>4,"conclusion" or "reply"=>2,_=>0};
             int icon=n.Status is "Ошибка" or "Опровергнуто"?2:n.Kind switch{
                 "fact" or "check"=>1,"conflict"=>2,"question" or "hypothesis" or "open"=>3,"conclusion"=>4,_=>5};
-            State.Styles[id]=new MapStyle(n.Title,n.Note,color,icon,Details:new(Tag:n.Caption[2..]));
+            State.Styles[id]=new MapStyle("",n.Note,color,icon,Details:new(Tag:n.Caption[2..]));
             return id;
         }
         Add(root,0);
@@ -42,9 +46,19 @@ public sealed class AnalysisGraph
             }
             else Add(n,parent);
         }
+        HashSet<(int,int)> pairs=[];
         foreach(var n in Nodes)
             foreach(var e in n.Links??[])
                 if(Index.TryGetValue(e.Target,out var other)&&Index[n.Id]!=other)
-                    State.Links.Add(new(Index[n.Id],other,e.Label,true));
+                {
+                    int from=Index[n.Id];
+                    if(pairs.Add((Math.Min(from,other),Math.Max(from,other))))
+                        State.Links.Add(new(from,other,e.Label,true));
+                }
+        if(frame.Edits!=null)
+        {
+            if(step<0)Restore(frame.Edits);
+            else State.Arrangement=frame.Edits.State.Arrangement;
+        }
     }
 }

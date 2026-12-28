@@ -14,7 +14,7 @@ internal sealed partial class AnswerMapScene
     float densityFactor=1;
     internal MapDetail Detail(int id)
     {
-        if(AnalysisCamera!=null||exporting||!Options.SemanticZoom||id==EditingNode||id==Selected&&ArtIndex>=0)return MapDetail.Full;
+        if(Map.Original.IsResearch||exporting||!Options.SemanticZoom||id==EditingNode||id==Selected&&ArtIndex>=0)return MapDetail.Full;
         float z=Scale*densityFactor*Math.Clamp(State.FontSize(Map.Nodes[id])/13f,.85f,1.3f);
         // Linked titles and visible thumbnails must keep their actual hit areas at fit-to-window zoom.
         if(z>=.25f&&z<.7f&&(Map.Nodes[id].Markup is {Tables.Length:>0}||State.Styles.GetValueOrDefault(id)?.Details?.Media?.Any(m=>m.Kind=="image")==true||

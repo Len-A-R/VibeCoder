@@ -127,11 +127,23 @@ public sealed class WorkspaceService : IWorkspace,IProjectEndpoint
             if(observer&&!Protocol.ReadAction(request.Action))return new(Error:"Подключение доступно только для просмотра.");
             if(request.Analysis is {} mode&&(!Enum.IsDefined(mode)||mode!=AnalysisMode.Off&&request.Rights is {Files:false}))
                 return new(Error:"Проверьте режим и разрешение на чтение файлов.");
-            if(request.Rights is {Edit:false}&&request.Action is "analysis" or "answer" or "send" or "stop" or "input")
+            if(request.Rights is {Edit:false}&&request.Action is "analysis-edit" or "analysis" or "answer" or "send" or "stop" or "input")
             {
                 lock(gate)
                     if(documents.TryGetValue(request.Id,out var doc)&&doc.Access!=AgentAccess.ReadOnly)
                         return new(Error:"На устройстве нет права управления этим агентом.");
+            }
+            if(request.Action=="analysis-edit")
+            {
+                lock(gate)
+                {
+                    if(request.Rights is {Files:false}||!documents.TryGetValue(request.Id,out var doc)||doc.Kind!=Kind.Chat||
+                        catalog.Trash.Contains(doc.Id)||request.Map==null||!int.TryParse(request.Version,out int through))
+                        return new(Error:"Карта анализа недоступна.");
+                    var result=doc.EditAnalysis(through,request.Map);
+                    store.Save(doc);Changed();
+                    return new(doc.Id,Map:result,Research:doc.AnalysisSnapshot());
+                }
             }
             if(request.Action=="analysis"&&request.Analysis is {} value)
             {
