@@ -78,8 +78,8 @@ internal sealed partial class FileManagerView:DockPanel
             var button=ManagerPanel.Icon(glyph,label+(key==""?"":" · "+key),action);
             button.Width=double.NaN;button.Height=32;button.Padding=new Thickness(7,3,7,3);
             var line=new StackPanel{Orientation=Orientation.Horizontal};
-            var icon=Text(glyph,15,label=="Удалить"?"Error":"Ink");
-            icon.FontFamily=button.FontFamily;icon.VerticalAlignment=VerticalAlignment.Center;
+            var icon=IconFactory.Create(glyph,15,label=="Удалить"?"Error":"Ink");
+            icon.VerticalAlignment=VerticalAlignment.Center;
             line.Children.Add(icon);
             var name=Text(label,12.5);name.FontFamily=host.FontFamily;name.Margin=new Thickness(6,0,0,0);
             name.VerticalAlignment=VerticalAlignment.Center;line.Children.Add(name);

@@ -27,6 +27,9 @@ internal static partial class SelfTest
         Check(w.AgentTools.Children.OfType<Button>().All(b=>b.ToolTip!=null&&!Descendants<TextBlock>(b).Any(t=>t.Text=="Codex")),"icon toolbar with hints");
         await left.Navigate(FileLocation.Local(folder));await right.Navigate(FileLocation.Local(target));await Layout();
         Check(left.Folder.Path==folder&&right.Folder.Path==target&&left.Listing.Items.Count==16,"different panels, isolated directories");
+        Check(left.Nav.Children.OfType<Button>().All(button=>button.Content is System.Windows.Shapes.Path)&&
+            Descendants<ContentControl>(left.Listing).Any(cell=>cell.Content is System.Windows.Shapes.Path),
+            "file panel buttons and file rows use smooth vector icons");
         Check(Descendants<Button>(left.Crumbs).Last().ToolTip?.ToString()==folder,"breadcrumb retains absolute path");
         left.NewTab(manager.Home);
         await WaitForRepo(()=>!left.Loading,"new panel tab ready",cancel);

@@ -158,7 +158,7 @@
        <DockPanel Margin="2,0,3,0">
         <Button DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" Content="&#xE70D;" FontSize="12" Click="ListTabs" ToolTip="Все вкладки" Foreground="{DynamicResource Muted}"/>
         <Button DockPanel.Dock="Right" Tag="{Binding Model, RelativeSource={RelativeSource TemplatedParent}}" Click="ToggleDocumentPaneMaximize"
-                Content="&#xE740;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="{DynamicResource Muted}" Padding="6,5"
+                Content="{x:Null}" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="{DynamicResource Muted}" Padding="6,5"
                 ToolTip="Развернуть контейнер" Visibility="Collapsed" Loaded="DocumentPaneButtonLoaded"/>
         <local:TabScrollViewer x:Name="DocumentScroll">
          <ac:DocumentPaneTabPanel IsItemsHost="True" VerticalAlignment="Bottom"/>

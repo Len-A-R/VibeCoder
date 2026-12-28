@@ -44,6 +44,21 @@ public partial class MainWindow
         UpdateDocumentPaneButtons();
     }
 
+    static System.Windows.Shapes.Path DocumentPaneIcon(bool restore)
+    {
+        var icon=new System.Windows.Shapes.Path
+        {
+            Data=Geometry.Parse(restore?
+                "M9 3 V9 H3 M21 9 H15 V3 M15 21 V15 H21 M3 15 H9 V21":
+                "M3 9 V3 H9 M15 3 H21 V9 M21 15 V21 H15 M9 21 H3 V15"),
+            Width=15,Height=15,Stretch=Stretch.Uniform,StrokeThickness=1.45,
+            StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,StrokeLineJoin=PenLineJoin.Round,
+            SnapsToDevicePixels=false
+        };
+        icon.SetResourceReference(System.Windows.Shapes.Path.StrokeProperty,"Muted");
+        return icon;
+    }
+
     void MaximizeDocumentPane(LayoutDocumentPane target)
     {
         if(maximizedDocumentPane!=null||target.Parent is not LayoutDocumentPaneGroup&&target.Parent is not LayoutPanel)return;
@@ -95,7 +110,7 @@ public partial class MainWindow
                 if(child is Button{Tag:LayoutDocumentPane pane} button)
                 {
                     button.Visibility=multiple?Visibility.Visible:Visibility.Collapsed;
-                    button.Content=pane==maximizedDocumentPane?"\uE73F":"\uE740";
+                    button.Content=DocumentPaneIcon(pane==maximizedDocumentPane);
                     button.ToolTip=pane==maximizedDocumentPane?"Вернуть все контейнеры":"Развернуть контейнер";
                     AutomationProperties.SetName(button,button.ToolTip.ToString()!);
                 }

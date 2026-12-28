@@ -92,9 +92,9 @@ internal partial class ManagerPanel:UserControl
 
     internal static Button Icon(string glyph,string tip,Action action)
     {
-        var b=Btn(glyph,action,"",tip);
+        var b=Btn("",action,"",tip);
+        b.Content=IconFactory.Create(glyph,14,"Ink");
         b.Width=29;b.Height=29;b.Padding=new Thickness(1);b.FontSize=14;
-        b.FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
         AutomationProperties.SetName(b,tip);
         return b;
     }

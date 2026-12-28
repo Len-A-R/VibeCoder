@@ -88,15 +88,7 @@
       <DataGridTemplateColumn Header="Имя" Width="*" MinWidth="105" SortMemberPath="Name">
        <DataGridTemplateColumn.CellTemplate><DataTemplate>
         <DockPanel Margin="9,0,4,0">
-         <TextBlock Text="{Binding Glyph}" Width="23" VerticalAlignment="Center" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15">
-          <TextBlock.Style><Style TargetType="TextBlock">
-           <Setter Property="Foreground" Value="{DynamicResource Brand}"/>
-           <Style.Triggers>
-            <DataTrigger Binding="{Binding Directory}" Value="True"><Setter Property="Foreground" Value="{DynamicResource Warning}"/></DataTrigger>
-            <DataTrigger Binding="{Binding Up}" Value="True"><Setter Property="Foreground" Value="{DynamicResource Muted}"/></DataTrigger>
-           </Style.Triggers>
-          </Style></TextBlock.Style>
-         </TextBlock>
+         <ContentControl Width="23" VerticalAlignment="Center" Loaded="BriefIcon" Focusable="False" IsHitTestVisible="False"/>
          <TextBlock Text="{Binding Mark.Symbol}" Foreground="{DynamicResource Warning}" VerticalAlignment="Center"/>
          <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                     Foreground="{Binding RelativeSource={RelativeSource AncestorType=DataGridRow}, Path=Foreground}"/>

@@ -43,6 +43,9 @@ internal static partial class SelfTest
         await Verify(2);await Capture(w,"frames-light");
         var paneButtons=MaximizeButtons();
         Check(paneButtons.Length==2&&paneButtons.All(button=>button.IsVisible),"maximize buttons appear only with several document containers");
+        Check(paneButtons.All(button=>button.Content is System.Windows.Shapes.Path{StrokeStartLineCap:PenLineCap.Round,
+            StrokeEndLineCap:PenLineCap.Round,StrokeLineJoin:PenLineJoin.Round,SnapsToDevicePixels:false}),
+            "maximize icons use smooth rounded vector strokes");
         var expand=paneButtons.Single(button=>button.Tag is LayoutDocumentPane pane&&pane.Children.Any(content=>content.ContentId==chat.Id));
         expand.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await Verify(1);
