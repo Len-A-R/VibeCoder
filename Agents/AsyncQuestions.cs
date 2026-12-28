@@ -23,6 +23,7 @@ internal static class AsyncQuestions
             turn.Append((doc.Live==""?"":"\n\n")+rendered);
         if(questions.Any(q=>q.Secret))return;
         doc.PendingSurveys=[..doc.PendingSurveys??[],new(key,questions)];
+        doc.ResearchRun?.Ask(doc.PendingSurveys[^1]);
         turn.Offered?.Invoke();
     }
 
@@ -67,16 +68,17 @@ internal static class AsyncQuestions
         if(end<text.Length&&text[end]!='\n')return text;
         return string.Join("\n\n",new[]{text[..start].TrimEnd(),text[end..].TrimStart()}.Where(part=>part!=""));
     }
-    internal static void Remove(PageState doc,AgentSurvey survey)
+    internal static void Remove(PageState doc,AgentSurvey survey,bool answered=false)
     {
         if(doc.PendingSurveys?.Contains(survey)!=true)return;
+        if(!answered)doc.SkipAnalysis(survey.AnalysisKey);
         doc.PendingSurveys=doc.PendingSurveys.Length==1?null:doc.PendingSurveys.Where(x=>x!=survey).ToArray();
         if(!doc.Busy&&doc.PendingSurveys==null&&doc.Status=="Нужен ответ")doc.Status="Ответ готов";
     }
     internal static void Retry(PageState doc,AgentSurvey survey)
     {
         if(doc.PendingSurveys?.Contains(survey)!=true)return;
-        var replacement=new AgentSurvey(Guid.NewGuid().ToString("N"),survey.Questions){Index=survey.Index};
+        var replacement=new AgentSurvey(Guid.NewGuid().ToString("N"),survey.Questions){Index=survey.Index,OriginalId=survey.AnalysisKey};
         foreach(var pair in survey.Selected)replacement.Selected[pair.Key]=pair.Value;
         foreach(var pair in survey.Text)replacement.Text[pair.Key]=pair.Value;
         doc.PendingSurveys=doc.PendingSurveys.Select(x=>x==survey?replacement:x).ToArray();
@@ -143,7 +145,8 @@ internal static class AsyncQuestions
                         if(doc.Live!=""){doc.Add(doc.Agent,doc.Live);doc.Live="";}
                         doc.Add("Вы",reply!);
                         turn.AnswerStart=0;
-                        Remove(doc,sending);
+                        Remove(doc,sending,answered:true);
+                        doc.ResearchRun?.Respond(doc.WaitingAnalysis(sending.AnalysisKey)?.Id,doc.History[^1]);
                     }
                     sending=null;
                 }

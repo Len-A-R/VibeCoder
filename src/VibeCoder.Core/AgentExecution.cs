@@ -52,18 +52,21 @@ internal static class AgentExecution
         CancellationToken lifetime,IAgent? testAgent,string? surveyReply,ChatInput? queued,string? continuation)
     {
         var answering=surveyReply!=null?d.PendingSurvey:null;
+        var replyTo=queued==null&&d.AnalysisMode!=AnalysisMode.Off&&(answering!=null||d.Status=="Нужен ответ")?
+            d.WaitingAnalysis(answering?.AnalysisKey??""):null;
+        if(replyTo!=null)continuation=replyTo.Run;
         var prompt=queued?.Text??surveyReply??d.Draft.Trim();
         var context=d.MainChat!=null?SideContext.Capture(d):null;
         var input=context!=null&&!d.Direct?context.WithPrompt(prompt):prompt;
         var images=queued?.Images??(surveyReply==null?d.DraftImages:[]);
         if(d.Title=="Новый диалог")d.Title=prompt==""?images.FirstOrDefault()?.Name??"Диалог":prompt.ReplaceLineEndings(" ").Short(64);
         if(surveyReply==null&&queued==null){d.Draft="";d.SetImages([]);}
-        if(answering!=null)AsyncQuestions.Remove(d,answering);
+        if(answering!=null)AsyncQuestions.Remove(d,answering,answered:true);
         using var cancel=CancellationTokenSource.CreateLinkedTokenSource(lifetime);d.Stop=cancel;
         d.BeginInput();d.Live="";d.Busy=true;d.Activity="Подключение…";d.Status="Работает";
         var entry=new Entry("Вы",prompt,DateTime.Now,File:images.FirstOrDefault()){ExtraImages=images.Length>1?images[1..]:null};
         d.History.Add(entry);d.Refresh();
-        var run=d.ResearchRun=new AnalysisRun(d,entry,hooks.Persist,continuation);
+        var run=d.ResearchRun=new AnalysisRun(d,entry,hooks.Persist,continuation,replyTo);
         if(run.Enabled)run.Switch(AnalysisMode.Off);
         else hooks.Persist();
         bool offered=false;
@@ -99,7 +102,8 @@ internal static class AgentExecution
             cancel.Token.ThrowIfCancellationRequested();
             if(context!=null&&!d.Direct&&d.Session!="")d.SharedEntries=context.End;
             // Text-only clients can ask for input in the final reply instead of emitting a tool request.
-            if(d.PendingSurvey!=null||d.Live.TrimEnd().EndsWith('?'))turn.PendingQuestion=true;
+            if(d.PendingSurvey!=null||d.Live.TrimEnd().EndsWith('?')||
+               run.Enabled&&AnalysisRun.QuestionWithChoices(d.Live[answerStart..]))turn.PendingQuestion=true;
             d.Status=turn.PendingQuestion?"Нужен ответ":"Ответ готов";
             if(!turn.PendingQuestion&&d.Live==""&&d.History.LastOrDefault()?.File==null)d.Add("Система","Завершено без текстового ответа.");
             advance=!turn.PendingQuestion;

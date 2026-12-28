@@ -20,14 +20,22 @@ internal sealed record AgentQuestion(string Key,string Header,string Title,Agent
     {
         var questions=Parse(request,claude);
         if(questions.Length==0||turn.Ask==null)return null;
-        var answers=await turn.Ask(questions);
+        var survey=new AgentSurvey(Guid.NewGuid().ToString("N"),questions);
+        var prompt=turn.Doc.ResearchRun?.Ask(survey);
+        Dictionary<string,string[]>? answers;
+        try{answers=await turn.Ask(questions);}
+        catch{turn.Doc.ResearchRun?.Respond(prompt,null);throw;}
         if(answers!=null&&!questions.Any(q=>q.Secret))
         {
             var doc=turn.Doc;
             if(doc.Live!=""){doc.Add(doc.Agent,doc.Live);doc.Live="";}
             doc.Add(doc.Agent,AgentSurvey.Markup(questions));
             doc.Add("Вы",string.Join("\n",questions.Select(q=>string.Join(", ",answers[q.Key]))));
+            turn.AnswerStart=0;
+            var current=doc.ResearchRun;
+            current?.Respond(prompt??current.ActiveQuestion,doc.History[^1],doc.History[^2].At);
         }
+        else turn.Doc.ResearchRun?.Respond(prompt,null);
         return answers;
     }
 }
@@ -42,6 +50,8 @@ internal sealed record AgentSurvey(string Id,AgentQuestion[] Questions)
         string.Concat(q.Choices.Select(x=>"\n- "+x.Label))));
     internal string Format(Dictionary<string,string[]> values)=>string.Join("\n\n",
         Questions.Select(q=>q.Title+"\nОтвет — "+string.Join(", ",values[q.Key])));
+    public string? OriginalId {get;init;}
+    internal string AnalysisKey=>OriginalId??Id;
     internal bool IsSecret=>Questions.Any(q=>q.Secret);
     internal bool Valid(Dictionary<string,string[]>? values)=>values!=null&&values.Count==Questions.Length&&
         Questions.All(q=>values.TryGetValue(q.Key,out var answer)&&answer.Length>0&&(q.Multiple||answer.Length==1)&&

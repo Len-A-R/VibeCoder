@@ -6,16 +6,16 @@ namespace VibeCoder;
 public enum AnalysisMode { Off, Brief, Standard, Detailed }
 public sealed record Evidence(string Target,string Label);
 public sealed record Finding(string Id,string Run,string Kind,string Title,DateTime Message,
-    string Note="",string Status="",Evidence[]? Links=null,MapBinding? Source=null,string Url="",int Image=-1,string Parent="")
+    string Note="",string Status="",Evidence[]? Links=null,MapBinding? Source=null,string Url="",int Image=-1,string Parent="",string? Survey=null)
 {
     [JsonIgnore] public string Label=>Kind switch {
         "task"=>"◎ Задача","question"=>"? Вопрос","open"=>"? Открытый вопрос","fact"=>"◆ Факт",
         "hypothesis"=>"◇ Гипотеза","check"=>"✓ Проверка","conflict"=>"⚠ Противоречие",
         "conclusion"=>"⇒ Вывод","source"=>"▤ Источник","result"=>"↳ Результат",
-        "update"=>"＋ Уточнение",_=>"› Действие"};
+        "update"=>"＋ Уточнение","reply"=>"↳ Ваш ответ",_=>"› Действие"};
     [JsonIgnore] public string Caption=>Label+(Status==""?"":" · "+Status);
     public bool Visible(AnalysisMode mode)=>mode==AnalysisMode.Detailed||
-        Kind=="result"&&Status=="Ответ"||Kind is "task" or "question" or "open" or "fact" or "conclusion" or "update"||
+        Kind=="result"&&Status=="Ответ"||Kind is "task" or "question" or "open" or "fact" or "conclusion" or "update" or "reply"||
         mode==AnalysisMode.Standard&&Kind is not ("action" or "result")&&Status is not ("Опровергнуто" or "Ошибка");
 }
 public sealed record AnalysisEvent(int Sequence,DateTime At,Finding Item);
@@ -66,6 +66,20 @@ public sealed partial class PageState
         else AnalysisChanged();
         OnPropertyChanged(nameof(AnalysisMode));
     }
+    internal Finding? WaitingAnalysis(string survey)
+    {
+        if(Research==null)return null;
+        var lastRun=Research[^1].Item.Run;
+        var question=Research.LastOrDefault(e=>e.Item.Run==lastRun&&e.Item.Survey==survey)?.Item;
+        return question?.Status==AnalysisRun.Waiting?question:null;
+    }
+    internal void SkipAnalysis(string survey)
+    {
+        if(WaitingAnalysis(survey) is not {} question)return;
+        if(ResearchRun!=null){ResearchRun.Respond(question.Id,null);return;}
+        Research=[..Research!,new(Research!.Length+1,DateTime.UtcNow,question with{Status="Пропущен"})];
+        AnalysisChanged();
+    }
     internal void RecoverAnalysis()
     {
         if(!Enum.IsDefined(AnalysisMode))AnalysisMode=AnalysisMode.Off;
@@ -91,7 +105,7 @@ public sealed partial class PageState
 }
 
 // One writer per executing request. Immutable snapshots also serve the device and history views.
-internal sealed class AnalysisRun(PageState doc,Entry request,Action persist,string? continuation)
+internal sealed partial class AnalysisRun(PageState doc,Entry request,Action persist,string? continuation,Finding? answering=null)
 {
     internal readonly string Id=continuation??Guid.NewGuid().ToString("N");
     internal readonly bool StartedEnabled=doc.AnalysisMode!=AnalysisMode.Off;
@@ -131,13 +145,20 @@ internal sealed class AnalysisRun(PageState doc,Entry request,Action persist,str
                 serial=doc.Research?.Length??0;
             }
             var root=latest.GetValueOrDefault(Id)??new Finding(Id,Id,"task",string.IsNullOrWhiteSpace(request.Text)?"Вложение":Safe(request.Text),request.At);
-            Record(root with{Status="В работе"},true,first);
-            if(continuation!=null&&first)Correction(request);
+            Record(root with{Status="В работе"},true,first&&continuation==null);
+            if(first&&answering!=null)Respond(answering.Id,request);
+            else if(continuation!=null&&first)
+            {
+                branch=latest.Values.LastOrDefault(x=>x.Kind=="reply")?.Id??"";
+                Correction(request);
+            }
+            if(first&&doc.PendingSurvey is {IsSecret:false} offered)Ask(offered);
+            if(first&&doc.ActiveSurvey is {IsSecret:false} active)Ask(active);
             if(first&&!StartedEnabled)
             {
                 foreach(var e in doc.History.Skip(doc.History.IndexOf(request)+1).ToArray())
                     if(e.Role is "Команда" or "Файлы")Action(e,e.RunningTool?"В работе":"Завершено");
-                if(doc.Live.Length>0)Result(doc.Live,request.At,"Промежуточный");
+                if(doc.Live.Length>0&&doc.PendingSurvey==null&&doc.ActiveSurvey==null)Result(doc.Live,request.At,"Промежуточный");
             }
         }
     }
@@ -158,7 +179,7 @@ internal sealed class AnalysisRun(PageState doc,Entry request,Action persist,str
     internal void Correction(Entry entry)
     {
         liveFloor=0;
-        lock(gate)if(Enabled)Record(new(Id+"/u"+(++serial),Id,"update",Safe(entry.Text),entry.At));
+        lock(gate)if(Enabled)Record(new(Id+"/u"+(++serial),Id,"update",Safe(entry.Text),entry.At,Parent:branch));
     }
     internal void Action(Entry entry,string status)
     {
@@ -176,23 +197,39 @@ internal sealed class AnalysisRun(PageState doc,Entry request,Action persist,str
                 Regex.IsMatch(text,@"(?i)read|Get-Content|\bcat\b")?"Чтение файла":entry.Role;
             var key=Id+"/a"+entry.At.Ticks;
             if(latest.TryGetValue(key,out var old)&&old.Status=="Сбор остановлен")return;
-            Record(new(key,Id,"action",title,entry.At,Status:status,Image:entry.ImportedPictures?.Length>0?0:-1));
+            Record(new(key,Id,"action",title,entry.At,Status:status,Image:entry.ImportedPictures?.Length>0?0:-1,Parent:old?.Parent??branch));
         }
     }
     internal void Answer(int start,DateTime at)
     {
         int from=Math.Max(start,liveFloor);
-        if(Enabled&&from<doc.Live.Length)Result(doc.Live[from..],at,"Ответ");
+        if(!Enabled||from>=doc.Live.Length)return;
+        var text=doc.Live[from..];
+        if(doc.PendingSurveys is {Length:>0} offered)
+        {
+            foreach(var survey in offered)
+            {
+                Ask(survey);
+                text=AsyncQuestions.WithoutCard(text,survey);
+                if(text.Trim()==AgentSurvey.Markup(survey.Questions))text="";
+            }
+            if(text.Trim()!="")Result(text,at,"Промежуточный");
+            return;
+        }
+        if(doc.Status=="Нужен ответ")AskText("",ChatText.Clean(text),at);
+        else Result(text,at,"Ответ");
     }
     void Result(string text,DateTime at,string status)
     {
-        lock(gate)if(Enabled&&text.Trim()!="")Record(new(Id+"/r"+(++serial),Id,"result",Safe(ChatText.Clean(text)),at,Status:status));
+        lock(gate)if(Enabled&&text.Trim()!="")Record(new(Id+"/r"+(++serial),Id,"result",Safe(ChatText.Clean(text)),at,Status:status,Parent:branch));
     }
     internal void Publish(Finding node)
     {
         lock(gate)
         {
             if(!Enabled)throw new IOException("Сбор отключён.");
+            if(branch!=""&&!latest.ContainsKey(node.Id)&&(node.Parent==""||node.Parent==latest[branch].Parent))
+                node=node with{Parent=branch};
             if(node.Parent!=""&&(!latest.ContainsKey(node.Parent)||node.Parent==node.Id))
                 throw new IOException("Сначала опубликуйте родительский узел.");
             int depth=0;
@@ -217,7 +254,7 @@ internal sealed class AnalysisRun(PageState doc,Entry request,Action persist,str
                 if(!AnalysisFrame.Reasons(all,node.Id).Any(x=>x.Kind is "fact" or "check" or "source"&&x.Status is not ("Ошибка" or "Отменено" or "Опровергнуто")))
                     throw new IOException("Для вывода укажите основания или оставьте открытый вопрос.");
             }
-            Published=true;Record(node,true);
+            Published=true;cursor=node.Id;Record(node,true);
         }
     }
     internal void Finish(string status)
@@ -227,6 +264,9 @@ internal sealed class AnalysisRun(PageState doc,Entry request,Action persist,str
             if(!Enabled||!latest.TryGetValue(Id,out var task))return;
             foreach(var action in latest.Values.Where(x=>x.Kind=="action"&&x.Status=="В работе").ToArray())
                 Record(action with{Status=status=="Остановлен"?"Отменено":"Прервано"});
+            if(status!="Нужен ответ")
+                foreach(var pending in latest.Values.Where(x=>x.Survey!=null&&x.Status==Waiting).ToArray())
+                    Record(pending with{Status="Прервано"});
             Record(task with{Status=status},true);
         }
     }

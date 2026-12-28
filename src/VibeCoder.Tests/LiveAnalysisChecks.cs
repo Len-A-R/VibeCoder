@@ -29,8 +29,57 @@ internal static class LiveAnalysisChecks
             turn.Append("Готово.");
         }
     }
+    sealed class Step(Func<Turn,Task> run):IAgent
+    {
+        public Task Run(Turn turn)=>run(turn);
+    }
+    static async Task QuestionChecks(string root,Action<bool,string> check)
+    {
+        var page=new PageState{Agent="Codex",Folder=root,Draft="Расчёт смены",AnalysisMode=AnalysisMode.Standard};
+        var prefs=new Preferences{Folder=root};
+        using var store=new Store(Path.Combine(root,"question-checks"));
+        var hooks=new AgentHooks(_=>false,_=>throw new NotSupportedException(),()=>store.Save(page),_=>{},_=>{},()=>{});
+        Task Run(Func<Turn,Task> body,string? answer=null)=>AgentExecution.Run(page,prefs,hooks,default,new Step(body),answer);
+        const string question="Сколько деталей в час?";
+        var form=JsonNode.Parse("""{"id":"poll","questions":[{"id":"rate","question":"Сколько деталей в час?","options":[{"label":"3","description":"Достаточно"},{"label":"2"}]}]}""")!;
+        await Run(t=>{
+            var run=t.Doc.ResearchRun!;
+            run.Publish(new(run.Id+"/nrate",run.Id,"fact","Первый станок",DateTime.Now));
+            AsyncQuestions.Received(t,form,false);
+            AsyncQuestions.Received(t,form,false);
+            return Task.CompletedTask;
+        });
+        var before=page.AnalysisSnapshot()!;
+        var prompt=before.At(-1).Values.Single(x=>x.Kind=="question");
+        check(prompt.Status==AnalysisRun.Waiting&&prompt.Title.Contains("3 — Достаточно")&&prompt.Title.Contains("- 2")&&
+            prompt.Parent.EndsWith("/nrate")&&!before.At(-1).Values.Any(n=>n.Kind=="result"),"pending survey with choices under latest finding, no duplicate result");
+        page=store.Load().Single();
+        await Run(t=>{t.Append("104 детали");return Task.CompletedTask;},page.PendingSurvey!.Format(new(){{"rate",["3"]}}));
+        var after=page.AnalysisSnapshot()!;
+        var nodes=after.At(-1);
+        var reply=nodes.Values.Single(n=>n.Kind=="reply");
+        check(nodes.Values.Count(n=>n.Kind=="task")==1&&reply.Parent==prompt.Id&&reply.Title=="3"&&
+            nodes.Values.Single(n=>n.Kind=="result").Parent==reply.Id&&after.At(before.Events.Length)[prompt.Id].Status==AnalysisRun.Waiting,
+            "answer after restart and subsequent result stay in original branch, history unchanged");
+        page.Draft="Новый вопрос";
+        await Run(t=>{t.Append("Выбрать цвет?\n1. Красный\n2. Синий");return Task.CompletedTask;});
+        page.Draft="Синий";
+        await Run(t=>{t.Append("Принято.");return Task.CompletedTask;});
+        nodes=page.AnalysisSnapshot()!.At(-1);
+        check(nodes.Values.Count(n=>n.Kind=="task")==2&&nodes.Values.Any(n=>n.Kind=="reply"&&n.Title=="Синий"&&nodes[n.Parent].Title.Contains("Красный")),
+            "text-only choices resume on the next ordinary message");
+        hooks=hooks with{Ask=q=>{
+            check(page.AnalysisSnapshot()!.At(-1).Values.Any(n=>n.Status==AnalysisRun.Waiting&&n.Title.Contains(question)),"blocking question visible before reply");
+            return Task.FromResult<Dictionary<string,string[]>?>(new(){{"rate",["2"]}});
+        }};
+        page.Draft="Ещё один расчёт";
+        await Run(async t=>{await AgentQuestion.Answer(t,form,false);t.Append("96 деталей");});
+        nodes=page.AnalysisSnapshot()!.At(-1);
+        check(nodes[nodes.Values.Single(n=>n.Title=="96 деталей").Parent].Title=="2","synchronous answer and continuation have a common branch");
+    }
     internal static async Task Run(string root,Action<bool,string> check)
     {
+        await QuestionChecks(root,check);
         string sampleText="## Заголовок\r\n\r\n1. **Красная**\r\n   - _Нет_\r\n   - `Код`\r\n2. Синяя\r\n\r\n> Вывод<br>ещё строка\r\n\r\n**Ответ:** ключ в синей коробке.";
         var rich=AnswerMap.ParseTitle(sampleText)!;
         check(rich.Source==sampleText&&rich.Text.StartsWith("Заголовок\n\n1. Красная\n    • Нет\n    • Код\n2. Синяя")&&
