@@ -17,6 +17,7 @@ internal sealed partial class ChatPane : Grid
     readonly AccessPicker access;
     readonly StackPanel thread=new();
     readonly HashSet<Entry> expandedActions=new(ReferenceEqualityComparer.Instance);
+    readonly HashSet<Entry> expandedImages=new(ReferenceEqualityComparer.Instance);
     readonly HashSet<Entry> expandedSteps=new(ReferenceEqualityComparer.Instance);
     readonly ScrollViewer scroll=new(){VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
     internal readonly QuestionRail Questions;
@@ -244,6 +245,7 @@ internal sealed partial class ChatPane : Grid
         if(args.Action==NotifyCollectionChangedAction.Replace&&args.OldItems?[0] is Entry prior&&
             args.NewItems?[0] is Entry updated)
         {
+            if(expandedImages.Remove(prior))expandedImages.Add(updated);
             if(expandedSteps.Remove(prior))expandedSteps.Add(updated);
             if(expandedActions.Remove(prior))expandedActions.Add(updated);
         }
@@ -252,7 +254,7 @@ internal sealed partial class ChatPane : Grid
         Questions.Rebuild();
         if(args.Action==NotifyCollectionChangedAction.Reset)
         {
-            selected=-1;fromEnd=0;startIndex=-1;snapshots=[];expandedSteps.Clear();expandedActions.Clear();
+            selected=-1;fromEnd=0;startIndex=-1;snapshots=[];expandedImages.Clear();expandedSteps.Clear();expandedActions.Clear();
         }
         else if(own)
         {
@@ -400,17 +402,31 @@ internal sealed partial class ChatPane : Grid
         var timeline=ChatTimeline.Build(d.History,d.Agent,d.Live,start);
         liveStart=timeline.LiveStart;
         bool afterMessage=false;
-        Expander? details=null,leading=null;
+        Expander? details=null,reviews=null;
+        List<Expander> leading=[];
+        Expander Group(Entry owner,HashSet<Entry> expanded,object tag)
+        {
+            var group=new Expander{FontSize=12,Tag=tag,IsExpanded=false};
+            group.Expanded+=(_,e)=>{if(e.OriginalSource==group)expanded.Add(owner);};
+            group.Collapsed+=(_,e)=>{if(e.OriginalSource==group)expanded.Remove(owner);};
+            if(!afterMessage)leading.Add(group);
+            thread.Children.Add(group);
+            return group;
+        }
+        void PlaceAfterMessage()
+        {
+            foreach(var group in leading)
+            {
+                thread.Children.Remove(group);thread.Children.Add(group);
+            }
+            leading.Clear();
+        }
         StackPanel Detail(Entry owner,string header)
         {
             if(steps!=null)return steps;
             steps=new StackPanel{Margin=new Thickness(22,5,0,0)};
-            details=new Expander{Header=header,Content=steps,IsExpanded=expandedSteps.Contains(owner),FontSize=12,Tag=owner};
-            details.Expanded+=(sender,e)=>{if(e.OriginalSource==sender)expandedSteps.Add(owner);};
-            details.Collapsed+=(sender,e)=>{if(e.OriginalSource==sender)expandedSteps.Remove(owner);};
-            leading=afterMessage?null:details;
-            afterMessage=false;
-            thread.Children.Add(details);
+            details=Group(owner,expandedSteps,owner);
+            details.Header=header;details.Content=steps;details.IsExpanded=expandedSteps.Contains(owner);
             return steps;
         }
         StackPanel? Message(Entry entry,int index)
@@ -510,36 +526,54 @@ internal sealed partial class ChatPane : Grid
             return group;
         }
 
-        int actionCount=0,imageCount=0;
+        int actionCount=0;
         string time="";
+        WrapPanel? tiles=null;
+        HashSet<string>? viewed=null;
+        void EndBatch()
+        {
+            steps=null;actionCount=0;reviews=null;tiles=null;viewed=null;
+        }
+        void ImageItem(Entry entry,int index)
+        {
+            if(reviews==null)
+            {
+                var owner=d.History[index];
+                var pictures=tiles=new WrapPanel{Margin=new Thickness(22,5,0,4)};
+                viewed=new(StringComparer.OrdinalIgnoreCase);
+                var group=reviews=Group(owner,expandedImages,"ImageReviews");
+                group.Expanded+=(_,_)=>group.Content??=pictures;
+                group.IsExpanded=expandedImages.Contains(owner);
+            }
+            if(entry.ImportedPictures is {Length:>0} frames)
+            {
+                foreach(var file in frames)
+                    if(viewed!.Add(file.Location))tiles!.Children.Add(new ChatThumbnail(new(index,file),OpenImage));
+            }
+            else
+            {
+                var status=Text(entry.Text.Short(350),12,entry.RunningTool?"Brand":"Muted");
+                status.ContextMenu=MessageMenu(entry,()=>entry.Text).Menu;
+                tiles!.Children.Add(status);
+            }
+            reviews.Header="Просмотр изображений  ·  "+tiles!.Children.Count;
+        }
         void ActionItem(Entry entry,int index)
         {
-            if(steps==null)
-            {
-                actionCount=imageCount=0;
-                time=entry.At.ToString("HH:mm");
-            }
+            bool review=ChatText.ImageReview(entry.Text);
+            if(review||entry.ImportedPictures is {Length:>0})ImageItem(entry,index);
+            if(review)return;
+            if(steps==null)time=entry.At.ToString("HH:mm");
             var list=Detail(d.History[index],"");
             actionCount++;
-            var pictures=entry.ImportedPictures?.Length??0;
-            imageCount+=pictures;
             var at=entry.At.ToString("HH:mm");
-            var summary=$"Действия агента  ·  {actionCount}"+(imageCount>0?$"    Изображения · {imageCount}":"");
+            var summary=$"Действия агента  ·  {actionCount}";
             details!.Header=summary+"     "+time+(at==time?"":"–"+at);
             string title=ChatText.ActionTitle(entry.Text);
-            if(d.Busy&&index==end-1&&fromEnd==0&&IsAction(d.History[index]))
-            {
-                if(entry.RunningTool)details.Header=ActionLabel(summary+"    ›    "+title,true);
-            }
-            bool frames=pictures>0&&(entry.Text=="Просмотр снимков"||entry.Text.StartsWith("Просмотр изображения · "));
-            string name=frames?entry.Text+(pictures>1?$" · {pictures}":""):
-                (pictures>0?$"Изображения · {pictures}   ":entry.Role+"   ")+title;
-            AddRow(list,entry,index,at+"   "+name,()=>{
-                if(!frames)return Message(entry,index);
-                var images=new WrapPanel{Margin=new Thickness(18,6,0,3)};
-                foreach(var file in entry.ImportedPictures!)images.Children.Add(new ChatThumbnail(new(index,file),OpenImage));
-                return images;
-            });
+            if(d.Busy&&index==end-1&&fromEnd==0&&entry.RunningTool)
+                details.Header=ActionLabel(summary+"    ›    "+title,true);
+            AddRow(list,entry,index,at+"   "+entry.Role+"   "+title,
+                ()=>Message(entry.ImportedPictures==null?entry:entry with{ImportedPictures=null},index));
         }
         void AddRow(StackPanel list,Entry entry,int index,string name,Func<FrameworkElement?> build)
         {
@@ -567,12 +601,12 @@ internal sealed partial class ChatPane : Grid
             var entry=d.History[index];
             if(timeline.BeforeAction.TryGetValue(index,out var update))
             {
-                if(leading==null){steps=null;actionCount=imageCount=0;}
+                if(leading.Count==0)EndBatch();
                 var text=Message(new Entry(d.Agent,update,entry.At){Commentary=true},index);
                 if(text!=null)
                 {
-                    if(leading!=null){thread.Children.Insert(thread.Children.IndexOf(leading),text);leading=null;}
-                    else {thread.Children.Add(text);afterMessage=true;}
+                    thread.Children.Add(text);
+                    PlaceAfterMessage();afterMessage=true;
                 }
             }
             if(snapshots.TryGetValue(index,out var recovered))
@@ -589,9 +623,9 @@ internal sealed partial class ChatPane : Grid
                 MarkdownView ProgressText()=>new(progress,true,OpenSource){Margin=new Thickness(0,7,0,4)};
                 if(actionCount>0)AddRow(list,entry,index,"Ход работы   "+ChatText.ActionTitle(progress),ProgressText);
                 else list.Children.Add(ProgressText());
-                details!.Header=label+(actionCount>0?$"    Действия · {actionCount}":"")+(imageCount>0?$"    Изображения · {imageCount}":"");
+                details!.Header=label+(actionCount>0?$"    Действия · {actionCount}":"");
             }
-            if(!IsAction(entry)){steps=null;actionCount=imageCount=0;}
+            if(!IsAction(entry))EndBatch();
             if(entry.Role=="Вы")displayed.Clear();
             if(entry.Role=="Результат"&&entry.File is {} result)
             {
@@ -613,23 +647,15 @@ internal sealed partial class ChatPane : Grid
                 group.Margin=new Thickness(0);prompts[index]=box;thread.Children.Add(box);
             }
             else thread.Children.Add(group);
-            afterMessage=entry.Role==d.Agent&&leading==null;
-            if(entry.Role==d.Agent&&leading!=null)
-            {
-                thread.Children.Remove(leading);
-                thread.Children.Add(leading);
-            }
-            leading=null;
+            afterMessage=entry.Role==d.Agent&&leading.Count==0;
+            if(entry.Role==d.Agent)PlaceAfterMessage();
+            else leading.Clear();
         }
         if(d.Busy&&fromEnd==0)
         {
             stream.ShowMarkdown(LiveText());
             thread.Children.Add(stream);
-            if(leading!=null)
-            {
-                thread.Children.Remove(leading);
-                thread.Children.Add(leading);
-            }
+            PlaceAfterMessage();
             Working.Update(d);
             thread.Children.Add(Working);
         }

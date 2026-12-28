@@ -59,7 +59,11 @@ internal static partial class SelfTest
         Check(!Steps().IsExpanded&&Steps().Header.ToString()!.Contains("7")&&one.History.Count==9,"six commands and files share one collapsed spoiler");
         await Capture(w,"chat-folders");
         Steps().IsExpanded=true;await Layout();
-        Check(Descendants<TextBox>(Steps()).Count(t=>t.Text.StartsWith("Команда "))==6,"expanded batch exposes all commands");
+        var rows=Descendants<Expander>(Steps()).Where(e=>e.Tag is int).ToArray();
+        Check(rows.Length==7&&rows.All(e=>!e.IsExpanded),"every action has its own collapsed row");
+        foreach(var row in rows)row.IsExpanded=true;
+        await Layout();
+        Check(Descendants<TextBox>(Steps()).Count(t=>t.Text.StartsWith("Команда "))==6,"opening individual actions exposes all commands");
         one.Add("Команда","Отдельная проверка");await Layout();
         var parts=Descendants<Expander>(pane.ConversationScroll).Where(x=>x.Tag is Entry).ToArray();
         Check(parts.Length==2&&parts[0].IsExpanded&&!parts[1].IsExpanded,"normal messages split batches and expansion survives rendering");

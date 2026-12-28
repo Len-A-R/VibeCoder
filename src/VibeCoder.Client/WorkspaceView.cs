@@ -442,17 +442,19 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
             RenderChatEntries(items,[
                 new(agent,"Проверяю изменения.",stamp,Commentary:true),
                 new("Команда","git status --short\nКод завершения 0\n\n M Project.cs",stamp.AddSeconds(1)),
+                new("Команда","Просмотр снимков",stamp.AddSeconds(1),[new("sample","preview.png","png")]),
                 new(agent,"Собираю проект.",stamp.AddSeconds(2),Commentary:true),
                 new("Команда","dotnet build -c Release",stamp.AddSeconds(3)),
                 new(agent,"Сборка прошла успешно.",stamp.AddSeconds(4))],"preview",revision,[]);
             await Dispatcher.UIThread.InvokeAsync(()=>items.UpdateLayout(),DispatcherPriority.Background);
-            if(items.Children.Count!=5||items.Children[1] is not Expander first||items.Children[3] is not Expander)
-                throw new IOException("Wrong order of messages and actions");
+            if(items.Children.Count!=6||items.Children[1] is not Expander first||items.Children[3] is Expander||
+               items.Children[2] is not Expander {Header:TextBlock {Text:{} header}}||!header.Contains("Просмотр изображений")||
+               items.Children[4] is not Expander)throw new IOException("Wrong order of messages and actions");
             first.IsExpanded=true;
             var action=((StackPanel)first.Content!).Children.OfType<Expander>().Single();
             if(action.ContextMenu?.Items.OfType<MenuItem>().First().Header as string!="Объяснить")
                 throw new IOException("Missing action explanation");
-            if(items.Children[4].ContextMenu?.Items.OfType<MenuItem>().Count()!=4)throw new IOException("Missing message menu");
+            if(items.Children[5].ContextMenu?.Items.OfType<MenuItem>().Count()!=4)throw new IOException("Missing message menu");
         }
         else if(name=="tab-scroll")
         {

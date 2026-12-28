@@ -72,7 +72,15 @@ public sealed partial class WorkspaceView
     {
         entries=entries.SelectMany(m=>m.Progress is {Length:>0} progress?
             new[]{new Message("Ход работы",progress,m.At),m}.Where(e=>e.Text!=""||e.Files?.Length>0):[m]).ToArray();
-        Expander? leading=null;
+        List<Expander> leading=[];
+        void PlaceAfterMessage()
+        {
+            foreach(var group in leading)
+            {
+                panel.Children.Remove(group);panel.Children.Add(group);
+            }
+            leading.Clear();
+        }
         bool afterMessage=false;
         for(int i=0;i<entries.Length;i++)
         {
@@ -80,35 +88,47 @@ public sealed partial class WorkspaceView
             if(first.Role is not ("Команда" or "Файлы" or "Ход работы"))
             {
                 panel.Children.Add(ChatEntry(first,id,view,files));
-                afterMessage=first.Role==agent&&leading==null;
-                if(first.Role==agent&&leading!=null)
-                {
-                    panel.Children.Remove(leading);panel.Children.Add(leading);
-                }
-                leading=null;
+                afterMessage=first.Role==agent&&leading.Count==0;
+                if(first.Role==agent)PlaceAfterMessage();
+                else leading.Clear();
                 continue;
             }
             int from=i;
             while(i+1<entries.Length&&entries[i+1].Role is "Команда" or "Файлы" or "Ход работы")i++;
             int to=i;
-            var key=(id,first.At,first.Role);
-            string time=first.At.ToLocalTime().ToString("HH:mm");
-            string last=entries[to].At.ToLocalTime().ToString("HH:mm");
-            if(last!=time)time+="–"+last;
-            var steps=new StackPanel{Spacing=8};
-            var heading=entries[from..(to+1)].Any(m=>m.Role=="Ход работы")?"Ход работы":$"Действия агента  ·  {to-from+1}";
-            var changes=new Expander{Header=Single(heading+"     "+time,12,Muted,true),
-                Content=steps,HorizontalAlignment=HorizontalAlignment.Stretch,HorizontalContentAlignment=HorizontalAlignment.Stretch};
-            changes.Expanding+=(_,_)=>{
-                expandedSteps.Add(key);
-                if(steps.Children.Count==0)
-                    for(int n=from;n<=to;n++)
+            var batch=Enumerable.Range(from,to-from+1).ToArray();
+            bool Review(int n)=>entries[n].Role!="Ход работы"&&ChatText.ImageReview(entries[n].Text);
+            void Group(string heading,string kind,Action<StackPanel> fill)
+            {
+                var key=(id,first.At,kind);
+                var content=new StackPanel{Spacing=8};
+                var group=new Expander{Header=Single(heading,12,Muted,true),Content=content,
+                    HorizontalAlignment=HorizontalAlignment.Stretch,HorizontalContentAlignment=HorizontalAlignment.Stretch};
+                group.Expanding+=(_,_)=>{
+                    expandedSteps.Add(key);
+                    if(content.Children.Count==0)fill(content);
+                };
+                group.Collapsing+=(_,_)=>expandedSteps.Remove(key);
+                group.IsExpanded=expandedSteps.Contains(key);
+                panel.Children.Add(group);
+                if(!afterMessage)leading.Add(group);
+            }
+            var tools=batch.Where(n=>!Review(n)).ToArray();
+            if(tools.Length>0)
+            {
+                string time=entries[tools[0]].At.ToLocalTime().ToString("HH:mm");
+                string last=entries[tools[^1]].At.ToLocalTime().ToString("HH:mm");
+                if(last!=time)time+="–"+last;
+                int count=tools.Count(n=>entries[n].Role!="Ход работы");
+                string heading=count==0?"Ход работы":$"Действия агента  ·  {count}";
+                Group(heading+"     "+time,"tools",steps=>{
+                    foreach(int n in tools)
                     {
-                        var message=entries[n];
-                        if(message.Role=="Ход работы"&&from==to){steps.Children.Add(ChatEntry(message,id,view,files));continue;}
+                        var original=entries[n];
+                        var message=original with{Files=original.Files?.Where(f=>!Picture(f)).ToArray()};
+                        if(message.Role=="Ход работы"&&tools.Length==1){steps.Children.Add(ChatEntry(message,id,view,files));continue;}
                         var toolKey=(id,message.At,n);
                         string title=message.At.ToLocalTime().ToString("HH:mm")+"   "+message.Role+"   "+ChatText.ActionTitle(message.Text);
-                        if(message.Files is {Length:>0} pictures)title=$"Изображения · {pictures.Length}    "+title;
                         var item=new Expander{Header=Single(title,12,Ink),HorizontalAlignment=HorizontalAlignment.Stretch,
                             HorizontalContentAlignment=HorizontalAlignment.Stretch};
                         if(message.Role is "Команда" or "Файлы")
@@ -120,7 +140,7 @@ public sealed partial class WorkspaceView
                                 e.Handled=true;
                                 if(!menu.IsOpen)menu.Open(item);
                             };
-                            AddExplanation(menu,message);
+                            AddExplanation(menu,original);
                             LinkItem(menu,"Копировать",()=>CopyLink(message.Text));
                         }
                         item.Expanding+=(_,_)=>{
@@ -131,17 +151,20 @@ public sealed partial class WorkspaceView
                         item.IsExpanded=expandedTools.Contains(toolKey);
                         steps.Children.Add(item);
                     }
-            };
-            changes.Collapsing+=(_,_)=>expandedSteps.Remove(key);
-            changes.IsExpanded=expandedSteps.Contains(key);
-            panel.Children.Add(changes);
-            leading=afterMessage?null:changes;
-            afterMessage=false;
+                });
+            }
+            var photos=batch.SelectMany(n=>entries[n].Files??[]).Where(Picture).DistinctBy(f=>f.Key).ToArray();
+            var pending=batch.Where(n=>Review(n)&&entries[n].Files?.Any(Picture)!=true).ToArray();
+            if(photos.Length+pending.Length>0)
+                Group("Просмотр изображений  ·  "+(photos.Length+pending.Length),"images",images=>{
+                    if(photos.Length>0)AddMaterials(images,id,photos,files,view);
+                    foreach(var n in pending)images.Children.Add(Text(entries[n].Text.Short(350),12,Muted));
+                });
         }
         if(live!="")
         {
             panel.Children.Add(Formatted(ChatText.Clean(live),ShowReference));
-            if(leading!=null){panel.Children.Remove(leading);panel.Children.Add(leading);}
+            PlaceAfterMessage();
         }
     }
 

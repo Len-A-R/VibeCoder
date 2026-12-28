@@ -70,6 +70,11 @@ public static partial class ChatText
         return result;
     }
 
+    public static bool ImageReview(string text)=>text is "Просмотр снимков" or "Просмотр изображений"||
+        text.StartsWith("Просмотр изображения · ",StringComparison.Ordinal)||
+        text.StartsWith("Просмотр изображений · ",StringComparison.Ordinal)||
+        text.StartsWith("Просмотр снимков\n",StringComparison.Ordinal);
+
     public static string ActionTitle(string text)
     {
         var line=text.AsSpan(0,Math.Min(text.Length,1024)).Trim();

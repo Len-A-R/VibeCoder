@@ -57,16 +57,28 @@ internal static partial class SelfTest
             var pane=(ChatPane)w.Dock.ActiveContent;
             await pane.AnswerRecovery.WaitAsync(cancel);await Layout();
             var group=Descendants<Expander>(pane.ConversationScroll).Single(x=>x.Tag is Entry);
+            var images=Descendants<Expander>(pane.ConversationScroll).Single(x=>x.Tag as string=="ImageReviews");
+            Check(!images.IsExpanded&&!group.IsExpanded&&images.Header.ToString()!.Contains("Просмотр изображений"),
+                "image review and commands have separate collapsed sections");
             group.IsExpanded=true;await Layout();
             var rows=Descendants<Expander>(group).Where(x=>x.Tag is int).ToArray();
-            Check(rows.Length==4&&rows.All(r=>!r.IsExpanded)&&chat.History.Count==4,"only tool output is recovered without shifting history indexes");
-            rows.Last().IsExpanded=true;
+            Check(rows.Length==2&&rows.All(r=>!r.IsExpanded)&&chat.History.Count==4&&!Descendants<ChatThumbnail>(group).Any(),
+                "only commands count as actions and history indexes are preserved");
+            group.IsExpanded=false;images.IsExpanded=true;await Layout();
             ChatThumbnail[] Photos()=>Descendants<ChatThumbnail>(pane.ConversationScroll).ToArray();
-            await WaitForRepo(()=>Photos().Count(p=>p.Decoded)==2,"both recovered frames decode inside their action",cancel);
+            await WaitForRepo(()=>Photos().Count(p=>p.Decoded)==2,"both recovered frames decode once in the image section",cancel);
             await Capture(w,"chat-action-images");
             Photos()[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await WaitForRepo(()=>pane.Gallery is {LoadedImage:true,Count:2},"action thumbnails open the gallery with navigation",cancel);
             pane.Gallery!.Close();
+            chat.Add("Вы","Посмотри один снимок.");
+            chat.History.Add(new Entry("Команда","Просмотр изображения · Форма",now.AddMinutes(1),true){ImportedPictures=[saved!]});
+            chat.Add("Codex","Снимок проверен.");
+            await Layout();
+            var sections=Descendants<Expander>(pane.ConversationScroll).Where(x=>x.Tag as string=="ImageReviews").ToArray();
+            Check(sections.Length==2&&sections[0].IsExpanded&&!sections[1].IsExpanded&&
+                Descendants<Expander>(pane.ConversationScroll).Count(x=>x.Tag is Entry)==1,
+                "image-only reply adds no empty action group and preserves expanded images on refresh");
         }
         finally{Environment.SetEnvironmentVariable("CODEX_HOME",home);}
         await CheckActionTimeline(w,folder,cancel);
