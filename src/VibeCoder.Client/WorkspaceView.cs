@@ -434,6 +434,28 @@ public sealed partial class WorkspaceView : UserControl,IDisposable
         }
         else if(name=="device-projects")await CheckProjectSharing();
         else if(name=="devices"){Navigate(4);Show("share");}
+        else if(name=="tab-scroll")
+        {
+            RepeatButton[] Arrows()=>Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(tabBar)
+                .OfType<RepeatButton>().Where(b=>b.IsVisible&&b.IsLoaded&&
+                    Avalonia.Automation.AutomationProperties.GetName(b)?.StartsWith("Прокрутить вкладки")==true).ToArray();
+            async Task Layout(){await Task.Delay(150);await Dispatcher.UIThread.InvokeAsync(()=>tabBar.UpdateLayout(),DispatcherPriority.Background);}
+            await Layout();
+            if(Arrows().Length!=0)throw new IOException("Unexpected arrows for a single tab");
+            for(int i=0;i<12;i++)NewTab(false,1,true);
+            await Layout();
+            var arrows=Arrows();
+            if(arrows.Length!=2||!arrows[0].IsEnabled||arrows[1].IsEnabled)throw new IOException("Last tab was not revealed");
+            var active=primary;
+            arrows[0].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            await Layout();
+            if(!arrows[1].IsEnabled||primary!=active)throw new IOException("Failed to scroll without changing tabs");
+            foreach(var page in pages.Skip(1).ToArray())CloseTab(page);
+            await Layout();
+            if(Arrows().Length!=0)throw new IOException("Arrows remained after closing tabs");
+            for(int i=0;i<12;i++)NewTab(false,1,true);
+            await Layout();
+        }
         else if(name is "tab-menu" or "tab-note")
         {
             addTab!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));

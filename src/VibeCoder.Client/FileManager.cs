@@ -292,6 +292,7 @@ public sealed partial class WorkspaceView
             public readonly ListBox Files=new(){SelectionMode=SelectionMode.Multiple,Background=Paper,Padding=new Thickness(0)};
             public readonly Border Frame;
             readonly StackPanel headers=Row(),path=Row();
+            Control? activeHeader;
             readonly TextBlock count=Single("",12,Muted);
             public Side(Manager manager,FileLocation initial)
             {
@@ -321,7 +322,7 @@ public sealed partial class WorkspaceView
                     if(e.Key==Key.Enter){e.Handled=true;manager.View();}
                     if(e.Key==Key.Back&&Folder.Parent is {} up){e.Handled=true;_=Navigate(up);}
                 };
-                var bar=Columns("*,Auto",Strip(headers),ToolButton("+","Новая вкладка",()=>{tabs.Add(new(Folder));Switch(tabs.Count-1);}));
+                var bar=Columns("*,Auto",TabStrip(headers,()=>activeHeader),ToolButton("+","Новая вкладка",()=>{tabs.Add(new(Folder));Switch(tabs.Count-1);}));
                 var nav=Columns("Auto,*,Auto,Auto",ToolButton("↑","Вверх",()=>{if(Folder.Parent is {} up)_=Navigate(up);}),
                     Strip(path),ToolButton("…","Ввести путь",()=>manager.PathInput(this)),ToolButton("↻","Обновить",()=>_=Navigate(Folder)));
                 Frame=WorkspaceView.Frame(Box(Rows("Auto,Auto,*,Auto",bar,nav,Files,count),Paper,6));
@@ -386,8 +387,11 @@ public sealed partial class WorkspaceView
                 {
                     int item=i;
                     var label=Single(tabs[i].Folder.Name,13,Ink);label.MaxWidth=160;
-                    headers.Children.Add(ToolButton(label,tabs[i].Folder.Address,()=>Switch(item),item==index));
-                    if(tabs.Count>1)headers.Children.Add(ToolButton("×","Закрыть",()=>{
+                    var tab=Row(ToolButton(label,tabs[i].Folder.Address,()=>Switch(item),item==index));
+                    tab.Spacing=0;
+                    headers.Children.Add(tab);
+                    if(item==index){activeHeader=tab;tab.Loaded+=(_,_)=>tab.BringIntoView();}
+                    if(tabs.Count>1)tab.Children.Add(ToolButton("×","Закрыть",()=>{
                         tabs.RemoveAt(item);Switch(Math.Clamp(index-(item<index?1:0),0,tabs.Count-1));
                     }));
                 }

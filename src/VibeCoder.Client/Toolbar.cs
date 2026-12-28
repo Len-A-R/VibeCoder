@@ -73,8 +73,7 @@ public sealed partial class WorkspaceView
         else
         {
             var plus=Row(file,picker);plus.Spacing=0;
-            tabs=Columns("*,Auto",Strip(projects),plus);
-            if(active!=null)active.Loaded+=(_,_)=>active.BringIntoView();
+            tabs=Columns("*,Auto",TabStrip(projects,()=>active),plus);
         }
         foreach(string name in Protocol.Agents)
         {
@@ -126,7 +125,7 @@ public sealed partial class WorkspaceView
     void DrawDocumentBar()
     {
         var strip=Row();strip.Spacing=0;
-        Button? active=null;
+        Control? active=null;
         foreach(var page in pages)
         {
             var view=page as WorkspaceView;
@@ -148,7 +147,7 @@ public sealed partial class WorkspaceView
             item.BorderThickness=new Thickness(1,1,1,0);item.BorderBrush=shown?Divider:Brushes.Transparent;
             item.Margin=new Thickness(1,3,1,0);
             strip.Children.Add(item);
-            if(page==primary)active=button;
+            if(page==primary)active=item;
         }
         var actions=Row(addTab=ToolButton(Glyph(11,Ink),"Новая вкладка · Ctrl+T",ChooseTab));actions.Spacing=1;
         addTab.IsEnabled=service!=null;
@@ -173,8 +172,7 @@ public sealed partial class WorkspaceView
         actions.Children.Add(menu);
         var grid=new Grid();
         grid.Children.Add(new Border{Height=1,VerticalAlignment=VerticalAlignment.Bottom,Background=Divider});
-        grid.Children.Add(Columns("*,Auto",Strip(strip),actions));
+        grid.Children.Add(Columns("*,Auto",TabStrip(strip,()=>active),actions));
         tabBar.Padding=new Thickness(3,0,3,0);tabBar.Child=grid;
-        if(active!=null)active.Loaded+=(_,_)=>active.BringIntoView();
     }
 }

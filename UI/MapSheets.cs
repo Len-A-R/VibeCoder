@@ -207,11 +207,17 @@ internal sealed partial class AnswerMapPane
         int at=Array.FindIndex(tabs,t=>t.Id==panel.SheetId);
         if(at<0)return;
         double room=Math.Max(90,stageWidth-(stageWidth<570?116:438));
-        int count=Math.Max(1,Math.Min(tabs.Length,(int)(room/109)));
-        int first=Math.Clamp(at-count/2,0,tabs.Length-count);
+        var headers=new StackPanel{Orientation=Orientation.Horizontal};
         tabLine.Children.Clear();
         tabLine.Children.Add(IconButton("M3 5H21M3 12H21M3 19H21","Все листы и задачи",AllSheets));
-        foreach(var tab in tabs.Skip(first).Take(count))
+#if WINDOWS
+        var scroll=new TabScrollViewer{Content=headers};
+#else
+        var scroll=Client.WorkspaceView.TabStrip(headers,()=>headers.Children[at]);
+#endif
+        scroll.MaxWidth=room;
+        tabLine.Children.Add(scroll);
+        foreach(var tab in tabs)
         {
             bool active=tab.Id==panel.SheetId;
             Button b=null!;
@@ -219,7 +225,7 @@ internal sealed partial class AnswerMapPane
                 if(!active)_=panel.GoSheet(tab.Id);
                 else ShowActions(SheetMenu(tab),b,"Лист");
             },active);
-            b.MaxWidth=Math.Min(144,room/count-3);
+            b.MaxWidth=Math.Min(144,room-3);
             b.Padding=new Thickness(7,4,7,4);b.Margin=new Thickness(1,0,1,0);
             b.Content=new TextBlock{Text=b.Content?.ToString()??"",TextTrimming=TextTrimming.CharacterEllipsis,
                 FontWeight=active?FontWeights.SemiBold:FontWeights.Normal};
@@ -244,7 +250,10 @@ internal sealed partial class AnswerMapPane
             b.ContextRequested+=(_,e)=>{e.Handled=true;ShowActions(SheetMenu(tab),b,"Лист");};
             b.DoubleTapped+=(_,e)=>{if(Scene.Writable){e.Handled=true;RenameSheet(tab);}};
 #endif
-            tabLine.Children.Add(b);
+            headers.Children.Add(b);
+#if WINDOWS
+            if(active)b.Loaded+=(_,_)=>b.BringIntoView();
+#endif
         }
         if(Scene.Writable)tabLine.Children.Add(IconButton("M12 3V21M3 12H21","Добавить лист",()=>_=panel.SheetCommand("new",panel.SheetId)));
     }
