@@ -58,7 +58,7 @@ public sealed partial class AnswerMap
         }
     }
 
-    static Dictionary<int,MapPoint> PositionTopics(Dictionary<int,MapPoint> points,MapState state,List<MapNode> nodes,bool outline,MapCard[]? measured)
+    static Dictionary<int,MapPoint> PositionTopics(Dictionary<int,MapPoint> points,MapState state,List<MapNode> nodes,bool outline,MapCard[]? measured,Func<MapLink,double>? labelSpan=null)
     {
         var settings=state.Design;
         ApplyStructures(points,state,nodes);
@@ -78,7 +78,7 @@ public sealed partial class AnswerMap
         bool attachments=state.Floating.Count>0||state.Summaries.Count>0;
         var spacing=mixed||!settings.Overlap?new BranchSpacing(points,nodes,state,cards,outline):null;
         if(timeline||spacing!=null)
-            (spacing??new BranchSpacing(points,nodes,state,cards,outline)).Place(0);
+            (spacing??new BranchSpacing(points,nodes,state,cards,outline)).Place(0,labelSpan);
         if(attachments)PlaceAttachments(points,nodes,state,cards,spacing);
         foreach(var (id,delta) in state.Adjustments)
             if(points.TryGetValue(id,out var p))points[id]=new(p.X+delta.X,p.Y+delta.Y);

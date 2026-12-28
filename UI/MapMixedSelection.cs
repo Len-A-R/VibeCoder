@@ -84,7 +84,7 @@ internal sealed partial class AnswerMapScene
         if(!HideMinorLinks)
             foreach(var link in ShownLinks)
             {
-                if(Simplified(link.From)||PathFor(link) is not {} curve||link.Label=="")continue;
+                if(Simplified(link.From)||PathFor(link) is not {CaptionHidden:false} curve||link.Label=="")continue;
                 if(Inside(LinkLabel(curve,link.Label,link.Design?.Text))&&(!topics.Contains(link.From)||!topics.Contains(link.To)))
                     edges.Add(new(link.From,link.To));
             }

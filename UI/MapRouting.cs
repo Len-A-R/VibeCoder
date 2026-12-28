@@ -30,6 +30,19 @@ internal sealed partial class AnswerMapScene
     static SKRect Pad(SKRect box,float d){box.Inflate(d,d);return box;}
     static SKPoint Between(SKPoint a,SKPoint b,float t)=>new(a.X+(b.X-a.X)*t,a.Y+(b.Y-a.Y)*t);
     static int Side(SKPoint a,SKPoint b)=>Math.Abs(a.X-b.X)>Math.Abs(a.Y-b.Y)?(a.X<b.X?2:4):(a.Y<b.Y?3:1);
+    SKSize CaptionSize(MapLink link,SKPaint paint)
+    {
+        if(link.Label=="")return SKSize.Empty;
+        var text=link.Design?.Text??LinkDesign.Default.Text;
+        var title=text.Transform(link.Label);
+        TextPaint(paint,text,title,12.5f,1,SKColors.Black);
+        return new(Math.Max(54,paint.MeasureText(title)+18),paint.TextSize*1.35f+8);
+    }
+
+    bool TimelineLane(MapLink link)=>State.Arrangement=="timeline"&&link.JiraRoot==""&&
+        Map.Nodes[link.From].Group>=0&&Map.Nodes[link.From].Group==Map.Nodes[link.To].Group&&
+        State.BranchStructure(Map.Nodes[link.From].Parent,Map.Nodes)==0&&State.BranchStructure(Map.Nodes[link.To].Parent,Map.Nodes)==0;
+
     void RouteLinks()
     {
         var endpoints=new List<Endpoint>();
@@ -40,7 +53,9 @@ internal sealed partial class AnswerMapScene
             paths.Add(link,p);
             if(Pinned(link))continue;
             int first=Side(p.A,p.B),last=Side(p.D,p.C);
-            if(State.Arrangement=="outline"&&link.JiraRoot=="")first=last=State.Orientation(compact).Vertical?2:3;
+            if(TimelineLane(link)&&Routing!=RelationRouting.Curves&&link.Design?.Stroke.Shape is null or 4)
+                first=last=State.Orientation().Direction switch{MapDirection.Left=>4,MapDirection.Up=>1,MapDirection.Down=>3,_=>2};
+            else if(State.Arrangement=="outline"&&link.JiraRoot=="")first=last=State.Orientation(compact).Vertical?2:3;
             else if(first==last&&Box(link.From).Bottom+30<Box(link.To).Top&&(State.Arrangement is "tree" or "vertical")&&State.Orientation(compact).Vertical)
             {first=3;last=1;}
             endpoints.Add(new(link,true,link.From,first,link.To));
@@ -72,15 +87,10 @@ internal sealed partial class AnswerMapScene
             var path=initial;
             bool rounded=link.Design?.Stroke.Shape==4||link.Design==null&&
                 (Routing==RelationRouting.Rounded||Routing==RelationRouting.Auto&&
-                    (State.Arrangement=="outline"||paths.Count>2||router.Obstructed(link,path)));
-            if(!Pinned(link)&&rounded)path=router.Route(path);
-            if(link.Label!="")
-            {
-                var text=link.Design?.Text??LinkDesign.Default.Text;
-                var title=text.Transform(link.Label);
-                TextPaint(paint,text,title,12.5f,1,SKColors.Black);
-                router.Caption(path,Math.Max(54,paint.MeasureText(title)+18),paint.TextSize*1.35f+8);
-            }
+                    (State.Arrangement=="outline"||TimelineLane(link)||paths.Count>2||router.Obstructed(link,path)));
+            var caption=CaptionSize(link,paint);
+            if(!Pinned(link)&&rounded)path=router.Route(path,caption);
+            if(link.Label!="")router.Caption(path,caption.Width,caption.Height);
             router.Reserve(path);
             routes[link]=path;
         }
@@ -139,7 +149,7 @@ internal sealed partial class AnswerMapScene
             return score;
         }
 
-        internal Curve Route(Curve curve)
+        internal Curve Route(Curve curve,SKSize caption)
         {
             int from=Side(curve.A,curve.B),to=Side(curve.D,curve.C);
             var a=Offset(curve.A,Direction(from),14);var b=Offset(curve.D,Direction(to),14);
@@ -160,6 +170,20 @@ internal sealed partial class AnswerMapScene
             }
             int lanes=dense?6:Math.Min(28,count+3);
             float left=Math.Min(a.X,b.X),right=Math.Max(a.X,b.X),top=Math.Min(a.Y,b.Y),bottom=Math.Max(a.Y,b.Y);
+            // Try local parallel lanes before considering a detour around all
+            // columns. Centre the caption on a lane, clear of the two ports.
+            float laneStart=same?Math.Max(18,(from is 2 or 4?caption.Width:caption.Height)/2+4):18;
+            if(same)
+            {
+                for(int i=0;i<Math.Min(lanes,8);i++)
+                {
+                    float distance=laneStart+i*17;
+                    if(from==2)ViaX(right+distance);
+                    if(from==4)ViaX(left-distance);
+                    if(from==1)ViaY(top-distance);
+                    if(from==3)ViaY(bottom+distance);
+                }
+            }
             foreach(var box in nodes.Values)
             {
                 if(box.Bottom>Math.Min(a.Y,b.Y)&&box.Top<Math.Max(a.Y,b.Y))
@@ -169,7 +193,7 @@ internal sealed partial class AnswerMapScene
             }
             for(int i=0;i<lanes;i++)
             {
-                float lane=18+i*17;
+                float lane=laneStart+i*17;
                 if(!same||from==2)ViaX(right+lane);
                 if(!same||from==4)ViaX(left-lane);
                 if(!same||from==1)ViaY(top-lane);
@@ -273,10 +297,10 @@ internal sealed partial class AnswerMapScene
         internal void Caption(Curve curve,float w,float h)
         {
             float best=float.MaxValue;
-            void Test(SKPoint p,float distance)
+            void Test(SKPoint p,float distance,float margin=4)
             {
                 var box=SKRect.Create(p.X-w/2,p.Y-h/2,w,h);
-                var padded=Pad(box,4);
+                var padded=Pad(box,margin);
                 if(obstacles.Any(r=>r.IntersectsWith(padded)))return;
                 float cost=distance;
                 foreach(var (a,b) in segments)if(Cuts(a,b,padded))cost+=80;
@@ -288,17 +312,27 @@ internal sealed partial class AnswerMapScene
                 Test(curve.At(.5f+delta),n);
                 if(n>0)Test(curve.At(.5f-delta),n);
             }
+            // Slide the badge along its own path first. On cramped routes allow
+            // an off-centre anchor, but keep the line inside the badge at all times.
             if(curve.LabelBox==null)
             {
-                var p=curve.At(.5f);
-                for(int n=1;n<=obstacles.Count+1&&curve.LabelBox==null;n++)
+                int samples=dense?6:16;
+                for(int n=0;n<=samples;n++)
                 {
-                    Test(new(p.X+n*(w+10),p.Y),n);Test(new(p.X-n*(w+10),p.Y),n);
-                    Test(new(p.X,p.Y+n*(h+9)),n);Test(new(p.X,p.Y-n*(h+9)),n);
+                    float t=(float)n/samples;
+                    var p=curve.At(.08f+t*.84f);
+                    float cost=Math.Abs(t-.5f)*20;
+                    foreach(int side in new[]{-1,1})
+                    {
+                        Test(new(p.X+w*.25f*side,p.Y),cost+3);
+                        Test(new(p.X,p.Y+h*.25f*side),cost+3);
+                        Test(new(p.X+(w/2-2)*side,p.Y),cost+6,1);
+                        Test(new(p.X,p.Y+(h/2-2)*side),cost+6,1);
+                    }
                 }
-                if(curve.LabelBox!=null)curve.Leader=p;
             }
             if(curve.LabelBox is {} rect)obstacles.Add(Pad(rect,5));
+            else curve.CaptionHidden=true; // still available in the link tooltip and editor
         }
         internal void Reserve(Curve curve)
         {

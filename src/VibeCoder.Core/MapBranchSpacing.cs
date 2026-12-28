@@ -232,7 +232,7 @@ public sealed partial class AnswerMap
 
         // Each side of the time axis has its own occupied extent. In particular,
         // rows in different stages do not share the tallest card at a given depth.
-        void PlaceTimeline()
+        void PlaceTimeline(Func<MapLink,double>? labelSpan)
         {
             var axes=state.Orientation();
             Bounds Local(Bounds b)
@@ -245,6 +245,16 @@ public sealed partial class AnswerMap
             var home=free?state.Offsets.GetValueOrDefault(0):default;
             double baseline=axes.Local(points[0].X-home.X,points[0].Y-home.Y).Y;
             double first=Local(Box(0).Shift(-home.X,-home.Y)).Right+gap+20;
+            // Only neighbouring stages on the same side share a caption gutter.
+            // Use every visible internal link so hovering and selecting cannot reflow the map.
+            var margins=new Dictionary<int,double>();
+            if(labelSpan!=null)
+                foreach(var group in state.Links.Where(l=>l.Label!=""&&points.ContainsKey(l.From)&&points.ContainsKey(l.To)&&
+                    nodes[l.From].Group>=0&&nodes[l.From].Group==nodes[l.To].Group).GroupBy(l=>nodes[l.From].Group))
+                {
+                    double span=group.Max(labelSpan);
+                    if(span>0)margins[group.Key]=Math.Min(260,span+30+Math.Min(4,group.Count()-1)*17);
+                }
             double[] ends=[first,first];
             double previous=double.NegativeInfinity;
             int side=0;
@@ -280,7 +290,7 @@ public sealed partial class AnswerMap
                 double start=Math.Max(ends[side]-left,previous+axes.Column/2+gap-anchor);
                 var move=axes.World(start,0);
                 ShiftBranch(stage,move.X,move.Y);
-                ends[side]=start+right+gap+20;
+                ends[side]=start+right+Math.Max(gap+20,margins.GetValueOrDefault(nodes[stage].Group));
                 previous=start+anchor;
                 side=1-side;
             }
@@ -292,9 +302,9 @@ public sealed partial class AnswerMap
                         points[id]=new(p.X+delta.X,p.Y+delta.Y);
         }
 
-        public void Place(int root)
+        public void Place(int root,Func<MapLink,double>? labelSpan=null)
         {
-            if(root==0&&state.Arrangement=="timeline")PlaceTimeline();
+            if(root==0&&state.Arrangement=="timeline")PlaceTimeline(labelSpan);
             else
             {
                 var area=Pack(root,root!=0);

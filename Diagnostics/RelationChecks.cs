@@ -7,6 +7,90 @@ namespace VibeCoder;
 
 internal static partial class SelfTest
 {
+    static void CheckTimelineCaptions()
+    {
+        var map=AnswerMap.Project("Диалог",[],[]);
+        var state=map.Initial();
+        state.Arrangement="timeline";
+        int Node(int parent,string title,int width)
+        {
+            state.Parents.Add(parent);
+            int id=state.Parents.Count;
+            state.Styles[id]=new(title,Details:new(Tag:parent==0?"Задача":"Факт · Подтверждено"),Design:new(Width:width));
+            return id;
+        }
+        Node(0,"Склад",190);
+        var a=Node(0,"Производительность второго станка — 3 детали в час",354);
+        var q=Node(a,"Успеет ли предприятие изготовить 100 деталей за смену?",354);
+        int x=Node(a,"Первый станок изготовит за смену 80 деталей",340);
+        int y=Node(a,"Второму станку нужно делать не менее 2,5 детали в час",354);
+        int z=Node(a,"Производительность второго станка — 3 детали в час",354);
+        int total=Node(a,"За смену два станка изготовят 104 детали",322);
+        int result=Node(a,"Предприятие успеет выполнить заказ",354);
+        Node(0,"Доставка",190);
+        int b=Node(0,"Кто разбил окно?",365);
+        int who=Node(b,"Кто разбил окно, если ровно двое говорят правду?",354);
+        int one=Node(b,"Верно ровно одно из двух утверждений",360);
+        int two=Node(b,"Если виновен Андрей, правдивых один",340);
+        int three=Node(b,"Если виновен Виктор, правдивых двое",344);
+        int end=Node(b,"Окно разбил Борис",310);
+        state.Links=[new(x,q,"уточняет"),new(y,x,"основано на"),new(z,q,"уточняет"),
+            new(total,x,"основано на"),new(total,z,"основано на"),new(result,total,"основано на"),
+            new(one,who,"уточняет"),new(two,one,"основано на"),new(three,one,"основано на"),
+            new(end,two,"подтверждает"),new(end,who,"основано на")];
+        foreach(var direction in Enum.GetValues<MapDirection>())
+        {
+            var trial=state.Copy();
+            trial.Design=trial.Design with{Direction=direction};
+            var view=new AnswerMapScene(map,trial,false,_=>throw new NotSupportedException());
+            view.SetRelations(RelationView.All);
+            view.Resize(1480,820);
+            view.Frame();
+            if(direction==MapDirection.Auto)
+            {
+                view.Travel(new(775,355,.96f),animate:false);
+                using var surface=SKSurface.Create(new SKImageInfo(1480,820));
+                view.Paint(surface.Canvas,1,false);
+                using var image=surface.Snapshot();
+                using var png=image.Encode(SKEncodedImageFormat.Png,100);
+                File.WriteAllBytes(Path.Combine(Out,"timeline-labels.png"),png.ToArray());
+            }
+            view.Travel(view.Viewport with{Zoom=1},animate:false);
+            List<SKRect> labels=[];
+            foreach(var edge in view.ShownLinks)
+            {
+                var curve=view.PathFor(edge)!;
+                var box=curve.LabelBox??throw new IOException($"Missing label {direction} {edge.From}->{edge.To}");
+                Check(Enumerable.Range(0,201).Any(i=>{var p=curve.At(i/200f);return box.Contains(p.X,p.Y);})&&
+                    !labels.Any(other=>box.IntersectsWith(other))&&!view.Map.Nodes.Any(n=>box.IntersectsWith(view.Box(n.Id))),
+                    $"timeline {direction} · {edge.From}->{edge.To} caption stays on its own edge and clear of cards");
+                var middle=view.Screen(new(box.MidX,box.MidY));
+                Check(view.LinkAt(middle.X,middle.Y)==edge,$"{direction} · label selects its own relation {edge.From}->{edge.To}");
+                labels.Add(box);
+            }
+            var first=trial.Links[0];
+            var initial=view.PathFor(first)!.LabelBox;
+            view.Zoom(1.25);
+            Check(view.PathFor(first)!.LabelBox==initial,"zoom preserves the world position of the caption");
+        }
+
+        // A pinned link in a narrow gap cannot be rerouted. It must not get a
+        // detached caption outside the map, or steal clicks from a card.
+        var fixedState=map.Initial();
+        fixedState.Arrangement="outline";
+        fixedState.Parents.AddRange([0,0]);
+        fixedState.Styles[1]=new("A");fixedState.Styles[2]=new("B");
+        var pinned=new MapLink(1,2,"В этой щели подпись не помещается",Route:new(3,1),Design:new(new(Shape:1),new()));
+        fixedState.Links.Add(pinned);
+        var fixedView=new AnswerMapScene(map,fixedState,true,_=>throw new NotSupportedException());
+        fixedView.SetRelations(RelationView.All);
+        fixedView.Resize(840,600);fixedView.Frame();
+        var path=fixedView.PathFor(pinned)!;
+        var point=fixedView.Screen(path.At(.5f));
+        Check(path.CaptionHidden&&path.LabelBox==null&&fixedView.LinkAt(point.X,point.Y)==pinned&&
+            fixedView.DescribeLink(pinned).Contains(pinned.Label),"tight manual route retains its original caption in the tooltip");
+    }
+
     static async Task RelationChecks(MainWindow w,CancellationToken cancel)
     {
         var original=AnswerMap.Project("Связи проекта",[],[]);
@@ -70,6 +154,7 @@ internal static partial class SelfTest
                 Check(hits==0&&labels.Count>0,$"{view.State.Arrangement} · {labels.Count} captions clear of each other and cards, {hits} routes through nodes");
             }
             Geometry(scene);
+            CheckTimelineCaptions();
             Check(scene.DestinationHints.Count==0,"all-links view has no idle destination labels");
             Check(scene.PathFor(state.Links[0])!.D!=scene.PathFor(state.Links[4])!.D,"distinct endpoint slots on one side of a card");
             Click("Связи выбранного узла");await Layout();

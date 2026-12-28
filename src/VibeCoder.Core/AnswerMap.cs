@@ -383,7 +383,7 @@ public sealed partial class AnswerMap
     }
 
     // A horizontal tree bounds the canvas width by nesting depth, even for long answers.
-    public Dictionary<int,MapPoint> Layout(MapState state,bool compact=false,MapCard[]? measured=null)
+    public Dictionary<int,MapPoint> Layout(MapState state,bool compact=false,MapCard[]? measured=null,Func<MapLink,double>? labelSpan=null)
     {
         var nodes=Edited(state).Nodes;
         if(state.Floating.Count>0||state.Summaries.Count>0)
@@ -394,7 +394,7 @@ public sealed partial class AnswerMap
             nodes[0]=new(0,r.Parent,r.Depth,r.Group,r.Start,r.Length,r.Title,r.Text){SourceIndex=r.SourceIndex};
             nodes[0].Children.AddRange(r.Children.Where(c=>!detached.Contains(c)));
         }
-        if(MapStructures.Special(state.Arrangement))return PositionTopics(MapStructures.Arrange(nodes,state),state,nodes,false,measured);
+        if(MapStructures.Special(state.Arrangement))return PositionTopics(MapStructures.Arrange(nodes,state),state,nodes,false,measured,labelSpan);
         compact=state.Arrangement=="outline"||compact&&state.Arrangement=="auto";
         var axes=state.Orientation(compact);
         bool vertical=axes.Vertical;

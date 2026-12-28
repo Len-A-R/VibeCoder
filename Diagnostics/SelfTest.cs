@@ -122,6 +122,7 @@ internal static partial class SelfTest
         if(Environment.GetCommandLineArgs().Contains("--comments-only")){await CheckMapComments(cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--summary-only")){CheckSummaryLayouts();return;}
         if(Environment.GetCommandLineArgs().Contains("--sheets-only")){await MapSheetChecks(w,cancel);return;}
+        if(Environment.GetCommandLineArgs().Contains("--relations-only")){await RelationChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--map-text-only")){MapTextChecks();return;}
         if(Environment.GetCommandLineArgs().Contains("--build-map-only")){await MapBuildChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--navigation-only")){await MapNavigationChecks(w);return;}

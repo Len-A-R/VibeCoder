@@ -26,6 +26,7 @@ internal sealed partial class AnswerMapScene
                     left=Math.Min(left,p.X-10);right=Math.Max(right,p.X+10);
                     top=Math.Min(top,p.Y-10);bottom=Math.Max(bottom,p.Y+10);
                 }
+                if(curve.CaptionHidden)continue;
                 var pill=LinkLabel(curve,edge.Label,edge.Design?.Text,paint);
                 left=Math.Min(left,pill.Left);right=Math.Max(right,pill.Right);
                 top=Math.Min(top,pill.Top);bottom=Math.Max(bottom,pill.Bottom);
@@ -48,7 +49,7 @@ internal sealed partial class AnswerMapScene
     {
         internal SKPoint[]? Trace {get;init;}
         internal SKRect? LabelBox {get;set;}
-        internal SKPoint? Leader {get;set;}
+        internal bool CaptionHidden {get;set;}
         float[]? distances;
         internal SKPoint At(float t)
         {
@@ -196,7 +197,7 @@ internal sealed partial class AnswerMapScene
         foreach(var edge in ShownLinks.Reverse())
         {
             if(PathFor(edge) is not {} curve)continue;
-            if(!Simplified(edge.From)&&edge.Label!=""&&LinkLabel(curve,edge.Label,edge.Design?.Text).Contains(cursor.X,cursor.Y))return edge;
+            if(!curve.CaptionHidden&&!Simplified(edge.From)&&edge.Label!=""&&LinkLabel(curve,edge.Label,edge.Design?.Text).Contains(cursor.X,cursor.Y))return edge;
             // Keep the hovered line through tiny pointer deviations at crossings.
             float bias=edge==prefer?2.5f/Scale:0;
             float tolerance=6/Scale+bias;
@@ -391,13 +392,8 @@ internal sealed partial class AnswerMapScene
             }
             Marker(canvas,path.A,path.Trace?[1]??path.At(.025f),line.Start,tone,k);
             Marker(canvas,path.D,path.Trace?[^2]??path.At(.975f),line.End,tone,k);
-            if(label.Length==0)return;
+            if(label.Length==0||path.CaptionHidden)return;
             var pill=LinkLabel(path,label,design.Text,paint);
-            if(path.Leader is {} leader)
-            {
-                paint.Style=SKPaintStyle.Stroke;paint.Color=tone;paint.StrokeWidth=k;
-                canvas.DrawLine(leader,new SKPoint(pill.MidX,pill.MidY),paint);
-            }
             label=design.Text.Transform(label);
             var foreground=Resolve(design.Text.Color,ink);
             paint.Style=SKPaintStyle.Fill;paint.Color=paper;canvas.DrawRoundRect(pill,6,6,paint);

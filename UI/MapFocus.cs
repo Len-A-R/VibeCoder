@@ -83,7 +83,13 @@ internal sealed partial class AnswerMapScene
             if(preview!=null){OpenPath(preview.From,state.Folded);OpenPath(preview.To,state.Folded);}
             if(searchTarget is int id&&Valid(id))OpenPath(id,state.Folded);
         }
-        var result=Map.Layout(state,compact,cards);
+        using var captionPaint=state.Arrangement=="timeline"&&state.Links.Count!=0?new SKPaint():null;
+        double Span(MapLink edge)
+        {
+            var size=CaptionSize(edge,captionPaint!);
+            return state.Orientation().Swap?size.Height:size.Width;
+        }
+        var result=Map.Layout(state,compact,cards,captionPaint==null?null:Span);
         layoutRoot=result[0];
         if(Transient&&pitchTopic>=0)branchOrigin=result.GetValueOrDefault(Map.Nodes[pitchTopic].Parent);
         if(restrict&&(Isolated||only!=null))
@@ -94,7 +100,7 @@ internal sealed partial class AnswerMapScene
         if(!result.ContainsKey(VisibleRoot))
         {
             FocusRoot=0;only=null;beforeFocus=null;focused.Clear();
-            return Map.Layout(state,compact,cards);
+            return Map.Layout(state,compact,cards,captionPaint==null?null:Span);
         }
         return result;
     }
