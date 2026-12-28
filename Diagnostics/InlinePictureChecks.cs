@@ -64,8 +64,14 @@ internal static partial class SelfTest
         pane.Gallery!.Next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await WaitForRepo(()=>pane.Gallery?.FileShown.Name==names[2],"next reaches third mockup",cancel);
         pane.Gallery!.Close();
-        var raw=Descendants<Button>(pane).Last(b=>b.Content as string=="Исходник");
-        raw.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Layout();
+        var menu=markdown.ContextMenu!;
+        var more=Descendants<Button>(pane).Last(b=>b.ToolTip as string=="Меню сообщения");
+        more.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Layout();
+        Check(menu.IsOpen&&menu.Items.OfType<MenuItem>().Select(m=>m.Header).SequenceEqual(["Копировать","В заметку","Передать","Исходник"]),
+            "message menu opens from ellipsis with copy, note, forward and source");
+        var raw=menu.Items.OfType<MenuItem>().Single(b=>b.Header as string=="Исходник");
+        menu.IsOpen=false;
+        raw.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));await Layout();
         Check(!markdown.IsVisible&&Descendants<TextBox>(pane).Any(b=>b.IsVisible&&b.Text==answer)&&chat.History.Last().Text==answer,
             "original reply stays intact in source mode");
         var message=Materials.Messages([chat.History.Last()],root).Single();

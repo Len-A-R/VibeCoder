@@ -139,7 +139,9 @@ public sealed partial class WorkspaceView
         var caption=Single(m.Role+"    ·    "+m.At.ToLocalTime().ToString("HH:mm"),12,m.Role=="Система"?Red:Muted,true);
         var entry=Stack();entry.Spacing=6;
         bool operation=m.Role is "Команда" or "Файлы";
-        entry.Children.Add(m.Role==agent?Row(Logo(agent.ToLowerInvariant(),18),caption):caption);
+        var heading=m.Role==agent?(Control)Row(Logo(agent.ToLowerInvariant(),18),caption):caption;
+        var tools=Row();tools.Spacing=2;
+        entry.Children.Add(Columns("*,Auto",heading,tools));
         var remaining=m.Files?.ToList();
         Control Preview(Material file)
         {
@@ -150,41 +152,44 @@ public sealed partial class WorkspaceView
             pictures:m.Role==agent?m.Files:null,preview:Preview)};
         entry.Children.Add(body);
         if(remaining is {Count:>0})AddMaterials(entry,chat,remaining.ToArray(),files,view);
+        var bubble=Box(entry,me?Tint:Brushes.Transparent,me?12:3,11);
         if(m.Text!="")
         {
-            var actions=new WrapPanel();
-            void Action(string title,Action click)
-            {
-                var button=ToolButton(Single(title,12,Muted),title,click);
-                button.Padding=new Thickness(5,3);button.MinHeight=27;actions.Children.Add(button);
-            }
-            Action("Копировать",()=>_=Run(async ()=>{
-                if(TopLevel.GetTopLevel(this)?.Clipboard is {} clipboard){await clipboard.SetTextAsync(m.Text);Notice("Скопировано");}
-            }));
-            if(m.Role==agent&&!m.Commentary&&!string.IsNullOrWhiteSpace(m.Text))
+            var menu=new ContextMenu();
+            bubble.ContextMenu=menu;
+            void Action(string title,Action run)=>LinkItem(menu,title,()=>{run();return Task.CompletedTask;});
+            LinkItem(menu,"Копировать",()=>CopyLink(m.Text));
+            if(m.Role==agent&&!m.Commentary)
             {
                 var button=ToolButton(Row(Glyph(2,Accent,14),Single("Карта",12,Accent,true)),"Карта ответа",
                     ()=>_=Run(()=>OpenAnswerMap(chat,m)));
                 button.Padding=new Thickness(5,3);button.MinHeight=27;
-                actions.Children.Add(button);
+                tools.Children.Add(button);
                 mapBodies[(m.At,m.Text)]=body;
             }
             if(state?.Observer==false)
             {
                 Action("В заметку",()=>host.NoteFrom(m.Text.Split('\n')[0].Short(64),m.Text));
-                Action("Передать",()=>{
-                    var menu=Stack();
-                    foreach(var name in Protocol.Agents)
-                        menu.Children.Add(ToolButton(Row(Logo(name.ToLowerInvariant(),20),Text(name)),name,
-                            ()=>{host.CloseChooser();host.DraftFor(name,m.Text);}));
-                    host.Choose("Передать агенту",menu);
-                });
+                var forward=new MenuItem{Header="Передать"};menu.Items.Add(forward);
+                foreach(var name in Protocol.Agents)
+                    LinkItem(forward,name,()=>{host.DraftFor(name,m.Text);return Task.CompletedTask;});
             }
-            bool raw=false;
-            if(!operation)Action("Исходник",()=>{raw=!raw;body.Child=raw?Code(m.Text,Ink):Formatted(m.Text,ShowReference);});
-            entry.Children.Add(actions);
+            if(!operation)
+            {
+                var formatted=body.Child;
+                var source=new MenuItem{Header="Исходник"};
+                source.Click+=(_,_)=>{
+                    bool show=body.Child==formatted;
+                    body.Child=show?Code(m.Text,Ink):formatted;
+                    source.Header=show?"Просмотр":"Исходник";
+                };
+                menu.Items.Add(source);
+            }
+            Button more=null!;
+            more=ToolButton(Text("⋯",18,Muted),"Меню сообщения",()=>menu.Open(more));
+            more.MinHeight=27;more.Padding=new Thickness(6,0);
+            tools.Children.Add(more);
         }
-        var bubble=Box(entry,me?Tint:Brushes.Transparent,me?12:3,11);
         bubble.Margin=new Thickness(me?(compact?12:28):0,0,me?0:6,0);
         if(me)turns.Add((m.Text.ReplaceLineEndings(" ").Short(112),bubble));
         return bubble;

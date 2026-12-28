@@ -423,7 +423,7 @@ internal sealed partial class ChatPane : Grid
             {
                 var icon=Logo(d.Agent,18);icon.Margin=new Thickness(0,0,7,0);line.Place(icon,System.Windows.Controls.Dock.Left);
             }
-            line.Children.Add(caption);if(!IsAction(entry))group.Children.Add(line);
+            if(!IsAction(entry))group.Children.Add(line);
             var block=Box(entry.Text,true);block.IsReadOnly=true;block.BorderThickness=new Thickness(0);
             block.Padding=new Thickness(0,7,0,6);block.FontSize=14;block.Background=Brushes.Transparent;
             block.VerticalScrollBarVisibility=ScrollBarVisibility.Disabled;
@@ -465,35 +465,48 @@ internal sealed partial class ChatPane : Grid
             string Selection()=>markdown?.IsVisible==true
                 ?markdown.Selection.IsEmpty?ChatText.Answer(entry):markdown.Selection.Text
                 :block.SelectionLength>0?block.SelectedText:entry.Text;
-            var actions=new WrapPanel();
-            actions.Children.Add(Btn("Копировать",()=>Clipboard.SetText(Selection())));
-            if(markdown!=null&&entry.Role==d.Agent&&!entry.Commentary&&!string.IsNullOrWhiteSpace(display)&&
-                !(index==d.History.Count-1&&d.PendingSurvey!=null&&d.ActiveSurvey==null))
+            var menu=MessageMenu(entry,Selection);
+            group.ContextMenu=block.ContextMenu=menu.Menu;
+            if(!IsAction(entry))
             {
-                answerViews[index]=markdown;
-                actions.Children.Add(MapButton(index,entry,display));
+                var more=Btn("⋯",()=>{},"","Меню сообщения");
+                more.Focusable=false;
+                more.Padding=new Thickness(7,0,7,0);more.FontSize=17;
+                more.Foreground=Paint("Muted");
+                AutomationProperties.SetName(more,"Меню сообщения");
+                more.Click+=(_,_)=>{
+                    menu.Menu.PlacementTarget=more;
+                    menu.Menu.Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom;
+                    menu.Menu.IsOpen=true;
+                };
+                menu.Menu.Closed+=(_,_)=>{
+                    menu.Menu.ClearValue(ContextMenu.PlacementTargetProperty);
+                    menu.Menu.ClearValue(ContextMenu.PlacementProperty);
+                };
+                line.Place(more,System.Windows.Controls.Dock.Right);
+                if(markdown!=null&&entry.Role==d.Agent&&!entry.Commentary&&!string.IsNullOrWhiteSpace(display)&&
+                    !(index==d.History.Count-1&&d.PendingSurvey!=null&&d.ActiveSurvey==null))
+                {
+                    answerViews[index]=markdown;
+                    var map=MapButton(index,entry,display);
+                    map.Padding=new Thickness(6,2,6,2);
+                    line.Place(map,System.Windows.Controls.Dock.Right);
+                }
+                line.Children.Add(caption);
             }
-            actions.Children.Add(MenuButton("В заметку",()=>{
-                var options=new List<(string,Action)>{("Создать заметку",()=>host.Note(Selection(),d.Ticket,d.Title.Short(48)))};
-                foreach(var note in host.Pages.Where(x=>x.Kind==Kind.Note&&x.Folder==d.Folder).OrderByDescending(x=>x.Updated))
-                    options.Add((note.Title.Short(55),()=>{note.Body+="\n\n"+d.Agent+"  ·  "+d.Title+"\n"+Selection();host.Open(note);}));
-                return options;
-            }));
-            actions.Children.Add(MenuButton("Передать",()=>MainWindow.Agents.Select(a=>(a,(Action)(()=>host.Chat(a,Selection(),d.Ticket))))));
             if(markdown!=null)
             {
-                var raw=new Button{Content="Исходник"};
-                raw.Click+=(_,_)=>{
+                markdown.ContextMenu=menu.Menu;
+                menu.Separate();
+                MenuItem? source=null;
+                source=menu.Add("Исходник","\uE943",()=>{
                     bool show=block.Visibility==Visibility.Collapsed;
                     block.Visibility=show?Visibility.Visible:Visibility.Collapsed;
                     markdown.Visibility=show?Visibility.Collapsed:Visibility.Visible;
                     outputs.Visibility=show?Visibility.Collapsed:Visibility.Visible;
-                    raw.Content=show?"Просмотр":"Исходник";
-                };
-                actions.Children.Add(raw);
+                    source!.Header=show?"Просмотр":"Исходник";
+                });
             }
-            foreach(Button b in actions.Children){b.Foreground=Paint("Muted");b.FontSize=12;b.Padding=new Thickness(5,3,5,3);}
-            group.Children.Add(actions);
             return group;
         }
 
