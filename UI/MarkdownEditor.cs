@@ -180,14 +180,15 @@ internal sealed partial class MarkdownEditor : DockPanel
     void Refresh()
     {
         debounce.Stop();
+        var markdown=compact?Source.Text:MarkdownView.NoteMarkdown(Source.Text);
         if(Mode=="visual"&&Visual!=null)
         {
             if(rendered==Source.Text)return;
             syncing=true;
-            try{Visual.LoadEditable(Source.Text);rendered=Source.Text;}
+            try{Visual.LoadEditable(markdown);rendered=Source.Text;}
             finally{syncing=false;}
         }
-        else if(Mode!="edit")Preview.ShowMarkdown(Source.Text);
+        else if(Mode!="edit")Preview.ShowMarkdown(markdown);
     }
     void LayoutPanes()
     {

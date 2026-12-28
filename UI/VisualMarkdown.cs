@@ -27,18 +27,20 @@ internal sealed partial class MarkdownView
         IsReadOnlyCaretVisible=true;CaretBrush=Paint("Ink");
         originals.Clear();
         ShowMarkdown(source);
-        var parsed=Markdown.Parse(source,Pipeline);
-        if(parsed.Count==Document.Blocks.Count)
-        {
-            int index=0;
-            foreach(Block block in Document.Blocks)
-            {
-                var md=parsed[index++];
-                if(md.Span.Start>=0&&md.Span.End<source.Length&&md.Span.Length>0)
-                    originals[block]=(source.Substring(md.Span.Start,md.Span.Length),WriteBlock(block));
-            }
-        }
+        RememberBlocks(source,Markdown.Parse(source,Pipeline),Document.Blocks);
         IsUndoEnabled=true;
+    }
+
+    void RememberBlocks(string source,MarkdownDocument parsed,BlockCollection blocks)
+    {
+        if(parsed.Count!=blocks.Count)return;
+        int index=0;
+        foreach(Block block in blocks)
+        {
+            var md=parsed[index++];
+            if(md.Span.Start>=0&&md.Span.End<source.Length&&md.Span.Length>0)
+                originals[block]=(source.Substring(md.Span.Start,md.Span.Length),WriteBlock(block));
+        }
     }
 
     internal string ToMarkdown()

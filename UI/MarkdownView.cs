@@ -162,6 +162,12 @@ internal sealed partial class MarkdownView : RichTextBox
                         }
                         rows.Rows.Add(row);
                     }
+                    if(rows.Rows.Count>0&&rows.Rows[0].Cells.Count>1)
+                    {
+                        var first=rows.Rows[0].Cells[0];
+                        if(new TextRange(first.ContentStart,first.ContentEnd).Text.Trim() is "№" or "#")
+                            grid.Columns.Add(new TableColumn{Width=new GridLength(46)});
+                    }
                     target=grid;break;
                 case LeafBlock leaf:
                     var p=new Paragraph();

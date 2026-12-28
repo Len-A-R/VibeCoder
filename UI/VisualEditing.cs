@@ -34,9 +34,13 @@ internal sealed partial class MarkdownView
             }
         };
         DataObject.AddPastingHandler(this,(_,e)=>{
-            if(e.DataObject.GetDataPresent(DataFormats.UnicodeText))e.FormatToApply=DataFormats.UnicodeText;
-            else if(e.DataObject.GetDataPresent(DataFormats.Text))e.FormatToApply=DataFormats.Text;
-            else e.CancelCommand();
+            var data=e.DataObject;
+            var format=data.GetDataPresent(DataFormats.UnicodeText)?DataFormats.UnicodeText:DataFormats.Text;
+            var markdown=data.GetDataPresent("text/markdown",false)?data.GetData("text/markdown",false) as string:null;
+            if(data.GetDataPresent(format))e.FormatToApply=format;
+            else if(markdown==null){e.CancelCommand();return;}
+            var text=string.IsNullOrEmpty(markdown)?data.GetData(format) as string:markdown;
+            if(text!=null&&PasteMarkdown(text))e.CancelCommand();
         });
     }
 

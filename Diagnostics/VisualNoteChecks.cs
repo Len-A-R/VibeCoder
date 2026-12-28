@@ -95,5 +95,54 @@ internal static partial class SelfTest
         fresh.Visual!.CaretPosition=fresh.Visual.Document.ContentEnd.GetInsertionPosition(LogicalDirection.Backward)!;
         fresh.Format("table");await Layout();
         Check(blank.Body.Contains("| Поле | Значение |")&&blank.Body.Contains("| --- | --- |"),"visual table");
+
+        const string answer="""
+            ## Контрольные ответы
+
+            | № | Правильный результат |
+            |---|---|
+            | 1 | 2250 рублей, снижение на 150 рублей или 6,25% |
+            | 2 | Синяя коробка |
+            | 3 | Борис. Правду говорят Андрей и Виктор |
+            | 4 | 110 кг, реальной недостачи нет |
+            | 5 | Заменить `>` на `>=` |
+            | 6 | A–B–C–D–E — 22 км. После закрытия дороги A–C–D–E — 24 км |
+            | 7 | Наиболее вероятна неисправность блока питания |
+            | 8 | Минимум 2,5 детали в час. При производительности 3 — успеют, за смену изготовят до 104 деталей |
+
+            **Я бы начал с задач № 7, 4 и 8.** Они наиболее показательны для проверки временной шкалы.
+            """;
+        void Paste(string text)
+        {
+            var data=new DataObject(DataFormats.UnicodeText,text);
+            var paste=new DataObjectPastingEventArgs(data,false,DataFormats.UnicodeText);
+            fresh.Visual.RaiseEvent(paste);
+            Check(paste.CommandCancelled,"Markdown paste replaces plain text insertion");
+        }
+        bool Rows(MarkdownView view)=>view.Document.Blocks.OfType<Table>().SingleOrDefault()?.RowGroups[0].Rows.Count==9;
+        fresh.SetMode("edit");fresh.Source.Text="";fresh.SetMode("visual");await Layout();
+        Paste(answer.ReplaceLineEndings("\r\n"));await Layout();
+        Check(Rows(fresh.Visual)&&fresh.Visual.Document.Blocks.Count==3,"paste renders an eight-row table as one block");
+        Check(blank.Body.ReplaceLineEndings("\n")==answer.ReplaceLineEndings("\n"),"Markdown table, heading, bold and inline code preserved without extra lines");
+        await Capture(w,"note-pasted-table");
+        fresh.Visual.Undo();await Layout();
+        Check(string.IsNullOrWhiteSpace(blank.Body),"undo entire Markdown paste");
+        fresh.Visual.Redo();await Layout();
+        Check(Rows(fresh.Visual)&&blank.Body.Replace("| --- | --- |","|---|---|").ReplaceLineEndings("\n")==answer.ReplaceLineEndings("\n"),"redo Markdown paste");
+        fresh.SetMode("split");await Layout();
+        Check(Rows(fresh.Preview)&&fresh.Preview.Document.Blocks.OfType<Table>().Single().Columns[0].Width.Value<60,"split preview shows the pasted table with narrow numbering");
+        await Capture(w,"note-pasted-split");
+        var legacy=answer.ReplaceLineEndings("\r\n\r\n").Replace("*",@"\*").Replace("`",@"\`");
+        fresh.Source.Text=legacy;fresh.SetMode("visual");await Layout();
+        Check(Rows(fresh.Visual)&&blank.Body==legacy,"legacy doubled lines repaired for display only");
+        fresh.SetMode("edit");fresh.Source.Text="ДоПосле";fresh.SetMode("visual");await Layout();
+        var cursor=fresh.Visual.Document.Blocks.FirstBlock!.ContentStart.GetInsertionPosition(LogicalDirection.Forward)!.GetPositionAtOffset(2)!;
+        fresh.Visual.CaretPosition=cursor;
+        Paste("**вставка**");await Layout();
+        Check(blank.Body=="До**вставка**После","inline Markdown inserted at caret without extra paragraphs");
+        fresh.SetMode("edit");fresh.Source.Text="";fresh.SetMode("visual");await Layout();
+        Paste("начало\nстрока\n\n```text\n| A | B |\n\n|---|---|\n\n| 1 | 2 |\n```\n\nконец");await Layout();
+        Check(!fresh.Visual.Document.Blocks.OfType<Table>().Any()&&fresh.Visual.Document.Blocks.Count==3&&
+            blank.Body.Contains("начало\r\nстрока")&&blank.Body.Contains("| A | B |\r\n\r\n|---|---|"),"single line breaks preserved, fenced code untouched");
     }
 }
