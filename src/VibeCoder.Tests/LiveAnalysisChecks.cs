@@ -40,6 +40,20 @@ internal static class LiveAnalysisChecks
         var blocks=AnswerMap.ParseTitle("- [x] Готово\n- [ ] Проверить\n\n```sql\nSELECT 1\n  FROM t\n```\n\n| A | B |\n|---|---|\n| 1 | 2 |")!;
         check(blocks.Text.Contains("[x]")&&blocks.Text.Contains("[ ]")&&blocks.Text.Contains("SELECT 1\n  FROM t")&&
             blocks.Text.Contains("1  |  2"),"task lists, code indentation and table rows retained");
+        const string grid="Ввод\n\n| № | Сумма | Результат |\n|---|---:|:---:|\n| 1 | **1000** | `да` |\n| 2 | | [ещё](https://example.org) |\n\nИтог";
+        var parsed=AnswerMap.ParseTitle(grid)!;
+        var table=parsed.Tables.Single();
+        string Cell(int row,int column)
+        {
+            var c=table.Rows[row].Cells[column];
+            return string.Concat(parsed.Runs.Skip(c.Start).Take(c.Count).Select(r=>r.Text));
+        }
+        check(table.Rows.Length==3&&table.Rows[0].Header&&table.Rows.All(r=>r.Cells.Length==3)&&Cell(2,1)==""&&Cell(2,2)=="ещё"&&
+            parsed.Runs[table.Rows[2].Cells[2].Start].Url=="https://example.org"&&parsed.Runs[table.Rows[1].Cells[1].Start].Mark==TopicMark.Bold&&
+            table.Alignment[1]==TopicAlignment.Right&&table.Alignment[2]==TopicAlignment.Center&&parsed.Source==grid,
+            "table structure, empty cells, alignment and formatted references survive parsing");
+        check(AnswerMap.ParseTitle(grid+"\n\n"+grid)!.Tables.Length==2&&AnswerMap.ParseTitle("```\n"+grid+"\n```")!.Tables.Length==0,
+            "independent table blocks and literal fenced pipes");
         var model=AnswerMap.Project("Документ",[],[]);
         var change=model.Apply(model.Initial(),new("create",0,Style:new(sampleText)));
         check(model.Edited(change).Nodes[1].EditTitle==sampleText,"multiline title survives edit");

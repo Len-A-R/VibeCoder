@@ -66,6 +66,72 @@ internal static partial class SelfTest
         }
     }
 
+    sealed class DeliveryPeer:IAnalysisPeer
+    {
+        public Task Run(Turn turn)=>throw new Exception("MCP отсутствует.");
+        public async Task Run(Turn turn,MapNative tools)
+        {
+            var response=await tools.Invoke("limit","map_analysis",new(){["kind"]="fact",["id"]="a",
+                ["title"]="Доставка бесплатная от **1000 ₽** включительно."},turn.Cancel);
+            if(!response.Success)throw new IOException(response.Error?.Message);
+            turn.Append("""
+                **Проверка** граничных значений для `Sum >= 1000`.
+
+                | Сумма, ₽ | Было | Стало | По требованиям |
+                |---:|---|---|---|
+                | 0 | платная | платная | платная |
+                | 999 | платная | платная | платная |
+                | 999,99 | платная | платная | платная |
+                | **1000** | **платная** | **бесплатная** | **бесплатная** |
+                | 1000,01 | бесплатная | бесплатная | бесплатная |
+                | 1001 | бесплатная | бесплатная | бесплатная |
+
+                Все шесть результатов совпали с требованиями.
+                """);
+        }
+    }
+
+    static async Task CheckTableCard(MainWindow w,string folder,CancellationToken cancel)
+    {
+        var page=w.Add(new PageState{Agent="Claude",Kind=Kind.Chat,Folder=folder,Title="Бесплатная доставка",
+            Draft="Проверь стоимость доставки до и после исправления.",SideFraction=.68,AnalysisMode=AnalysisMode.Standard});
+        w.Arrange([page],false);
+        var chat=(ChatPane)w.Dock.ActiveContent;
+        await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
+        await w.Send(page,new DeliveryPeer());
+        var panel=(AnalysisPanel)chat.Workspace!.ActiveView!;
+        await WaitForRepo(()=>panel.Graph.Nodes.Any(n=>n.Kind=="result"),"table answer arrives in analysis",cancel);
+        var scene=panel.Scene;
+        int id=panel.Graph.Nodes.FindIndex(n=>n.Kind=="result");
+        var label=scene.Caption(id)!;
+        var grid=label.Bands!;
+        Check(grid.Length==7&&grid[0].Header&&grid.All(b=>b.Edges.Length==5&&b.Edges==grid[0].Edges)&&
+            label.Rich![grid[4].Line].Where(p=>p.Offset!=null).Count(p=>p.Run.Mark==TopicMark.Bold)==4&&
+            !label.Lines.Any(t=>t.Contains('|'))&&label.Lines.Last().EndsWith("требованиями.")&&
+            scene.Card(id).Title.Height>=label.TextHeight+label.Footer,"one header, six rows, bold threshold, aligned columns and trailing paragraph");
+        chat.Workspace.ToggleMaximize();
+        await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
+        scene.Frame();await Capture(w,"analysis-table");
+        chat.Workspace.ToggleMaximize();
+        var sample=AnswerMap.Project("Таблица",[],[]);
+        var state=sample.Apply(sample.Initial(),new("create",0,Style:new(
+            "| A | B |\n|---|---|\n| | [ссылка](https://example.org) |\n| Длинный текст с переносом | `код` |",Design:new(Width:220))));
+        var narrow=new AnswerMapScene(sample,state,false,_=>throw new NotSupportedException());
+        narrow.Resize(840,600);narrow.Frame();
+        var caption=narrow.Caption(1)!;
+        var bands=caption.Bands!;
+        Check(bands[2].Height>1&&caption.Rich![bands[1].Line][0].Offset>bands[1].Edges[1],
+            "narrow cells wrap and empty first column does not shift the second");
+        var box=narrow.TitleBox(1);
+        var target=caption.Rich![bands[1].Line][0];
+        var point=narrow.Screen(new(box.Left+caption.Left+target.Offset!.Value+target.Width/2,
+            box.MidY-caption.TextHeight/2+(bands[1].Line+.5f)*caption.Pitch+3*AnswerMapScene.CellPadding));
+        string? address=null;
+        narrow.OpenMarkdownLink+=url=>address=url;
+        narrow.Press(point.X,point.Y);narrow.Release(point.X,point.Y);
+        Check(address=="https://example.org","click inside a formatted table cell resolves its link");
+    }
+
     static async Task ResearchChecks(MainWindow w,CancellationToken cancel)
     {
         var folder=Directory.CreateDirectory(Path.Combine(App.DataDir,"Analysis")).FullName;
@@ -144,6 +210,7 @@ internal static partial class SelfTest
             labels.Rich!.All(row=>row.Sum(p=>p.Width)<=boxesScene.Card(card).Title.Width-labels.Left-labels.Right),
             "boxes: no clipping, 9 bullets, blank lines, rich formatting and final sentence");
         boxesScene.Frame();await Capture(w,"analysis-boxes");
+        await CheckTableCard(w,folder,cancel);
         var map=AnswerMap.Project("Документ",[],[]);
         await w.ImportBoardDocument(folder,new("Документ",map.Initial()));
         await w.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);

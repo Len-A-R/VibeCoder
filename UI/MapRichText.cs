@@ -5,7 +5,7 @@ namespace VibeCoder;
 
 internal sealed partial class AnswerMapScene
 {
-    internal sealed record Piece(TopicRun Run,float Width);
+    internal sealed record Piece(TopicRun Run,float Width,float? Offset=null);
     internal event Action<string>? OpenMarkdownLink;
     internal Action<SourceLink>? OpenProjectLink {get;set;}
     static bool Marked(TopicRun run,TopicMark mark)=>(run.Mark&mark)!=0;
@@ -18,7 +18,7 @@ internal sealed partial class AnswerMapScene
         paint.TextSize=State.FontSize(node)*(Marked(run,TopicMark.Code)?.96f:1);
     }
 
-    Piece[][] RichRows(MapNode n,SKPaint paint,float width,int max)
+    Piece[][] WrapRuns(MapNode n,SKPaint paint,float width,int max,IEnumerable<TopicRun> runs)
     {
         var format=State.Format(n.Id).Text??new();
         var rows=new List<Piece[]>();
@@ -30,9 +30,6 @@ internal sealed partial class AnswerMapScene
             if(hard||current.Count>0)rows.Add(current.ToArray());
             current.Clear();used=0;
         }
-        var runs=n.Markup!.Runs.AsEnumerable();
-        string prefix=State.Number(n,Map.Nodes);
-        if(prefix!="")runs=runs.Prepend(new(prefix));
         bool start=true;
         Piece[][] Truncate()
         {
@@ -84,14 +81,24 @@ internal sealed partial class AnswerMapScene
         var style=State.Format(id).Text??new();
         using var paint=new SKPaint{IsAntialias=true};
         int align=style.Align==0?(State.Summaries.Any(s=>s.Topic==id)||id==0&&State.Design.Variant!=0?2:1):style.Align;
-        float y=box.MidY-(label.Footer+(rows.Length-1)*label.Pitch)/2;
+        float y=box.MidY-(label.Footer+label.TextHeight-label.Pitch)/2;
         float left=box.Left+label.Left,right=box.Right-label.Right;
-        foreach(var row in rows)
+        int band=0,end=-1;
+        for(int i=0;i<rows.Length;i++)
         {
+            if(label.Bands!=null&&band<label.Bands.Length&&label.Bands[band].Line==i)
+            {
+                var stripe=label.Bands[band++];
+                end=i+stripe.Height;
+                if(canvas!=null)DrawTableRow(canvas,stripe,left,y-label.Pitch/2,label.Pitch,ink);
+                y+=CellPadding;
+            }
+            var row=rows[i];
             float total=row.Sum(p=>p.Width);
             float x=align==2?(left+right-total)/2:align==3?right-total:left;
             foreach(var part in row)
             {
+                if(part.Offset is {} offset)x=left+offset;
                 var run=part.Run;
                 var area=SKRect.Create(x,y-label.Pitch/2,part.Width,label.Pitch);
                 if(hit is {} point&&area.Contains(point.X,point.Y))return run;
@@ -115,6 +122,7 @@ internal sealed partial class AnswerMapScene
                 x+=part.Width;
             }
             y+=label.Pitch;
+            if(i+1==end)y+=CellPadding;
         }
         return null;
     }

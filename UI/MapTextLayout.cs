@@ -5,8 +5,9 @@ namespace VibeCoder;
 
 internal sealed partial class AnswerMapScene
 {
-    internal sealed record TopicLines(string[] Lines,float Left,float Right,float Pitch,string[] Badge,Piece[][]? Rich=null)
+    internal sealed record TopicLines(string[] Lines,float Left,float Right,float Pitch,string[] Badge,Piece[][]? Rich=null,TableBand[]? Bands=null)
     {
+        internal float TextHeight=>Lines.Length*Pitch+(Bands?.Length??0)*2*CellPadding;
         internal float Footer=>Badge.Length==0?0:Badge.Length*14+8;
     }
     string? draftTitle;
@@ -80,6 +81,7 @@ internal sealed partial class AnswerMapScene
             using var detailPaint=new SKPaint{IsAntialias=true,Typeface=regular.Value,TextSize=12.5f};
             var summaries=State.Summaries.Select(s=>s.Topic).ToHashSet();
             var widths=new float[nodes.Count];
+            var tables=new Dictionary<int,TablePlan[]>();
             int DetailCount(string text,double width)=>WrapLabel(text,(float)width,detailPaint).Length;
             void Prepare(MapNode n,string text)
             {
@@ -100,8 +102,19 @@ internal sealed partial class AnswerMapScene
                 float max=Math.Max(360,size*12);
                 float natural=text.Length>2048?max:text.Split('\n').Max(line=>Math.Max(paint.MeasureText(line),boldPaint.MeasureText(line)))+left+right+5;
                 natural=Math.Max(natural,badgePaint.MeasureText(Badge(style?.Details))+44);
-                float requested=fmt.Width==0?Math.Clamp(MathF.Ceiling(natural),min,max):fmt.Width;
                 float padding=ShapeFor(n,fmt) switch{4=>.29f,5=>.25f,_=>0};
+                float tableFloor=0;
+                if(n.Markup is {Tables.Length:>0} rich&&!(n.Id==EditingNode&&draftTitle!=null))
+                {
+                    var plans=tables[n.Id]=rich.Tables.Select(t=>MeasureTable(n,t,paint)).ToArray();
+                    float grid=(plans.Max(p=>p.Preferred.Sum())+left+right+3)/(1-padding);
+                    tableFloor=MathF.Ceiling((plans.Max(p=>p.Minimum*p.Preferred.Length)+left+right+3)/(1-padding));
+                    min=Math.Max(min,tableFloor);
+                    max=Math.Max(min,Math.Max(max,Math.Min(580,grid)));
+                    natural=Math.Max(natural,grid);
+                }
+                float requested=fmt.Width==0?Math.Clamp(MathF.Ceiling(natural),min,max):
+                    Math.Max(fmt.Width,tableFloor);
                 widths[n.Id]=Math.Max(requested,MathF.Ceiling((left+right+size*1.6f+4)/(1-padding)));
                 if(n.Id>0&&!n.Omitted)uniform=Math.Max(uniform,widths[n.Id]);
             }
@@ -112,7 +125,8 @@ internal sealed partial class AnswerMapScene
                 var text=TitleOf(n);
                 Prepare(n,text);
                 if(!auto&&n.Markup==null)continue;
-                float w=!auto?(float)cards[id].Title.Width:State.Design.Uniform&&id!=0?uniform:widths[id];
+                var plans=tables.GetValueOrDefault(id);
+                float w=!auto&&plans==null?(float)cards[id].Title.Width:State.Design.Uniform&&id!=0?uniform:widths[id];
                 int shape=ShapeFor(n,State.Format(id));
                 float inset=shape==4?w*.145f:shape==5?Math.Min(24,w*.15f):0;
                 float left=TextInset(style)+inset,right=(n.Children.Count>0?32:11)+inset;
@@ -121,15 +135,16 @@ internal sealed partial class AnswerMapScene
                 var tags=badge==""?Array.Empty<string>():WrapLabel(badge,w-44,badgePaint);
                 float pitch=MathF.Ceiling(Math.Max(paint.FontSpacing,boldPaint.FontSpacing)+1);
                 Piece[][]? rich=null;
+                TableBand[]? bands=null;
                 if(n.Markup!=null&&!(id==EditingNode&&draftTitle!=null))
                 {
-                    rich=RichRows(n,paint,w-left-right-3,auto?int.MaxValue:tags.Length>0?1:2);
+                    rich=RichRows(n,paint,w-left-right-3,auto?int.MaxValue:tags.Length>0?1:2,plans,out bands);
                     rows=rich.Select(row=>string.Concat(row.Select(p=>p.Run.Text))).ToArray();
                 }
                 else rows=WrapLabel(text,w-left-right-3,paint,boldPaint);
-                var label=captions[id]=new TopicLines(rows,left,right,pitch,auto?tags:tags.Take(1).ToArray(),rich);
-                if(!auto)continue;
-                float h=rows.Length*pitch+label.Footer+16;
+                var label=captions[id]=new TopicLines(rows,left,right,pitch,auto||plans!=null?tags:tags.Take(1).ToArray(),rich,bands);
+                if(!auto&&plans==null)continue;
+                float h=label.TextHeight+label.Footer+16;
                 if(shape==4)h/= .70f;
                 h=Math.Max(h,shape==4?76:shape==5?96:summaries.Contains(id)?32:H);
                 cards[id]=new MapCard(style,w,Math.Ceiling(h),State.Design.Notes,DetailCount,chips);
