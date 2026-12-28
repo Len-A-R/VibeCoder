@@ -4,7 +4,7 @@ namespace VibeCoder.Runtime;
 
 // Each sheet has its own existing board storage key, source list, undo journal and edit token.
 // Only the document appears in the project sidebar. Its first sheet retains the legacy key.
-public sealed record SheetTab(string Id,string Title,string Version,bool Files=false,bool Deleted=false);
+public sealed record SheetTab(string Id,string Title,string Version,bool Files=false,bool Deleted=false,bool Analysis=false);
 public sealed record SheetBook(string Revision,string Update,SheetTab[] Tabs,string UndoMove="")
 {
     public static SheetBook Of(BoardInfo info)=>info.Book??new(info.Version,info.Version,[new(info.Id,"Лист 1",info.Version,info.Files)]);
@@ -78,7 +78,14 @@ public sealed partial class ProjectMaps
         }
         switch(r.Text)
         {
-            case "new":case "duplicate":case "copy":case "move":
+            case "analysis":case "new":case "duplicate":case "copy":case "move":
+                if(r.Text=="analysis")
+                {
+                    if(tabs.FirstOrDefault(t=>t.Analysis&&!t.Deleted) is {} existing)
+                        return Dispatch(new("board-open",BoardId:existing.Id){Rights=r.Rights},false,jobs,prefs,mobile,agent);
+                    name="Анализ";
+                    for(int i=2;tabs.Any(t=>t.Title.Equals(name,StringComparison.OrdinalIgnoreCase));i++)name="Анализ "+i;
+                }
                 if(name=="")
                 {
                     int number=1;
@@ -141,7 +148,7 @@ public sealed partial class ProjectMaps
                         else writes[Prefix(folder)+tab.Id]=JsonSerializer.Serialize(source);
                     }
                 }
-                tabs.Insert(index+1,new(selected,name,info.Version,child.Info.Files));
+                tabs.Insert(index+1,new(selected,name,info.Version,child.Info.Files,Analysis:r.Text=="analysis"));
                 writes[Prefix(folder)+selected]=JsonSerializer.Serialize(child);
                 break;
             case "undo-move":

@@ -78,6 +78,50 @@ internal sealed partial class BoardPanel
         }
         return new(home.Title,all[0].State,all.ToArray());
     }
+    internal async Task<AnswerMapPane> OpenAnalysis()
+    {
+        if(!writable||Root.switching||Root.doc==null)throw new IOException("Документ занят.");
+        var response=await Fetch(new("board-sheet",Id:id,BoardId:Root.id,Version:SheetBook.Of(Root.doc.Info).Revision,Text:"analysis",Accept:true));
+        if(response.Board==null||response.Board.Document?.Book?.Tabs.Any(t=>t.Analysis&&t.Id==response.Board.Info.Id)!=true)
+            throw new IOException("Служба не поддерживает лист анализа.");
+        Root.Activate(response);Root.Notify();
+        return Root.ActiveSheet.editor!;
+    }
+    internal Task TransferAnalysis(string target,int[] ids)=>ActiveSheet.CopyFindings(target,ids);
+    internal Task CopyFindings(string target,int[] ids)=>Run(async ()=>{
+        if(editor==null||!writable||!Tabs.Any(t=>t.Id==id&&t.Analysis&&!t.Deleted)||
+           !Tabs.Any(t=>t.Id==target&&!t.Analysis&&!t.Deleted))throw new IOException("Лист недоступен.");
+        var scene=editor.Scene;
+        var source=scene.State;
+        var nodes=ids.Distinct().Where(n=>n>0&&scene.Valid(n)).Select(n=>scene.Map.Nodes[n]).ToArray();
+        if(nodes.Length==0)return;
+        var response=await Fetch(new("board-open",BoardId:target));
+        var view=response.Board!;
+        var map=view.Build();
+        var state=response.Map!.Copy();
+        foreach(var n in nodes)
+        {
+            if(scene.State!=source)throw new IOException("Лист изменился. Повторите выбор.");
+            string anchor=source.Styles.GetValueOrDefault(n.Id)?.Details?.Anchor??"";
+            if(anchor=="")
+            {
+                anchor=MapBinding.NewId();
+                await scene.Edit(new("anchor",n.Id,Label:anchor,Expected:source.Revision));
+                source=scene.State;
+                if(source.FindAnchor(anchor)!=n.Id)throw new IOException("Не удалось создать ссылку на основание.");
+            }
+            var back=new MapBinding(MapBinding.NewId(),"map",id,"Основания",Node:anchor);
+            if(state.Styles.Values.Any(s=>s.Details?.Bindings?.Any(b=>b.Same(back))==true))continue;
+            int next=map.Nodes.Count+state.Parents.Count;
+            state.Parents.Add(0);state.AgentKeys[next]=MapBinding.NewId();
+            state.Styles[next]=new(n.EditTitle,source.Styles.GetValueOrDefault(n.Id)?.Comment??"",Details:new(Bindings:[back]));
+        }
+        if(state.Parents.Count==response.Map.Parents.Count)return;
+        var result=await Fetch(new("board-edit",BoardId:target,Text:view.Stamp,Version:view.Info.Version,
+            Map:new("restore",Snapshot:state,Expected:state.Revision)));
+        Root.AcceptHome(result.Board!.Document??result.Board.Info);Root.Notify();
+        await GoSheet(target);
+    });
     internal async Task GoSheet(string key,MapTrail.Stop? stop=null)
     {
         if(parent!=null){await parent.GoSheet(key,stop);return;}
@@ -175,6 +219,20 @@ internal sealed partial class AnswerMapPane
     BoardPanel? sheetEditor;
     StackPanel? tabLine;
     double stageWidth;
+    internal async Task<string> AnalyzeOnSheet(MapTask task)
+    {
+        if(sheetEditor==null||!task.Native)throw new IOException("Выберите документ проекта и MCP.");
+        var context=task.Context;
+        var scope=task.Scope==0?null:Scene.Branch(task.Scope);
+        if(task.IncludeMap)
+            context+="\nИсходный лист\n"+string.Join("\n",Scene.Map.Nodes.Where(n=>!n.Omitted&&(scope==null||scope.Contains(n.Id))).Take(120)
+                .Select(n=>n.Parent+" → "+n.Id+" "+n.Title.Short(140)));
+        var pane=await sheetEditor.OpenAnalysis();
+        return await pane.RunBuild(task with{Scope=0,DirectTree=false,Context=context.Short(48000),
+            Instructions=task.Instructions+"\nПубликуй исследование на листе Анализ сразу через MCP. Добавь отдельную ветвь задачи. "+
+            "Различай вопросы, факты, гипотезы, проверки, противоречия и выводы. Прикрепляй источники и направленные связи с основаниями. "+
+            "Уточняй статус гипотезы по мере проверок. Не удаляй прежние ветви и не публикуй внутренние рассуждения."});
+    }
     internal void InstallSheets(BoardPanel panel)
     {
         sheetEditor=panel;
@@ -268,6 +326,9 @@ internal sealed partial class AnswerMapPane
         var menu=new List<MapAction>{new("Все листы и задачи…",AllSheets)};
         if(Scene.Writable)
         {
+            if(tab.Analysis&&panel.SheetId==tab.Id)
+                foreach(var target in tabs.Where(t=>!t.Analysis&&!t.Deleted))
+                    menu.Add(new("Перенести выводы → "+target.Title,()=>_=panel.CopyFindings(target.Id,Scene.Selection),Scene.Selection.Any(i=>i>0)));
             menu.Add(new("Переименовать…",()=>RenameSheet(tab)));
             menu.Add(new("Копировать ссылку на лист",()=>_=CopyAddress(tab.Id)));
             menu.Add(new("Дублировать",()=>_=panel.SheetCommand("duplicate",tab.Id)));

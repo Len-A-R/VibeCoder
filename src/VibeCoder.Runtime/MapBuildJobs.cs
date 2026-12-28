@@ -246,7 +246,20 @@ internal static partial class MapBuilder
         {
             var bridge=new MapNative(spec,call);
             var turnWithTools=new Turn(page,settings,prompt,cancel,_=>false,conversation.Remember){MapContext=conversation.Prior,MapUsage=usage};
-            var report=page.Direct?await MapToolApi.Run(turnWithTools,bridge):await MapMcp.Start(turnWithTools,bridge);
+            string report;
+            if(page.Direct&&req.Analysis is >AnalysisMode.Off)
+            {
+                var token=Guid.NewGuid().ToString("N");
+                using var stop=CancellationTokenSource.CreateLinkedTokenSource(cancel);
+                var server=MapMcp.Serve(token,bridge,stop.Token);
+                try
+                {
+                    using var client=new AnalysisMcp(token);
+                    report=await MapToolApi.Run(turnWithTools,await client.Connect(cancel));
+                }
+                finally{stop.Cancel();try{await server;}catch(OperationCanceledException){}}
+            }
+            else report=page.Direct?await MapToolApi.Run(turnWithTools,bridge):await MapMcp.Start(turnWithTools,bridge);
             return conversation.Complete(spec.Prompt,report);
         }
         var lines=new MapLines();int count=0;string final="";

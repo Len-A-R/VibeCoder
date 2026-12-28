@@ -40,12 +40,14 @@ internal sealed partial class AnswerMapPane
         return new(2,"",false);
     }
     static string[] PathsOf(string value)=>value.ReplaceLineEndings("\n").Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries);
-    internal Task<string> BuildFromChat(MapTask task)
+    internal Task<string> BuildFromChat(MapTask task,AnalysisMode analysis=AnalysisMode.Off)
     {
         var access=AccessForMap();
         var dirs=access.Mode==1?PathsOf(access.Paths):[];
         if(access.Mode==1&&dirs.Length is 0 or >32)throw new IOException("Проверьте выбранные каталоги в настройках построения карты.");
-        return RunBuild(task with{ProjectFolders=dirs,MaterialsOnly=access.Mode==2,BindCode=access.BindCode});
+        task=task with{ProjectFolders=dirs,MaterialsOnly=access.Mode==2,BindCode=access.BindCode};
+        if(analysis==AnalysisMode.Off)return RunBuild(task);
+        return AnalyzeOnSheet(task with{Instructions=task.Instructions+"\nРежим анализа: "+AnalysisFrame.Names[(int)analysis]});
     }
 
     internal void BuildSetup(string title="Построить карту по описанию",string seed="",bool branch=false)
@@ -76,7 +78,8 @@ internal sealed partial class AnswerMapPane
                 Margin=new Thickness(3),MinHeight=30,FontSize=13};
             Row(form,name,picker);return picker;
         }
-        var target=Pick("Область",["Дополнить карту","Выбранная ветвь","Отдельная карта","Перестроить карту"],branch?1:0);
+        string[] areas=["Дополнить карту","Выбранная ветвь","Отдельная карта","Перестроить карту"];
+        var target=Pick("Область",sheetEditor==null?areas:[..areas,"Анализ на отдельном листе"],branch?1:0);
         var transport=Pick("Подключение",["MCP / API","JSON Lines"]);
         form.Children.Add(Label("MCP и API возвращают агенту результат каждого вызова. В JSON Lines команды поступают с текстом, без обратного канала."));
         var rights=Pick("Права",["Редактор","Только добавление","Наблюдатель","Предложения"]);
@@ -146,6 +149,8 @@ internal sealed partial class AnswerMapPane
             int mode=target.SelectedIndex;
             if(mode==1&&Scene.SelectionCount!=1){error.Text="Выберите одну тему.";return;}
             if(mode==2&&OpenTarget==null){error.Text="Создайте карту через меню «Файл».";return;}
+            if(mode==4&&(transport.SelectedIndex!=0||rights.SelectedIndex!=0))
+            {error.Text="Для листа анализа выберите MCP / API и права редактора.";return;}
             if(mode==3&&!confirm)
             {
                 confirm=true;error.Text="Повторно нажмите «Начать», чтобы заменить карту. Предыдущая версия останется в истории.";return;
@@ -181,6 +186,12 @@ internal sealed partial class AnswerMapPane
             }
             SaveBuildInstructions(task.Instructions);
             LastBuild=prompt;CloseOverlay();
+            if(mode==4)
+            {
+                try{await AnalyzeOnSheet(task);}
+                catch(Exception ex){ShowBuildResult(ex.Message,true);}
+                return;
+            }
             if(mode==2){try{await Separate(task);}catch(Exception ex){ShowBuildResult(ex.Message,true);}return;}
             await RunBuild(task,mode==3);
         }
@@ -329,7 +340,7 @@ internal sealed partial class AnswerMapPane
             var spec=new MapBuildSpec(dispatcher.SessionId,BuildKey,task.Prompt,context,dispatcher.Tools.Select(t=>t.Name).ToArray(),task.Instructions,task.Native,task.Budget,BuildChat,
                 projectReader==null?"materials":projectReader.Full?"":projectInfo!["folders"]!.ToJsonString(MapTools.Json));
             var report=await MapJobs.StreamBuild(service,new("build-start",Agent:task.Engine.Agent,Model:task.Engine.Model,Effort:task.Effort,
-                Direct:task.Engine.Direct,Build:spec,Accept:true),dispatcher,cancel);
+                Direct:task.Engine.Direct,Build:spec,Accept:true,Analysis:sheetEditor?.Tabs.Any(t=>t.Id==BuildKey&&t.Analysis)==true?AnalysisMode.Standard:null),dispatcher,cancel);
             Report((count==0?"Изменений нет. ":$"Готово · операций: {count}. ")+report);
         }
         catch(OperationCanceledException){run.Interrupted=true;Report($"Остановлено · выполнено операций: {count}. Результат сохранён.");}
