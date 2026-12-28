@@ -110,7 +110,7 @@ internal partial class ManagerPanel:UserControl
         PreviewMouseDown+=(_,_)=>manager.Activate(this);
         GotKeyboardFocus+=(_,_)=>manager.Activate(this);
         Loaded+=(_,_)=>_=Reload();
-        Unloaded+=(_,_)=>loading?.Cancel();
+        Unloaded+=(_,_)=>{loading?.Cancel();diskSpaceTimer.Stop();};
         TabActions.Children.Add(Icon("\uE710","Новая вкладка · Ctrl+T",()=>NewTab(Folder)));
         Button all=null!;
         all=Icon("\uE70D","Все вкладки",()=>Popup(all,tabs.Select(t=>(t.Folder.Address,(Action)(()=>SelectTab(t))))));
@@ -197,6 +197,7 @@ internal partial class ManagerPanel:UserControl
         ApplyView();
         Trail.PreviewMouseWheel+=(_,e)=>{Trail.ScrollToHorizontalOffset(Trail.HorizontalOffset-e.Delta);e.Handled=true;};
         DrawHeader();
+        InitializeDiskSpace();
     }
 
     void ApplyColumns()
@@ -260,6 +261,7 @@ internal partial class ManagerPanel:UserControl
         if(tab==current)return;
         current.Selected=Current?.Name??"";
         current=tab;rows=[];Filter.Text=tab.Filter;Filter.Visibility=tab.Filter==""?Visibility.Collapsed:Visibility.Visible;
+        UpdateDiskSpace();
         DrawHeader();DrawRows();manager.Remember();_=Navigate(Folder,focus:tab.Selected);
     }
     void DrawHeader()
@@ -361,7 +363,7 @@ internal partial class ManagerPanel:UserControl
                 else{if(direction>0)tab.Forward.Pop();else tab.Forward.Clear();tab.Back.Push(old);}
                 tab.Folder=folder;Filter.Clear();Filter.Visibility=Visibility.Collapsed;
             }
-            rows=files;DrawHeader();DrawRows(selected);manager.Remember();
+            rows=files;DrawHeader();DrawRows(selected);UpdateDiskSpace();manager.Remember();
             if(manager.Active==this&&!Filter.IsKeyboardFocusWithin&&!Address.IsKeyboardFocusWithin)FocusListing();
         }
         catch(OperationCanceledException){}

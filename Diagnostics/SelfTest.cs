@@ -125,6 +125,7 @@ internal static partial class SelfTest
         if(Environment.GetCommandLineArgs().Contains("--build-map-only")){await MapBuildChecks(w,cancel);return;}
         if(Environment.GetCommandLineArgs().Contains("--navigation-only")){await MapNavigationChecks(w);return;}
         if(Environment.GetCommandLineArgs().Contains("--limits-only")){await AgentLimitChecks(w);return;}
+        if(Environment.GetCommandLineArgs().Contains("--disk-space-only")){await DiskSpaceChecks(w);return;}
         await Capture(w,"start");
         Check(w.Dock.Layout!=null,"WPF startup");
         await WindowChromeChecks(w);
