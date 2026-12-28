@@ -138,6 +138,7 @@ internal static partial class SelfTest
             try
             {
                 w.ShowInTaskbar=true;
+                await RibbonChecks(w);
                 w.CloseWindowButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Check(!w.IsVisible&&!w.ShowInTaskbar,"close button hides the main window from the taskbar");
                 tray.Show();

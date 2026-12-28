@@ -201,7 +201,7 @@
     <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
    </Grid.ColumnDefinitions>
    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="17,0,0,0">
-    <Image Source="Assets/vibe.png" Width="28" Height="28" SnapsToDevicePixels="True" RenderOptions.BitmapScalingMode="HighQuality"/>
+    <Path Style="{StaticResource RibbonMark}" Width="28" Height="24" StrokeThickness="2.3"/>
     <TextBlock x:Name="BrandLabel" Text="VibeCoder" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" FontSize="17" Margin="10,0,19,0"/>
    </StackPanel>
    <Grid Grid.Column="1" x:Name="ProjectArea" SizeChanged="ProjectAreaResized">
@@ -359,7 +359,7 @@
   </Grid>
   <Grid Grid.Row="1" x:Name="StartProjects" Visibility="Collapsed">
    <StackPanel MaxWidth="530" VerticalAlignment="Center" Margin="20">
-    <Image Source="Assets/vibe.png" Width="54" Height="54" RenderOptions.BitmapScalingMode="HighQuality"/>
+    <Path Style="{StaticResource RibbonMark}" Data="{StaticResource RibbonFolded}" Width="54" Height="46" StrokeThickness="3.5"/>
     <TextBlock Text="Выберите проект" HorizontalAlignment="Center" FontSize="22" FontWeight="SemiBold" Margin="0,14"/>
     <Button Style="{StaticResource Solid}" Click="AddProject" Content="Открыть папку…" HorizontalAlignment="Center" Margin="0,0,0,16"/>
     <WrapPanel HorizontalAlignment="Center" Margin="0,0,0,12">

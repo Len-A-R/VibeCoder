@@ -9,7 +9,7 @@ namespace VibeCoder;
 internal sealed class Tray : IDisposable
 {
     readonly MainWindow host;
-    readonly Drawing.Icon icon;
+    Drawing.Icon icon;
     readonly Forms.NotifyIcon notify;
     internal ContextMenu Menu {get;}=new(){Placement=PlacementMode.MousePoint};
     [DllImport("user32.dll")]
@@ -22,7 +22,7 @@ internal sealed class Tray : IDisposable
     public Tray(MainWindow host)
     {
         this.host=host;
-        icon=Drawing.Icon.ExtractIcon(Environment.ProcessPath!,0,smallIcon:true)??(Drawing.Icon)Drawing.SystemIcons.Application.Clone();
+        icon=Ribbon(host.LightShell);
         void Item(string label,string symbol,Action click)
         {
             var glyph=Text(symbol,14,"Muted");
@@ -51,6 +51,20 @@ internal sealed class Tray : IDisposable
             else host.OwnedWindows.OfType<Window>().LastOrDefault(w=>w.IsVisible)?.Activate();
         };
     }
+    static Drawing.Icon Ribbon(bool light)
+    {
+        using var stream=Application.GetResourceStream(MainWindow.RibbonResource(light))!.Stream;
+        return new Drawing.Icon(stream,Forms.SystemInformation.SmallIconSize);
+    }
+
+    internal void SetRibbon(bool light)
+    {
+        if(closed)return;
+        var previous=icon;
+        notify.Icon=icon=Ribbon(light);
+        previous.Dispose();
+    }
+
     public void Notify(string title,string text,Action? click)
     {
         if(closed)return;

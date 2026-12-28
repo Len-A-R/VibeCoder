@@ -49,6 +49,7 @@ public partial class MainWindow : Window
             Pref.Active="";Pref.Rail=264;Pref.RailHidden=false;Pref.Category="chats";Pref.Maximized=false;
         }
         InitializeComponent();
+        InitializeRibbonIcon();
         CreateDock();
         EnableProjectDrop(WindowBar);
         EnableProjectDrop(StartProjects);

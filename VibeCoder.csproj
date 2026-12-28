@@ -55,7 +55,7 @@
     <PackageReference Include="Dirkster.AvalonDock" Version="5.1.0" />
     <PackageReference Include="Dirkster.AvalonDock.Serializer.Xml" Version="5.1.0" />
     <PackageReference Include="Dirkster.AvalonDock.Themes.VS2013" Version="5.1.0" />
-    <Resource Include="Assets/*.png" />
+    <Resource Include="Assets/*.png;Assets/vibe.ico;Assets/vibe-black.ico" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Assets/codex.png" LogicalName="MapAgent.codex.png" />

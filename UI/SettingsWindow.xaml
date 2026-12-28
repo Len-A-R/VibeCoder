@@ -72,7 +72,7 @@
         <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="15" Height="130">
          <DockPanel>
           <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,14">
-           <Image Source="/Assets/vibe.png" Width="20" Height="20" RenderOptions.BitmapScalingMode="HighQuality"/>
+           <Path Style="{StaticResource RibbonMark}" Stroke="{TemplateBinding Foreground}" Width="20" Height="17" StrokeThickness="1.8"/>
            <TextBlock Text="VibeCoder" FontWeight="SemiBold" Margin="8,0,0,0"/>
           </StackPanel>
           <Grid Width="62" Margin="0,0,12,0">

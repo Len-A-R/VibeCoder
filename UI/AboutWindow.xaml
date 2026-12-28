@@ -18,7 +18,7 @@
     </Border.Background>
     <Grid>
      <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Margin="41,33,0,0" Orientation="Horizontal">
-      <Image Width="48" Height="48" Source="/Assets/vibe.png" RenderOptions.BitmapScalingMode="HighQuality"/>
+      <Path Style="{StaticResource RibbonMark}" Data="{StaticResource RibbonFolded}" Stroke="White" Width="48" Height="41" StrokeThickness="3.2"/>
       <TextBlock Text="VibeCoder" FontWeight="SemiBold" Foreground="#F6F6FF" FontSize="26" Margin="12,0,13,0"/>
       <Border Background="#215F6198" BorderBrush="#527D7CC0" BorderThickness="1" CornerRadius="12"
               VerticalAlignment="Center" Padding="10,2,10,3">

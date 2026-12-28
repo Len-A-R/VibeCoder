@@ -6,6 +6,18 @@
       <ResourceDictionary Source="UI/TabScrolling.xaml"/>
       <ResourceDictionary Source="UI/GitCode.xaml"/>
     </ResourceDictionary.MergedDictionaries>
+    <Geometry x:Key="RibbonContour">M93 184 L67 129 C57 108 48 93 37 77 C28 64 34 53 47 53 H54 C78 53 93 63 104 90 L125 141 Q128 148.29 131 141.22 L145 108 C158 77.15 175 51 214 48 C224 47.23 228 53 222 62 C193 105.5 176 156.5 163 184 C155 201 145 208 128 208 C111 208 101 201 93 184Z</Geometry>
+    <Geometry x:Key="RibbonFolded">M93 184 L67 129 C57 108 48 93 37 77 C28 64 34 53 47 53 H54 C78 53 93 63 104 90 L125 141 Q128 148.29 131 141.22 L145 108 C158 77.15 175 51 214 48 C224 47.23 228 53 222 62 C193 105.5 176 156.5 163 184 C155 201 145 208 128 208 C111 208 101 201 93 184Z M93 184 C101 200.92 112.6 184.9 122 162.6 L131 141.22</Geometry>
+    <Style x:Key="RibbonMark" TargetType="Path">
+      <Setter Property="Data" Value="{StaticResource RibbonContour}"/>
+      <Setter Property="Stretch" Value="Uniform"/>
+      <Setter Property="Stroke" Value="{DynamicResource Ink}"/>
+      <Setter Property="StrokeLineJoin" Value="Round"/>
+      <Setter Property="StrokeStartLineCap" Value="Round"/>
+      <Setter Property="StrokeEndLineCap" Value="Round"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="HorizontalAlignment" Value="Center"/>
+    </Style>
     <Style TargetType="Window">
       <Setter Property="Background" Value="{DynamicResource Paper}"/>
       <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
