@@ -160,7 +160,9 @@
         <Button DockPanel.Dock="Right" Tag="{Binding Model, RelativeSource={RelativeSource TemplatedParent}}" Click="ToggleDocumentPaneMaximize"
                 Content="&#xE740;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="{DynamicResource Muted}" Padding="6,5"
                 ToolTip="Развернуть контейнер" Visibility="Collapsed" Loaded="DocumentPaneButtonLoaded"/>
-        <ac:DocumentPaneTabPanel IsItemsHost="True" VerticalAlignment="Bottom"/>
+        <local:TabScrollViewer x:Name="DocumentScroll">
+         <ac:DocumentPaneTabPanel IsItemsHost="True" VerticalAlignment="Bottom"/>
+        </local:TabScrollViewer>
        </DockPanel>
       </Grid>
       <Border Grid.Row="1" Background="{DynamicResource Paper}" Padding="1">
@@ -209,10 +211,9 @@
             Content="&#xE710;" Click="AddProject" ToolTip="Открыть папку проекта · Ctrl+Shift+O" AutomationProperties.Name="Открыть проект"/>
     <Button x:Name="ProjectMenuButton" DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons" FontSize="12" Padding="8,8"
             Content="&#xE70D;" Click="Projects" ToolTip="Открытые и недавние проекты" AutomationProperties.Name="Список проектов"/>
-    <ScrollViewer x:Name="ProjectScroll" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Hidden" Focusable="False"
-                  PreviewMouseWheel="ScrollProjects" CanContentScroll="False">
+    <local:TabScrollViewer x:Name="ProjectScroll">
      <StackPanel x:Name="ProjectTabs" Orientation="Horizontal" VerticalAlignment="Center" AutomationProperties.Name="Открытые проекты"/>
-    </ScrollViewer>
+    </local:TabScrollViewer>
    </DockPanel>
    </Grid>
    <Border x:Name="DragArea" Grid.Column="2" Background="Transparent"/>

@@ -1,6 +1,8 @@
 using AvalonDock.Layout;
 using AvalonDock.Controls;
 using System.Windows.Threading;
+using System.Windows.Input;
+using System.Windows.Controls.Primitives;
 
 namespace VibeCoder;
 
@@ -45,6 +47,52 @@ internal static partial class SelfTest
         note.Title="План работы";
         Check(noteTab.IconSource==original&&noteTab.ToolTip.ToString()!.Contains(note.Title),"rename retains the icon and updates tooltip");
         await Capture(w,"tab-icons-light");
+        TabScrollViewer Strip()=>Descendants<TabScrollViewer>(w.Dock).Single(v=>v.IsVisible&&v.Content is DocumentPaneTabPanel);
+        static RepeatButton Arrow(TabScrollViewer strip,string name)=>(RepeatButton)strip.Template.FindName(name,strip);
+        static void Click(RepeatButton b)=>b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        static void Wheel(UIElement source,int delta)
+        {
+            var args=new MouseWheelEventArgs(Mouse.PrimaryDevice,0,delta){RoutedEvent=Mouse.PreviewMouseWheelEvent};
+            source.RaiseEvent(args);
+            Check(args.Handled,"wheel handled by tab headers");
+        }
+        var strip=Strip();
+        var previous=Arrow(strip,"PreviousTab");
+        var next=Arrow(strip,"NextTab");
+        Check(strip.ScrollableWidth>0&&previous.IsVisible&&!previous.IsEnabled&&next.IsVisible&&next.IsEnabled,
+            "overflow enables forward scrolling at the start");
+        double originalWidth=w.Width;
+        w.Width+=strip.ExtentWidth-strip.ActualWidth+8;
+        await Layout();
+        Check(!previous.IsVisible&&!next.IsVisible&&strip.ScrollableWidth<1,
+            "arrows disappear as soon as the full strip fits without them");
+        w.Width=originalWidth;await Layout();
+        Check(previous.IsVisible&&next.IsVisible,"arrows return after narrowing the window");
+        var order=Tabs();
+        Click(next);await Layout();
+        Check(strip.HorizontalOffset>5&&previous.IsEnabled&&w.CurrentPage==pages[0],"right arrow scrolls without activating a document");
+        Wheel(headers[1],120);await Layout();
+        Check(strip.HorizontalOffset<1&&!previous.IsEnabled,"wheel on a tab scrolls back to start");
+        Wheel(headers[1],-120);await Layout();
+        Check(strip.HorizontalOffset>5&&w.CurrentPage==pages[0],"wheel scrolls toward later tabs without selection");
+        Click(previous);await Layout();
+        Check(strip.HorizontalOffset<1,"left arrow returns to the start");
+        w.Open(pages[^1]);await Layout();
+        Check(strip.HorizontalOffset>0&&Math.Abs(strip.HorizontalOffset-strip.ScrollableWidth)<1&&!next.IsEnabled&&
+            Tabs().SequenceEqual(order),"activating last document reveals it without changing tab order");
+        await Capture(w,"tab-scroll-end");
+        w.Open(pages[0]);await Layout();
+        Check(strip.HorizontalOffset<1,"activating first document reveals it");
+        var samples=Enumerable.Range(1,8).Select(i=>Create(Kind.Note,"Пример длинной вкладки "+i)).ToList();
+        w.Arrange(samples,true);await Layout();
+        var strips=Descendants<TabScrollViewer>(w.Dock).Where(s=>s.Content is DocumentPaneTabPanel&&s.IsVisible).ToArray();
+        var longer=strips.Single(s=>s.ScrollableWidth>0);
+        var shorter=strips.Single(s=>s!=longer);
+        Check(!Arrow(shorter,"PreviousTab").IsVisible&&!Arrow(shorter,"NextTab").IsVisible,"no arrows when all pane tabs fit");
+        Click(Arrow(longer,"NextTab"));await Layout();
+        Check(longer.HorizontalOffset>0&&shorter.HorizontalOffset==0,"split panes scroll independently");
+        await Capture(w,"tab-scroll-split");
+        w.Arrange(pages,false);await Layout();
         w.SaveLayout("icons");
         w.Arrange([note],false);
         w.Pref.Dark=true;w.ApplyTheme();

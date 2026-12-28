@@ -10,7 +10,7 @@ internal sealed partial class SideWorkspace : DockPanel
     readonly PageState owner;
     readonly Grid content=new();
     readonly StackPanel headers=new(){Orientation=Orientation.Horizontal};
-    readonly ScrollViewer strip=new(){VerticalScrollBarVisibility=ScrollBarVisibility.Disabled,HorizontalScrollBarVisibility=ScrollBarVisibility.Hidden};
+    readonly TabScrollViewer strip=new();
     readonly Button expand,allTabs;
     readonly Action<bool> maximize;
     readonly Dictionary<SideTab,FrameworkElement> views=[];
@@ -84,7 +84,6 @@ internal sealed partial class SideWorkspace : DockPanel
         tabs.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
         tabs.HorizontalAlignment=HorizontalAlignment.Left;
         strip.Content=headers;strip.VerticalContentAlignment=VerticalAlignment.Center;
-        strip.PreviewMouseWheel+=(_,e)=>{strip.ScrollToHorizontalOffset(strip.HorizontalOffset-e.Delta);e.Handled=true;};
         tabs.Children.Add(strip);Grid.SetColumn(AddButton,1);tabs.Children.Add(AddButton);
         bar.Children.Add(tabs);
         this.Place(new Border{Child=bar,BorderBrush=Paint("Edge"),BorderThickness=new Thickness(0,0,0,1)});

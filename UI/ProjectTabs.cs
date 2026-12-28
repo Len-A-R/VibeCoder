@@ -245,21 +245,16 @@ public partial class MainWindow
         FitProjects();
         RevealProject();
     }
-    double tabStep=110;
     void FitProjects()
     {
         int count=projectHeaders.Count;
         if(count==0||ProjectArea.ActualWidth<=0)return;
         var space=Math.Max(96,ProjectArea.ActualWidth-ProjectBar.Margin.Left-
             ProjectMenuButton.ActualWidth-AddProjectButton.ActualWidth-2);
-        int fit=Math.Max(1,(int)(space/104));
-        tabStep=Math.Floor(space/Math.Min(count,fit));
-        ProjectScroll.MaxWidth=fit<count?fit*tabStep:space;
-        foreach(var (tab,_) in projectHeaders.Values)
-        {
-            tab.Width=fit<count?tabStep-4:double.NaN;
-            tab.MaxWidth=tabStep-4;
-        }
+        // Short names can still fit even when a count-based estimate says otherwise.
+        ProjectScroll.MaxWidth=space;
+        double maxWidth=Math.Max(104,Math.Floor(space/count))-4;
+        foreach(var (tab,_) in projectHeaders.Values)tab.MaxWidth=maxWidth;
     }
 
     void RevealProject()
@@ -287,12 +282,6 @@ public partial class MainWindow
         Flush();
         if(!HasProject&&this!=session.Main){Close();return;}
         if(Conversations.Any(d=>d.Busy&&SameFolder(d.Folder,path)))Info("Агент продолжает работу. Открыть диспетчер · Ctrl+M");
-    }
-
-    void ScrollProjects(object sender,MouseWheelEventArgs e)
-    {
-        ProjectScroll.ScrollToHorizontalOffset(ProjectScroll.HorizontalOffset-Math.Sign(e.Delta)*tabStep);
-        e.Handled=true;
     }
 
     internal void MoveProject(string path,string neighbor,bool after)

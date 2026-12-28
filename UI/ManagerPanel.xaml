@@ -1,6 +1,6 @@
 <UserControl x:Class="VibeCoder.ManagerPanel" x:ClassModifier="internal"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:VibeCoder"
  Focusable="False" FontFamily="Segoe UI" Foreground="{DynamicResource Ink}">
  <UserControl.Resources>
   <Style TargetType="DataGridColumnHeader">
@@ -57,9 +57,9 @@
   <DockPanel>
    <DockPanel DockPanel.Dock="Top" Margin="4,3">
     <StackPanel x:Name="TabActions" DockPanel.Dock="Right" Orientation="Horizontal"/>
-    <ScrollViewer x:Name="TabScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Focusable="False">
+    <local:TabScrollViewer x:Name="TabScroll">
      <StackPanel x:Name="Tabs" Orientation="Horizontal"/>
-    </ScrollViewer>
+    </local:TabScrollViewer>
    </DockPanel>
    <Border DockPanel.Dock="Top" Background="{DynamicResource Edge}" Height="1"/>
    <DockPanel DockPanel.Dock="Top" Margin="3,4">

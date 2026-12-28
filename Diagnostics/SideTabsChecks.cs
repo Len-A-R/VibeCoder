@@ -107,6 +107,13 @@ internal static partial class SelfTest
         await Layout();
         Check(parent.SideTabs.Count==21&&work.AddButton.IsVisible&&work.AddButton.TranslatePoint(new Point(),work).X<work.ActualWidth-25,
             "tab overflow keeps plus button visible");
+        var scroller=Descendants<TabScrollViewer>(work).First(t=>t.IsVisible);
+        var left=(System.Windows.Controls.Primitives.RepeatButton)scroller.Template.FindName("PreviousTab",scroller);
+        Check(left.IsVisible&&left.IsEnabled&&scroller.HorizontalOffset>0,"side tabs reveal the newest tab on overflow");
+        var before=scroller.HorizontalOffset;
+        left.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        await Layout();
+        Check(scroller.HorizontalOffset<before&&work.Current==parent.SideTabs.Last(),"side arrow scrolls without switching");
         await Capture(w,"side-overflow");
         foreach(var tab in parent.SideTabs.Where(t=>t.Kind==SideKind.Start).ToArray())work.Close(tab);
         work.Select(first);await Layout();

@@ -195,7 +195,6 @@ internal partial class ManagerPanel:UserControl
         Listing.LoadingRow+=(_,e)=>ColorRow(e.Row);
         SizeChanged+=(_,_)=>ApplyColumns();
         ApplyView();
-        TabScroll.PreviewMouseWheel+=(_,e)=>{TabScroll.ScrollToHorizontalOffset(TabScroll.HorizontalOffset-e.Delta);e.Handled=true;};
         Trail.PreviewMouseWheel+=(_,e)=>{Trail.ScrollToHorizontalOffset(Trail.HorizontalOffset-e.Delta);e.Handled=true;};
         DrawHeader();
     }
