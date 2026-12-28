@@ -37,7 +37,15 @@ internal sealed partial class AnswerMapCanvas:FrameworkElement
     internal AnswerMapCanvas(AnswerMapScene scene,Func<bool> dark)
     {
         this.scene=scene;this.dark=dark;
-        Focusable=true;ClipToBounds=true;
+        Focusable=true;ClipToBounds=true;UseLayoutRounding=true;
+        // Skia already rasterizes the scene at display resolution, including antialiasing.
+        // Fractional pane origins must not blend adjacent pixels a second time.
+#if WINDOWS
+        SnapsToDevicePixels=true;
+        RenderOptions.SetBitmapScalingMode(this,BitmapScalingMode.NearestNeighbor);
+#else
+        RenderOptions.SetBitmapInterpolationMode(this,BitmapInterpolationMode.None);
+#endif
         scene.Redraw+=InvalidateVisual;
         clock.Tick+=(_,_)=>{if(!scene.AdvanceCamera())clock.Stop();};
 #if WINDOWS
@@ -200,30 +208,39 @@ internal sealed partial class AnswerMapCanvas:FrameworkElement
         };
     }
 
+    static int Pixels(double size,double scale)=>Math.Max(1,(int)Math.Round(size*scale));
+
     void Draw(int w,int h,IntPtr address,int stride,double scale)
     {
         using var surface=SKSurface.Create(new SKImageInfo(w,h,SKColorType.Bgra8888,SKAlphaType.Premul),address,stride);
         scene.Paint(surface.Canvas,(float)scale,dark());surface.Canvas.Flush();
     }
 #if WINDOWS
+    protected override void OnDpiChanged(DpiScale oldDpi,DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi,newDpi);
+        pixels=null;
+        InvalidateVisual();
+    }
+
     protected override void OnRender(DrawingContext dc)
     {
         if(ActualWidth<1||ActualHeight<1)return;
         double scale=VisualTreeHelper.GetDpi(this).DpiScaleX;
-        int w=(int)Math.Ceiling(ActualWidth*scale),h=(int)Math.Ceiling(ActualHeight*scale);
+        int w=Pixels(ActualWidth,scale),h=Pixels(ActualHeight,scale);
         if(pixels==null||pixels.PixelWidth!=w||pixels.PixelHeight!=h)
             pixels=new(w,h,96*scale,96*scale,PixelFormats.Pbgra32,null);
         pixels.Lock();
         try{Draw(w,h,pixels.BackBuffer,pixels.BackBufferStride,scale);pixels.AddDirtyRect(new Int32Rect(0,0,w,h));}
         finally{pixels.Unlock();}
-        dc.DrawImage(pixels,new Rect(RenderSize));
+        dc.DrawImage(pixels,new Rect(0,0,w/scale,h/scale));
     }
 #else
     public override void Render(DrawingContext dc)
     {
         if(Bounds.Width<1||Bounds.Height<1)return;
         double scale=TopLevel.GetTopLevel(this)?.RenderScaling??1;
-        int w=(int)Math.Ceiling(Bounds.Width*scale),h=(int)Math.Ceiling(Bounds.Height*scale);
+        int w=Pixels(Bounds.Width,scale),h=Pixels(Bounds.Height,scale);
         if(pixels==null||pixels.PixelSize.Width!=w||pixels.PixelSize.Height!=h)
         {
             pixels?.Dispose();
@@ -232,7 +249,7 @@ internal sealed partial class AnswerMapCanvas:FrameworkElement
             pixels=new(new PixelSize(w,h),new Vector(96,96),PixelFormat.Bgra8888,AlphaFormat.Premul);
         }
         using(var frame=pixels.Lock())Draw(w,h,frame.Address,frame.RowBytes,scale);
-        dc.DrawImage(pixels,new Rect(Bounds.Size));
+        dc.DrawImage(pixels,new Rect(0,0,w/scale,h/scale));
     }
 #endif
 }
