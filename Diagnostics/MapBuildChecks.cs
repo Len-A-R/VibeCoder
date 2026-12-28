@@ -202,6 +202,7 @@ internal static partial class SelfTest
         }
         await CheckParallelMaps(w,token);
         await CheckAttachedBoard(w,token);
+        await ResearchChecks(w,token);
         using var reopened=new Store(path);
         var persisted=AnswerMaps.Load(reopened,"stream",map);
         Check(persisted.Parents.Count==5&&persisted.Links.Count==1,"restart restores the partial map from SQLite");
